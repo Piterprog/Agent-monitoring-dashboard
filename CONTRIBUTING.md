@@ -41,9 +41,10 @@ cd .. && node --test helper/test/*.mjs
   [Conventional Commits](https://www.conventionalcommits.org/): `feat: …` (a new feature → minor version),
   `fix: …` (a bug fix → patch version), `feat!: …` or a `BREAKING CHANGE:` footer for a breaking change. Others
   (`docs:`, `test:`, `ci:`, `build:`, `refactor:`, `chore:`) do not start a release and stay out of the changelog.
-  A scope is welcome: `fix(web): …`.
+  A scope is welcome: `fix(web): …`. Pull requests are squash-merged, so the **PR title** becomes the commit on
+  `main`; a check (`PR title`) fails until it has this form.
 
-More background for contributors: `CLAUDE.md`.
+More background for contributors: `CLAUDE.md`. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Releasing (maintainers)
 

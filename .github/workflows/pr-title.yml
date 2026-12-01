@@ -1,0 +1,33 @@
+name: PR title
+
+# Pull requests are squash-merged and the PR title becomes the commit on main, which release-please reads:
+# feat: → a minor release, fix: → a patch release, others → no release. So the title must be a Conventional Commit.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    name: Conventional title
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          re='^(feat|fix|perf|revert|deps|docs|refactor|test|build|ci|chore|style)(\([a-z0-9._/-]+\))?!?: [^ ].*$'
+          if printf '%s' "$TITLE" | grep -Eq "$re"; then echo "ok: $TITLE"; exit 0; fi
+          {
+            echo "### The PR title is not a Conventional Commit"
+            echo
+            echo "Got: \`$TITLE\`"
+            echo
+            echo "Use \`type: what changed\`, for example \`fix: Extensions loads at once\` or \`feat(web): hints you can turn off\`."
+            echo "Types: feat (minor release), fix (patch release), perf, revert, deps, docs, refactor, test, build, ci, chore, style."
+            echo "Add \`!\` after the type for a breaking change: \`feat!: …\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=PR title::'$TITLE' is not a Conventional Commit (type: description). See the job summary."
+          exit 1
