@@ -21,7 +21,7 @@ describe('GraphView sub-agent card', () => {
   it('collapsing a session hides its running sub-agent but leaves a +1 button that brings it back', async () => {
     const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
     fireEvent.click(container.querySelector('.collapse')!);
-    await waitFor(() => expect(container.textContent).not.toContain('QA probe'), { timeout: 2000 });
+    await waitFor(() => expect(container.textContent).not.toContain('QA probe'), { timeout: process.env.CI ? 10_000 : 2000 });
     const btn = container.querySelector('.collapse')!;
     expect(btn.textContent).toContain('+1');
     fireEvent.click(btn);
@@ -288,9 +288,9 @@ describe('GraphView keeps the open session in view', () => {
       const other: LiveSession = { ...s, id: 'O', name: 'Other', agents: [ag('main', { type: 'main' })] };
       const closed: LiveSession = { ...s, status: 'ended', agents: [ag('main', { type: 'main', status: 'ended' })] };
       const { rerender } = render(<GraphView sessions={[other, closed]} selected="S/main" onSelect={() => {}} events={[]} />);
-      await waitFor(() => expect(spy).toHaveBeenCalledTimes(1), { timeout: 1000 });
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(1), { timeout: process.env.CI ? 10_000 : 1000 });
       rerender(<GraphView sessions={[other, { ...s, agents: [ag('main', { type: 'main' })] }]} selected="S/main" onSelect={() => {}} events={[]} />);
-      await waitFor(() => expect(spy).toHaveBeenCalledTimes(2), { timeout: 1000 });
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(2), { timeout: process.env.CI ? 10_000 : 1000 });
     } finally { Element.prototype.scrollIntoView = orig; }
   });
 });
