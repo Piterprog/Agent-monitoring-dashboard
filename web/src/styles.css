@@ -359,7 +359,10 @@ body.dimmed main,body.dimmed header{filter:brightness(.6);transition:filter 2s e
 .tbl tr.mcpdet td{background:var(--panel2);white-space:normal;padding:12px 16px}
 .mcpd{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:16px}.mcpd i{display:block;font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color);margin-bottom:4px}
 .mcpd p{font-size:var(--fs-sm);line-height:var(--lh-text);color:var(--soft);max-width:90ch}.mcpd code,.skilldet code{font-family:var(--mono);font-size:var(--fs-xs);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px}
-button.chip{border:0;cursor:pointer;font:inherit;font-family:var(--mono);font-size:var(--fs-2xs)}button.chip.sel{outline:2px solid var(--brand)}
+button.chip{border:0;cursor:pointer;font:inherit;font-family:var(--mono);font-size:var(--fs-2xs)}
+/* the chosen chip: ring drawn inside, so a scrolling chip list (Extensions → skills) never clips it */
+button.chip.sel{outline:2px solid var(--brand);outline-offset:-2px;background:color-mix(in srgb,var(--brand) 14%,var(--panel2));color:var(--txt)}
+button.chip:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
 .skilldet{margin-top:10px;padding:10px 12px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)}.skilldet p{margin:4px 0;font-size:var(--fs-sm);line-height:var(--lh-text);max-width:90ch}.skilldet small{color:var(--mut);font-size:var(--fs-xs)}
 @media (max-width:1100px){.mcpd{grid-template-columns:1fr}}
 .tchips.full .tchip{max-width:none;white-space:normal;overflow-wrap:anywhere}
