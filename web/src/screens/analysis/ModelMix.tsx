@@ -28,7 +28,8 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
   // the burn chart starts at the first day with a weekly limit reading: no row of empty days before it
   const burnDays = r.days.filter(d => d.burnPct !== null);
   const n = burnDays.length, padL = 40, padR = 8;
-  const iw = W - padL - padR, slot = iw / Math.max(1, n), bw = Math.max(2, Math.min(28, slot - 6));
+  // a day is at most 80 px wide (room for its label): two days of history are two bars at the left, not two islands in a wide chart
+  const iw = W - padL - padR, slot = Math.min(80, iw / Math.max(1, n)), bw = Math.max(2, Math.min(28, slot - 6));
   const cx = (i: number) => padL + slot * i + slot / 2;
   const burnT = ticks(Math.max(0, ...burnDays.map(d => d.burnPct ?? 0)));
   const burnMax = burnT[burnT.length - 1] || 1;

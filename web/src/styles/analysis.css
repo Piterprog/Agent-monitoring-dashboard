@@ -178,3 +178,6 @@
 .cheaper{margin-left:8px;padding:0 6px;border-radius:999px;font-style:normal;font-size:var(--fs-2xs);font-weight:600;color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);white-space:nowrap}
 .wbars .wbar{fill:color-mix(in srgb,var(--run) 45%,var(--panel2))}.wbars .wbar.now{fill:var(--run)}
 .wbars text.bval{font-size:var(--fs-2xs);font-family:var(--mono);fill:var(--soft)}
+/* rows whose value is a phrase ("86% · 56 sessions", "260 failed of 9,261 · 2.8%"): the bar takes the room, the value its own width */
+.opuswork .abar,.acard[data-chart=friction] .abar{grid-template-columns:minmax(120px,260px) 1fr auto}
+.opuswork .abar .v,.acard[data-chart=friction] .abar .v{white-space:nowrap;text-align:right}
