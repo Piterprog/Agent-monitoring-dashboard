@@ -26,8 +26,8 @@ docker compose up -d --build                 # rebuild after code changes (UI an
 sh helper/bridge.sh                          # (re)start the chat bridge (refuses while a chat runs; --force); `sh helper/bridge.sh stop`
 node --test helper/test/helpers.test.mjs     # helper scripts (temp HOME each)
 sh helper/install.sh [--uninstall] [--yes]   # limits + live permission mode helpers
-cd server && npx vitest run                  # ~224 tests
-cd web && npx vitest run                     # ~193 tests
+cd server && npx vitest run                  # ~550 tests
+cd web && npx vitest run                     # ~870 tests
 cd server && npx tsc --noEmit -p . ; cd web && npx tsc --noEmit -p .
 ```
 
@@ -145,5 +145,6 @@ Live-state rules (`server/src/live/liveState.ts`):
 
 - Write tests first (TDD). Watch the new test fail, then pass. Run both suites before committing.
 - Rebuild Docker after every change and verify in the browser. Close the tabs you open.
-- Small commits, one verified step each; open a pull request against `main` (see CONTRIBUTING.md).
+- Small commits, one verified step each, as Conventional Commits (`feat:` / `fix:` start a release, others do not); open a pull request against `main` (see CONTRIBUTING.md).
+- Releases: release-please keeps a `chore: release X.Y.Z` PR open; merging it tags, releases and publishes the image (`.github/workflows/ci.yml`). Never tag by hand.
 - When testing chat or deletion, use throwaway sessions (Haiku, in `~/.agents-view/<dir>`) never your real work sessions. Remove them afterwards.
