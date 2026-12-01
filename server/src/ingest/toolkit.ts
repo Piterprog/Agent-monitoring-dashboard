@@ -104,7 +104,7 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
           if (h) instr.set(normServer(h), lines.slice(1).join(' ').replace(/\s+/g, ' ').trim().slice(0, 2000));
         }
         if (a.type === 'skill_listing' && typeof a.content === 'string') for (const line of a.content.split(/\\n|\n/)) {
-          const m = /^-\s+(.+?):\s(.+)$/.exec(line.trim()); if (m) skillInfo[m[1].replace(/\s+\([^)]*\)$/, '')] = m[2].slice(0, 300);
+          const m = /^-\s+(.+?):\s(.+)$/.exec(line.trim()); if (m) skillInfo[m[1].replace(/\s+\([^)]*\)$/, '')] = clipWords(m[2], 300);
         }
         if (a.type === 'mcp_instructions_delta') { parseList(a.addedNames).forEach(n => setStatus(normServer(n), 'connected', ts)); parseList(a.removedNames).forEach(n => setStatus(normServer(n), 'disconnected', ts)); }
         if (a.type === 'deferred_tools_delta' || a.type === 'deferred_tools_record') {
@@ -227,4 +227,11 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
     skillInfo,
     agentTypes: [...agents].sort(), effort: [...effort.entries()].sort((a, b) => b[1] - a[1]), speed: [...speed.entries()].sort((a, b) => b[1] - a[1]),
   };
+}
+
+/** at most `n` characters, cut at a word, with "…" when something was left out */
+export function clipWords(s: string, n: number): string {
+  if (s.length <= n) return s;
+  const cut = s.slice(0, n), sp = cut.lastIndexOf(' ');
+  return (sp > n * 0.6 ? cut.slice(0, sp) : cut).trimEnd() + '…';
 }

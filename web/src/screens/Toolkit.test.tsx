@@ -357,4 +357,13 @@ describe('Toolkit QA round 4', () => {
     await screen.findByText('Opus 5.5');
     expect(screen.getByRole('columnheader', { name: /Cost/ }).getAttribute('title')).toMatch(/API-equivalent/);
   });
+  it('hooks: durations read like time (909 ms, 24m), in columns that line up', async () => {
+    const t2 = { ...tk, hooks: [{ name: 'PreToolUse', n: 100, fail: 0, avgMs: 909 }, { name: 'SessionEnd', n: 1, fail: 1, avgMs: 1_447_469 }] };
+    const { container } = render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(t2)} loadAccount={vi.fn().mockResolvedValue(acct)} />);
+    await screen.findByText('PreToolUse');
+    const rows = [...container.querySelectorAll('.tk-hook')].map(r => [...r.querySelectorAll('span')].map(x => x.textContent));
+    expect(rows).toEqual([['PreToolUse', '100', '0', '909 ms'], ['SessionEnd', '1', '1', '24m']]);
+    expect(container.textContent).not.toMatch(/1447469ms/);
+  });
 });
+

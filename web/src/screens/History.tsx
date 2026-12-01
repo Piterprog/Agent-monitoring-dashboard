@@ -16,7 +16,7 @@ const DAY = 86_400_000;
 const LIMIT = 1000;
 const folderOf = (s: SessionSummary) => s.cwd.replace(/\/+$/, '') || s.cwd;
 const project = (s: SessionSummary) => folderOf(s).split('/').pop() || s.cwd || '—';
-/** search ignores case and Unicode form: macOS folder names are decomposed (NFD), what is typed is composed (NFC) */
+/** search ignores case and Unicode form: some file systems store names decomposed (NFD), what is typed is composed (NFC) */
 const norm = (x: string) => x.normalize('NFC').toLowerCase();
 /** a CSV text cell: a leading = + - @ would run as a formula in Excel / Sheets, so it is quoted away; CR counts as a line break */
 const csvText = (v: string | undefined) => { const t = /^[=+\-@\t\r]/.test(v ?? '') ? `'${v}` : v ?? ''; return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };

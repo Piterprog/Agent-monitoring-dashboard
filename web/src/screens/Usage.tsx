@@ -206,7 +206,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
               {limitRows(limits).map(row => <LimitsBar key={row.key} label={row.title} info={row.key === 'fiveHour' ? SESSION_INFO : undefined} window={row.window} forecast={row.forecast} lengthMs={row.lengthMs} week={row.week}
                 costUsd={showCost && (row.key === 'fiveHour' || row.key === 'sevenDay') ? r.windowCost?.[row.key] : undefined} />)}
               {limits.stale && <div className="sub">{limitsAge(limits.ts)}</div>}</>
-            : <div className="limhint"><div className="sub">Limits come from Claude Code itself (the same numbers as <code>/usage</code>). Run this once in a terminal on your Mac:</div>
+            : <div className="limhint"><div className="sub">Limits come from Claude Code itself (the same numbers as <code>/usage</code>). Run this once in a terminal on this computer:</div>
                 <div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div></div>}
           {showCost && <div className="lim" title={perToken ? 'A daily target for real spend (billed per token). Today is the sum of all sessions.' : 'A daily target in API-equivalent dollars — on a plan this is not a bill and does not change your limits.'}><span>My daily budget</span>
             {budget ? <div className={`lbar ${r.totals.today.costUsd > budget ? 'hot' : ''}`}><div style={{ width: `${Math.min(100, (r.totals.today.costUsd / budget) * 100)}%` }} /></div> : <div className="sub">not set</div>}

@@ -220,13 +220,13 @@ function DaySummaryTime({ on, at, save }: { on: boolean; at: string; save: (p: P
   );
 }
 
-/** Alerts with no dashboard tab open: the optional host notifier (native macOS / Linux notifications, nothing leaves the computer). */
+/** Alerts with no dashboard tab open: the optional host notifier (native desktop notifications, nothing leaves the computer). */
 function NotifierHint() {
   const cmd = useInstallCmd().replace('install.sh', 'notify.sh') + ' start';
   return (
     <>
       <details className="setmore"><summary>Alerts with the tab closed</summary>
-        <small>An optional helper shows the stuck / waiting alerts as native notifications on your Mac (or Linux). It only reads this dashboard on 127.0.0.1 and stays quiet while a dashboard tab is open.</small>
+        <small>An optional helper shows the stuck / waiting alerts as native desktop notifications. It only reads this dashboard on 127.0.0.1 and stays quiet while a dashboard tab is open.</small>
         <div className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy notifier command" /></div></details>
     </>
   );
@@ -300,8 +300,8 @@ function AddressSetting({ current, onSave }: { current: string | null; onSave: (
       {err && <small className="bad">{err}</small>}
       <details className="setmore"><summary>How to point the name to this computer</summary>
       {zeroSetup
-        ? <small>✓ No setup needed in Chrome, Edge and Firefox — every <code>*.localhost</code> name already points to this computer. Safari needs the hosts line below.</small>
-        : <small>Point the name to this computer once (asks for your Mac password):</small>}
+        ? <small>✓ No setup needed in Chrome, Edge and Firefox — every <code>*.localhost</code> name already points to this computer. If your browser does not open it, add the hosts line below.</small>
+        : <small>Point the name to this computer once (asks for your password: it uses sudo):</small>}
       <code className="cmd">{hostsLine}</code>
       <small>Many names at once (a wildcard like <code>*.test</code>)? Use a local DNS resolver: <code>brew install dnsmasq</code>, add <code>address=/.test/127.0.0.1</code>, then <code>sudo mkdir -p /etc/resolver && echo "nameserver 127.0.0.1" | sudo tee /etc/resolver/test</code>.</small>
       </details>
@@ -310,7 +310,7 @@ function AddressSetting({ current, onSave }: { current: string | null; onSave: (
         ? <small className="good">✓ Works — <a href={res.url} target="_blank" rel="noreferrer">{res.url}</a> opens this dashboard. Bookmark it.</small>
         : res.state === 'other'
           ? <small className="bad">✗ <code>{res.url}</code> answers, but it is a different program — pick another name or port.</small>
-          : <small className="bad">✗ <code>{res.url}</code> doesn't reach this dashboard yet. {zeroSetup ? 'Try Chrome/Firefox, or add the hosts line above (Safari).' : 'Run the hosts line above, then Check again.'} {current !== n ? 'Also press Save & check so the dashboard accepts the name.' : ''}</small>)}
+          : <small className="bad">✗ <code>{res.url}</code> doesn't reach this dashboard yet. {zeroSetup ? 'Try Chrome or Firefox, or add the hosts line above.' : 'Run the hosts line above, then Check again.'} {current !== n ? 'Also press Save & check so the dashboard accepts the name.' : ''}</small>)}
     </div>
   );
 }
@@ -333,9 +333,9 @@ function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
         ? silent
           ? `Stopped reporting · last report ${agoShort(Date.now() - last!)} — is Claude Code running? If it is, run the install command again.`
           : `Enabled · last report ${last ? agoShort(Date.now() - last) : 'not yet'}${h?.modes ? ' · receiving permission modes' : ''}`
-        : 'Not enabled. One command on your Mac adds both: your Current session / Current week limits and each session\'s permission mode (auto mode, accept edits, plan …) the moment it changes. It shows the exact settings.json change and asks first; your own statusline and hooks keep working.'}</small>
+        : 'Not enabled. One command on this computer adds both: your Current session / Current week limits and each session\'s permission mode (auto mode, accept edits, plan …) the moment it changes. It shows the exact settings.json change and asks first; your own statusline and hooks keep working.'}</small>
       {!on && <><div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div>
-        <small>Run it once in a terminal on your Mac. Limits then appear here within a minute of your next Claude Code message — the same numbers as <code>/usage</code>.</small></>}
+        <small>Run it once in a terminal on this computer. Limits then appear here within a minute of your next Claude Code message — the same numbers as <code>/usage</code>.</small></>}
       <details className="setmore" open={!on && undefined}><summary>{on ? 'Reinstall or uninstall' : 'Undo'}</summary>
         {on && <div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div>}
         <small>Undo any time: <code>{installCmd} --uninstall</code> · a backup of settings.json is made · the dashboard itself never writes to ~/.claude.</small></details></div>
@@ -358,5 +358,6 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
       {on && st?.checkedAt != null && <span className="sub">{st.error ? `Last check failed (${st.error}) · ${agoShort(Date.now() - st.checkedAt)}` : `Last checked ${agoShort(Date.now() - st.checkedAt)}`}</span>}
     </div>
     {on && st?.available && st.latest && <p className="sub upd-avail">Agent Monitor v{st.latest.version} is available — use the Update button at the top.</p>}
+    {on && st?.checkedAt != null && !st.error && !st.available && <p className="sub upd-ok">✓ You're on the latest version.</p>}
   </>);
 }

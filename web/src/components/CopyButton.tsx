@@ -7,7 +7,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   return (
     <button type="button" className={`btn tiny copy-${state}`} aria-label={label}
       onClick={() => { void copyText(text).then(ok => { setState(ok ? 'ok' : 'fail'); setTimeout(() => setState('idle'), 2500); }); }}>
-      {state === 'ok' ? '✓ Copied' : state === 'fail' ? 'Select it and press ⌘C' : '⧉ Copy'}
+      {state === 'ok' ? '✓ Copied' : state === 'fail' ? 'Select it and press Ctrl+C' : '⧉ Copy'}
     </button>
   );
 }

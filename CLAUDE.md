@@ -10,7 +10,7 @@ The product UI, code and comments are in **English**.
 shared/   TypeScript types shared by server and web (build: npm -w shared run build — server/web import dist/)
 server/   Fastify 5 + node:sqlite. Reads ~/.claude read-only, keeps its own SQLite in /data
 web/      React 19 + Vite 6 (the UI)
-helper/   Runs on the user's Mac, outside Docker:
+helper/   Runs on the host, outside Docker:
           bridge.mjs + bridge.sh   chat bridge, 127.0.0.1:7421, token in ~/.agents-view/bridge.token
           update.sh                 "Update now": clean main only → fast-forward to the newest vX.Y.Z tag → start.sh; lock + ~/.agents-view/update.json/log
           install.sh + av_install.py   adds the statusline helper + permission-mode hook to ~/.claude/settings.json (asks first)
@@ -134,9 +134,9 @@ Live-state rules (`server/src/live/liveState.ts`):
 - zsh globs `?` in URLs: quote curl URLs.
 - Claude Code writes the permission mode to the transcript only per turn. The hook makes it live within the next action; there is no instant source.
 - Esc goes through `web/src/escStack.ts` (`useEscape`): only the top layer closes (dialog → side panel → replay). Global shortcuts are off while an `aria-modal` dialog is open.
-- `body` has `overflow:clip`: otherwise focus or scrollIntoView scrolls the whole app up under the header. (There is no bottom Activity log any more: the side panel journal and ⌘K search cover it.)
+- `body` has `overflow:clip`: otherwise focus or scrollIntoView scrolls the whole app up under the header. (There is no bottom Activity log any more: the side panel journal and Ctrl K search cover it.)
 - Settings are shared by every open tab; a tab re-reads them on focus.
-- Whatever opens a session (attention panel, notification, ⌘K) switches the filter so its card is visible (`revealFilter`).
+- Whatever opens a session (attention panel, notification, Ctrl K) switches the filter so its card is visible (`revealFilter`).
 - Toolkit hooks count only runs (records with an exit code or duration); `hook_additional_context` / `hook_system_message` are hook output.
 - Re-parsed events update the stored row (`insertEvents` returns only new ones), so a `PARSER_VERSION` bump also fixes old data.
 - Registry names with `nameSource: derived` (e.g. `qa-chat-1e`) only stand in until the transcript names a session; a user-picked name always wins.

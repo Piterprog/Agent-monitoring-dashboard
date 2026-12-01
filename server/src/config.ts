@@ -33,7 +33,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     pollMs: Number(env.AV_POLL_MS || 1000),
     staleAfterMs: Number(env.AV_STALE_AFTER_MS || 600000),
     bridgeUrl: env.AV_BRIDGE_URL || 'http://127.0.0.1:7421',
-    /** where this project lives on the Mac (docker-compose passes $PWD) — for copy-paste commands */
+    /** where this project lives on the host (docker-compose passes $PWD) — for copy-paste commands */
     hostRepo: env.AV_HOST_REPO || '',
     hooksDir: env.AV_HOOKS_DIR || path.join(path.dirname(env.AV_LIMITS_FILE || path.join(home, '.agents-view', 'limits.json')), 'hooks'),
     statusDir: env.AV_STATUS_DIR || path.join(path.dirname(env.AV_LIMITS_FILE || path.join(home, '.agents-view', 'limits.json')), 'status'),

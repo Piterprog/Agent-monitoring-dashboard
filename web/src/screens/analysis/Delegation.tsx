@@ -24,7 +24,7 @@ export function DelegationCard({ r, busy, span = 6 }: { r: DelegationReport | nu
   const max = Math.max(1e-9, ...rows.map(x => x[measure]));
   const fmt = fmtOf(measure);
   return (
-    <ChartCard id="delegation" span={span} busy={busy} question="Which agents, skills and MCP servers actually do the work?" how={HOW[group]}
+    <ChartCard id="delegation" periodBound span={span} busy={busy} question="Which agents, skills and MCP servers actually do the work?" how={HOW[group]}
       tools={<Seg label="Group" value={group} options={GROUPS} onChange={setGroup} />}>
       <div className="dtools"><Seg label="Bar shows" value={measure} options={MEASURES} onChange={setMeasure} /></div>
       {!r ? <Empty>Loading…</Empty> : !rows.length ? <Empty>No {GROUPS.find(g => g.v === group)!.label.toLowerCase()} used in this period.</Empty> : (

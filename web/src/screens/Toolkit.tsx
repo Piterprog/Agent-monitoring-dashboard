@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ago, fmtDay, fmtWhen, tierName, usd } from '../format';
+import { ago, fmtDay, fmtWhen, tierName, usd, duration } from '../format';
 import { planDisplay, type PlanDisplay } from '../plan';
-import { STATUS_MEANING, humanTool, statusNote, summaryOf } from './mcpText';
+import { STATUS_MEANING, humanTool, statusNote, summaryOf, cleanMcpError } from './mcpText';
 import { useTick } from '../useTick';
 import { PLANS, detectPlan, type ModelAccess } from '@av/shared';
 import { prettySkill } from '../components/ToolChips';
@@ -88,7 +88,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
   const rows = tk.mcp.filter(m => f === 'all' || (f === 'problems' ? ['failed', 'needs auth'].includes(m.status) : f === 'configured' ? NOT_LOADED.includes(m.status) : m.status === f));
   const used = new Set(tk.skillsUsed.map(s => s.name));
   const hmax = Math.max(1, ...Object.values(ac.hourCounts));
-  const HB = ({ rows: r, fmt }: { rows: [string, number][]; fmt: (v: number) => string }) => { const mx = Math.max(1, ...r.map(x => x[1])); return <>{r.map(([t, v]) => <div key={t} className="hb"><span className="t" title={t}>{t}</span><div className="b"><div style={{ width: `${(v / mx) * 100}%` }} /></div><span className="v mono">{fmt(v)}</span></div>)}</>; };
+  const HB = ({ rows: r, fmt }: { rows: [string, number][]; fmt: (v: number) => string }) => { const mx = Math.max(1, ...r.map(x => x[1])); return <>{r.map(([t, v]) => <div key={t} className="hb"><span className="t" title={t}><span className="tn">{t}</span></span><div className="b"><div style={{ width: `${(v / mx) * 100}%` }} /></div><span className="v mono">{fmt(v)}</span></div>)}</>; };
   return (
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub">plan, models, MCP servers, skills, plugins, hooks & agents your Claude Code sessions use · last 30 days · <span className={`nowrap${now - updated < 2500 ? ' fresh' : ''}`}>updated {ago(now - updated)} ago</span>{err && <span className="tk-stale"> · refresh failed ({err}) — showing the last scan <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}</div></div></div>
@@ -136,7 +136,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
         <div className="card" style={{ gridColumn: 'span 7' }}><h4>All available skills <small>highlighted = used</small></h4><div className="chips skillcloud">{tk.skillsAvailable.map(n => <button key={n} className={`chip ${used.has(n) ? 'used' : ''} ${skill === n ? 'sel' : ''}`} onClick={() => setSkill(skill === n ? null : n)}>{prettySkill(n)}</button>)}</div>
           {skill && <div className="skilldet"><b>{prettySkill(skill)}</b><p>{tk.skillInfo?.[skill] ?? 'No description recorded.'}</p><small>How to use: type <code>/{skill}</code> in Claude Code, or just describe the task — Claude loads the skill when it fits.{used.has(skill) ? ` Used ${tk.skillsUsed.find(x => x.name === skill)?.n ?? 0}× in 30 days.` : ' Not used in the last 30 days.'}</small></div>}<div></div></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Plugins <small>{plugOn} enabled · {tk.plugins.length} installed</small></h4>{tk.plugins.map(p => <div key={p.name} className={`hb tk-plug${p.enabled === false ? ' tk-off' : ''}`}><span className="t">{p.name.split('@')[0]} <span className="sub">@{p.name.split('@')[1] ?? ''}</span>{p.enabled === false && <span className="tk-tag" title="Installed but turned off in settings.json (enabledPlugins)">off</span>}</span><span className="v mono">{p.version ?? ''}</span></div>)}</div>
-        <div className="card" style={{ gridColumn: 'span 4' }}><h4>Hooks <small>runs · failures · avg · 30 days</small></h4>{tk.hooks.length ? tk.hooks.map(h => <div key={h.name} className="hb tk-hook"><span className="t mono">{h.name}</span><span className="v mono">{h.n}</span><span className="v mono" style={{ color: h.fail ? 'var(--err)' : 'var(--dim)' }}>{h.fail}</span><span className="v mono">{h.avgMs}ms</span></div>) : <div className="sub">No hook runs recorded</div>}
+        <div className="card" style={{ gridColumn: 'span 4' }}><h4>Hooks <small>runs · failures · avg · 30 days</small></h4>{tk.hooks.length ? tk.hooks.map(h => <div key={h.name} className="hb tk-hook"><span className="t mono">{h.name}</span><span className="v mono">{h.n}</span><span className="v mono" style={{ color: h.fail ? 'var(--err)' : 'var(--dim)' }}>{h.fail}</span><span className="v mono">{h.avgMs < 1000 ? `${Math.round(h.avgMs)} ms` : duration(h.avgMs)}</span></div>) : <div className="sub">No hook runs recorded</div>}
           <div className="sub tk-note">Claude Code records only SessionStart hook runs in transcripts (plus errors from other hooks).{silentHooks.length > 0 && <> Also set up — they run, but their runs are not recorded: <span className="mono">{silentHooks.join(', ')}</span></>}</div></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Agent types available</h4>{tk.agentTypes.length ? <div className="chips">{tk.agentTypes.map(n => <span key={n} className="chip">{n}</span>)}</div> : <div className="sub">No agent types recorded in 30 days</div>}</div>
       </div>
@@ -164,9 +164,9 @@ function McpDetail({ m, onOpenSession }: { m: McpRow; onOpenSession?: (id: strin
       : m.status === 'available'
         ? [<>{statusNote('available', m.source)}</>, isConnector ? <>Once connected, ask Claude to use it in plain words.</> : <>For a plugin server: run <code>/mcp</code> in Claude Code, pick <b>{pretty(m.name)}</b>, choose <b>Authenticate</b> — or disable the plugin.</>]
       : m.status === 'failed'
-        ? [<>It failed to start {m.statusAt ? agoTs(m.statusAt) : 'in the last session'}{m.statusError ? <>: <code className="tk-err">{m.statusError}</code></> : '.'}</>, <>Run <code>/mcp</code> in Claude Code to see the error and reconnect.</>, <>Check the server's command / URL in your MCP config.</>]
+        ? [<>It failed to start {m.statusAt ? agoTs(m.statusAt) : 'in the last session'}{m.statusError ? <>: <code className="tk-err">{cleanMcpError(m.statusError)}</code></> : '.'}</>, <>Run <code>/mcp</code> in Claude Code to see the error and reconnect.</>, <>Check the server's command / URL in your MCP config.</>]
         : m.statusError
-          ? [<>It failed to start {m.statusAt ? agoTs(m.statusAt) : 'in an older session'} and later sessions did not load it.</>, <>Last error: <code className="tk-err">{m.statusError}</code></>, <>If you still need it, run <code>/mcp</code> in Claude Code to check it — otherwise remove it or the plugin that adds it.</>]
+          ? [<>It failed to start {m.statusAt ? agoTs(m.statusAt) : 'in an older session'} and later sessions did not load it.</>, <>Last error: <code className="tk-err">{cleanMcpError(m.statusError)}</code></>, <>If you still need it, run <code>/mcp</code> in Claude Code to check it — otherwise remove it or the plugin that adds it.</>]
           : [<>Configured but not loaded in recent sessions.</>, <>Run <code>/mcp</code> in Claude Code to check it.</>];
   return (
     <div className="mcpd">
@@ -186,7 +186,7 @@ function McpDetail({ m, onOpenSession }: { m: McpRow; onOpenSession?: (id: strin
             <span className="tk-proj">{x.project ?? 'unknown folder'}</span> <span className="sub mono">{agoTs(x.at)}</span>
             {onOpenSession ? <button className="linkbtn" aria-label={`Open session ${x.sessionId.slice(0, 8)}`} onClick={() => onOpenSession(x.sessionId)}>Open</button> : null}
             <code className="tk-resume">claude --resume {x.sessionId}</code>
-            {x.error && x.error !== m.statusError ? <code className="tk-err">{x.error}</code> : null}</li>)}</ul></div>}
+            {x.error && x.error !== m.statusError ? <code className="tk-err">{cleanMcpError(x.error)}</code> : null}</li>)}</ul></div>}
       </section>
     </div>
   );

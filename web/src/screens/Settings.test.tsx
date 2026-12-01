@@ -325,7 +325,7 @@ describe('Settings: keyboard shortcuts', () => {
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: 'Keyboard shortcuts' }));
     const pane = document.querySelector('#set-keys')!;
     expect(pane.textContent).toContain('Command palette');
-    expect([...pane.querySelectorAll('kbd')].map(k => k.textContent)).toContain('⌘K');
+    expect([...pane.querySelectorAll('kbd')].map(k => k.textContent)).toContain('Ctrl K');
   });
 
 });
@@ -361,6 +361,10 @@ describe('Settings → About', () => {
   it('a failed check says so', () => {
     open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), error: 'GitHub answered 403' });
     expect(screen.getByText(/Last check failed/)).toBeInTheDocument();
+  });
+  it('a check that found nothing newer says you are up to date', () => {
+    open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now() - 60_000, available: false, latest: { version: '0.1.2', notes: '', url: 'u', publishedAt: '' } });
+    expect(screen.getByText(/You're on the latest version/)).toBeInTheDocument();
   });
   it('an available update is named, with its version', () => {
     open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), available: true, latest: { version: '0.2.0', notes: '', url: 'u', publishedAt: '' } });
