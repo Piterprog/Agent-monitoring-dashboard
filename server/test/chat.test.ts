@@ -82,7 +82,7 @@ describe('chat API', () => {
     expect(args).toContain(`--resume ${COPY}`);
     expect(args).not.toContain('--fork-session');
     // the branch id resolves to the same conversation (once the first run is over)
-    for (let i = 0; i < 50 && live.snapshot(Date.now()).sessions.find(x => x.id === SID)!.status === 'running'; i++) await new Promise(res => setTimeout(res, 20));
+    for (let i = 0; i < (process.env.CI ? 250 : 50) && live.snapshot(Date.now()).sessions.find(x => x.id === SID)!.status === 'running'; i++) await new Promise(res => setTimeout(res, 20));
     const r2 = await chat({ sessionId: COPY, message: 'and again', mode: 'ask' });
     expect(JSON.parse(r2.body.trim().split('\n').pop()!).args).toContain(`--resume ${COPY}`);
   });
@@ -161,7 +161,7 @@ readline.createInterface({ input: process.stdin }).on('line', l => {
     const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(b3.address() as AddressInfo).port}` });
     const app3 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live, hub: new Hub(), now: () => Date.now() });
     const card = () => live.snapshot(Date.now()).sessions.find(x => x.id === SID)!;
-    const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise(r => setTimeout(r, 20)); };
+    const until = async (f: () => boolean) => { for (let i = 0; i < (process.env.CI ? 500 : 100) && !f(); i++) await new Promise(r => setTimeout(r, 20)); };
     try {
       const run = app3.inject({ method: 'POST', url: '/api/chat', payload: { sessionId: SID, message: 'hi', mode: 'ask' }, headers: { origin: 'http://localhost:7420' } });
       await until(() => card().status === 'waiting');

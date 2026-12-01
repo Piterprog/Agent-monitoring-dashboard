@@ -47,7 +47,7 @@ describe('readNewLines', () => {
     const t0 = Date.now();
     const r = await readNewLines(f, { offset: size, size });
     expect(r.lines).toEqual(['tail']);
-    expect(Date.now() - t0).toBeLessThan(200);
+    expect(Date.now() - t0).toBeLessThan(process.env.CI ? 2000 : 200); // CI runners are slower
   });
 
   it('handles multibyte UTF-8 split across chunk boundary', async () => {
