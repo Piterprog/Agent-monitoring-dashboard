@@ -75,7 +75,7 @@ export function updateBlocker(repo) {
 /** run helper/update.sh on its own: it restarts this bridge (start.sh), so it must not be our child */
 function spawnUpdate(repo) {
   fs.mkdirSync(DIR, { recursive: true });
-  const log = fs.openSync(path.join(DIR, 'update.log'), 'a');
+  const log = fs.openSync(path.join(DIR, 'update.log'), 'w'); // one run per log: the dashboard shows it as the console
   spawn('sh', [path.join(repo, 'helper', 'update.sh')], { cwd: repo, detached: true, stdio: ['ignore', log, log] }).unref();
 }
 

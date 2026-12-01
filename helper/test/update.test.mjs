@@ -41,6 +41,10 @@ test('update.sh: a clean main pulls, runs start.sh without the helper prompt, an
   assert.match(fs.readFileSync(path.join(local, 'started.txt'), 'utf8'), /start\.sh ran --no-helpers/);
   assert.equal(state(home).state, 'ok');
   assert.equal(state(home).version, '0.2.0');
+  assert.equal(state(home).step, 4);
+  assert.equal(state(home).total, 4);
+  // the console shows each step as it starts
+  assert.match(r.stdout, /▸ Checking[\s\S]*▸ Downloading[\s\S]*▸ Building and restarting[\s\S]*✓ Installed v0\.2\.0/);
 });
 
 test('update.sh: another branch or local changes → nothing is touched, the reason is recorded', () => {
@@ -49,6 +53,7 @@ test('update.sh: another branch or local changes → nothing is touched, the rea
   assert.notEqual(runUpdate(a.local, a.home).status, 0);
   assert.equal(state(a.home).state, 'failed');
   assert.match(state(a.home).message, /branch feat\/x/);
+  assert.equal(state(a.home).step, 1);
   assert.equal(fs.existsSync(path.join(a.local, 'started.txt')), false);
 
   const b = repos();
