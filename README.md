@@ -23,7 +23,7 @@
 Agent Monitor shows every Claude Code session on your computer, the agents and sub-agents each one starts, what each
 of them is doing right now and which session is **waiting for you** — with tokens and plan limits — on a screen you
 can leave open on a second monitor. You can also answer a session from the dashboard. Everything runs in Docker on
-**http://localhost:7420**; nothing is sent anywhere.
+**http://localhost:7420**; nothing is sent anywhere unless you turn on the optional update check.
 
 ## Features
 
@@ -38,6 +38,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - 🔎 **Search everything** — `⌘K` / `Ctrl K` jumps to any session, agent or line of any conversation.
 - 🖥 **Installable app** — its own window with a Dock icon, light and dim themes, kiosk mode, keyboard shortcuts.
 - 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only, secrets redacted before anything is stored.
+- ⬆️ **Updates in one click** — opt-in check for new releases, release notes, and **Update now** with live progress (Settings → About shows your version).
 - 🐳 **One command** — `sh start.sh` builds and starts it; prebuilt images for amd64 and arm64 on ghcr.io.
 
 ## Quick start
@@ -117,6 +118,14 @@ pattern — shortened), the start of your prompts (200 chars), sub-agent tasks, 
 token usage and cost. Before anything is stored, secrets are **redacted**: `Authorization` / `Cookie` / API-key
 headers, passwords in URLs and command lines, `KEY=` / `TOKEN=` / `SECRET=` / `PASSWORD=` values, known token
 formats (`sk-…`, `ghp_…`, `xox…-`, `AKIA…`) and long random strings. URL query strings are dropped.
+
+**Optional, off by default — the update check.** Settings → About (or the first-start screen) can turn on a check for
+new Agent Monitor releases: one request a day to `api.github.com` for the latest release, with a generic user agent and
+nothing about you or your sessions. When a newer version exists, an **Update** button in the header shows its notes and
+the command that updates this install. With the chat bridge running, **Update now** does it for you: the bridge runs
+`helper/update.sh`, which works only on a clean `main` (no local changes), fast-forwards it to the newest release tag,
+rebuilds with `sh start.sh` and shows its progress and console in the dialog. Settings → About always shows the
+installed version.
 
 **Local only:** the port is published on `127.0.0.1` only. The server also rejects requests whose `Host` or
 `Origin` is not local (protection against DNS rebinding and cross-site requests). Settings → **Open it by name**

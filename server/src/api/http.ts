@@ -1,3 +1,4 @@
+import type { UpdateStatus } from '@av/shared';
 import { readCcStats, parsePeriod } from './ccStats.js';
 import { registerChat } from './chat.js';
 import { registerSearch } from '../search/routes.js';
@@ -22,10 +23,14 @@ import { currentIngestStatus } from '../ingest/ingestStats.js';
 import { isSyntheticPrompt } from '../ingest/transcript.js';
 import { DayError, dayReport } from './day.js';
 import { swrCache } from './swrCache.js';
+import rateLimit from '@fastify/rate-limit';
+import { appVersion, createUpdateChecker, type UpdateChecker } from '../update/updateCheck.js';
 
 export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void;
   /** scan the toolkit once at start-up, so the first visit to Extensions does not wait for it (the real server only) */
-  warmToolkit?: boolean }
+  warmToolkit?: boolean;
+  /** the opt-in GitHub release check (index.ts); without one /api/update answers "off" */
+  update?: UpdateChecker }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 const KINDS = new Set<EventKind>(['prompt', 'tool_call', 'agent_spawn', 'agent_done', 'permission_wait', 'narration', 'tool_result', 'permission_denied', 'agent_result', 'compact']);
@@ -64,6 +69,8 @@ function validSettings(b: any): Partial<Settings> | string {
   if ('dailyBudgetUsd' in b) { if (b.dailyBudgetUsd !== null && (typeof b.dailyBudgetUsd !== 'number' || b.dailyBudgetUsd < 0)) return 'bad dailyBudgetUsd'; out.dailyBudgetUsd = b.dailyBudgetUsd; }
   // API-equivalent $ on a plan (an API key always shows its real spend)
   if ('showCost' in b) { if (typeof b.showCost !== 'boolean') return 'showCost must be boolean'; out.showCost = b.showCost; }
+  // the opt-in GitHub release check
+  if ('checkUpdates' in b) { if (typeof b.checkUpdates !== 'boolean') return 'checkUpdates must be boolean'; out.checkUpdates = b.checkUpdates; }
   // the evening day summary: a switch and a local 24-hour time
   if ('notifyDaySummary' in b) { if (typeof b.notifyDaySummary !== 'boolean') return 'notifyDaySummary must be boolean'; out.notifyDaySummary = b.notifyDaySummary; }
   if ('daySummaryAt' in b) { if (typeof b.daySummaryAt !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.daySummaryAt)) return 'daySummaryAt must be a 24-hour time HH:MM'; out.daySummaryAt = b.daySummaryAt; }
@@ -85,6 +92,8 @@ const num = (v: unknown) => (v === undefined || v === '' ? undefined : Number(v)
 export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyInstance> {
   const { repo, live, hub } = deps;
   const now = deps.now ?? Date.now;
+  const update = deps.update ?? createUpdateChecker({ fetch: () => Promise.reject(new Error('no update checker')), now, installed: appVersion(),
+    command: updateCommand(cfg.hostRepo), enabled: () => false });
   const app = Fastify({ logger: false });
   const fixed = new Set([...LOCAL_HOSTS, ...(process.env.AV_ALLOWED_HOSTS ?? '').split(',').filter(Boolean)]);
   let custom = repo.getSettings().customHost;
@@ -150,6 +159,8 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     custom = s.customHost;
     if ('alertStuckMin' in v || 'alertWaitMin' in v) { alertCfg(s); deps.onChange?.(); }
     if (v.retentionDays && v.retentionDays < before) purgeExpired(repo, now());
+    // turned the update check on: ask GitHub now, not tomorrow
+    if (v.checkUpdates && !cur.checkUpdates) void update.check();
     return s;
   });
 
@@ -186,12 +197,36 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const seen = (p: string) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } };
     const helpers = { limits: seen(cfg.limitsFile), modes: seen(cfg.modesDir) };
     // a command that works from any folder: the project's full path on the Mac, quoted when it has spaces
-    const repo = cfg.hostRepo.replace(/\/+$/, '');
-    const script = repo ? `${repo}/helper/install.sh` : 'helper/install.sh';
-    const installCmd = `sh ${/[\s'"$`\\]/.test(script) ? `'${script.replace(/'/g, `'\\''`)}'` : script}`;
+    const repo = trimSlashes(cfg.hostRepo);
+    const installCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/install.sh` : 'helper/install.sh')}`;
     // what the ingester could not read (a newer transcript format?) and the first-index progress bar
     const { ingest, index } = currentIngestStatus();
-    return { claudeDirOk: ok, claudeDir: cfg.claudeDir, instance, helpers, installCmd, ingest, index, schemaVersion: schemaVersion(deps.repo.raw), ...(probe ? { probe } : {}) };
+    return { claudeDirOk: ok, claudeDir: cfg.claudeDir, version: appVersion(), instance, helpers, installCmd, ingest, index, schemaVersion: schemaVersion(deps.repo.raw), ...(probe ? { probe } : {}) };
+  });
+
+  // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on
+  // the update routes read host files and can start a rebuild: limit them (a page polls status and console once a second)
+  await app.register(rateLimit, { global: false });
+  const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
+  app.get('/api/update', perMinute(300), async () => ({ ...update.status(), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
+  // the console of the running / last update: the last 300 lines of update.log, without terminal colour codes
+  app.get('/api/update/log', perMinute(300), async () => ({ lines: tailLines(path.join(path.dirname(cfg.limitsFile), 'update.log'), 300) }));
+  // "Update now": the host bridge runs helper/update.sh (clean main only); the browser never reaches the bridge itself
+  app.post('/api/update/run', perMinute(10), async (_req, reply) => {
+    let token = '';
+    try { token = fs.readFileSync(cfg.bridgeTokenFile, 'utf8').trim(); } catch { /* no bridge set up */ }
+    const noBridge = 'The chat bridge is not running — start it with sh helper/bridge.sh, or run the command below in a terminal';
+    if (!token) return reply.code(503).send({ error: noBridge });
+    try {
+      const r = await fetch(cfg.bridgeUrl + '/update', { method: 'POST', headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+      const body = await r.json().catch(() => ({})) as { error?: string; started?: boolean };
+      if (r.status === 404) return reply.code(503).send({ error: 'The chat bridge is too old for one-click updates — run the command below once' });
+      return reply.code(r.status).send(r.ok ? { started: true } : { error: body.error ?? `bridge answered ${r.status}` });
+    } catch { return reply.code(503).send({ error: noBridge }); }
+  });
+  app.post('/api/update/check', perMinute(10), async (_req, reply) => {
+    if (!repo.getSettings().checkUpdates) return reply.code(409).send({ error: 'update check is off' });
+    return update.check();
   });
 
   // the day summary (History → Today, the evening notification): one local calendar day, read-only
@@ -317,4 +352,46 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     });
   }
   return app;
+}
+
+/** a path for a shell command: quoted when it has spaces or shell characters */
+export function shellQuotePath(p: string): string {
+  return /[\s'"$`\\]/.test(p) ? `'${p.replace(/'/g, `'\\''`)}'` : p;
+}
+
+/** the command that updates an install made with git clone + start.sh, run from any folder */
+export function updateCommand(hostRepo: string): string {
+  const repo = trimSlashes(hostRepo);
+  return repo ? `cd ${shellQuotePath(repo)} && git pull && sh start.sh` : 'git pull && sh start.sh';
+}
+
+/** ~/.agents-view/update.json from helper/update.sh, checked field by field (it is a file on the host) */
+export function readLastRun(file: string): UpdateStatus['lastRun'] {
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+    if (j.state !== 'running' && j.state !== 'ok' && j.state !== 'failed') return null;
+    const n = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 20 ? v as number : 0);
+    return { state: j.state, at: Number(j.at) || 0, message: String(j.message ?? '').slice(0, 200), version: String(j.version ?? '').slice(0, 40), step: n(j.step), total: n(j.total) };
+  } catch { return null; }
+}
+
+/** the last `n` lines of a log on the host (at most the last 256 KB are read), ANSI escapes removed */
+export function tailLines(file: string, n: number): string[] {
+  try {
+    const st = fs.statSync(file), len = Math.min(st.size, 256 * 1024);
+    const fd = fs.openSync(file, 'r');
+    try {
+      const buf = Buffer.alloc(len); fs.readSync(fd, buf, 0, len, st.size - len);
+      // eslint-disable-next-line no-control-regex
+      const lines = buf.toString('utf8').replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '').split(/\r?\n|\r/).filter(l => l.trim() !== '');
+      return lines.slice(-n).map(l => l.slice(0, 400));
+    } finally { fs.closeSync(fd); }
+  } catch { return []; }
+}
+
+/** a path without its trailing slashes (a loop, not a regular expression: no backtracking on long inputs) */
+export function trimSlashes(p: string): string {
+  let end = p.length;
+  while (end > 0 && p[end - 1] === '/') end--;
+  return p.slice(0, end);
 }

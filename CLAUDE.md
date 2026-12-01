@@ -12,6 +12,7 @@ server/   Fastify 5 + node:sqlite. Reads ~/.claude read-only, keeps its own SQLi
 web/      React 19 + Vite 6 (the UI)
 helper/   Runs on the user's Mac, outside Docker:
           bridge.mjs + bridge.sh   chat bridge, 127.0.0.1:7421, token in ~/.agents-view/bridge.token
+          update.sh                 "Update now": clean main only → fast-forward to the newest vX.Y.Z tag → start.sh; lock + ~/.agents-view/update.json/log
           install.sh + av_install.py   adds the statusline helper + permission-mode hook to ~/.claude/settings.json (asks first)
           agents-view-hook.sh       hook: writes ~/.agents-view/modes/<session>.json
           agents-view-statusline.sh statusline: writes ~/.agents-view/limits.json
@@ -40,6 +41,7 @@ After a change to `shared/src/types.ts`, run `npm -w shared run build` before ty
 - **Redact secrets before storing** (`server/src/ingest/redact.ts`). Readable resource names, such as `gke_acme-prod_us-east1_…`, are kept.
 - **Never read or store** email, org ids, tokens, env or headers from Claude files. `jobs.ts` whitelists fields and never reads `providerEnv` or `output`. `~/.claude.json` is read through a sanitized extract.
 - **The chat never offers `bypassPermissions`.** Bridge modes are `ask→manual`, `edits→acceptEdits`, `auto`, `plan`. Approvals go through `--permission-prompt-tool stdio` (control_request `can_use_tool`), shown as Allow / Deny in the UI.
+- **No outbound requests, except one the user opts into.** The only request that leaves the machine is the update check (`server/src/update/updateCheck.ts`): `settings.checkUpdates`, off by default, one GET a day to GitHub's `releases/latest`, generic User-Agent, no user data. Do not add others.
 - **The browser can never reach the bridge.** It refuses any request with an Origin header and requires a bearer token; the server proxies.
 - Never approve OS or browser permission prompts for the user. `install.sh` must show the diff and ask; `--yes` is for scripts and tests only.
 
@@ -119,6 +121,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - filters and search; a hint when short sessions are hidden;
   - multi-select with a floating bottom bar to remove from the dashboard (confirm, errors shown);
   - replay of a session.
+- **Updates:** Settings → About shows the version; the opt-in check (`server/src/update/updateCheck.ts`) shows an Update button and dialog (release notes, Update now via the bridge's `POST /update` with progress and console from `/api/update` + `/api/update/log`, or the copy command).
 - **Settings:** name, retention and storage info, notifications, "Open it by name" (`agents.localhost` with a live check), helpers status, daily budget.
 - **Header:** tabs, theme button (moon / sun, also `T`), a "needs input / completed" chip with an attention panel, KPIs, name. A Reconnecting badge shows only when the connection drops.
 

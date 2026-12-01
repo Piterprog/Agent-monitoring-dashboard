@@ -171,4 +171,24 @@ describe('left rail: project link', () => {
     expect(a.getAttribute('aria-label')).toBe('Agent Monitor on GitHub');
     expect(a.querySelector('svg')).not.toBeNull();
   });
+  it('an Update button shows only when a newer release is offered, and opens the dialog', () => {
+    const onOpen = vi.fn();
+    const props = { tab: 'graph' as const, onTab: () => {}, snap: null, settings: { theme: 'light' } as never, onTheme: () => {}, plan: null, onNeedsYou: () => {}, connected: true, onSettings: () => {}, attention: [], attnOpen: false };
+    const { rerender } = render(<Header {...props} />);
+    expect(screen.queryByRole('button', { name: /Update to/ })).toBeNull();
+    rerender(<Header {...props} update={{ version: '0.2.0', onOpen }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update to v0.2.0' }));
+    expect(onOpen).toHaveBeenCalled();
+  });
+  it('the Agents button in the rail always opens the Working filter (also when Agents is already open)', () => {
+    const onTab = vi.fn(), onAgents = vi.fn();
+    const props = { tab: 'graph' as const, onTab, snap: null, settings: { theme: 'light' } as never, onTheme: () => {}, plan: null, onNeedsYou: () => {}, connected: true, onSettings: () => {}, attention: [], attnOpen: false, onAgents };
+    const { container } = render(<Header {...props} />);
+    fireEvent.click(container.querySelector('button[data-label="Agents"]')!);
+    expect(onAgents).toHaveBeenCalledTimes(1);
+    fireEvent.click(container.querySelector('button[data-label="Usage"]')!);
+    expect(onTab).toHaveBeenCalledWith('usage');
+    expect(onAgents).toHaveBeenCalledTimes(1);
+  });
 });
+

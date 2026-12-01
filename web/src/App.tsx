@@ -25,6 +25,8 @@ import { AttentionPanel, attKey } from './components/AttentionPanel';
 import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
+import { UpdateDialog } from './components/UpdateDialog';
+import { clearUpdateStarted, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, useUpdate, useUpdateProgress } from './update';
 
 export function applyTheme(t: 'light' | 'dim') {
   const el = document.documentElement;
@@ -58,6 +60,24 @@ export default function App() {
   const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
   const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
   const [help, setHelp] = useState(false);
+  // the opt-in update check: the header button and its dialog ("Later" is remembered per browser, per version)
+  const upd = useUpdate(api);
+  const [skipped, setSkipped] = useState<string | null>(() => skippedVersion());
+  const [showUpdate, setShowUpdate] = useState(false);
+  // the release the dialog was opened for: it stays even if the check is turned off mid-update
+  const [updSnap, setUpdSnap] = useState<typeof upd.status>(null);
+  const dlgStatus = upd.status?.latest ? upd.status : updSnap;
+  const checkOn = !!settings?.checkUpdates;
+  // after "Update now": once the restarted dashboard reports how update.sh ended, say so once
+  const [updNote, setUpdNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [updStarted, setUpdStarted] = useState<number | null>(() => updateStartedAt());
+  const progress = useUpdateProgress(api, updStarted);
+  // the dialog shows the result itself; the corner note is for a page that was reloaded or had the dialog closed
+  useEffect(() => { if (showUpdate) return; const o = updateOutcome(updateStartedAt(), upd.status?.lastRun ?? null); if (o) { setUpdNote(o); clearUpdateStarted(); } }, [upd.status, showUpdate]);
+  // while an update runs the server restarts: ask often so the result shows soon after
+  useEffect(() => { if (updateStartedAt() === null) return; const t = setInterval(upd.refresh, 5000); return () => clearInterval(t); }, [upd.refresh, upd.status]);
+  // the server checks when the switch turns on: ask again shortly after
+  useEffect(() => { upd.refresh(); if (!checkOn) return; const t = setTimeout(upd.refresh, 3000); return () => clearTimeout(t); }, [checkOn, upd.refresh]);
   const [palette, setPalette] = useState(false);
   const [kiosk, setKiosk] = useState(false);
   const [health, setHealth] = useState<{ claudeDirOk: boolean; claudeDir: string } | null>(null);
@@ -187,7 +207,7 @@ export default function App() {
   if (profile === undefined || !settings) return <div className="view-empty">Loading…</div>;
   // no subscription: $ is real spend — never assumed while the account is unknown
   const perToken = planDisplay(settings, detected).perToken;
-  if (intro) return <Onboarding api={api} detected={detected} onCancel={closeIntro} initial={profile ? { name: profile.name, retentionDays: settings.retentionDays, plan: { plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd } } : undefined} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); closeIntro(); }} />;
+  if (intro) return <Onboarding api={api} detected={detected} onCancel={closeIntro} initial={profile ? { name: profile.name, retentionDays: settings.retentionDays, plan: { plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd }, checkUpdates: settings.checkUpdates } : undefined} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); closeIntro(); }} />;
   if (!profile) return <Onboarding api={api} detected={detected} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); }} />;
 
   const needsYou = () => attnOpen ? void window.dispatchEvent(new Event('av:attn-close')) : setAttnOpen(o => {
@@ -199,6 +219,8 @@ export default function App() {
   return (
     <>
       <Header greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('limits')}
+        update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => { setUpdSnap(upd.status); setShowUpdate(true); } } : undefined}
+        onAgents={() => { goTab('graph'); if (settings.sessionFilter !== 'work') void patch({ sessionFilter: 'work' }); }}
         onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
@@ -219,7 +241,11 @@ export default function App() {
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
       </div>
       {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} focus={settingsFocus} onClose={() => setShowSettings(false)}
-        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} />}
+        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={upd} />}
+      {showUpdate && dlgStatus?.latest && <UpdateDialog status={dlgStatus} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(dlgStatus.latest!.version); setSkipped(dlgStatus.latest!.version); setShowUpdate(false); }}
+        onUpdateNow={async () => { await api.runUpdate(); const t = Date.now() - 2000; markUpdateStarted(t); setUpdStarted(t); }}
+        progress={progress} onReload={() => { clearUpdateStarted(); location.reload(); }} />}
+      {updNote && <div className={`updnote ${updNote.ok ? 'ok' : 'fail'}`} role="status"><span>{updNote.text}</span><button className="limwarn-x" aria-label="Dismiss" onClick={() => setUpdNote(null)}>✕</button></div>}
     </>
   );
 }

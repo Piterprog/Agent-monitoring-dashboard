@@ -359,7 +359,10 @@ body.dimmed main,body.dimmed header{filter:brightness(.6);transition:filter 2s e
 .tbl tr.mcpdet td{background:var(--panel2);white-space:normal;padding:12px 16px}
 .mcpd{display:grid;grid-template-columns:1fr 1.2fr 1fr;gap:16px}.mcpd i{display:block;font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color);margin-bottom:4px}
 .mcpd p{font-size:var(--fs-sm);line-height:var(--lh-text);color:var(--soft);max-width:90ch}.mcpd code,.skilldet code{font-family:var(--mono);font-size:var(--fs-xs);background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 4px}
-button.chip{border:0;cursor:pointer;font:inherit;font-family:var(--mono);font-size:var(--fs-2xs)}button.chip.sel{outline:2px solid var(--brand)}
+button.chip{border:0;cursor:pointer;font:inherit;font-family:var(--mono);font-size:var(--fs-2xs)}
+/* the chosen chip: ring drawn inside, so a scrolling chip list (Extensions → skills) never clips it */
+button.chip.sel{outline:2px solid var(--brand);outline-offset:-2px;background:color-mix(in srgb,var(--brand) 14%,var(--panel2));color:var(--txt)}
+button.chip:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
 .skilldet{margin-top:10px;padding:10px 12px;border-radius:9px;background:var(--panel2);border:1px solid var(--line)}.skilldet p{margin:4px 0;font-size:var(--fs-sm);line-height:var(--lh-text);max-width:90ch}.skilldet small{color:var(--mut);font-size:var(--fs-xs)}
 @media (max-width:1100px){.mcpd{grid-template-columns:1fr}}
 .tchips.full .tchip{max-width:none;white-space:normal;overflow-wrap:anywhere}
@@ -519,6 +522,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .onb-ret button.rec::after{content:"★";position:absolute;top:6px;right:8px;font-size:var(--fs-2xs);color:var(--brand)}
 .onb-note{font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-text);margin-top:4px}
 .onb-note code{font-family:var(--mono);font-size:var(--fs-2xs)}
+.onb-chk{display:flex;align-items:flex-start;gap:8px;margin-top:6px;font-size:var(--fs-sm);cursor:pointer}.onb-chk input{margin-top:3px;accent-color:var(--brand)}.onb-chk small{display:block;color:var(--mut);font-size:var(--fs-xs)}
 .onb-go{margin-top:6px;padding:13px;border:0;border-radius:11px;background:var(--brand);color:var(--onbrand);font:600 var(--fs-lg) var(--sans);cursor:pointer;transition:filter .2s,transform .1s,opacity .2s}
 .onb-go span{display:inline-block;transition:transform .2s}.onb-go:hover:not(:disabled) span{transform:translateX(4px)}
 .onb-go:hover:not(:disabled){filter:brightness(1.08)}.onb-go:active:not(:disabled){transform:translateY(1px)}
@@ -1131,3 +1135,32 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .card>.chips.skillcloud{flex:1;min-height:0;align-content:flex-start;overflow:auto;max-height:520px}
 /* tables that scroll with the page keep a static header: with html zoom a sticky header was misplaced and rows showed above it */
 #vT .tbl th,#vU .tbl th,#vA .tbl th{position:static}
+
+/* the opt-in update check: a header pill (only when a newer release is out) and its dialog */
+.updbtn{flex:none;padding:3px 10px;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);border-radius:999px;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand);font:inherit;font-size:var(--fs-xs);font-weight:600;line-height:1.6;white-space:nowrap;cursor:pointer;transition:background-color .15s,border-color .15s}
+.updbtn:hover{background:color-mix(in srgb,var(--brand) 20%,transparent);border-color:var(--brand)}
+.updbtn:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+.updwin{width:min(620px,calc(100vw - 32px));display:flex;flex-direction:column;gap:12px}
+.updnotes{max-height:min(42vh,360px);overflow:auto;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2)}
+.updcmd{display:flex;flex-direction:column;gap:6px}.updcmd .row2{display:flex;gap:8px;align-items:flex-start}
+.updcmd code{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:var(--fs-xs);padding:7px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+.updact{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.aboutver{display:flex;align-items:baseline;gap:12px;margin:2px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line2)}.aboutver b{font-size:var(--fs-lg)}.aboutver a{font-size:var(--fs-sm)}
+.aboutact{display:flex;align-items:center;gap:12px;margin-top:10px}.aboutact .sub{margin:0}
+.upd-avail{color:var(--brand);font-weight:600;margin-top:10px}
+.updnow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.updnow .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--onbrand);font-weight:600}
+.updnow .btn.primary:hover:not(:disabled){filter:brightness(1.06)}
+.upd-err{color:var(--err);font-size:var(--fs-sm);font-weight:500}
+.updnote{position:fixed;left:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:10px;font-size:var(--fs-sm);background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 24px var(--shadow)}
+.updnote.ok{box-shadow:inset 3px 0 0 var(--ok),0 6px 24px var(--shadow)}.updnote.fail{box-shadow:inset 3px 0 0 var(--err),0 6px 24px var(--shadow)}
+.updprog{display:flex;flex-direction:column;gap:8px}
+.updprog-h{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:30px}
+.upd-done{color:var(--ok);font-weight:700;font-size:var(--fs-md)}
+.updbar{position:relative;height:8px;border-radius:999px;background:var(--panel2);border:1px solid var(--line2);overflow:hidden}
+.updbar i{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--brand);transition:width .4s ease}
+.updprog.ok .updbar i{background:var(--ok)}.updprog.fail .updbar i{background:var(--err)}
+.updbar.busy::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,color-mix(in srgb,#fff 35%,transparent),transparent);animation:updshine 1.4s linear infinite}
+@keyframes updshine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.updbar.busy::after{animation:none}}
+.updlog{margin:0;height:170px;overflow:auto;padding:10px 12px;border-radius:10px;background:#0f1216;color:#d6dde6;border:1px solid var(--line);font:var(--fs-2xs)/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}

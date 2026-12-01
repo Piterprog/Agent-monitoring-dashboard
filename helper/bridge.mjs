@@ -1,13 +1,14 @@
 #!/usr/bin/env node
-// Agent Monitor chat bridge — runs on your Mac, lets the dashboard send a message to an existing Claude Code
-// session with your own `claude` CLI. Listens on 127.0.0.1 only and requires a secret token.
+// Agent Monitor bridge — runs on your Mac. It lets the dashboard send a message to an existing Claude Code session with
+// your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout — nothing else. Listens on 127.0.0.1
+// only, requires a secret token and refuses any request from a browser.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HOME = os.homedir();
 const DIR = path.join(HOME, '.agents-view');
@@ -57,7 +58,37 @@ export function claudeArgs(b) {
     '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 }
 
-export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE } = {}) {
+/** this checkout: the bridge runs from <repo>/helper */
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** "Update now": why it cannot run here, or null. update.sh checks the same again before it touches anything. */
+export function updateBlocker(repo) {
+  const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+  const b = git('rev-parse', '--abbrev-ref', 'HEAD');
+  if (b.status !== 0) return 'this folder is not a git checkout';
+  const branch = b.stdout.trim();
+  if (branch !== 'main') return `you are on branch ${branch} - switch to main first`;
+  if (git('status', '--porcelain', '--untracked-files=no').stdout.trim()) return 'you have local changes - commit or stash them first';
+  if (!fs.existsSync(path.join(repo, 'helper', 'update.sh'))) return 'helper/update.sh is missing';
+  return null;
+}
+
+/** run helper/update.sh on its own: it restarts this bridge (start.sh), so it must not be our child */
+function spawnUpdate(repo) {
+  fs.mkdirSync(DIR, { recursive: true });
+  const log = fs.openSync(path.join(DIR, 'update.log'), 'w'); // one run per log: the dashboard shows it as the console
+  spawn('sh', [path.join(repo, 'helper', 'update.sh')], { cwd: repo, detached: true, stdio: ['ignore', log, log] }).unref();
+}
+
+/** an update.sh run in progress (its update.json says running, written in the last 30 minutes) */
+export function updateRunning(stateDir = DIR, now = Date.now()) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(stateDir, 'update.json'), 'utf8'));
+    return j.state === 'running' && now - Number(j.at) < 30 * 60_000;
+  } catch { return false; }
+}
+
+export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo = REPO, startUpdate = spawnUpdate, stateDir = DIR } = {}) {
   const runs = new Map();
   const authed = req => {
     const h = req.headers.authorization ?? '';
@@ -104,7 +135,16 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE } = {
       r.p.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: b.requestId, response } }) + '\n');
       return send(res, 200, { ok: true });
     }
+    // "Update now" in the dashboard: only this fixed script, only on a clean main, never while a chat runs
+    if (req.method === 'POST' && req.url === '/update') {
+      const why = updateRunning(stateDir) ? 'an update is already running' : runs.size ? 'a chat is running - wait for it to finish' : updateBlocker(repo);
+      if (why) return send(res, 409, { error: why });
+      try { startUpdate(repo); } catch (e) { return send(res, 500, { error: `could not start the update: ${e.message}` }); }
+      return send(res, 202, { started: true });
+    }
     if (req.method !== 'POST' || req.url !== '/chat') return send(res, 404, { error: 'not found' });
+    // the update restarts this bridge: a chat started now would be cut off
+    if (updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
     const err = validate(b, claudeDir);
     if (err) return send(res, 400, { error: err });
     // key: the conversation the run belongs to (the dashboard card) — /attach, /stop, /answer and /health use it
