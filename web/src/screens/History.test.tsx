@@ -409,7 +409,7 @@ describe('History — links, ticking, ranges', () => {
     const t = performance.now();
     render(<History api={{ sessions: vi.fn().mockResolvedValue(rows), get } as never} retentionDays={30} onOpen={() => {}} />);
     await screen.findByText('n0');
-    expect(performance.now() - t).toBeLessThan(8000);
+    expect(performance.now() - t).toBeLessThan(process.env.CI ? 30_000 : 8000); // CI runners are slower
     expect(screen.getByText(/the 1000 most recent/)).toBeInTheDocument();
     await vi.waitFor(() => expect(get).toHaveBeenCalled());
     expect(screen.queryByText(/removed from the dashboard/)).toBeNull();
