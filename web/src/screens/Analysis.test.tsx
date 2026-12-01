@@ -101,8 +101,8 @@ describe('Analysis tab', () => {
     expect(card.textContent).toMatch(/25% of the period's usage was Opus doing read-only work/);
     const rows = [...card.querySelectorAll('.opuswork .abar')].map(r => r.textContent);
     expect(rows[0]).toMatch(/Main conversation.*60%.*3 sessions/);
-    expect(rows[1]).toMatch(/Explore.*could run cheaper.*25%.*12 runs/);
-    expect(rows[2]).not.toMatch(/could run cheaper/);
+    expect(rows[1]).toMatch(/Explore.*→ Haiku would do.*25%.*12 runs/);
+    expect(rows[2]).not.toMatch(/Haiku would do/);
   });
   it('delegation: a verdict in words and weekly bars with their values written on them', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
