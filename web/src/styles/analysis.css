@@ -175,10 +175,13 @@
 .mixbar{display:flex;gap:2px;height:14px;border-radius:999px;overflow:hidden;margin:8px 0 6px;background:var(--panel2)}.mixbar i{display:block;min-width:3px}
 .opuswork{margin:10px 0 14px}.opuswork .fopus{height:100%;border-radius:3px;background:var(--m-opus)}
 .opuswork .abar.light .fopus{background:repeating-linear-gradient(135deg,var(--m-opus) 0 6px,color-mix(in srgb,var(--m-opus) 55%,transparent) 6px 10px)}
-.cheaper{margin-left:8px;padding:0 6px;border-radius:999px;font-style:normal;font-size:var(--fs-2xs);font-weight:600;color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);white-space:nowrap}
+.cheaper{flex:none;margin-left:0;padding:1px 7px;line-height:15px;border-radius:999px;font-style:normal;font-size:var(--fs-2xs);font-weight:600;color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);white-space:nowrap}
 .wbars .wbar{fill:color-mix(in srgb,var(--run) 45%,var(--panel2))}.wbars .wbar.now{fill:var(--run)}
 .wbars text.bval{font-size:var(--fs-xs);font-weight:600;font-family:var(--mono);fill:var(--txt)}
 /* rows whose value is a phrase ("86% · 56 sessions", "260 failed of 9,261 · 2.8%"): the bar takes the room, the value its own width */
 .opuswork .abar,.acard[data-chart=friction] .abar{grid-template-columns:minmax(120px,260px) 1fr auto}
 .opuswork .abar .v,.acard[data-chart=friction] .abar .v{white-space:nowrap;text-align:right}
 .glance{transition:opacity .2s}.glance.busy{opacity:.55}
+/* the name may end in "…"; the cheaper-model chip next to it keeps its whole outline */
+.opuswork .abar .t{display:flex;align-items:center;gap:8px;overflow:visible;min-width:0}
+.opuswork .abar .t .tn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

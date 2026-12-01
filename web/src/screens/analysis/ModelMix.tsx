@@ -49,7 +49,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
           {work.length > 0 && <div className="opuswork">
             <h4 className="subq">Opus work, by agent <span className="sub">share of the period's usage</span></h4>
             {work.slice(0, 8).map(w => <div key={w.type} className={`abar${w.light ? ' light' : ''}`}>
-              <span className="t" title={w.type}>{workName(w.type)}{w.light && <em className="cheaper" title="This agent only searches and reads (no edits, no decisions). Haiku usually does that as well as Opus, for a fraction of your limit — set it as the agent's model.">→ Haiku would do</em>}</span>
+              <span className="t" title={w.type}><span className="tn">{workName(w.type)}</span>{w.light && <em className="cheaper" title="This agent only searches and reads (no edits, no decisions). Haiku usually does that as well as Opus, for a fraction of your limit — set it as the agent's model.">→ Haiku would do</em>}</span>
               <div className="b"><div className="fopus" style={{ width: `${(w.share / workMax) * 100}%` }} /></div>
               <span className="v mono">{pctShare(w.share)} · {w.runs} {w.type === 'main' ? (w.runs === 1 ? 'session' : 'sessions') : (w.runs === 1 ? 'run' : 'runs')}</span>
             </div>)}
