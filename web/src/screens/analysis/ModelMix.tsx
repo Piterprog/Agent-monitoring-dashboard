@@ -28,7 +28,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
   const burnT = ticks(Math.max(0, ...r.days.map(d => d.burnPct ?? 0)));
   const burnMax = burnT[burnT.length - 1] || 1;
   const H2 = 96, ih2 = H2 - 26;
-  const every = Math.max(1, Math.ceil(46 / slot));
+  const every = labelEvery(slot);
   const empty = fams.length === 0;
   return (
     <ChartCard id="models" periodBound busy={busy} question="Am I spending Opus on work a cheaper model could do?"
@@ -88,4 +88,9 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
       )}
     </ChartCard>
   );
+}
+
+/** label every Nth day so that labels are at least ~72 px apart ("11-30" plus breathing room) */
+export function labelEvery(slot: number): number {
+  return slot > 0 ? Math.max(1, Math.ceil(72 / slot)) : 1;
 }
