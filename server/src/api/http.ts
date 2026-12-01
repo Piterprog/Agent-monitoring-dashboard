@@ -21,8 +21,11 @@ import { readAccount } from '../ingest/account.js';
 import { currentIngestStatus } from '../ingest/ingestStats.js';
 import { isSyntheticPrompt } from '../ingest/transcript.js';
 import { DayError, dayReport } from './day.js';
+import { swrCache } from './swrCache.js';
 
-export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void }
+export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void;
+  /** scan the toolkit once at start-up, so the first visit to Extensions does not wait for it (the real server only) */
+  warmToolkit?: boolean }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 const KINDS = new Set<EventKind>(['prompt', 'tool_call', 'agent_spawn', 'agent_done', 'permission_wait', 'narration', 'tool_result', 'permission_denied', 'agent_result', 'compact']);
@@ -217,11 +220,13 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     return usageReport(repo, { days, now: t, tzOffsetMin: num(q.tz) ?? 0, tz, prices: loadPrices(cfg.claudeJson), windows });
   });
 
-  let tkCache: { at: number; days: number; r: ToolkitReport } | null = null;
+  // the scan reads every transcript of the window (≈1 GB for a busy month, seconds of work): answer from memory and
+  // refresh in the background once a minute has passed, instead of making the visitor wait for every rescan
+  const tkCache = swrCache<ToolkitReport>({ ttlMs: 60_000, now, load: key => scanToolkit({ claudeDir: cfg.claudeDir, claudeJson: cfg.claudeJson, days: Number(key), now: now() }) });
+  if (deps.warmToolkit) tkCache.warm('30');
   app.get('/api/toolkit', async req => {
     const days = Math.min(Math.max(num((req.query as Record<string, string>).days) ?? 30, 1), 30);
-    if (!tkCache || tkCache.days !== days || now() - tkCache.at > 60_000) tkCache = { at: now(), days, r: await scanToolkit({ claudeDir: cfg.claudeDir, claudeJson: cfg.claudeJson, days, now: now() }) };
-    return tkCache.r;
+    return tkCache.get(String(days));
   });
 
   app.get('/api/account', async () => {
