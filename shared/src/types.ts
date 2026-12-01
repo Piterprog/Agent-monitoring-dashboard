@@ -256,6 +256,8 @@ export interface Settings {
   notifyLimits: boolean;
   /** show API-equivalent $ on a plan (off: limits and shares instead); with an API key $ is real spend and always shown */
   showCost: boolean;
+  /** opt-in: ask GitHub once a day whether a newer Agent Monitor release exists (off = no request leaves the machine) */
+  checkUpdates: boolean;
   /** alert when a working session / sub-agent writes nothing for this many minutes (0 = off) */
   alertStuckMin: number;
   /** alert when a session has waited for your answer this many minutes (0 = off) */
@@ -448,3 +450,17 @@ export interface CcStats {
   days: CcStatsDay[];
 }
 
+
+/** GET /api/update: the installed version and, when the user turned the check on, the newest GitHub release */
+export interface UpdateStatus {
+  installed: string;
+  enabled: boolean;
+  checkedAt: number | null;
+  /** the last check failed (offline, rate limit …); `latest` keeps the last good answer */
+  error: string | null;
+  latest: { version: string; notes: string; url: string; publishedAt: string } | null;
+  /** enabled, and `latest` is newer than `installed` */
+  available: boolean;
+  /** the shell command that updates this install */
+  command: string;
+}

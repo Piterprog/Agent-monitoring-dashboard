@@ -22,10 +22,13 @@ import { currentIngestStatus } from '../ingest/ingestStats.js';
 import { isSyntheticPrompt } from '../ingest/transcript.js';
 import { DayError, dayReport } from './day.js';
 import { swrCache } from './swrCache.js';
+import { appVersion, createUpdateChecker, type UpdateChecker } from '../update/updateCheck.js';
 
 export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void;
   /** scan the toolkit once at start-up, so the first visit to Extensions does not wait for it (the real server only) */
-  warmToolkit?: boolean }
+  warmToolkit?: boolean;
+  /** the opt-in GitHub release check (index.ts); without one /api/update answers "off" */
+  update?: UpdateChecker }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 const KINDS = new Set<EventKind>(['prompt', 'tool_call', 'agent_spawn', 'agent_done', 'permission_wait', 'narration', 'tool_result', 'permission_denied', 'agent_result', 'compact']);
@@ -64,6 +67,8 @@ function validSettings(b: any): Partial<Settings> | string {
   if ('dailyBudgetUsd' in b) { if (b.dailyBudgetUsd !== null && (typeof b.dailyBudgetUsd !== 'number' || b.dailyBudgetUsd < 0)) return 'bad dailyBudgetUsd'; out.dailyBudgetUsd = b.dailyBudgetUsd; }
   // API-equivalent $ on a plan (an API key always shows its real spend)
   if ('showCost' in b) { if (typeof b.showCost !== 'boolean') return 'showCost must be boolean'; out.showCost = b.showCost; }
+  // the opt-in GitHub release check
+  if ('checkUpdates' in b) { if (typeof b.checkUpdates !== 'boolean') return 'checkUpdates must be boolean'; out.checkUpdates = b.checkUpdates; }
   // the evening day summary: a switch and a local 24-hour time
   if ('notifyDaySummary' in b) { if (typeof b.notifyDaySummary !== 'boolean') return 'notifyDaySummary must be boolean'; out.notifyDaySummary = b.notifyDaySummary; }
   if ('daySummaryAt' in b) { if (typeof b.daySummaryAt !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.daySummaryAt)) return 'daySummaryAt must be a 24-hour time HH:MM'; out.daySummaryAt = b.daySummaryAt; }
@@ -85,6 +90,8 @@ const num = (v: unknown) => (v === undefined || v === '' ? undefined : Number(v)
 export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyInstance> {
   const { repo, live, hub } = deps;
   const now = deps.now ?? Date.now;
+  const update = deps.update ?? createUpdateChecker({ fetch: () => Promise.reject(new Error('no update checker')), now, installed: appVersion(),
+    command: updateCommand(cfg.hostRepo), enabled: () => false });
   const app = Fastify({ logger: false });
   const fixed = new Set([...LOCAL_HOSTS, ...(process.env.AV_ALLOWED_HOSTS ?? '').split(',').filter(Boolean)]);
   let custom = repo.getSettings().customHost;
@@ -150,6 +157,8 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     custom = s.customHost;
     if ('alertStuckMin' in v || 'alertWaitMin' in v) { alertCfg(s); deps.onChange?.(); }
     if (v.retentionDays && v.retentionDays < before) purgeExpired(repo, now());
+    // turned the update check on: ask GitHub now, not tomorrow
+    if (v.checkUpdates && !cur.checkUpdates) void update.check();
     return s;
   });
 
@@ -187,11 +196,17 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const helpers = { limits: seen(cfg.limitsFile), modes: seen(cfg.modesDir) };
     // a command that works from any folder: the project's full path on the Mac, quoted when it has spaces
     const repo = cfg.hostRepo.replace(/\/+$/, '');
-    const script = repo ? `${repo}/helper/install.sh` : 'helper/install.sh';
-    const installCmd = `sh ${/[\s'"$`\\]/.test(script) ? `'${script.replace(/'/g, `'\\''`)}'` : script}`;
+    const installCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/install.sh` : 'helper/install.sh')}`;
     // what the ingester could not read (a newer transcript format?) and the first-index progress bar
     const { ingest, index } = currentIngestStatus();
-    return { claudeDirOk: ok, claudeDir: cfg.claudeDir, instance, helpers, installCmd, ingest, index, schemaVersion: schemaVersion(deps.repo.raw), ...(probe ? { probe } : {}) };
+    return { claudeDirOk: ok, claudeDir: cfg.claudeDir, version: appVersion(), instance, helpers, installCmd, ingest, index, schemaVersion: schemaVersion(deps.repo.raw), ...(probe ? { probe } : {}) };
+  });
+
+  // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on
+  app.get('/api/update', async () => update.status());
+  app.post('/api/update/check', async (_req, reply) => {
+    if (!repo.getSettings().checkUpdates) return reply.code(409).send({ error: 'update check is off' });
+    return update.check();
   });
 
   // the day summary (History → Today, the evening notification): one local calendar day, read-only
@@ -317,4 +332,15 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     });
   }
   return app;
+}
+
+/** a path for a shell command: quoted when it has spaces or shell characters */
+export function shellQuotePath(p: string): string {
+  return /[\s'"$`\\]/.test(p) ? `'${p.replace(/'/g, `'\\''`)}'` : p;
+}
+
+/** the command that updates an install made with git clone + start.sh, run from any folder */
+export function updateCommand(hostRepo: string): string {
+  const repo = hostRepo.replace(/\/+$/, '');
+  return repo ? `cd ${shellQuotePath(repo)} && git pull && sh start.sh` : 'git pull && sh start.sh';
 }
