@@ -19,7 +19,8 @@ function Calendar({ days }: { days: RhythmReport['days'] }) {
   const b = bucketer(days.map(d => d.activeMin));
   const lead = days.length ? weekdayOf(days[0].day) : 0;
   const cols = Math.ceil((lead + days.length) / 7);
-  const C = 14, G = 3, L = 30;
+  // a short period has few week columns: bigger cells so the calendar is not a speck next to the hour grid
+  const C = cols <= 6 ? 24 : cols <= 9 ? 19 : 14, G = 3, L = 30;
   const W = L + cols * (C + G), HH = 7 * (C + G) + 16;
   const total = days.reduce((a, d) => a + d.activeMin, 0), active = days.filter(d => d.activeMin > 0).length;
   return (
@@ -47,11 +48,11 @@ function Calendar({ days }: { days: RhythmReport['days'] }) {
 }
 
 function HourGrid({ r }: { r: RhythmReport }) {
-  const [ref, W0] = useWidth(300, 560);
+  const [ref, W0] = useWidth(300, 1000);
   const { box, mark, onKeyDown, layer } = useTips(24);
   const b = bucketer(r.prompts.flat());
   const hot = new Set(r.hot.map(([d, h]) => `${d},${h}`));
-  const L = 30, G = 2, C = Math.max(9, Math.min(22, Math.floor((W0 - L) / 24) - G));
+  const L = 30, G = 2, C = Math.max(9, Math.min(34, Math.floor((W0 - L) / 24) - G));
   const W = L + 24 * (C + G), HH = 7 * (C + G) + 16;
   return (
     <div className="hmap grow">

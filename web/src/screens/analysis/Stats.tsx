@@ -52,7 +52,8 @@ const WD = ['Mon', '', 'Wed', '', 'Fri', '', ''];
 /** 7 / 30 days: one row of day cells across the card, a weekday or date under each (every few on 30 days) */
 function Strip({ s, today }: { s: CcStats; today: string }) {
   const cells = calendarDays(s, today);
-  const [ref, W0] = useWidth(300, 900);
+  // the year fills the card on a wide screen (it stopped at 900 px, leaving a third of the card empty)
+  const [ref, W0] = useWidth(300, 1600);
   const { box, mark, onKeyDown, layer } = useTips(cells.length);
   const b = bucketer(cells.map(c => c.messages));
   const n = cells.length, G = 4, C = Math.max(10, Math.min(64, Math.floor((W0 - 2) / n) - G)), H = 28, W = n * (C + G);
