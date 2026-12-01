@@ -4,11 +4,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 export const DAY = 86_400_000;
 
-/** A share 0…1 as "37%", "<1%" for a sliver, "0%" for nothing. */
+/** A share 0…1 as "37%", "<1%" for a sliver, ">99%" for nearly all (never "100%" while something else has a share), "0%" for nothing. */
 export function pctShare(v: number): string {
   const x = v * 100;
   if (x <= 0) return '0%';
   if (x < 1) return '<1%';
+  if (x > 99 && x < 100) return '>99%';
   return `${x < 9.95 ? x.toFixed(1).replace(/\.0$/, '') : Math.round(x)}%`;
 }
 /** Points of a limit's %: "12.3%", "<0.1%" */
