@@ -1,4 +1,4 @@
-import type { AvEvent, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent } from '@av/shared';
+import type { AvEvent, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   // content-type only with a body: Fastify rejects an empty JSON body (DELETE without body)
@@ -33,6 +33,8 @@ export const api = {
     if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
     return r.body;
   },
+  updateStatus: () => j<UpdateStatus>('/api/update'),
+  checkUpdate: () => j<UpdateStatus>('/api/update/check', { method: 'POST' }),
   get: <T,>(url: string) => j<T>(url),
 };
 export type Api = typeof api;

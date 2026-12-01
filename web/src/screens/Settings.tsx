@@ -10,11 +10,14 @@ import type { PlanValue } from '../components/PlanPicker';
 import { RETENTIONS, type Limits, type Profile, type Settings as S } from '@av/shared';
 import { agoShort, fmtDay } from '../format';
 import type { Api } from '../api';
+import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 
-const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts']];
+const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
-export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, focus }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; focus?: 'limits' }) {
+export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; focus?: 'limits';
+  /** the installed version and the opt-in update check (App's useUpdate) */
+  update?: UpdateHandle }) {
   const [name, setName] = useState(profile.name);
   const [budget, setBudget] = useState(settings.dailyBudgetUsd?.toString() ?? '');
   const [budgetErr, setBudgetErr] = useState('');
@@ -158,6 +161,12 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <section className="setcard" id="set-keys" aria-labelledby="set-keys-h">
             <ShortcutTable />
             <p className="sub">Press <kbd className="kbd">?</kbd> anywhere to see this list.</p>
+          </section>
+          </div>
+          <div className={`setpane ${tab === 'set-about' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-about-h">About</h4>
+          <section className="setcard" id="set-about" aria-labelledby="set-about-h">
+            <AboutSection settings={settings} update={update} save={save} />
           </section>
           </div>
         </div>
@@ -331,4 +340,23 @@ function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
         {on && <div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div>}
         <small>Undo any time: <code>{installCmd} --uninstall</code> · a backup of settings.json is made · the dashboard itself never writes to ~/.claude.</small></details></div>
   );
+}
+
+const CHANGELOG_URL = 'https://github.com/Piterprog/Agent-monitoring-dashboard/blob/main/CHANGELOG.md';
+/** the installed version, and the opt-in GitHub release check (off by default: nothing leaves the machine) */
+function AboutSection({ settings, update, save }: { settings: S; update?: UpdateHandle; save: (p: Partial<S>) => Promise<boolean> }) {
+  const st = update?.status ?? null;
+  const on = !!settings.checkUpdates;
+  const [busy, setBusy] = useState(false);
+  const checkNow = async () => { if (!update) return; setBusy(true); try { await update.checkNow(); } finally { setBusy(false); } };
+  return (<>
+    <div className="aboutver"><b>{st ? `Agent Monitor v${st.installed}` : 'Agent Monitor'}</b> <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">Changelog ↗</a></div>
+    <label className="fld chk"><input type="checkbox" className="switch" checked={on} onChange={e => void save({ checkUpdates: e.target.checked })} /><span>Check GitHub for new versions</span></label>
+    <p className="sub">Off by default. When on: one request a day to api.github.com for the latest release — nothing about you or your sessions is sent.</p>
+    <div className="row2">
+      <button className="btn" disabled={!on || busy || !update} onClick={() => void checkNow()}>Check now</button>
+      {on && st?.checkedAt != null && <span className="sub">{st.error ? `Last check failed (${st.error}) · ${agoShort(Date.now() - st.checkedAt)}` : `Last checked ${agoShort(Date.now() - st.checkedAt)}`}</span>}
+    </div>
+    {on && st?.available && st.latest && <p className="sub upd-avail">Agent Monitor v{st.latest.version} is available — use the Update button at the top.</p>}
+  </>);
 }
