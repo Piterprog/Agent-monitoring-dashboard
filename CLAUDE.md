@@ -9,7 +9,7 @@ The product UI, code and comments are in **English**.
 ```
 shared/   TypeScript types shared by server and web (build: npm -w shared run build — server/web import dist/)
 server/   Fastify 5 + node:sqlite. Reads ~/.claude read-only, keeps its own SQLite in /data
-web/      React 19 + Vite 6 (the UI; @types/react is still 18, so `inert` is passed via a cast)
+web/      React 19 + Vite 6 (the UI)
 helper/   Runs on the user's Mac, outside Docker:
           bridge.mjs + bridge.sh   chat bridge, 127.0.0.1:7421, token in ~/.agents-view/bridge.token
           install.sh + av_install.py   adds the statusline helper + permission-mode hook to ~/.claude/settings.json (asks first)
