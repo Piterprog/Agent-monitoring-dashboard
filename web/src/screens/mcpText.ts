@@ -33,3 +33,14 @@ export const STATUS_MEANING: Record<string, string> = {
   pending: 'Not loaded: a session started it, but it never finished starting.',
   disconnected: 'Not loaded: it was removed from a session while it ran.',
 };
+
+/**
+ * An MCP start-up error, readable: a server that answered with an HTML page leaves its markup in the message
+ * ("!doctype html meta charset= … title 403 /title 403 Forbidden"); keep the text before it and the page's title.
+ */
+export function cleanMcpError(s: string): string {
+  const i = s.search(/!doctype html|<html|<!DOCTYPE/i);
+  if (i < 0) return s;
+  const title = /\/title\s*(.{1,60})$/i.exec(s)?.[1]?.trim() || /title\s+(.{1,60}?)\s+\/title/i.exec(s)?.[1]?.trim();
+  return `${s.slice(0, i).trimEnd()} an HTML error page${title ? ` (${title})` : ''}`;
+}

@@ -127,7 +127,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     <div className="chat">
       <div className="chat-h"><b>Chat with this session</b><small>{session.pid || branch || session.resumeId ? 'continues this conversation in a dashboard chat branch' : 'your message is added to this same conversation'}</small></div>
       {status && !status.available && (
-        <div className="chat-off"><b>Chat helper is not running.</b> Start it once on your Mac (localhost only, uses your own <code>claude</code>):
+        <div className="chat-off"><b>Chat helper is not running.</b> Start it once on this computer (localhost only, uses your own <code>claude</code>):
           <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>)}
       {turns.length === 0 && empty && status?.available ? <div className="chat-empty">{empty}</div> : null}
       {turns.length > 0 && (
@@ -183,7 +183,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
             <option value="auto">Auto mode</option><option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="plan">Plan only</option></select></span>
           <span style={{ flex: 1 }} />
           {running ? <button className="btn danger" onClick={onStop}>■ Stop</button>
-            : <button className="btn pri chat-send" disabled={locked || !text.trim()} onClick={() => void submit()} title="Send (⌘↩)">Send <kbd>⌘↩</kbd></button>}
+            : <button className="btn pri chat-send" disabled={locked || !text.trim()} onClick={() => void submit()} title="Send (Ctrl+Enter)">Send <kbd>Ctrl ↩</kbd></button>}
         </div>
       </div>)}
     </div>

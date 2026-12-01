@@ -52,7 +52,8 @@ const WD = ['Mon', '', 'Wed', '', 'Fri', '', ''];
 /** 7 / 30 days: one row of day cells across the card, a weekday or date under each (every few on 30 days) */
 function Strip({ s, today }: { s: CcStats; today: string }) {
   const cells = calendarDays(s, today);
-  const [ref, W0] = useWidth(300, 900);
+  // the year fills the card on a wide screen (it stopped at 900 px, leaving a third of the card empty)
+  const [ref, W0] = useWidth(300, 1600);
   const { box, mark, onKeyDown, layer } = useTips(cells.length);
   const b = bucketer(cells.map(c => c.messages));
   const n = cells.length, G = 4, C = Math.max(10, Math.min(64, Math.floor((W0 - 2) / n) - G)), H = 28, W = n * (C + G);
@@ -123,7 +124,7 @@ export function StatsCard({ r, period, onPeriod, today, busy }: { r: CcStats | n
   const tools = <Seg<StatsPeriod> label="Stats period" value={period} onChange={onPeriod} options={[{ v: 'all', label: 'All time' }, { v: 30, label: '30 days' }, { v: 7, label: '7 days' }]} />;
   return (
     <ChartCard id="ccstats" question="Your Claude Code stats" busy={busy} tools={tools}
-      how={<>The same numbers as <code>/stats</code> in Claude Code, read from its own stats file{r?.asOf ? ` (last updated ${dayName(r.asOf, false)})` : ''}. Every session on this Mac counts, not only the ones this dashboard keeps.</>}>
+      how={<>The same numbers as <code>/stats</code> in Claude Code, read from its own stats file{r?.asOf ? ` (last updated ${dayName(r.asOf, false)})` : ''}. Every session on this computer counts, not only the ones this dashboard keeps.</>}>
       {!r ? <Empty>Claude Code has not written its stats yet — run <code>/stats</code> once in Claude Code.</Empty> : <>
         <Calendar s={r} today={today} />
         <dl className="ccs-tiles">{statTiles(r).map(t => <div key={t.label} title={t.title}><dt>{t.label}</dt><dd>{t.value}</dd></div>)}</dl>

@@ -1,4 +1,4 @@
-/* command palette (⌘K / Ctrl+K) */
+/* command palette (Ctrl+K) */
 .cmdk-bg{position:fixed;inset:0;z-index:60;background:var(--scrim);display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 16px;animation:fadein .15s}
 .cmdk{width:min(640px,100%);max-height:min(560px,76vh);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 30px 60px -24px var(--shadow);overflow:hidden}
 .cmdk-in{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line2);color:var(--dim)}

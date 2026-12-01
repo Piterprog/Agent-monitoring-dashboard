@@ -89,3 +89,8 @@
 .canvas .node.agtile.leaving.done-exit{animation:tile-done .9s cubic-bezier(.4,0,.2,1) both}
 @keyframes tile-done{0%,55%{opacity:1;transform:none}100%{opacity:0;transform:translateX(-18px) scale(.97)}}
 @media (prefers-reduced-motion:reduce){.canvas .node.agtile.leaving.done-exit{animation:none;opacity:0}}
+/* the card's "doing now" line: a block (not flex) so a long action ends in "…" instead of a cut letter; the icon sits inline */
+.canvas .node.root .rnow .lastact{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.canvas .node.root .rnow .lastact .tico{display:inline-block;vertical-align:-2px;margin-right:5px}
+/* the branch badge gives way, but never below "⎇ main" */
+.node.root .rmeta .rbr{min-width:58px}

@@ -1,6 +1,6 @@
 import type { AutonomyReport, LimitPaceReport, ModelMixReport, RhythmReport } from '@av/shared';
 import { Num } from '../../motion/Num';
-import { dur, when, whenRange } from './kit';
+import { dur, pctShare, when, whenRange } from './kit';
 
 export interface GlanceTile { label: string; value: number; format: (n: number) => string; sub: string; tone: 'ok' | 'warn' | 'plain' }
 
@@ -42,17 +42,17 @@ export function glance({ pace, rhythm, models, autonomy, now }: { pace: LimitPac
   }
   if (models) {
     const sum = Object.values(models.total).reduce((a, b) => a + b, 0);
-    if (sum > 0) out.push({ label: 'Opus share', value: Math.round((models.total.opus / sum) * 100), format: n => `${Math.round(n)}%`, sub: 'of the period\'s usage', tone: 'plain' });
+    if (sum > 0) out.push({ label: 'Opus share', value: (models.total.opus / sum) * 100, format: n => pctShare(n / 100), sub: 'of the period\'s usage', tone: 'plain' });
   }
   void now;
   return out;
 }
 
 /** The strip of answers above the charts: big live numbers that roll to their new value on each refresh. */
-export function Glance({ tiles }: { tiles: GlanceTile[] }) {
+export function Glance({ tiles, busy }: { tiles: GlanceTile[]; /** a new period is loading: the numbers shown are the previous one's */ busy?: boolean }) {
   if (!tiles.length) return null;
   return (
-    <section className="glance" aria-label="At a glance">
+    <section className={`glance${busy ? ' busy' : ''}`} aria-label="At a glance" aria-busy={busy || undefined}>
       {tiles.map(t => (
         <div key={t.label} className={`gl ${t.tone}`}>
           <span className="gl-l">{t.label}</span>

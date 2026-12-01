@@ -65,7 +65,7 @@
 .pastw svg{display:block;width:100%;height:auto}
 
 /* 2. split + 6. delegation: bar rows */
-.splits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.splits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
 .abar{display:grid;grid-template-columns:minmax(80px,40%) 1fr 56px;gap:10px;align-items:center;font-size:var(--fs-sm);margin:7px 0}
 .abar .t,.drow .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .abar .t .linkbtn{color:var(--txt);text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;text-align:left}
@@ -81,7 +81,7 @@
 .drow.dhead span{text-align:right}
 
 /* 4. rhythm */
-.rhythm{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.rhythm{display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}
 .hmap{min-width:0}.hmap.grow{flex:1 1 360px}
 
 /* 5. autonomy */
@@ -167,3 +167,37 @@
 .oships li>.sub{white-space:nowrap;flex:none}
 /* the /stats calendar fits its card, so it never scrolls — and its tooltips are not clipped by a scroll box */
 .ccs-cal.tipbox{overflow:visible}
+
+/* the period a chart follows (the Period switch at the top) */
+.aperiod{margin-left:8px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut);font-size:var(--fs-2xs);font-weight:500;vertical-align:middle;white-space:nowrap}
+.acard[data-chart=ccstats] .ccs-cal svg{display:block;margin-inline:auto}
+/* model mix: one bar for the period, then Opus work by agent */
+.mixbar{display:flex;gap:2px;height:14px;border-radius:999px;overflow:hidden;margin:8px 0 6px;background:var(--panel2)}.mixbar i{display:block;min-width:3px}
+.opuswork{margin:0}.opuswork .fopus{height:100%;border-radius:3px;background:var(--m-opus)}
+.opuswork .abar.light .fopus{background:repeating-linear-gradient(135deg,var(--m-opus) 0 6px,color-mix(in srgb,var(--m-opus) 55%,transparent) 6px 10px)}
+.cheaper{flex:none;margin-left:0;padding:1px 7px;line-height:15px;border-radius:999px;font-style:normal;font-size:var(--fs-2xs);font-weight:600;color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);white-space:nowrap}
+.wbars .wbar{fill:color-mix(in srgb,var(--run) 45%,var(--panel2))}.wbars .wbar.now{fill:var(--run)}
+.wbars text.bval{font-size:var(--fs-xs);font-weight:600;font-family:var(--mono);fill:var(--txt)}
+/* rows whose value is a phrase ("86% · 56 sessions", "260 failed of 9,261 · 2.8%"): the bar takes the room, the value its own width */
+.opuswork .abar,.acard[data-chart=friction] .abar{grid-template-columns:minmax(120px,260px) 1fr auto}
+.opuswork .abar .v,.acard[data-chart=friction] .abar .v{white-space:nowrap;text-align:right}
+.glance{transition:opacity .2s}.glance.busy{opacity:.55}
+/* the name may end in "…"; the cheaper-model chip next to it keeps its whole outline */
+.opuswork .abar .t{display:flex;align-items:center;gap:8px;overflow:visible;min-width:0}
+.opuswork .abar .t .tn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* the week split: three blocks, each a framed panel with its own header (what it splits · the unit) */
+.splits .split,.ablock{box-sizing:border-box;padding:12px 18px 10px 16px;border:1px solid var(--line2);border-radius:12px;background:color-mix(in srgb,var(--panel2) 55%,transparent);min-width:0}
+.split-h,.ablock-h{display:flex;align-items:baseline;gap:8px;padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--line2)}
+.split-h .subq,.ablock-h .subq{margin:0}.split-h .sub,.ablock-h .sub{font-size:var(--fs-xs)}.split-h .unit,.ablock-h .unit{margin-left:auto;white-space:nowrap}
+.splits .split .abar{grid-template-columns:minmax(90px,42%) minmax(0,1fr) 56px;column-gap:12px;margin:6px 0}
+.splits .split .abar .v{text-align:right;padding-right:2px}
+/* the model card: Models | Opus work by agent, then the burn chart, each a framed block */
+.mmgrid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2.2fr);gap:14px;align-items:stretch;margin:10px 0 14px}
+@media (max-width:1100px){.mmgrid{grid-template-columns:1fr}}
+.mm-mix .mixbar{margin:4px 0 12px}
+.mmlegend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm)}
+.mmlegend li{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px}.mmlegend i{width:10px;height:10px;border-radius:3px}.mmlegend b{font-weight:500;color:var(--soft)}
+.ablock.achart .burnchart{margin-top:4px}
+.rhythm .ablock.rh-cal{flex:0 0 auto}.rhythm .ablock.rh-hours{flex:1 1 420px}
+.hmlegend{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--mut)}.hmlegend .hmkey{margin:0}
+.rh-cal .hmlegend{margin-top:6px}.rh-foot{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:6px;font-size:var(--fs-xs);color:var(--mut)}

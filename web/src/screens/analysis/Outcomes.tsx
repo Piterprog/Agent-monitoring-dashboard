@@ -1,5 +1,5 @@
 import type { FrictionReport, Outcome, OutcomesReport } from '@av/shared';
-import { ChartCard, Empty, dur, useTips } from './kit';
+import { ChartCard, Empty, dur, useTips, pctShare } from './kit';
 import { actionLabel } from '../../format';
 
 const KINDS: { k: Outcome; label: string; hint: string }[] = [
@@ -16,7 +16,7 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
   const total = r ? Object.values(r.counts).reduce((a, b) => a + b, 0) : 0;
   const shipped = r ? r.counts.pr + r.counts.commit : 0;
   return (
-    <ChartCard id="outcomes" span={6} busy={busy} question="Where did my sessions get to?"
+    <ChartCard id="outcomes" periodBound span={6} busy={busy} question="Where did my sessions get to?"
       how="Each session of the period, by how far it got: a pull request (gh pr create) or a commit (git commit) in its commands, file edits without a commit, reading only, or abandoned (under 10 minutes and nothing changed).">
       {!r ? <Empty>Loading…</Empty> : !total ? <Empty>No sessions in this period.</Empty> : <>
         <p className="verdict"><b>Shipped {shipped} of {total}</b> <span className="sub">sessions ended in a commit or a pull request</span></p>
@@ -31,7 +31,7 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
           <h4 className="subq">Shipped</h4>
           <ul className="oships">{r.sessions.filter(s => s.outcome === 'pr' || s.outcome === 'commit').slice(0, 6).map(s => <li key={s.id}>
             {onOpenSession ? <button type="button" className="linkbtn" onClick={() => onOpenSession(s.id)}>{s.name}</button> : <span>{s.name}</span>}
-            <span className="sub mono">{s.prs ? `${s.prs} PR · ` : ''}{s.commits} commit{s.commits === 1 ? '' : 's'} · {dur(s.durationMs)}</span></li>)}</ul>
+            <span className="sub mono">{s.prs ? `${s.prs} PR · ` : ''}{s.commits} commit{s.commits === 1 ? '' : 's'} · {dur(s.durationMs)} active</span></li>)}</ul>
         </>}
       </>}
     </ChartCard>
@@ -42,12 +42,12 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
 export function FrictionCard({ r, busy }: { r: FrictionReport | null; busy?: boolean }) {
   const max = Math.max(1, ...(r?.errorsByTool ?? []).map(t => t.errors));
   return (
-    <ChartCard id="friction" span={6} busy={busy} question="Where does time go to problems?"
+    <ChartCard id="friction" periodBound span={6} busy={busy} question="Where does time go to problems?"
       how="Tool calls that failed (the command or tool returned an error), by tool, out of all its calls; permissions you denied; and calls you interrupted (Esc), counted apart.">
       {!r ? <Empty>Loading…</Empty> : <>
         <p className="verdict"><b>{r.denied} denied</b> <span className="sub">permission prompts</span> · <b>{r.interrupted} interrupted</b> <span className="sub">by you</span></p>
         {!r.errorsByTool.length ? <Empty>No failed tool calls in this period.</Empty>
-          : r.errorsByTool.map(t => <div key={t.tool} className="abar"><span className="t" title={t.tool}>{t.tool.startsWith('mcp__') ? actionLabel({ tool: t.tool }) : t.tool}</span><div className="b"><div className="ferr" style={{ width: `${(t.errors / max) * 100}%` }} /></div><span className="v mono">{t.errors} of {t.calls}</span></div>)}
+          : <><h4 className="subq">Failed tool calls, by tool</h4>{r.errorsByTool.map(t => <div key={t.tool} className="abar"><span className="t" title={t.tool}>{t.tool.startsWith('mcp__') ? actionLabel({ tool: t.tool }) : t.tool}</span><div className="b"><div className="ferr" style={{ width: `${(t.errors / max) * 100}%` }} /></div><span className="v mono" title={`${t.errors} of ${t.calls} ${t.tool} calls failed`}>{t.errors.toLocaleString('en-US')} failed of {t.calls.toLocaleString('en-US')} · {pctShare(t.calls ? t.errors / t.calls : 0)}</span></div>)}</>}
       </>}
     </ChartCard>
   );

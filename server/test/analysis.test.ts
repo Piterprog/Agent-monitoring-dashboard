@@ -165,6 +165,29 @@ describe('modelMix', () => {
     // history began mid-window: the 10% used before it is said, not lost
     expect(r.beforeHistory).toEqual({ pct: 10, since: d('2026-11-29T10:00:00Z') });
   });
+  it('Opus work by agent type, with the read-only kinds marked as ones a cheaper model could do', () => {
+    const { repo, sess } = setup();
+    sess('S1');
+    const t = NOW - 2 * 3_600_000;
+    repo.upsertAgent('S1', { id: 'e1', parentId: 'main', type: 'Explore', description: '', task: '', startedAt: t, endedAt: t + 60_000 });
+    repo.upsertAgent('S1', { id: 'e2', parentId: 'main', type: 'Explore', description: '', task: '', startedAt: t, endedAt: t + 60_000 });
+    repo.upsertAgent('S1', { id: 'g1', parentId: 'main', type: 'general-purpose', description: '', task: '', startedAt: t, endedAt: t + 60_000 });
+    repo.upsertAgent('S1', { id: 'w1', parentId: 'main', type: 'web-fetch', description: '', task: '', startedAt: t, endedAt: t + 60_000 });
+    repo.insertUsage([
+      use('S1', t, 4),                                   // the main conversation on Opus
+      use('S1', t, 2, { agentId: 'e1' }), use('S1', t, 1, { agentId: 'e2' }),
+      use('S1', t, 1, { agentId: 'g1' }),
+      use('S1', t, 1, { agentId: 'w1', model: 'claude-haiku-5-5' }), // already cheap: not Opus work
+      use('S1', t, 1, { agentId: 'w1' }),
+    ]);
+    const r = modelMix(repo, { now: NOW, days: 3, ...UTC });
+    expect(r.opusWork).toEqual([
+      { type: 'main', share: 4 / 10, runs: 1, light: false },
+      { type: 'Explore', share: 3 / 10, runs: 2, light: true },
+      { type: 'general-purpose', share: 1 / 10, runs: 1, light: false },
+      { type: 'web-fetch', share: 1 / 10, runs: 1, light: true },
+    ]);
+  });
   it('a reset starts the count again from the new window\'s reading', () => {
     const { repo, sample } = setup();
     const d = (iso: string) => Date.parse(iso);
@@ -285,6 +308,19 @@ describe('outcomes and friction', () => {
     const r = outcomes(repo, { now: NOW, days: 7, ...UTC });
     expect(r.counts).toEqual({ pr: 1, commit: 1, edited: 1, explored: 1, abandoned: 1 });
     expect(r.sessions.find(s => s.id === 'P')).toMatchObject({ outcome: 'pr', commits: 1, edits: 1 });
+  });
+  it('a shipped session shows its active time, not how long it stayed open', async () => {
+    const { outcomes } = await import('../src/api/analysis.js');
+    const { repo, sess } = setup();
+    sess('L');
+    const t = NOW - 3 * 24 * H, t2 = NOW - H;
+    repo.insertEvents([
+      prompt('L', t), ev('L', t + 3 * MIN, { tool: 'Edit', target: '/w/a.ts' }), ev('L', t + 6 * MIN, { target: 'ls' }), ev('L', t + 9 * MIN, { target: 'git commit -qm a' }),
+      // two days later, a few more minutes in the same (still open) session
+      prompt('L', t2), ev('L', t2 + 4 * MIN, { target: 'git commit -qm b' }),
+    ]);
+    const r = outcomes(repo, { now: NOW, days: 7, ...UTC });
+    expect(r.sessions.find(s => s.id === 'L')).toMatchObject({ outcome: 'commit', commits: 2, durationMs: 13 * MIN });
   });
   it('friction: failed tool calls by tool, denied permissions, interrupts', async () => {
     const { friction } = await import('../src/api/analysis.js');

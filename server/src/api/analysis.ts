@@ -1,8 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type {
   AutonomyReport, AutonomyWeek, DelegationReport, DelegationRow, LimitPaceReport, LimitSample, LimitWindow, Limits, ModelDay,
-  ModelFamily, ModelMixReport, PacePoint, PaceWindow, PastWeek, RhythmReport, ShareRow, WeekSplitReport, Outcome, OutcomesReport, FrictionReport,
-} from '@av/shared';
+  ModelFamily, ModelMixReport, PacePoint, PaceWindow, PastWeek, RhythmReport, ShareRow, WeekSplitReport, Outcome, OutcomesReport, FrictionReport, OpusWork } from '@av/shared';
 import type { Repo } from '../db/repo.js';
 import type { LiveState } from '../live/liveState.js';
 import { forecast, rising } from '../live/forecast.js';
@@ -194,6 +193,26 @@ export function weekSplit(repo: Repo, o: { now: number; limits: Limits | null | 
 
 const zero = (): Record<ModelFamily, number> => ({ opus: 0, sonnet: 0, haiku: 0, fable: 0, other: 0 });
 
+/** read-only agent kinds (search, fetch, docs lookup): work a cheaper model usually does as well */
+const LIGHT_AGENTS = new Set(['Explore', 'web-fetch', 'claude-code-guide', 'statusline-setup']);
+
+/** Opus usage by who did it — the main conversation ("main") or a sub-agent type — as a share of all the period's usage */
+function opusWork(repo: Repo, from: number, to: number, sum: number): OpusWork[] {
+  if (sum <= 0) return [];
+  const rows = repo.raw.prepare(`SELECT u.session_id, u.agent_id, u.model, u.cost_usd, a.type FROM usage u
+    LEFT JOIN agents a ON a.session_id = u.session_id AND a.agent_id = u.agent_id WHERE u.ts >= ? AND u.ts <= ?`).all(from, to) as Row[];
+  const by = new Map<string, { cost: number; runs: Set<string> }>();
+  for (const r of rows) {
+    if (modelFamily(r.model) !== 'opus') continue;
+    const type = r.agent_id === 'main' ? 'main' : String(r.type || 'sub-agent (type unknown)');
+    const x = by.get(type) ?? by.set(type, { cost: 0, runs: new Set() }).get(type)!;
+    x.cost += Number(r.cost_usd || 0);
+    x.runs.add(r.agent_id === 'main' ? String(r.session_id) : `${r.session_id}:${r.agent_id}`);
+  }
+  return [...by].map(([type, x]) => ({ type, share: r6(x.cost / sum), runs: x.runs.size, light: LIGHT_AGENTS.has(type) }))
+    .filter(w => w.share > 0).sort((a, b) => b.share - a.share || a.type.localeCompare(b.type));
+}
+
 export function modelMix(repo: Repo, o: PeriodOpts): ModelMixReport {
   const p = period(o);
   const rows = repo.raw.prepare('SELECT ts, model, cost_usd FROM usage WHERE ts >= ? AND ts <= ?').all(p.from, o.now) as Row[];
@@ -217,7 +236,8 @@ export function modelMix(repo: Repo, o: PeriodOpts): ModelMixReport {
   // the helper joined a window late: what it had used before the first reading cannot be placed on a day — say it instead
   const first = rising(weekly)[0];
   const before = first && first.ts - (first.resetsAt - WEEK) > LATE_JOIN && first.usedPct > 0 && first.ts >= p.from ? { pct: r6(first.usedPct), since: first.ts } : null;
-  return { days, total: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, r6(v)])) as Record<ModelFamily, number>, burnKnown: days.some(d => d.burnPct !== null), ...(before ? { beforeHistory: before } : {}) };
+  return { days, total: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, r6(v)])) as Record<ModelFamily, number>, burnKnown: days.some(d => d.burnPct !== null), ...(before ? { beforeHistory: before } : {}),
+    opusWork: opusWork(repo, p.from, o.now, sum) };
 }
 
 // ---------- 4. when I work ----------
@@ -407,11 +427,11 @@ export function outcomes(repo: Repo, o: PeriodOpts): OutcomesReport {
   const p = period(o);
   const rows = repo.raw.prepare("SELECT session_id, ts, kind, tool, target FROM events WHERE ts >= ? AND ts <= ? AND agent_id = 'main' ORDER BY session_id, ts").all(p.from, o.now) as Row[];
   const names = new Map((repo.raw.prepare('SELECT id, name FROM sessions').all() as Row[]).map(r => [String(r.id), String(r.name)]));
-  const by = new Map<string, { first: number; last: number; commits: number; prs: number; edits: number }>();
+  const by = new Map<string, { first: number; last: number; times: number[]; commits: number; prs: number; edits: number }>();
   for (const r of rows) {
     const id = String(r.session_id), ts = Number(r.ts);
-    let s = by.get(id); if (!s) by.set(id, (s = { first: ts, last: ts, commits: 0, prs: 0, edits: 0 }));
-    s.last = ts;
+    let s = by.get(id); if (!s) by.set(id, (s = { first: ts, last: ts, times: [], commits: 0, prs: 0, edits: 0 }));
+    s.last = ts; s.times.push(ts);
     if (r.kind !== 'tool_call') continue;
     if (EDIT_TOOLS.has(String(r.tool))) s.edits++;
     if (r.tool === 'Bash' && typeof r.target === 'string') { if (COMMIT.test(r.target)) s.commits++; if (PR.test(r.target)) s.prs++; }
@@ -419,10 +439,12 @@ export function outcomes(repo: Repo, o: PeriodOpts): OutcomesReport {
   const counts: OutcomesReport['counts'] = { pr: 0, commit: 0, edited: 0, explored: 0, abandoned: 0 };
   const sessions: OutcomesReport['sessions'] = [];
   for (const [id, s] of by) {
-    const ms = s.last - s.first;
-    const outcome: Outcome = s.prs ? 'pr' : s.commits ? 'commit' : s.edits ? 'edited' : ms >= 10 * MIN ? 'explored' : 'abandoned';
+    // the outcome looks at how long the session spanned; the time shown is the active time (a session left open
+    // for days would otherwise read as hundreds of hours of work)
+    const span = s.last - s.first;
+    const outcome: Outcome = s.prs ? 'pr' : s.commits ? 'commit' : s.edits ? 'edited' : span >= 10 * MIN ? 'explored' : 'abandoned';
     counts[outcome]++;
-    sessions.push({ id, name: names.get(id) ?? id.slice(0, 8), outcome, commits: s.commits, prs: s.prs, edits: s.edits, durationMs: ms });
+    sessions.push({ id, name: names.get(id) ?? id.slice(0, 8), outcome, commits: s.commits, prs: s.prs, edits: s.edits, durationMs: activeMs(s.times) });
   }
   sessions.sort((a, b) => b.durationMs - a.durationMs);
   return { counts, sessions: sessions.slice(0, 200) };

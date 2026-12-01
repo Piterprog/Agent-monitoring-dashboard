@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Agent Monitor bridge — runs on your Mac. It lets the dashboard send a message to an existing Claude Code session with
+// Agent Monitor bridge — runs on this computer (outside Docker). It lets the dashboard send a message to an existing Claude Code session with
 // your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout — nothing else. Listens on 127.0.0.1
 // only, requires a secret token and refuses any request from a browser.
 import http from 'node:http';

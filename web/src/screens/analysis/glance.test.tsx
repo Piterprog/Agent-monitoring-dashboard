@@ -10,7 +10,7 @@ const pace = {
   },
 };
 const rhythm = { days: [{ day: '2026-11-30', activeMin: 300 }, { day: '2026-12-01', activeMin: 90 }, { day: '2026-11-29', activeMin: 0 }], prompts: [], hot: [], totalPrompts: 10 };
-const models = { days: [], total: { opus: 0.9, sonnet: 0.1, haiku: 0, fable: 0, other: 0 }, burnKnown: true };
+const models = { days: [], total: { opus: 0.9, sonnet: 0.1, haiku: 0, fable: 0, other: 0 }, burnKnown: true, opusWork: [] };
 const autonomy = { weeks: [{ week: '2026-11-23', prompts: 5, medianTools: 3, maxRun: 40 }, { week: '2026-11-30', prompts: 9, medianTools: 17, maxRun: 504 }] };
 
 describe('glance (the answers first, above the charts)', () => {
@@ -47,5 +47,17 @@ describe('glance: a range within one day', () => {
     const wk = { ...pace.current.sevenDay, forecast: { ratePctPerHour: 0.9, runsOutAt: NOW + 70 * H, beforeReset: true, range: { early: NOW + 54 * H, late: NOW + 58 * H } } };
     const g = glance({ pace: { ...pace, current: { sevenDay: wk } }, rhythm: null, models: null, autonomy: null, now: NOW });
     expect(g[0].sub).toBe('runs out Thu 3 Dec, 16:00–20:00 · before the reset');
+  });
+});
+
+describe('Glance while a period loads', () => {
+  it('dims the tiles and says so, instead of showing the previous period as current', async () => {
+    const { render } = await import('@testing-library/react');
+    const { Glance } = await import('./Glance');
+    const tile = { label: 'Active time', value: 60, format: (n: number) => `${n}m`, sub: 'x', tone: 'plain' as const };
+    const { container } = render(<Glance tiles={[tile]} busy />);
+    const s = container.querySelector('section.glance')!;
+    expect(s.classList.contains('busy')).toBe(true);
+    expect(s.getAttribute('aria-busy')).toBe('true');
   });
 });

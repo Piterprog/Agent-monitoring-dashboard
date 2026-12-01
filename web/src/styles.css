@@ -370,7 +370,7 @@ button.chip:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
 .dgrip{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:ew-resize;z-index:3}
 .dgrip::after{content:"";position:absolute;left:4px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:2px;background:var(--line);transition:background .15s}
 .dgrip:hover::after,body.dragging-x .dgrip::after{background:var(--run)}
-body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transition:none;animation:none}
+body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transition:none}
 /* drawer: the whole panel scrolls; nothing may spill over the activity log */
 .drawer{overflow-y:auto!important;overflow-x:hidden;overscroll-behavior:contain}
 .drawer .journal{flex:none;min-height:auto}
@@ -974,7 +974,7 @@ h1,h2,h3,h4{text-wrap:balance}
 .setwin .setpane{display:none}.setwin .setpane.on{display:block}
 .setwin .setpane .sethead{margin-top:18px}
 .setnav button.on{background:var(--panel2);color:var(--txt);font-weight:600;box-shadow:inset 3px 0 0 var(--brand)}
-.modal.setwin{height:min(640px,calc(100vh - 64px));display:flex;flex-direction:column;overflow:hidden}
+.modal.setwin{height:min(900px,calc(100vh - 64px));display:flex;flex-direction:column;overflow:hidden}
 .setwin .setlayout{flex:1;min-height:0}
 .setwin .setbody{overflow-y:auto;max-height:100%}
 .setwin .setnav{position:static;min-height:100%}
@@ -1147,7 +1147,7 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .updact{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .aboutver{display:flex;align-items:baseline;gap:12px;margin:2px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line2)}.aboutver b{font-size:var(--fs-lg)}.aboutver a{font-size:var(--fs-sm)}
 .aboutact{display:flex;align-items:center;gap:12px;margin-top:10px}.aboutact .sub{margin:0}
-.upd-avail{color:var(--brand);font-weight:600;margin-top:10px}
+.upd-avail{color:var(--brand);font-weight:600;margin-top:10px}.upd-ok{color:var(--ok);font-weight:500;margin-top:10px}
 .updnow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .updnow .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--onbrand);font-weight:600}
 .updnow .btn.primary:hover:not(:disabled){filter:brightness(1.06)}

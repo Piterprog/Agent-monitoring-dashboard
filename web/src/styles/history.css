@@ -24,8 +24,10 @@
 /* replay toolbar: narrow by kind, search the session, jump to a day */
 .hsess .hrbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 16px 8px}
 .hsess .hrbar .seg button{font-size:var(--fs-xs);padding:4px 10px}
-.hsess .hrbar input{width:240px;max-width:100%}
-.hsess .hrbar select{max-width:170px}
+.hsess .hrbar input,.hsess .hrbar select{height:30px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);color:var(--txt);font:inherit;font-size:var(--fs-sm)}
+.hsess .hrbar input{flex:1 1 300px;min-width:200px;max-width:520px}.hsess .hrbar input::placeholder{color:var(--mut)}
+.hsess .hrbar input:focus-visible,.hsess .hrbar select:focus-visible{outline:2px solid var(--run);outline-offset:1px;border-color:transparent}
+.hsess .hrbar select{max-width:190px}
 /* names in any script: a right-to-left name keeps its own order and does not drag the badges after it */
 .htbl td bdi,.hsess .ptitle h2 bdi{unicode-bidi:isolate}
 
@@ -65,3 +67,4 @@
 .hsess .ll .ls{color:var(--mut)}.hsess .ll .la{color:var(--txt);font-weight:500}.hsess .ll .lx{color:var(--soft)}
 .hsess .ll .lt{color:var(--run2);display:flex;align-items:center;gap:5px}.hsess .ll .lt .tico{width:13px;height:13px;flex:none}
 .hsess .ll .jchat{display:block;margin-top:2px;width:max-content;font:600 var(--fs-2xs)/var(--lh-tight) var(--sans);padding:1px 4px;border-radius:3px;color:var(--run);border:1px dashed var(--run)}
+.hsess .hf .ptitle{flex:1 1 420px}.hsess .hf .ptitle .psub{max-width:none}
