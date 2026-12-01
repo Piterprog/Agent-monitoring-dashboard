@@ -71,7 +71,7 @@ describe('Analysis tab', () => {
     expect(screen.getByText(/Opus doing read-only work/)).toBeInTheDocument();
     expect(container.querySelectorAll('[data-chart=rhythm] svg.uchart path.hot')).toHaveLength(1);
     expect(screen.getByText('72%')).toBeInTheDocument(); // the past week's final %
-    expect(screen.getByText('120 calls')).toBeInTheDocument();
+    expect([...container.querySelectorAll('[data-chart=autonomy] text.bval')].map(t => t.textContent)).toContain('120');
     const del = container.querySelector('[data-chart=delegation]') as HTMLElement;
     expect(within(del).getByText('Explore')).toBeInTheDocument();
     fireEvent.click(within(del).getByRole('radio', { name: 'MCP servers' }));
@@ -103,6 +103,15 @@ describe('Analysis tab', () => {
     expect(rows[0]).toMatch(/Main conversation.*60%.*3 sessions/);
     expect(rows[1]).toMatch(/Explore.*could run cheaper.*25%.*12 runs/);
     expect(rows[2]).not.toMatch(/could run cheaper/);
+  });
+  it('delegation: a verdict in words and weekly bars with their values written on them', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await waitFor(() => expect(container.querySelector('[data-chart=autonomy] .wbars')).not.toBeNull());
+    const card = container.querySelector('[data-chart=autonomy]')!;
+    expect(card.textContent).toMatch(/This week: 6\.5 tool calls per prompt, up from 3 — you're delegating more/);
+    const vals = (id: string) => [...card.querySelectorAll(`#${id} text.bval`)].map(t => t.textContent);
+    expect(vals('au-med')).toEqual(['3', '6.5']);
+    expect(vals('au-max')).toEqual(['40', '120']);
   });
   it('the burn chart starts at the first day with a limit reading', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
@@ -156,15 +165,15 @@ describe('Analysis tab', () => {
     fireEvent.click(screen.getByRole('radio', { name: /^To / }));
     await waitFor(() => expect(load.mock.calls.some(c => String(c[0]).includes(`window=${NOW - 3 * DAY}`))).toBe(true));
   });
-  it('labels at the right edge of the autonomy charts are not clipped: the last x label and the end value anchor at their end', async () => {
+  it('values on the autonomy bars stay inside the chart (centred on their week, never past the right edge)', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
-    await screen.findByText('120 calls');
-    const svgs = container.querySelectorAll('[data-chart=autonomy] svg.uchart');
-    expect(svgs.length).toBe(2);
-    for (const svg of svgs) {
-      expect(svg.querySelector('text.endlbl')!.getAttribute('text-anchor')).toBe('end');
-      const xs = [...svg.querySelectorAll('text.xl')];
-      expect(xs.at(-1)!.getAttribute('text-anchor')).toBe('end');
+    await waitFor(() => expect(container.querySelectorAll('[data-chart=autonomy] svg.uchart').length).toBe(2));
+    for (const svg of container.querySelectorAll('[data-chart=autonomy] svg.uchart')) {
+      const w = Number(svg.getAttribute('width'));
+      for (const t of svg.querySelectorAll('text.bval, text.xl')) {
+        expect(t.getAttribute('text-anchor')).toBe('middle');
+        expect(Number(t.getAttribute('x'))).toBeLessThan(w - 8);
+      }
     }
   });
   it('answers first: a strip of big numbers above the charts; how each chart is computed sits behind an ⓘ', async () => {

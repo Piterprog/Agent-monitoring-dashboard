@@ -176,3 +176,5 @@
 .opuswork{margin:10px 0 14px}.opuswork .fopus{height:100%;border-radius:3px;background:var(--m-opus)}
 .opuswork .abar.light .fopus{background:repeating-linear-gradient(135deg,var(--m-opus) 0 6px,color-mix(in srgb,var(--m-opus) 55%,transparent) 6px 10px)}
 .cheaper{margin-left:8px;padding:0 6px;border-radius:999px;font-style:normal;font-size:var(--fs-2xs);font-weight:600;color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);white-space:nowrap}
+.wbars .wbar{fill:color-mix(in srgb,var(--run) 45%,var(--panel2))}.wbars .wbar.now{fill:var(--run)}
+.wbars text.bval{font-size:var(--fs-2xs);font-family:var(--mono);fill:var(--soft)}
