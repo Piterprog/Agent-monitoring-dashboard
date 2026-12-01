@@ -88,16 +88,21 @@ jobs:
       # required "Type-check and test" check. workflow_dispatch is the one event GITHUB_TOKEN may start:
       # run CI on the release branch, and the check lands on the PR's head commit.
       - name: Run CI on the release PR
-        if: steps.rp.outputs.pr
+        # step env is evaluated even when `if` skips the step, so the PR JSON is parsed in the script, not with fromJSON
+        if: steps.rp.outputs.prs_created == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
-        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+          PR: ${{ steps.rp.outputs.pr }}
+        run: |
+          branch=$(printf '%s' "$PR" | jq -r '.headBranchName // empty')
+          [ -n "$branch" ] || { echo "no release PR branch in: $PR"; exit 1; }
+          gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$branch"
 
   image:
     name: Publish image
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: release-please
+    # :edge only needs green tests; a failing release-please step must not block it (then: no version tags)
+    if: ${{ !cancelled() && needs.test.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [test, release-please]
     runs-on: ubuntu-latest
     permissions:
       contents: read
