@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Agent Monitor chat bridge — runs on your Mac, lets the dashboard send a message to an existing Claude Code
-// session with your own `claude` CLI. Listens on 127.0.0.1 only and requires a secret token.
+// Agent Monitor bridge — runs on your Mac. It lets the dashboard send a message to an existing Claude Code session with
+// your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout — nothing else. Listens on 127.0.0.1
+// only, requires a secret token and refuses any request from a browser.
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -79,7 +80,15 @@ function spawnUpdate(repo) {
   spawn('sh', [path.join(repo, 'helper', 'update.sh')], { cwd: repo, detached: true, stdio: ['ignore', log, log] }).unref();
 }
 
-export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo = REPO, startUpdate = spawnUpdate } = {}) {
+/** an update.sh run in progress (its update.json says running, written in the last 30 minutes) */
+export function updateRunning(stateDir = DIR, now = Date.now()) {
+  try {
+    const j = JSON.parse(fs.readFileSync(path.join(stateDir, 'update.json'), 'utf8'));
+    return j.state === 'running' && now - Number(j.at) < 30 * 60_000;
+  } catch { return false; }
+}
+
+export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo = REPO, startUpdate = spawnUpdate, stateDir = DIR } = {}) {
   const runs = new Map();
   const authed = req => {
     const h = req.headers.authorization ?? '';
@@ -128,12 +137,14 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     }
     // "Update now" in the dashboard: only this fixed script, only on a clean main, never while a chat runs
     if (req.method === 'POST' && req.url === '/update') {
-      const why = runs.size ? 'a chat is running - wait for it to finish' : updateBlocker(repo);
+      const why = updateRunning(stateDir) ? 'an update is already running' : runs.size ? 'a chat is running - wait for it to finish' : updateBlocker(repo);
       if (why) return send(res, 409, { error: why });
       try { startUpdate(repo); } catch (e) { return send(res, 500, { error: `could not start the update: ${e.message}` }); }
       return send(res, 202, { started: true });
     }
     if (req.method !== 'POST' || req.url !== '/chat') return send(res, 404, { error: 'not found' });
+    // the update restarts this bridge: a chat started now would be cut off
+    if (updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
     const err = validate(b, claudeDir);
     if (err) return send(res, 400, { error: err });
     // key: the conversation the run belongs to (the dashboard card) — /attach, /stop, /answer and /health use it

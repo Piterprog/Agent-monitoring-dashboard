@@ -26,18 +26,23 @@ function repos() {
   git(seed, 'add', '.'); git(seed, 'commit', '-qm', 'one'); git(seed, 'push', '-q', 'origin', 'HEAD:main');
   git(root, 'clone', '-q', up, local);
   fs.writeFileSync(path.join(seed, 'package.json'), '{"version":"0.2.0"}\n');
-  git(seed, 'commit', '-qam', 'two'); git(seed, 'push', '-q', 'origin', 'HEAD:main');
+  git(seed, 'commit', '-qam', 'two'); git(seed, 'tag', 'v0.2.0'); git(seed, 'push', '-q', 'origin', 'HEAD:main', 'v0.2.0');
+  const tagHead = git(seed, 'rev-parse', 'HEAD');
+  // unreleased work on main after the release: an update must not install it
+  fs.writeFileSync(path.join(seed, 'wip.txt'), 'not released\n');
+  git(seed, 'add', 'wip.txt'); git(seed, 'commit', '-qm', 'wip'); git(seed, 'push', '-q', 'origin', 'HEAD:main');
   const home = path.join(root, 'home'); fs.mkdirSync(path.join(home, '.agents-view'), { recursive: true });
-  return { local, home, upHead: git(seed, 'rev-parse', 'HEAD') };
+  return { local, home, upHead: tagHead };
 }
 const runUpdate = (local, home) => spawnSync('sh', [path.join(local, 'helper', 'update.sh')], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
 const state = home => JSON.parse(fs.readFileSync(path.join(home, '.agents-view', 'update.json'), 'utf8'));
 
-test('update.sh: a clean main pulls, runs start.sh without the helper prompt, and records the new version', () => {
+test('update.sh: a clean main moves to the newest release tag (not unreleased main), runs start.sh without the helper prompt, and records the new version', () => {
   const { local, home, upHead } = repos();
   const r = runUpdate(local, home);
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.equal(git(local, 'rev-parse', 'HEAD'), upHead);
+  assert.equal(fs.existsSync(path.join(local, 'wip.txt')), false);
   assert.match(fs.readFileSync(path.join(local, 'started.txt'), 'utf8'), /start\.sh ran --no-helpers/);
   assert.equal(state(home).state, 'ok');
   assert.equal(state(home).version, '0.2.0');
@@ -69,7 +74,7 @@ async function bridge(opts) {
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
   const call = (headers = { authorization: 'Bearer tok' }) => fetch(`http://127.0.0.1:${port}/update`, { method: 'POST', headers });
-  return { call, close: () => new Promise(r => server.close(r)) };
+  return { call, port, close: () => new Promise(r => server.close(r)) };
 }
 
 test('bridge POST /update: token required, browsers refused, preflight reasons, then starts update.sh once', async () => {
@@ -88,5 +93,45 @@ test('bridge POST /update: token required, browsers refused, preflight reasons, 
     assert.equal(no.status, 409);
     assert.match((await no.json()).error, /branch feat\/y/);
     assert.equal(started.length, 1);
+  } finally { await b.close(); }
+});
+
+test('update.sh: a second run while one is going refuses and leaves the running one alone', () => {
+  const { local, home } = repos();
+  fs.mkdirSync(path.join(home, '.agents-view', 'update.lock'));
+  fs.writeFileSync(path.join(home, '.agents-view', 'update.json'), '{"state":"running","at":1,"message":"Building and restarting","version":"0.1.0","step":3,"total":4}\n');
+  const r = runUpdate(local, home);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /another update is running/);
+  assert.equal(state(home).state, 'running');
+  assert.equal(fs.existsSync(path.join(local, 'started.txt')), false);
+});
+
+test('update.sh: the lock is released after a run, also a failed one', () => {
+  const a = repos();
+  assert.equal(runUpdate(a.local, a.home).status, 0);
+  assert.equal(fs.existsSync(path.join(a.home, '.agents-view', 'update.lock')), false);
+  const b = repos();
+  git(b.local, 'checkout', '-qb', 'feat/z');
+  runUpdate(b.local, b.home);
+  assert.equal(fs.existsSync(path.join(b.home, '.agents-view', 'update.lock')), false);
+});
+
+test('bridge: no update while one runs, and no new chat while an update runs', async () => {
+  const { local, home } = repos();
+  const started = [];
+  const b = await bridge({ repo: local, startUpdate: r => started.push(r), stateDir: path.join(home, '.agents-view') });
+  try {
+    fs.writeFileSync(path.join(home, '.agents-view', 'update.json'), JSON.stringify({ state: 'running', at: Date.now(), message: 'Building', version: '0.1.0', step: 3, total: 4 }));
+    const r = await b.call();
+    assert.equal(r.status, 409);
+    assert.match((await r.json()).error, /already running/);
+    assert.equal(started.length, 0);
+    const chat = await fetch(`http://127.0.0.1:${b.port}/chat`, { method: 'POST', headers: { authorization: 'Bearer tok', 'content-type': 'application/json' }, body: '{}' });
+    assert.equal(chat.status, 409);
+    assert.match((await chat.json()).error, /update is running/);
+    // an old "running" left by a killed run does not block for ever
+    fs.writeFileSync(path.join(home, '.agents-view', 'update.json'), JSON.stringify({ state: 'running', at: Date.now() - 31 * 60_000, message: 'x', version: '0.1.0', step: 3, total: 4 }));
+    assert.equal((await b.call()).status, 202);
   } finally { await b.close(); }
 });
