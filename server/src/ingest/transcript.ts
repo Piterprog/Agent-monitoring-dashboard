@@ -1,0 +1,250 @@
+import { createHash } from 'node:crypto';
+import { MAIN, type AvEvent, type Source, type UsageRec } from '@av/shared';
+import { redact, redactUrl, truncate } from './redact.js';
+import { fileCallOf, fileResultOf, type FileCall, type FileResult } from './fileChanges.js';
+
+export interface LineCtx { sessionId: string; agentId: string }
+
+export const PERM_MODES = new Set(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions', 'dontAsk', 'manual']);
+
+export interface ParsedLine {
+  events: AvEvent[];
+  usage?: UsageRec;
+  toolUseIds: string[];
+  title?: string;
+  /** a session name the user chose (/rename) */
+  customTitle?: string;
+  permissionMode?: string;
+  /** lines copied from another session (moved to the background / forked) carry that session's id */
+  continuesFrom?: string;
+  branch?: string;
+  cwd?: string;
+  ts?: number;
+  source?: Source;
+  /** first user text of the transcript (sub-agent task) */
+  userText?: string;
+  /** not JSON, or JSON that is not an object (a torn write, a stray value) */
+  invalid?: true;
+  /** a line type this parser does not know, or a known type in a shape it cannot read (a newer Claude Code format?) */
+  unknownType?: string;
+  /** Edit / MultiEdit / Write / NotebookEdit calls, with the diff their input asks for */
+  fileCalls?: FileCall[];
+  /** the outcome of every tool result on this line (stored only where it matches a file change) */
+  fileResults?: FileResult[];
+}
+
+/** Line types the parser reads. */
+const HANDLED_TYPES = new Set(['assistant', 'user', 'system', 'custom-title', 'agent-name', 'permission-mode', 'ai-title']);
+/** Line types Claude Code writes that carry nothing the dashboard shows (bookkeeping, request mirrors, account ids): known, skipped on purpose. */
+export const IGNORED_TYPES = new Set([
+  'attachment', 'api-request', 'api-request-blob', 'api-request-shape', 'last-prompt', 'atis-latch', 'mode', 'session-owner', 'agent-color',
+  'file-history-snapshot', 'file-history-delta', 'queue-operation', 'tools-used', 'isolation-latch', 'cost-state', 'continued-in',
+  'artifact-autoreact-ledger', 'artifact-comment-monitor', 'summary', 'progress', 'pr-link', 'tag',
+]);
+/** Ignored types whose lines hold no header field either (no timestamp, cwd, branch): skipped without parsing them (they are large). */
+const SKIP_UNPARSED = /^\{"type":"(?:api-request-blob|file-history-snapshot)"/;
+
+const typeKey = (t: unknown): string => (t === undefined || t === null ? '(no type)' : typeof t === 'string' && /^[\w.:-]{1,40}$/.test(t) ? t : '(other)');
+const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+/** a token count: a finite, non-negative number (anything else counts as 0) */
+const count = (v: unknown): number => { const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN; return Number.isFinite(n) && n > 0 ? n : 0; };
+
+type J = Record<string, any>;
+
+export function sourceOf(entrypoint: unknown): Source | undefined {
+  if (typeof entrypoint !== 'string' || !entrypoint) return undefined;
+  if (entrypoint.includes('desktop')) return 'desktop';
+  if (entrypoint === 'cli') return 'cli';
+  if (entrypoint.startsWith('sdk')) return 'sdk';
+  return 'other';
+}
+
+export function targetOf(name: string, input: J | undefined): string | undefined {
+  if (!input || typeof input !== 'object') return undefined;
+  switch (name) {
+    case 'Bash': return typeof input.command === 'string' ? truncate(redact(input.command), 300) : undefined;
+    case 'WebFetch': return typeof input.url === 'string' ? redactUrl(input.url) : undefined;
+    case 'WebSearch': return typeof input.query === 'string' ? truncate(redact(input.query), 200) : undefined;
+    case 'Read': case 'Edit': case 'Write': case 'NotebookEdit': return str(input.file_path) ?? str(input.notebook_path);
+    case 'Grep': case 'Glob': return typeof input.pattern === 'string' ? truncate(redact(input.pattern), 200) : undefined;
+    case 'Agent': case 'Task': return typeof input.description === 'string' ? truncate(redact(input.description), 200) : undefined;
+    case 'Skill': return typeof input.skill === 'string' ? input.skill : undefined;
+  }
+  for (const v of Object.values(input)) if (typeof v === 'string' && v) return truncate(redact(v), 120);
+  return undefined;
+}
+
+/** User-role text that Claude Code wrote itself (compaction summary, interrupt marker), not something the user typed. */
+export function isSyntheticPrompt(text: string): boolean {
+  return text.startsWith('This session is being continued from a previous conversation') || /^\[Request interrupted by user[^\]]*\]$/.test(text.trim());
+}
+
+/** A file dragged into the terminal is pasted as its temp path: keep only the file name, so the question itself fits. */
+const TEMP_FILE = /'(?:\/private)?\/var\/folders\/[^'\n]*\/([^/'\n]+\.(?:png|jpe?g|gif|webp|heic|tiff?|pdf))'|(?:\/private)?\/var\/folders\/\S*\/([^/\s]+\.(?:png|jpe?g|gif|webp|heic|tiff?|pdf))\b/gi;
+/** A prompt as the person wrote it: Claude Code's <pasted_content id="…"> wrapper around pasted text is dropped, the text kept and marked. */
+export const cleanPrompt = (text: string) => text
+  .replace(/<pasted_content\b[^>]*>([\s\S]*?)<\/pasted_content\b[^>]*>/g, (_m, inner: string) => `[pasted] ${inner.replace(/\s+/g, ' ').trim()}`)
+  .replace(/[ \t]+/g, ' ').trim();
+
+export const shortTempPaths = (text: string) => text.replace(TEMP_FILE, (_m, quoted?: string, bare?: string) => `[${quoted ?? bare}]`);
+
+function textOf(content: unknown): string | undefined {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) {
+    if (content.some(c => c?.type === 'tool_result')) return undefined;
+    const t = content.find(c => c?.type === 'text');
+    return typeof t?.text === 'string' ? t.text : undefined;
+  }
+  return undefined;
+}
+
+/** Background agents a task notification says were stopped (killed or failed); completed ones come from their own meta file. Works on the raw line, whatever its type. */
+export function agentStops(line: string): { id: string; ts: number }[] {
+  if (!line.includes('<task-notification>')) return [];
+  let d: J; try { d = JSON.parse(line); } catch { return []; }
+  const ts = Date.parse(typeof d.timestamp === 'string' ? d.timestamp : '') || 0;
+  const out: { id: string; ts: number }[] = [];
+  for (const m of JSON.stringify(d).replace(/\\n/g, '\n').matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
+    const id = /<task-id>([\w-]{1,64})<\/task-id>/.exec(m[1])?.[1];
+    const st = /<status>(\w+)<\/status>/.exec(m[1])?.[1];
+    if (id && (st === 'killed' || st === 'failed')) out.push({ id, ts });
+  }
+  return out;
+}
+
+export function parseLine(line: string, ctx: LineCtx): ParsedLine {
+  if (SKIP_UNPARSED.test(line)) return { events: [], toolUseIds: [] };
+  let d: J;
+  try { d = JSON.parse(line); } catch { return { events: [], toolUseIds: [], invalid: true }; }
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return { events: [], toolUseIds: [], invalid: true };
+
+  const out: ParsedLine = { events: [], toolUseIds: [] };
+  if (!HANDLED_TYPES.has(d.type)) {
+    if (!IGNORED_TYPES.has(d.type)) out.unknownType = typeKey(d.type);
+  } else if ((d.type === 'assistant' || d.type === 'user') && (!d.message || typeof d.message !== 'object')) out.unknownType = `${d.type} (shape)`;
+  // event ids come from the line uuid; a line without one gets a stable id from its content
+  if (typeof d.uuid !== 'string' || !d.uuid) d.uuid = 'h' + createHash('sha1').update(line).digest('hex').slice(0, 20);
+  const ts = typeof d.timestamp === 'string' ? Date.parse(d.timestamp) : NaN;
+  if (!Number.isNaN(ts)) out.ts = ts;
+  if (typeof d.gitBranch === 'string' && d.gitBranch) out.branch = d.gitBranch;
+  if (typeof d.cwd === 'string' && d.cwd) out.cwd = d.cwd;
+  const src = sourceOf(d.entrypoint);
+  if (src) out.source = src;
+  if (typeof d.requestSessionId === 'string' && d.requestSessionId !== ctx.sessionId && /^[\w-]{1,64}$/.test(d.requestSessionId)) out.continuesFrom = d.requestSessionId;
+  const base = { sessionId: ctx.sessionId, agentId: ctx.agentId, ts: out.ts ?? 0 };
+
+  if (d.type === 'custom-title' || d.type === 'agent-name') {
+    const t = d.customTitle ?? d.agentName;
+    if (typeof t === 'string' && t.trim()) out.customTitle = t.trim();
+    return out;
+  }
+
+  if (d.type === 'permission-mode') {
+    if (typeof d.permissionMode === 'string' && PERM_MODES.has(d.permissionMode)) out.permissionMode = d.permissionMode;
+    return out;
+  }
+
+  // the end of a turn: how long it took (Claude Code's "Worked for …")
+  if (d.type === 'system' && d.subtype === 'turn_duration') {
+    if (typeof d.durationMs === 'number' && d.durationMs > 0) out.events.push({ ...base, id: `${d.uuid}:turn`, kind: 'turn', durationMs: Math.round(d.durationMs) });
+    return out;
+  }
+  // a recap Claude Code writes for when you come back ("while you were away")
+  if (d.type === 'system' && d.subtype === 'away_summary') {
+    const text = typeof d.content === 'string' ? d.content.replace(/\s*\(turn off recaps in \/config\)\s*$/i, '').trim() : '';
+    if (text) out.events.push({ ...base, id: `${d.uuid}:recap`, kind: 'recap', snippet: truncate(redact(text), 2000) });
+    return out;
+  }
+
+  // /compact or an auto-compaction: only the trigger and the token counts are kept (the metadata also lists org ids and tools)
+  if (d.type === 'system' && d.subtype === 'compact_boundary') {
+    const m: J = d.compactMetadata && typeof d.compactMetadata === 'object' ? d.compactMetadata : {};
+    const trigger = m.trigger === 'auto' || m.trigger === 'manual' ? m.trigger : undefined;
+    const k = (n: unknown) => (typeof n === 'number' && n > 0 ? `${(n / 1000).toFixed(1)}k` : undefined);
+    const pre = k(m.preTokens), post = k(m.postTokens);
+    const detail = [trigger, pre && post ? `${pre} → ${post} tokens` : undefined].filter(Boolean).join(' · ');
+    out.events.push({ ...base, id: `${d.uuid}:compact`, kind: 'compact', tool: 'Compact', ...(trigger ? { target: trigger } : {}), ...(detail ? { snippet: detail } : {}) });
+    return out;
+  }
+
+  if (d.type === 'ai-title') {
+    const t = d.aiTitle ?? d.title;
+    if (typeof t === 'string') out.title = t;
+    return out;
+  }
+
+  if (d.type === 'assistant' && d.message && typeof d.message === 'object') {
+    const m = d.message as J;
+    const content: J[] = Array.isArray(m.content) ? m.content : [];
+    content.forEach((c, i) => {
+      if (c?.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
+        out.events.push({ ...base, id: `${d.uuid}:t${i}`, kind: 'narration', snippet: truncate(redact(c.text.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')), 8000) });
+        return;
+      }
+      if (c?.type !== 'tool_use' || typeof c.name !== 'string') return;
+      const spawn = c.name === 'Agent' || c.name === 'Task';
+      const ev: AvEvent = { ...base, id: `${d.uuid}:${i}`, kind: spawn ? 'agent_spawn' : 'tool_call', tool: c.name };
+      const t = targetOf(c.name, c.input);
+      if (t !== undefined) ev.target = t;
+      if (typeof c.id === 'string') {
+        ev.callId = c.id; out.toolUseIds.push(c.id);
+        const fc = fileCallOf(c.name, c.input, { sessionId: ctx.sessionId, agentId: ctx.agentId, ts: base.ts, callId: c.id });
+        if (fc) (out.fileCalls ??= []).push(fc);
+      }
+      out.events.push(ev);
+    });
+    const u = m.usage && typeof m.usage === 'object' ? (m.usage as J) : undefined;
+    if (u && typeof m.model === 'string' && !m.model.startsWith('<')) {
+      const cc = u.cache_creation && typeof u.cache_creation === 'object' ? (u.cache_creation as J) : undefined;
+      const w1h = count(cc?.ephemeral_1h_input_tokens);
+      const w5 = cc ? count(cc.ephemeral_5m_input_tokens) : count(u.cache_creation_input_tokens);
+      out.usage = {
+        key: `${m.id}:${d.requestId ?? ''}`, ts: out.ts ?? 0, sessionId: ctx.sessionId, agentId: ctx.agentId, model: m.model,
+        input: count(u.input_tokens), output: count(u.output_tokens), cacheRead: count(u.cache_read_input_tokens),
+        cacheWrite: w5, cacheWrite1h: w1h,
+        ...(typeof u.speed === 'string' && u.speed ? { speed: u.speed } : {}), ...(typeof u.service_tier === 'string' && u.service_tier ? { serviceTier: u.service_tier } : {}),
+      };
+    }
+    return out;
+  }
+
+  if (d.type === 'user' && d.message && Array.isArray(d.message.content)) {
+    d.message.content.forEach((c: J, i: number) => {
+      if (c?.type !== 'tool_result' || typeof c.tool_use_id !== 'string') return;
+      const text = typeof c.content === 'string' ? c.content : Array.isArray(c.content) ? c.content.map((x: J) => (typeof x?.text === 'string' ? x.text : '')).join(' ') : '';
+      const r: J = d.toolUseResult && typeof d.toolUseResult === 'object' ? d.toolUseResult : {};
+      (out.fileResults ??= []).push(fileResultOf(c, d.toolUseResult, text, ctx.sessionId));
+      const denied = c.is_error && /doesn't want to proceed|was rejected|permission (was )?denied|user (denied|rejected)/i.test(text);
+      const ev: AvEvent = { ...base, id: `${d.uuid}:r${i}`, kind: denied ? 'permission_denied' : 'tool_result', callId: c.tool_use_id, ok: !c.is_error };
+      const code = /exit code (\d+)/i.exec(text);
+      if (code) ev.exitCode = Number(code[1]);
+      if (r.interrupted === true) ev.interrupted = true;
+      if (r.timedOutAfterMs) ev.timedOut = true;
+      if (Array.isArray(r.structuredPatch)) {
+        let add = 0, rem = 0;
+        for (const h of r.structuredPatch) for (const l of Array.isArray(h?.lines) ? h.lines : []) { if (typeof l !== 'string') continue; if (l.startsWith('+')) add++; else if (l.startsWith('-')) rem++; }
+        ev.added = add; ev.removed = rem;
+      }
+      // a Write that creates a file has no patch: all of its lines are new
+      if (r.type === 'create' && typeof r.content === 'string' && !(ev.added ?? 0)) { ev.added = r.content.split('\n').filter((l: string, i: number, a: string[]) => l !== '' || i < a.length - 1).length; ev.removed = 0; }
+      if (c.is_error) {
+        const err = (typeof r.stderr === 'string' && r.stderr.trim()) || text;
+        if (err) ev.snippet = truncate(redact(err.trim().replace(/\s+/g, ' ')), 300);
+      }
+      out.events.push(ev);
+    });
+  }
+
+  // a compaction summary is a user-role line Claude Code writes after /compact or an auto-compaction: not a prompt, not a task
+  if (d.type === 'user' && d.message && !d.isMeta && !d.isCompactSummary) {
+    const text = textOf(d.message.content);
+    if (text !== undefined) {
+      out.userText = text;
+      const shown = cleanPrompt(text);
+      if (ctx.agentId === MAIN && !shown.startsWith('<') && !isSyntheticPrompt(shown)) {
+        out.events.push({ ...base, id: String(d.uuid), kind: 'prompt', target: truncate(redact(shortTempPaths(shown)), 200) });
+      }
+    }
+  }
+  return out;
+}

@@ -1,0 +1,454 @@
+import { describe, it, expect, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { render, fireEvent, waitFor } from '@testing-library/react';
+import type { LiveAgent, LiveSession } from '@av/shared';
+import { GraphView, statusLine } from './GraphView';
+
+const NOW = Date.now();
+const ag = (id: string, p: Partial<LiveAgent> = {}): LiveAgent => ({ id, parentId: id === 'main' ? null : 'main', type: 'general-purpose', description: id, task: '', status: 'running', startedAt: NOW - 11_000, tokens: 44_800, toolCalls: 2, children: 0, ...p });
+const s: LiveSession = { id: 'S', name: 'S', cwd: '/w', branch: '', source: 'cli', status: 'running', startedAt: NOW - 60_000, lastEventAt: NOW, tokens: 1, costUsd: 0, agents: [ag('main', { type: 'main' }), ag('QA probe', { last: { tool: 'Bash', target: 'sleep 15', ts: NOW } })] };
+
+describe('GraphView sub-agent card', () => {
+  it('time sits next to the current action; the bottom row has room for the full type', () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    const card = [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes('QA probe'))!;
+    // every leaf sub-agent is a tile: time next to its task, its full type on the second line
+    expect(card.classList.contains('agtile')).toBe(true);
+    expect(card.querySelector('.tl1 .ago')!.textContent).toBe('11s');
+    expect(card.querySelector('.tl2 .tg')!.textContent).toBe('general-purpose');
+  });
+  it('collapsing a session hides its running sub-agent but leaves a +1 button that brings it back', async () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    fireEvent.click(container.querySelector('.collapse')!);
+    await waitFor(() => expect(container.textContent).not.toContain('QA probe'), { timeout: 2000 });
+    const btn = container.querySelector('.collapse')!;
+    expect(btn.textContent).toContain('+1');
+    fireEvent.click(btn);
+    expect(container.textContent).toContain('QA probe');
+  });
+});
+
+
+describe('GraphView cost', () => {
+  it('the session cost says it is for the whole session, since its start', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, costUsd: 247.84, startedAt: Date.parse('2026-11-23T08:10:00') }]} selected={null} onSelect={() => {}} events={[]} />);
+    const cost = [...container.querySelectorAll('.node.root .rk span')].find(x => x.textContent!.includes('$247.84'))!;
+    expect(cost.textContent).toContain('Total');
+    expect(cost.getAttribute('title')).toMatch(/since Nov 23( 2026)? .*not today/s);
+  });
+});
+
+describe('GraphView session counts', () => {
+  it('RUNNING + DONE add up to every sub-agent at any depth', () => {
+    const tree: LiveSession = { ...s, agents: [
+      ag('main', { type: 'main' }),
+      ag('A', { status: 'running', children: 1 }),
+      ag('B', { parentId: 'A', status: 'done' }),
+      ag('C', { status: 'stale' }),
+      ag('D', { status: 'done' }),
+    ] };
+    const { container } = render(<GraphView sessions={[tree]} selected={null} onSelect={() => {}} events={[]} />);
+    const spans = [...container.querySelectorAll('.node.root .rk span')];
+    const run = spans.find(x => x.querySelector('i')?.textContent === 'Running')!;
+    const done = spans.find(x => x.querySelector('i')?.textContent === 'Done')!;
+    expect(run.querySelector('b')!.textContent).toBe('2');
+    expect(done.querySelector('b')!.textContent).toBe('2');
+    expect(run.getAttribute('title')).toContain('1 running · 1 no response');
+  });
+});
+
+describe('GraphView closed session counts', () => {
+  it('a closed session never says its unfinished sub-agents are "running"', () => {
+    const closed: LiveSession = { ...s, status: 'ended', agents: [ag('main', { type: 'main', status: 'ended' }), ag('A', { status: 'ended' }), ag('B', { status: 'done' })] };
+    const { container } = render(<GraphView sessions={[closed]} selected={null} onSelect={() => {}} events={[]} />);
+    const labels = [...container.querySelectorAll('.node.root .rk span i')].map(x => x.textContent);
+    expect(labels).not.toContain('Running');
+    const open = [...container.querySelectorAll('.node.root .rk span')].find(x => x.querySelector('i')?.textContent === 'Unfinished')!;
+    expect(open.querySelector('b')!.textContent).toBe('1');
+  });
+});
+
+describe('GraphView folder label', () => {
+  it('shows the folder with ~ for the home folder', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, cwd: '/Users/alex/work/platform-ops/web-app' }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.sesslabel')!.textContent).toBe('~/work/platform-ops/web-app');
+  });
+});
+
+describe('statusLine (sub-agent cards)', () => {
+  const node = (a: LiveAgent) => ({ id: 'x', kind: 'agent' as const, sessionId: 'S', agent: a, root: false, x: 0, y: 0, w: 0, h: 0 });
+  it('uses the same words as the session card: "no response", and "unfinished" once the session closed', () => {
+    expect(statusLine({ ...s, lastEventAt: NOW - 720_000 }, node(ag('A', { status: 'stale', last: { tool: 'Bash', ts: NOW - 720_000 } })), NOW)).toBe('no response · no events for 12m 0s');
+    expect(statusLine({ ...s, status: 'ended', lastEventAt: NOW - 300_000 }, node(ag('A', { status: 'ended' })), NOW)).toBe('unfinished · session closed 5m 0s ago');
+  });
+  it('a done agent keeps the minutes of an hour-long run', () => {
+    expect(statusLine(s, node(ag('A', { status: 'done', startedAt: NOW - 119 * 60_000, endedAt: NOW })), NOW)).toBe('✓ done in 1h 59m');
+  });
+  it('a running agent names an MCP tool in words, and a hand-back as "handed back"', () => {
+    expect(statusLine(s, node(ag('A', { status: 'running', last: { tool: 'mcp__plugin_atlassian_atlassian__getJiraIssue', target: 'DS-1', ts: NOW } })), NOW)).toBe('Atlassian · Get Jira issue');
+    expect(statusLine(s, node(ag('A', { status: 'running', last: { tool: 'SubagentHandback', target: '## report', ts: NOW } })), NOW)).toBe('handed back');
+  });
+});
+
+describe('GraphView sub-agent of a closed session', () => {
+  it('has no ticking "running for" timer', () => {
+    const closed: LiveSession = { ...s, status: 'ended', agents: [ag('main', { type: 'main', status: 'ended' }), ag('A', { status: 'ended' })] };
+    const { container } = render(<GraphView sessions={[closed]} selected={null} onSelect={() => {}} events={[]} />);
+    // a closed session starts folded (+1); unfolded, its unfinished sub-agent has no timer
+    expect(container.querySelectorAll('.node:not(.root)')).toHaveLength(0);
+    fireEvent.click(container.querySelector('.collapse')!);
+    const card = [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes('unfinished'))!;
+    expect(card.querySelector('.s .ago')).toBeNull();
+  });
+});
+
+describe('GraphView context', () => {
+  const ctxCell = (c: HTMLElement) => c.querySelector('.node.root .rctx')!;
+  it('a full context is red and says so under the bar; the tooltip says /compact', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, contextPct: 97.4, contextLevel: 'full', contextLeftPct: 0 }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(ctxCell(container).textContent).toBe('97%Ctx full');
+    expect(ctxCell(container).classList.contains('full')).toBe(true);
+    expect(ctxCell(container).getAttribute('title')).toMatch(/Context full · \/compact/);
+  });
+  it('a low context is amber', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, contextPct: 88, contextLevel: 'low', contextLeftPct: 8 }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(ctxCell(container).textContent).toBe('8%Left'); // Claude Code's own number: % until auto-compact
+    expect(ctxCell(container).classList.contains('low')).toBe(true);
+  });
+  it('right after a compaction: "compacted · 2m ago" instead of the old %', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, status: 'idle', compaction: { at: Date.now() - 125_000, trigger: 'manual', pending: true } }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(ctxCell(container).textContent).toBe('2m agoCompacted');
+    expect(ctxCell(container).getAttribute('title')).toMatch(/compacted with \/compact/i);
+    expect(ctxCell(container).querySelector('.rc')).toBeNull(); // no spinning ring any more
+    expect(ctxCell(container).querySelector('.cload:not(.run)')).not.toBeNull(); // done: a still, full bar
+  });
+  it('while compacting (or busy right after it, before the new size is known) the context cell is a running loading bar', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, compacting: true, contextPct: 90, contextLeftPct: 2 } as never]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(ctxCell(container).textContent).toBe('Compacting');
+    expect(ctxCell(container).querySelector('.cload.run')).not.toBeNull();
+    const { container: c2 } = render(<GraphView sessions={[{ ...s, status: 'running', compaction: { at: Date.now(), trigger: 'auto', pending: true } } as never]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(ctxCell(c2).querySelector('.cload.run')).not.toBeNull();
+  });
+});
+
+import { CostVisibleContext, PerTokenContext } from '../plan';
+describe('GraphView $ follows the plan', () => {
+  const cost = (c: HTMLElement) => [...c.querySelectorAll('.node.root .rk span')].find(x => x.textContent!.includes('$247.84'))!;
+  it('on a plan the tooltip says API-equivalent', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, costUsd: 247.84 }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(cost(container).getAttribute('title')).toMatch(/API-equivalent/);
+  });
+  it('with an API key the tooltip says real spend, not API-equivalent', () => {
+    const { container } = render(<PerTokenContext.Provider value={true}><GraphView sessions={[{ ...s, costUsd: 247.84 }]} selected={null} onSelect={() => {}} events={[]} /></PerTokenContext.Provider>);
+    expect(cost(container).getAttribute('title')).toMatch(/real spend/);
+    expect(cost(container).getAttribute('title')).not.toMatch(/API-equivalent/);
+    expect(cost(container).textContent).toContain('Total');
+  });
+  it('$ hidden (a plan without showCost): no $ stat, tokens stay', () => {
+    const { container } = render(<CostVisibleContext.Provider value={false}><GraphView sessions={[{ ...s, costUsd: 247.84 }]} selected={null} onSelect={() => {}} events={[]} /></CostVisibleContext.Provider>);
+    expect(container.querySelector('.node.root .rk')!.textContent).not.toContain('$');
+    expect(container.querySelector('.node.root .rk')!.textContent).not.toContain('Total');
+    expect(container.querySelector('.node.root .rk')!.textContent).toContain('Tokens');
+  });
+});
+
+describe('GraphView — keyboard and screen readers', () => {
+  const tree: LiveSession = { ...s, name: 'Fix login', agents: [ag('main', { type: 'main' }), ag('A', { description: 'Explore auth' })] };
+  it('Enter on the fold button folds the card; it does not open the panel', () => {
+    let opened = 0;
+    const { container } = render(<GraphView sessions={[tree]} selected={null} onSelect={() => { opened++; }} events={[]} />);
+    const btn = container.querySelector<HTMLButtonElement>('.collapse')!;
+    btn.focus();
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    expect(opened).toBe(0);
+    // Enter on the card itself opens the panel
+    fireEvent.keyDown(container.querySelector('.node.root')!, { key: 'Enter' });
+    expect(opened).toBe(1);
+  });
+  it('the fold button names the card it folds and how many sub-agents', () => {
+    const { container } = render(<GraphView sessions={[tree]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.collapse')!.getAttribute('aria-label')).toBe('Collapse 1 sub-agent of Fix login');
+  });
+  it('a card reads its human state, not the raw status', () => {
+    const idle: LiveSession = { ...tree, status: 'idle', statusSince: NOW - 60_000, agents: [ag('main', { type: 'main', status: 'idle' })] };
+    const { container } = render(<GraphView sessions={[idle]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root')!.getAttribute('aria-label')).toMatch(/^Fix login — Completed · 1m/);
+  });
+  it('focus goes back to the card when its panel closes', () => {
+    const { container, rerender } = render(<GraphView sessions={[tree]} selected="S/main" onSelect={() => {}} events={[]} />);
+    (document.activeElement as HTMLElement | null)?.blur();
+    rerender(<GraphView sessions={[tree]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(document.activeElement).toBe(container.querySelector('.node.root'));
+  });
+});
+
+describe('GraphView — honest sub-agent counts', () => {
+  it('open sub-agents that are not running (no response) are "unfinished", not "running"', () => {
+    const quiet: LiveSession = { ...s, status: 'idle', statusSince: NOW - 60_000, agents: [ag('main', { type: 'main', status: 'idle' }), ag('A', { status: 'stale' })] };
+    const { container } = render(<GraphView sessions={[quiet]} selected={null} onSelect={() => {}} events={[]} />);
+    const labels = [...container.querySelectorAll('.node.root .rk span i')].map(x => x.textContent);
+    expect(labels).toContain('Unfinished');
+    expect(labels).not.toContain('Running');
+  });
+  it('a sub-agent held by a permission prompt says so, timed from when the session started waiting', () => {
+    const node = (a: LiveAgent) => ({ id: 'x', kind: 'agent' as const, sessionId: 'S', agent: a, root: false, x: 0, y: 0, w: 0, h: 0 });
+    const w: LiveSession = { ...s, status: 'waiting', statusSince: NOW - 90_000, lastEventAt: NOW - 30 * 60_000 };
+    expect(statusLine(w, node(ag('A', { status: 'waiting' })), NOW)).toBe('⏸ waiting for your approval · 1m 30s');
+  });
+});
+
+describe('GraphView motion', () => {
+  it('a session card has the live trace across its top, its state, and the context ring', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, contextPct: 40 }]} selected={null} onSelect={() => {}} events={[{ id: 'e', ts: Date.now() - 1000, sessionId: 'S', agentId: 'main', kind: 'tool_call' }]} />);
+    const card = container.querySelector('.node.root')!;
+    expect(card.querySelector('.trace')!.getAttribute('aria-label')).toBe('1 action in the last 3 min');
+    expect(card.querySelector('.trace')!.classList.contains('m-live')).toBe(true);
+    expect(card.getAttribute('data-state')).toBe('working');
+    expect(card.classList.contains('m-card')).toBe(true);
+    expect(card.querySelector('.rctx .ring svg')).toBeTruthy();
+    expect(card.querySelector('.cbar2')).toBeNull();
+    expect(container.querySelector('.node:not(.root) .trace')).toBeNull(); // sub-agent cards stay compact
+  });
+  it('switching into Needs input marks the card as entered once; first sight does not', () => {
+    const { container, rerender } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root')!.hasAttribute('data-enter')).toBe(false);
+    rerender(<GraphView sessions={[{ ...s, status: 'waiting' }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root')!.getAttribute('data-enter')).toBe('approval');
+  });
+  it('a sub-agent that starts later spawns in and its connector draws itself; the first ones do not', () => {
+    const { container, rerender } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.edge.draw')).toBeNull();
+    rerender(<GraphView sessions={[{ ...s, agents: [...s.agents, ag('Second')] }]} selected={null} onSelect={() => {}} events={[]} />);
+    const drawn = container.querySelectorAll('.edge.draw');
+    expect(drawn).toHaveLength(1);
+    expect(drawn[0].getAttribute('pathLength')).toBe('1');
+    expect([...container.querySelectorAll('.node.new')].map(n => n.textContent)).toEqual([expect.stringContaining('Second')]);
+  });
+  it('a sub-agent that finishes leaves quietly (done-exit: soft ✓ in its mark, no corner badge); its cord fades with it', () => {
+    const { container, rerender } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    rerender(<GraphView sessions={[{ ...s, agents: [s.agents[0], { ...s.agents[1], status: 'done', endedAt: Date.now() }] }]} selected={null} onSelect={() => {}} events={[]} />);
+    const out = container.querySelector('.node.leaving')!;
+    expect(out.classList.contains('done-exit')).toBe(true);
+    expect(out.querySelector('.doneok')).toBeNull();
+    expect(container.querySelector('.edgeg.leaving.done-exit')).toBeTruthy();
+  });
+  it('switching the session filter drops the hidden sessions’ connectors at once (no stale arrows fading over the new layout)', () => {
+    const t: LiveSession = { ...s, id: 'T', name: 'T', agents: [ag('main', { type: 'main' }), ag('Other')] };
+    const { container, rerender } = render(<GraphView sessions={[s, t]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelectorAll('.edgeg')).toHaveLength(2);
+    rerender(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelectorAll('.edgeg')).toHaveLength(1);
+    expect(container.querySelector('.edgeg.leaving')).toBeNull();
+  });
+  it('a folded sub-agent’s connector goes at once too; only a finished one fades out', () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    fireEvent.click(container.querySelector('.collapse')!);
+    expect(container.querySelector('.edgeg.leaving')).toBeNull();
+  });
+  it('every card, group header and folder label is a FLIP target; positions are never transitioned with left/top', async () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect([...container.querySelectorAll('.node')].every(n => n.hasAttribute('data-flip'))).toBe(true);
+    expect(container.querySelector('.ggroup')!.getAttribute('data-flip')).toMatch(/^g:/);
+    expect(container.querySelector('.sesslabel')!.getAttribute('data-flip')).toBe('l:S');
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/styles.css'), 'utf8');
+    const rules = [...css.matchAll(/^\.node\{[^}]*transition:([^;}]*)/gm)];
+    expect(rules.length).toBeGreaterThan(0);
+    for (const m of rules) expect(m[1]).not.toMatch(/\b(left|top)\b/);
+  });
+  it('the current action is a ticker', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, agents: [ag('main', { type: 'main', last: { tool: 'Bash', target: 'make', ts: NOW } })] }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.rnow .lastact .mtk-c')!.textContent).toBe('Bash · make');
+  });
+});
+
+describe('GraphView state markers', () => {
+  it('a working session card has no dots at all: none before the title, none inside the state pill, no green head on the trace', () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    const root = container.querySelector('.node.root')!;
+    expect(root.querySelector('.t .sd')).toBeNull();
+    expect(root.querySelector('.spill i')).toBeNull();
+    expect(root.querySelector('.spill')!.textContent).toMatch(/^Working/);
+    expect(root.querySelectorAll('.trace-h').length).toBe(0);
+  });
+  it('a sub-agent card shows its state by its border colour only (no dot)', () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    const card = [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes('QA probe'))!;
+    expect(card.querySelectorAll('.sd, .spill i, .trace-h').length).toBe(0);
+    expect(card.classList.contains('running')).toBe(true);
+  });
+});
+
+describe('GraphView keeps the open session in view', () => {
+  it('when the selected card moves to another group (Closed → Working), it is scrolled into view again', async () => {
+    const { vi } = await import('vitest');
+    const spy = vi.fn(); const orig = Element.prototype.scrollIntoView; Element.prototype.scrollIntoView = spy;
+    try {
+      const other: LiveSession = { ...s, id: 'O', name: 'Other', agents: [ag('main', { type: 'main' })] };
+      const closed: LiveSession = { ...s, status: 'ended', agents: [ag('main', { type: 'main', status: 'ended' })] };
+      const { rerender } = render(<GraphView sessions={[other, closed]} selected="S/main" onSelect={() => {}} events={[]} />);
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(1), { timeout: 1000 });
+      rerender(<GraphView sessions={[other, { ...s, agents: [ag('main', { type: 'main' })] }]} selected="S/main" onSelect={() => {}} events={[]} />);
+      await waitFor(() => expect(spy).toHaveBeenCalledTimes(2), { timeout: 1000 });
+    } finally { Element.prototype.scrollIntoView = orig; }
+  });
+});
+
+describe('GraphView sections', () => {
+  it('sessions sit under their status headers', () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.ggroup')!.className).toContain('g-work');
+  });
+});
+
+describe('GraphView chat', () => {
+  it('cards carry no chat button: chat opens from the side panel only', () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.cardchat')).toBeNull();
+    expect(container.querySelector('.node.root .rmeta')!.textContent).not.toContain('Chat');
+  });
+});
+
+describe('job question on the card', () => {
+  it('shows the suggested reply after the question, on the same line', () => {
+    const j = { ...s, kind: 'bg', status: 'waiting' as const, job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes' } };
+    const { container } = render(<GraphView sessions={[j as never]} selected={null} onSelect={() => {}} events={[]} />);
+    const line = container.querySelector('.rjob')!;
+    expect(line.textContent).toContain('Proceed?');
+    expect(line.querySelector('.rsug')!.textContent).toBe('suggested: yes');
+  });
+});
+
+describe('sub-agent card', () => {
+  it('room to breathe: no status dot before the title, the skill chip inside the card (not on its border), muted model badge row', () => {
+    const sub = { ...s, agents: [ag('main', { type: 'main' }), ag('QA probe', { skills: ['dataviz'], last: { tool: 'Bash', target: 'ls', ts: NOW } })] };
+    const { container } = render(<GraphView sessions={[sub as never]} selected={null} onSelect={() => {}} events={[]} />);
+    const card = [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes('QA probe'))!;
+    expect(card.querySelector('.sdot, .dot')).toBeNull();
+    expect(card.querySelector('.tmark .cspin')).not.toBeNull();
+  });
+});
+
+describe('context on the card', () => {
+  it('like Claude Code: how much is left until auto-compact, warned from 20% left', () => {
+    const a = { ...s, contextPct: 70, contextLeftPct: 27 };
+    const { container, rerender } = render(<GraphView sessions={[a as never]} selected={null} onSelect={() => {}} events={[]} />);
+    const ctx = () => container.querySelector('.node.root .rctx')!;
+    expect(ctx().textContent).toBe('27%Left');
+    expect(ctx().getAttribute('title')).toMatch(/27% until auto-compact/);
+    expect(ctx().className).not.toMatch(/low/);
+    rerender(<GraphView sessions={[{ ...a, contextLeftPct: 15 } as never]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(ctx().className).toMatch(/low/);
+  });
+});
+
+describe('the "now" line of a quiet card', () => {
+  it('a finished session shows Claude Code\'s recap instead of its last command, and no second clock', () => {
+    const done = { ...s, status: 'idle' as const, statusSince: NOW - 5 * 60_000, recap: { text: 'Goal: ship the dashboard. Next: reload the tab.', ts: NOW - 60_000 }, agents: [ag('main', { type: 'main', status: 'idle', last: { tool: 'Bash', target: 'sed -i x', ts: NOW - 6 * 60_000 } })] };
+    const { container } = render(<GraphView sessions={[done as never]} selected={null} onSelect={() => {}} events={[]} />);
+    const line = container.querySelector('.node.root .rnow')!;
+    expect(line.textContent).toContain('Goal: ship the dashboard.');
+    expect(line.querySelector('.ago')?.textContent ?? '').toBe('');
+  });
+  it('a working session keeps its live action and age', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, agents: [ag('main', { type: 'main', last: { tool: 'Bash', target: 'npm test', ts: NOW - 3000 } })] } as never]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .rnow .ago')!.textContent).not.toBe('');
+  });
+});
+
+describe('collapse button', () => {
+  it('always visible and says what it does: "Hide 1" while open, "+1" when folded; it sits above the arrow, not on it', () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    const btn = container.querySelector('.node.root .collapse')!;
+    expect(btn.textContent).toMatch(/^Hide 1/);
+    const css = (require('node:fs') as typeof import('node:fs')).readFileSync(require('node:path').join(__dirname, '../styles/graph.css'), 'utf8');
+    expect(css).toMatch(/\.canvas \.collapse\{[^}]*opacity:1[^}]*top:10px[^}]*transform:none/);
+  });
+});
+
+describe('stuck', () => {
+  it('a working session with no new output past the Settings threshold says so on its pill ("No output · 12m"); a stuck sub-agent too', () => {
+    const alerts = [{ key: 'k1', kind: 'stuck' as const, sessionId: 'S', since: NOW - 12 * 60_000 }, { key: 'k2', kind: 'stuck' as const, sessionId: 'S', agentId: 'QA probe', since: NOW - 15 * 60_000 }];
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} alerts={alerts as never} />);
+    const pill = container.querySelector('.node.root .spill')!;
+    expect(pill.textContent).toMatch(/^No output ?· 1[23]m/);
+    expect(pill.classList.contains('stuck')).toBe(true);
+    const sub = [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes('QA probe'))!;
+    expect(sub.querySelector('.tl2')!.textContent).toMatch(/No output · 1[56]m/);
+  });
+});
+
+describe('statusline on the card', () => {
+  it('unusual settings show as quiet chips in the badge row', () => {
+    const x = { ...s, statusline: { ts: 1, effort: 'max', pr: { number: 7, url: 'https://x/7' } } };
+    const { container } = render(<GraphView sessions={[x as never]} selected={null} onSelect={() => {}} events={[]} />);
+    expect([...container.querySelectorAll('.node.root .rmeta .slb')].map(e => e.textContent)).toEqual(['max effort', 'PR #7']);
+  });
+});
+
+describe('hook signals on the card', () => {
+  it('waiting: says what the permission prompt asks, in Claude Code\'s words', () => {
+    const w = { ...s, status: 'waiting' as const, permissionAsk: { tool: 'Bash', target: 'git push origin main' } };
+    const { container } = render(<GraphView sessions={[w as never]} selected={null} onSelect={() => {}} events={[]} />);
+    const line = container.querySelector('.node.root .rnow.ask')!;
+    expect(line.textContent).toContain('Claude needs your permission to use Bash');
+    expect(line.textContent).toContain('git push origin main');
+  });
+  it('a failed turn reads as the reason, in words; compacting shows on the pill', () => {
+    const f = { ...s, status: 'idle' as const, failure: { error: 'rate_limit', details: 'You hit your limit', ts: NOW } };
+    const { container, rerender } = render(<GraphView sessions={[f as never]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .rnow.fail')!.textContent).toMatch(/Rate limit/);
+    rerender(<GraphView sessions={[{ ...s, compacting: true } as never]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .spill')!.textContent).toMatch(/^Compacting/);
+  });
+});
+
+describe('file conflicts', () => {
+  it('a card names the other open session that edited the same file, the files in its tooltip', () => {
+    const a = { ...s, id: 'A', name: 'Fix login', conflicts: [{ file: '/w/src/app.ts', with: ['B'] }] };
+    const b = { ...s, id: 'B', name: 'Refactor app', conflicts: [{ file: '/w/src/app.ts', with: ['A'] }] };
+    const { container } = render(<GraphView sessions={[a as never, b as never]} selected={null} onSelect={() => {}} events={[]} />);
+    const chips = [...container.querySelectorAll('.node.root .conflict')];
+    expect(chips.map(c => c.textContent)).toEqual(['⚠ same file as Refactor app', '⚠ same file as Fix login']);
+    expect(chips[0].getAttribute('title')).toMatch(/app\.ts/);
+  });
+});
+
+describe('compacting', () => {
+  it('the card\'s "now" line says it compacts, with a running progress bar until it is done', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, compacting: true } as never]} selected={null} onSelect={() => {}} events={[]} />);
+    const line = container.querySelector('.node.root .rnow.compacting')!;
+    expect(line.textContent).toMatch(/Compacting conversation/);
+    expect(line.querySelector('.cbar')).not.toBeNull();
+  });
+});
+
+describe('sub-agent tiles', () => {
+  it('4+ parallel sub-agents are small tiles: an agent mark, the task, its type and what it does now — each joined by its own cord', () => {
+    const kids = Array.from({ length: 5 }, (_, i) => ({ id: `T${i}`, parentId: 'main', type: 'Explore', description: `Check thing ${i}`, task: '', status: 'running', startedAt: Date.now() - 30_000, tokens: 10, toolCalls: 1, children: 0, last: { tool: 'Bash', target: 'grep x', ts: Date.now() } }));
+    const ses = { ...s, agents: [s.agents[0], ...kids] } as never;
+    const { container } = render(<GraphView sessions={[ses]} selected={null} onSelect={() => {}} events={[]} />);
+    const tiles = [...container.querySelectorAll('.node.agtile')];
+    expect(tiles).toHaveLength(5);
+    expect(tiles[0].querySelector('.tmark')).not.toBeNull();
+    expect(tiles[0].querySelector('.tnm')!.textContent).toBe('Check thing 0');
+    expect(tiles[0].querySelector('.tg')!.textContent).toBe('Explore');
+    expect(tiles[0].getAttribute('aria-label')).toMatch(/^Agent · Check thing 0/);
+    expect((tiles[1] as HTMLElement).style.getPropertyValue('--ti')).toBe('1'); // staggered entrance
+    expect(container.querySelectorAll('.edgeg')).toHaveLength(5);
+  });
+});
+
+describe('tile agent mark', () => {
+  it('is Claude Code\'s own spinner glyph (✻), turning while the agent works — not a generic icon', () => {
+    const kids = Array.from({ length: 4 }, (_, i) => ({ id: `T${i}`, parentId: 'main', type: 'Explore', description: `Job ${i}`, task: '', status: 'running', startedAt: Date.now(), tokens: 1, toolCalls: 1, children: 0 }));
+    const { container } = render(<GraphView sessions={[{ ...s, agents: [s.agents[0], ...kids] } as never]} selected={null} onSelect={() => {}} events={[]} />);
+    const mark = container.querySelector('.node.agtile .tmark')!;
+    expect(mark.querySelector('svg')).toBeNull();
+    expect(mark.querySelector('.cspin')).not.toBeNull();
+    const css = fs.readFileSync(path.join(__dirname, '../styles/graph.css'), 'utf8');
+    expect(css).toMatch(/@keyframes cspin\{[^@]*content:"✻"/);
+    expect(css).toMatch(/\.node\.agtile\.running \.cspin::before\{[^}]*animation:cspin/);
+  });
+});

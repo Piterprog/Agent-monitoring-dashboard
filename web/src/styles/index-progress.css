@@ -1,0 +1,15 @@
+/* First-index progress and the "newer transcript format?" notice (IndexProgress.tsx).
+   Rendered inside the bottom .nudges stack (shell.css), so it never sits on top of another nudge. */
+.idxp{position:relative;display:flex;align-items:center;gap:10px;pointer-events:auto;max-width:100%;
+  padding:6px 12px 8px;border-radius:9px;font-size:var(--fs-xs);color:var(--mut);background:var(--panel);
+  border:1px solid var(--line);box-shadow:0 8px 20px -12px var(--shadow);animation:fadein .3s}
+.idxp-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+/* a 3px line along the bottom edge of the pill */
+.idxp-track{position:absolute;left:10px;right:10px;bottom:3px;height:3px;border-radius:2px;background:var(--line2);overflow:hidden}
+.idxp-fill{display:block;height:100%;border-radius:2px;background:var(--run);transition:width .6s ease}
+.idxp-warn{color:var(--wait);background:var(--waitbg);border-color:color-mix(in srgb,var(--wait) 45%,var(--line));padding-bottom:6px}
+.idxp-warn .idxp-text{white-space:normal}
+.idxp-x{flex:none;border:0;background:none;color:inherit;font-size:var(--fs-lg);line-height:1;padding:0 2px;cursor:pointer;opacity:.75}
+.idxp-x:hover{opacity:1}
+.idxp-x:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:4px}
+@media (prefers-reduced-motion:reduce){.idxp{animation:none}.idxp-fill{transition:none}}

@@ -1,0 +1,51 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import type { AvEvent, LiveSession } from '@av/shared';
+
+vi.mock('../api', () => ({ api: {
+  chatStatus: vi.fn().mockResolvedValue({ available: true }),
+  get: vi.fn().mockResolvedValue({ models: [] }),
+  events: vi.fn().mockResolvedValue([
+    { id: 'p1', ts: 1000, sessionId: 'S', agentId: 'main', kind: 'prompt', target: 'what is broken?' },
+    { id: 'n1', ts: 2000, sessionId: 'S', agentId: 'main', kind: 'narration', snippet: 'The **login** check.' },
+    { id: 't1', ts: 2500, sessionId: 'S', agentId: 'main', kind: 'tool_call', tool: 'Bash', target: 'ls' },
+  ]),
+  chat: vi.fn(), chatStop: vi.fn(), chatAnswer: vi.fn(), chatAttach: vi.fn().mockResolvedValue(null),
+} }));
+import { ChatPage } from './ChatPage';
+
+const sess = (p: Partial<LiveSession> = {}): LiveSession => ({ id: 'S', name: 'fix login', cwd: '/w', branch: '', source: 'cli', status: 'idle', startedAt: 0, lastEventAt: Date.now(), tokens: 0, costUsd: 0, agents: [], hasConversation: true, ...p });
+
+describe('ChatPage (#/chat/<id>, its own browser window)', () => {
+  it('only that session: its name and status, the recent conversation and the chat box', async () => {
+    const live: AvEvent[] = [{ id: 'n2', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'narration', snippet: 'Fixed it.' }, { id: 'x', ts: 3000, sessionId: 'OTHER', agentId: 'main', kind: 'narration', snippet: 'not mine' }];
+    const { container } = render(<ChatPage id="S" session={sess()} loaded events={live} />);
+    expect(screen.getByRole('heading', { name: /fix login/ })).toBeInTheDocument();
+    expect(screen.getByText('Completed')).toBeInTheDocument();
+    expect(await screen.findByText('what is broken?')).toBeInTheDocument();
+    expect(screen.getByText('login')).toBeInTheDocument(); // markdown
+    expect(screen.getByText('Fixed it.')).toBeInTheDocument();
+    expect(screen.queryByText('not mine')).toBeNull();
+    expect(screen.queryByText('ls')).toBeNull(); // tool calls are not the conversation
+    const texts = [...container.querySelectorAll('.cp-conv .turn')].map(t => t.textContent);
+    expect(texts[0]).toContain('what is broken?'); // oldest first, like a chat
+    expect(screen.getByLabelText('Message to this session')).toBeInTheDocument();
+    expect(container.querySelector('header nav, .tabs')).toBeNull();
+    expect(document.title).toContain('fix login');
+  });
+  it('opens scrolled to the newest message', async () => {
+    const { container } = render(<ChatPage id="S" session={sess()} loaded events={[]} />);
+    const box = container.querySelector<HTMLElement>('.cp-conv')!;
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 900 });
+    await screen.findByText('what is broken?');
+    await vi.waitFor(() => expect(box.scrollTop).toBe(900));
+  });
+  it('says so when the session is not in the dashboard', () => {
+    render(<ChatPage id="S" session={undefined} loaded events={[]} />);
+    expect(screen.getByText(/not in the dashboard/i)).toBeInTheDocument();
+  });
+  it('waits for the live data before saying anything is missing', () => {
+    render(<ChatPage id="S" session={undefined} loaded={false} events={[]} />);
+    expect(screen.getByText(/Loading/)).toBeInTheDocument();
+  });
+});

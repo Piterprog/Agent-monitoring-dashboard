@@ -1,0 +1,300 @@
+import { describe, it, expect } from 'vitest';
+import type { LiveAgent, LiveSession } from '@av/shared';
+import { layoutSessions, subAgentCounts, isCollapsed, RH, NH, RW, NW, TH, TW } from './graphLayout';
+
+const ag = (id: string, parentId: string | null, p: Partial<LiveAgent> = {}): LiveAgent => ({ id, parentId, type: 'Explore', description: '', task: '', status: 'running', startedAt: 1, tokens: 0, toolCalls: 0, children: 0, ...p });
+const ses = (agents: LiveAgent[]): LiveSession => ({ id: 'S', name: 'S', cwd: '/w', branch: 'main', source: 'cli', status: 'running', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0, agents });
+
+describe('layoutSessions', () => {
+  it('leaves room under the last card for the floating Activity log tab', () => {
+    const L = layoutSessions([ses([ag('main', null)])], new Set());
+    const bottom = Math.max(...L.nodes.map(n => n.y + n.h));
+    expect(L.H - bottom).toBeGreaterThanOrEqual(56);
+  });
+
+  it('main → A → B: 3 nodes, 2 edges, left to right', () => {
+    const L = layoutSessions([ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('B', 'A')])], new Set());
+    expect(L.nodes).toHaveLength(3);
+    expect(L.edges).toHaveLength(2);
+    const x = (id: string) => L.nodes.find(n => n.id === `S/${id}`)!.x;
+    expect(x('B')).toBeGreaterThan(x('A'));
+    expect(x('A')).toBeGreaterThan(x('main'));
+  });
+
+  it('a collapsed card keeps the count of what it hides, so it can be expanded again', () => {
+    const L = layoutSessions([ses([ag('main', null), ag('A', 'main')])], new Set(['S/main']));
+    expect(L.nodes.map(n => n.id)).toEqual(['S/main']);
+    expect(L.nodes[0].collapsedCount).toBe(1);
+    // the finished count does not change when a card is collapsed
+    const D = layoutSessions([ses([ag('main', null), ag('A', 'main'), ag('d', 'main', { status: 'done', endedAt: 1 })])], new Set(['S/main']));
+    expect(D.nodes[0].doneCount).toBe(1);
+    expect(D.nodes[0].collapsedCount).toBe(1);
+  });
+
+  it('collapsing A hides B', () => {
+    const L = layoutSessions([ses([ag('main', null), ag('A', 'main'), ag('B', 'A')])], new Set(['S/A']));
+    expect(L.nodes.map(n => n.id)).not.toContain('S/B');
+  });
+
+  it('a sub-agent leaves the graph as soon as it finishes; the parent counts it as done', () => {
+    const NOW = 10_000_000;
+    const L = layoutSessions([ses([ag('main', null), ag('d', 'main', { status: 'done', endedAt: NOW - 1000 })])], new Set(), new Set(), undefined, NOW);
+    expect(L.nodes.some(n => n.id === 'S/d')).toBe(false);
+    expect(L.nodes.find(n => n.id === 'S/main')!.doneCount).toBe(1);
+  });
+
+  it('finished sub-agents are not drawn; the parent node carries their count', () => {
+    const kids = Array.from({ length: 3 }, (_, i) => ag('d' + i, 'main', { status: 'done', startedAt: i }));
+    const L = layoutSessions([ses([ag('main', null), ...kids, ag('live', 'main')])], new Set());
+    expect(L.nodes.map(n => n.id)).toEqual(expect.arrayContaining(['S/main', 'S/live']));
+    expect(L.nodes.some(n => n.id === 'S/d0')).toBe(false);
+    expect(L.nodes.find(n => n.id === 'S/main')!.doneCount).toBe(3);
+  });
+
+  it('a finished agent that still has a running child stays visible', () => {
+    const L = layoutSessions([ses([ag('main', null), ag('P', 'main', { status: 'done' }), ag('C', 'P')])], new Set());
+    expect(L.nodes.some(n => n.id === 'S/P')).toBe(true);
+  });
+
+  it('orphans (unknown parent) hang under main', () => {
+    const L = layoutSessions([ses([ag('main', null), ag('X', 'ghost')])], new Set());
+    expect(L.edges.some(e => e.from === 'S/main' && e.to === 'S/X')).toBe(true);
+  });
+
+
+  it('visibleChildren counts only drawn children (collapse pill must not count hidden finished ones)', () => {
+    const L = layoutSessions([ses([ag('main', null), ag('d1', 'main', { status: 'done' }), ag('d2', 'main', { status: 'done' })])], new Set());
+    expect(L.nodes.find(n => n.id === 'S/main')!.visibleChildren).toBe(0);
+  });
+  it('leaves room between the folder label and the first node for badges', () => {
+    const L = layoutSessions([ses([ag('main', null)])], new Set());
+    expect(L.nodes[0].y - L.labels[0].y).toBeGreaterThanOrEqual(30);
+  });
+  it('sessions are big cards, sub-agents are compact; edges join vertical centres; siblings never overlap', () => {
+    expect(RH).toBeGreaterThan(NH * 1.35);
+    // a sub-agent card has room for a 2-line name (12px × 1.25 line height) plus its action and stats rows
+    expect(NH).toBeGreaterThanOrEqual(96);
+    expect(RW).toBeGreaterThan(NW * 1.25);
+    // wide enough for the agent type, tool calls and tokens on one row
+    expect(NW).toBeGreaterThanOrEqual(280);
+    const L = layoutSessions([ses([ag('main', null), ag('A', 'main'), ag('B', 'main'), ag('C', 'main')])], new Set());
+    const n = (id: string) => L.nodes.find(x => x.id === `S/${id}`)!;
+    expect(n('main').h).toBe(RH); expect(n('A').h).toBe(TH);
+    expect(n('main').w).toBe(RW); expect(n('A').w).toBe(TW);
+    expect(n('B').y).toBeGreaterThanOrEqual(n('A').y + TH);
+    expect(n('C').y).toBeGreaterThanOrEqual(n('B').y + TH);
+    // the session card stays put at the top of its block; its sub-agents line up from its top edge down
+    expect(n('main').y).toBe(n('A').y);
+    const e = L.edges.find(x => x.to === 'S/A')!;
+    expect(e.d.startsWith(`M${RW + n('main').x},${n('main').y + RH / 2}`)).toBe(true);
+    const L3 = layoutSessions([ses([ag('main', null), ag('A', 'main')])], new Set());
+    const m3 = L3.nodes.find(x => x.id === 'S/main')!, a3 = L3.nodes.find(x => x.id === 'S/A')!;
+    expect(a3.y).toBe(m3.y);
+    // two lone sessions never overlap (side by side in the grid, or one below the other)
+    const L2 = layoutSessions([ses([ag('main', null)]), { ...ses([ag('main', null)]), id: 'T' }], new Set());
+    const [p, q] = L2.nodes;
+    expect(q.x >= p.x + p.w || q.y >= p.y + p.h).toBe(true);
+  });
+  it('a long session name gets a taller card (two-line title), short names stay compact', () => {
+    const short = layoutSessions([{ ...ses([ag('main', null)]), name: 'short' }], new Set());
+    const long = layoutSessions([{ ...ses([ag('main', null)]), name: 'check the all services with out pods in production' }], new Set());
+    expect(short.nodes[0].h).toBe(RH);
+    expect(long.nodes[0].h).toBeGreaterThan(RH);
+  });
+  it('groups sessions under three status headers, in order: needs you, working, quiet; empty groups are skipped', () => {
+    const mk = (id: string, status: LiveSession['status'], since: number) => ({ ...ses([ag('main', null)]), id, name: id, status, statusSince: since, lastEventAt: since });
+    const now = Date.now();
+    const L = layoutSessions([mk('W', 'running', now), mk('T', 'waiting', now - 60_000), mk('Q', 'idle', now - 5 * 3_600_000)], new Set(), new Set(), undefined, now);
+    expect(L.groups.map(g => [g.key, g.count])).toEqual([['you', 1], ['work', 1], ['idle', 1]]);
+    const y = (id: string) => L.nodes.find(n => n.id === `${id}/main`)!.y;
+    expect(L.groups[0].y).toBeLessThan(y('T'));
+    expect(y('T')).toBeLessThan(L.groups[1].y);
+    expect(L.groups[1].y).toBeLessThan(y('W'));
+    expect(y('W')).toBeLessThan(L.groups[2].y);
+    const only = layoutSessions([mk('W', 'running', now)], new Set(), new Set(), undefined, now);
+    expect(only.groups.map(g => g.key)).toEqual(['work']);
+  });
+  it('status groups carry their own class', () => {
+    const now = Date.now();
+    const L = layoutSessions([{ ...ses([ag('main', null)]), id: 'W', status: 'running', statusSince: now, lastEventAt: now }], new Set(), new Set(), undefined, now);
+    expect(L.groups[0].cls).toBe('g-work');
+  });
+  it('a background job card gets one more line only for a question (its running commentary is not shown)', () => {
+    const last = { tool: 'Bash', ts: 1 };
+    const plain = layoutSessions([{ ...ses([ag('main', null, { last })]), name: 'x' }], new Set());
+    const job = layoutSessions([{ ...ses([ag('main', null, { last })]), name: 'x', job: { state: 'blocked', needs: 'Proceed?' } }], new Set());
+    const commentary = layoutSessions([{ ...ses([ag('main', null, { last })]), name: 'x', job: { state: 'working', detail: 'checking deletion' } }], new Set());
+    expect(commentary.nodes[0].h).toBe(plain.nodes[0].h);
+    // with no activity line to show, the job line takes its place: no extra height
+    const quiet = layoutSessions([{ ...ses([ag('main', null)]), name: 'x', job: { state: 'blocked', needs: 'Proceed?' } }], new Set());
+    expect(quiet.nodes[0].h).toBe(plain.nodes[0].h);
+    expect(job.nodes[0].h).toBeGreaterThan(plain.nodes[0].h);
+  });
+  it('completed sessions are split into open, idle (open 2h+) and closed — each under its own header', () => {
+    const now = Date.now();
+    const mk = (id: string, status: LiveSession['status'], ago: number) => ({ ...ses([ag('main', null)]), id, name: id, status, statusSince: now - ago, lastEventAt: now - ago });
+    const L = layoutSessions([mk('C', 'ended', 60_000), mk('I', 'idle', 5 * 3_600_000), mk('R', 'idle', 60_000), mk('W', 'running', 0)], new Set(), new Set(), undefined, now);
+    expect(L.groups.map(g => [g.key, g.count])).toEqual([['work', 1], ['ready', 1], ['idle', 1], ['closed', 1]]);
+    expect(L.groups.map(g => g.label)).toEqual(['Working', 'Completed · open', 'Idle · open 2h+', 'Closed']);
+  });
+  it('sessions without visible agents are laid out in a grid across the width (no endless single column)', () => {
+    const now = Date.now();
+    const many = Array.from({ length: 6 }, (_, i) => ({ ...ses([ag('main', null)]), id: `S${i}`, name: `s${i}`, status: 'idle' as const, statusSince: now - 5 * 3_600_000, lastEventAt: now - 5 * 3_600_000 }));
+    const L = layoutSessions(many, new Set(), new Set(), undefined, now, 1300);
+    const roots = L.nodes.filter(n => n.root);
+    expect(new Set(roots.map(n => n.x)).size).toBe(3);   // three columns fit in 1300px
+    expect(new Set(roots.map(n => n.y)).size).toBe(2);   // two rows
+    const lab = L.labels.find(l => l.sessionId === 'S1')!;
+    expect(lab.x).toBe(roots.find(n => n.sessionId === 'S1')!.x); // the folder label sits above its own card
+    // a session with a running agent keeps its tree
+    const tree = layoutSessions([{ ...ses([ag('main', null), ag('A', 'main')]), status: 'running' as const }], new Set(), new Set(), undefined, now, 1300);
+    expect(tree.nodes.find(n => n.id === 'S/A')!.x).toBeGreaterThan(tree.nodes.find(n => n.id === 'S/main')!.x);
+  });
+  it('a card grows by one line per row of skill / MCP chips, so none are hidden', () => {
+    const none = layoutSessions([{ ...ses([ag('main', null)]), name: 'x' }], new Set());
+    const few = layoutSessions([{ ...ses([ag('main', null)]), name: 'x', mcpServers: ['jenkins'] }], new Set());
+    const many = layoutSessions([{ ...ses([ag('main', null)]), name: 'x', skills: ['superpowers:systematic-debugging', 'superpowers:brainstorming', 'dataviz'], mcpServers: ['plugin_atlassian_atlassian', 'claude-in-chrome', 'jenkins', 'logview'] }], new Set());
+    expect(few.nodes[0].h).toBeGreaterThan(none.nodes[0].h);
+    expect(many.nodes[0].h).toBeGreaterThan(few.nodes[0].h);
+  });
+  it('a session that starts agents keeps its place in the order: cards before it do not move', () => {
+    const now = Date.now();
+    const mk = (id: string, kids: boolean) => ({ ...ses(kids ? [ag('main', null), ag('A', 'main')] : [ag('main', null)]), id, name: id, status: 'running' as const, statusSince: now, lastEventAt: now });
+    const before = layoutSessions([mk('S0', false), mk('S1', false), mk('S2', false), mk('S3', false)], new Set(), new Set(), undefined, now, 1300);
+    const after = layoutSessions([mk('S0', false), mk('S1', false), mk('S2', true), mk('S3', false)], new Set(), new Set(), undefined, now, 1300);
+    const pos = (L: typeof before, id: string) => { const n = L.nodes.find(x => x.id === `${id}/main`)!; return [n.x, n.y]; };
+    expect(pos(after, 'S0')).toEqual(pos(before, 'S0'));
+    expect(pos(after, 'S1')).toEqual(pos(before, 'S1'));
+    // S2 starts its own row right after S0/S1, S3 follows it — nothing jumps to the top
+    expect(pos(after, 'S2')[1]).toBeGreaterThan(pos(after, 'S1')[1]);
+    expect(pos(after, 'S3')[1]).toBeGreaterThan(pos(after, 'S2')[1]);
+  });
+  it('cards in a group grid all have the same size', () => {
+    const now = Date.now();
+    const mk = (id: string, extra: object) => ({ ...ses([ag('main', null)]), id, name: id, status: 'idle' as const, statusSince: now - 5 * 3_600_000, lastEventAt: now - 5 * 3_600_000, ...extra });
+    const L = layoutSessions([mk('A', {}), mk('B', { name: 'a much longer session name that wraps onto two lines' }), mk('C', { mcpServers: ['jenkins', 'plugin_atlassian_atlassian', 'claude_ai_Atlassian', 'plugin_design_atlassian'] })], new Set(), new Set(), undefined, now, 1300);
+    expect(new Set(L.nodes.filter(n => n.root).map(n => n.h)).size).toBe(1);
+    // ...also across groups
+    const L2 = layoutSessions([mk('A', {}), { ...mk('Z', { mcpServers: ['jenkins', 'plugin_atlassian_atlassian', 'claude_ai_Atlassian', 'plugin_design_atlassian'] }), status: 'ended' as const }], new Set(), new Set(), undefined, now, 1300);
+    expect(new Set(L2.nodes.filter(n => n.root).map(n => n.h)).size).toBe(1);
+  });
+});
+
+describe('layoutSessions — keyboard order and big fan-outs', () => {
+  it('a card comes before its sub-agents (Tab reaches the session first, then its agents top to bottom)', () => {
+    const L = layoutSessions([ses([ag('main', null), ag('A', 'main', { startedAt: 1 }), ag('A1', 'A'), ag('B', 'main', { startedAt: 2 })])], new Set());
+    expect(L.nodes.map(n => n.id)).toEqual(['S/main', 'S/A', 'S/A1', 'S/B']);
+  });
+  it('the session card stays put at the top of its block (30 sub-agents or none), its folder label right above it', () => {
+    const kids = Array.from({ length: 30 }, (_, i) => ag('k' + i, 'main', { startedAt: i }));
+    const L = layoutSessions([ses([ag('main', null), ...kids])], new Set());
+    const root = L.nodes.find(n => n.root)!, first = L.nodes.find(n => n.id === 'S/k0')!;
+    expect(root.y).toBe(first.y);
+    expect(root.y - L.labels[0].y).toBe(32);
+    // the session card never moves when sub-agents come and go: same y with 1, 3 or 10 of them
+    const yWith = (k: number) => layoutSessions([ses([ag('main', null), ...Array.from({ length: k }, (_, i) => ag('x' + i, 'main', { startedAt: i }))])], new Set()).nodes.find(n => n.root)!.y;
+    expect(new Set([yWith(0), yWith(1), yWith(3), yWith(10)]).size).toBe(1);
+  });
+  it('a closed session with unfinished sub-agents is folded into its card (+N), and opens on demand', () => {
+    const closed: LiveSession = { ...ses([ag('main', null, { status: 'ended' }), ag('A', 'main', { status: 'ended' }), ag('B', 'main', { status: 'ended' })]), status: 'ended' };
+    expect(isCollapsed(closed, 'main', new Set())).toBe(true);
+    expect(isCollapsed(closed, 'main', new Set(['S/main']))).toBe(false);
+    expect(isCollapsed(ses([ag('main', null)]), 'main', new Set())).toBe(false);
+    const L = layoutSessions([closed], new Set());
+    expect(L.nodes.map(n => n.id)).toEqual(['S/main']);
+    expect(L.nodes[0].collapsedCount).toBe(2);
+    expect(layoutSessions([closed], new Set(['S/main'])).nodes).toHaveLength(3);
+    // a closed session whose sub-agents all finished has nothing to unfold: no +N button, just its done count
+    const tidy: LiveSession = { ...ses([ag('main', null, { status: 'ended' }), ag('A', 'main', { status: 'done' })]), status: 'ended' };
+    const T = layoutSessions([tidy], new Set());
+    expect(T.nodes[0].collapsedCount).toBeUndefined();
+    expect(T.nodes[0].doneCount).toBe(1);
+  });
+});
+
+describe('subAgentCounts', () => {
+  it('counts every depth; open + done equals all sub-agents; breakdown names the open states', () => {
+    const c = subAgentCounts([ag('main', null), ag('A', 'main'), ag('B', 'A', { status: 'done' }), ag('C', 'main', { status: 'stale' }), ag('D', 'main', { status: 'done' }), ag('E', 'C', { status: 'running' }), ag('F', 'main', { status: 'ended' })]);
+    expect(c).toEqual({ open: 4, done: 2, breakdown: '2 running · 1 no response · 1 ended' });
+  });
+  it('no sub-agents → zeros and an empty breakdown', () => {
+    expect(subAgentCounts([ag('main', null)])).toEqual({ open: 0, done: 0, breakdown: '' });
+  });
+});
+
+describe('layoutSessions — chat branch chip', () => {
+  it('the "⑂ N chat" chip takes room from the title: a title that just fit wraps to a second line', () => {
+    const base = ses([ag('main', null)]);
+    const measure = () => 250; // fits next to the status dot alone, not next to the chip as well
+    const h = (s: typeof base) => layoutSessions([s], new Set(), new Set(), measure).nodes.find(n => n.root)!.h;
+    const plain = h(base);
+    const withChip = h({ ...base, branches: [{ id: 'B', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0 }] });
+    expect(withChip).toBeGreaterThan(plain);
+  });
+});
+
+describe('card height budget with the live trace', () => {
+  it('the card is 156px: title, status row, now line and stats need ~152px in the browser (136 and 148 clipped the stats); each chip row adds 24', () => {
+    expect(RH).toBe(156);
+  });
+});
+
+describe('many parallel sub-agents', () => {
+  const ten = () => ses([ag('main', null, { type: 'main' }), ...Array.from({ length: 10 }, (_, i) => ag(`A${i}`, 'main', { startedAt: i }))]);
+  it('4+ leaf sub-agents become small tiles in one column, each with its own cord from the session', () => {
+    const L = layoutSessions([ten()], new Set(), new Set(), undefined, Date.now(), 1800);
+    const kids = L.nodes.filter(n => !n.root);
+    expect(kids.every(n => n.compact && n.h === TH && n.w === TW)).toBe(true);
+    expect(new Set(kids.map(n => n.x)).size).toBe(1);
+    expect(L.edges).toHaveLength(10);
+    expect(kids.map(n => n.id).slice(0, 3)).toEqual(['S/A0', 'S/A1', 'S/A2']);
+    const span = Math.max(...kids.map(n => n.y + n.h)) - Math.min(...kids.map(n => n.y));
+    expect(span).toBeLessThan(10 * (NH + 12) * 0.7); // much shorter than full cards
+    for (const a of kids) for (const b of kids) if (a !== b) expect(a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
+  });
+  it('every leaf sub-agent is a tile (even one alone); a sub-agent with its own sub-agents keeps the full card', () => {
+    const one = layoutSessions([ses([ag('main', null), ag('A', 'main')])], new Set());
+    expect(one.nodes.filter(n => !n.root).every(n => n.compact && n.h === TH)).toBe(true);
+    const nested = layoutSessions([ses([ag('main', null), ag('A', 'main'), ag('B', 'main'), ag('E', 'A')])], new Set());
+    expect(nested.nodes.find(n => n.id === 'S/A')!.compact).toBeFalsy();
+    expect(nested.nodes.find(n => n.id === 'S/E')!.compact).toBe(true);
+  });
+});
+
+describe('tiles stay tiles', () => {
+  it('when some of 4+ parallel sub-agents finish, the ones still running stay tiles (no jump back to big cards)', () => {
+    const L = layoutSessions([ses([ag('main', null), ag('A', 'main'), ag('B', 'main'), ag('C', 'main', { status: 'done', endedAt: 1 }), ag('D', 'main', { status: 'done', endedAt: 1 })])], new Set());
+    const kids = L.nodes.filter(n => !n.root);
+    expect(kids.map(n => n.id)).toEqual(['S/A', 'S/B']);
+    expect(kids.every(n => n.compact)).toBe(true);
+  });
+});
+
+describe('several sessions with agents', () => {
+  const withKids = (id: string, k: number) => ({ ...ses([ag('main', null), ...Array.from({ length: k }, (_, i) => ag(`${id}${i}`, 'main', { startedAt: i }))]), id });
+  it('on a wide screen they sit side by side (same top), each block with its own cords; on a narrow one they stack', () => {
+    const W = layoutSessions([withKids('A', 6), withKids('B', 6)], new Set(), new Set(), undefined, Date.now(), 1900);
+    const [ra, rb] = W.nodes.filter(n => n.root);
+    expect(ra.y).toBe(rb.y);
+    expect(rb.x).toBeGreaterThan(ra.x + RW);
+    const right = Math.max(...W.nodes.filter(n => n.sessionId === 'A').map(n => n.x + n.w));
+    expect(rb.x).toBeGreaterThan(right); // B's block starts after all of A's tiles
+    const N = layoutSessions([withKids('A', 6), withKids('B', 6)], new Set(), new Set(), undefined, Date.now(), 900);
+    const [na, nb] = N.nodes.filter(n => n.root);
+    expect(na.x).toBe(nb.x);
+    expect(nb.y).toBeGreaterThan(na.y);
+  });
+});
+
+describe('card heights', () => {
+  it('every session card on the graph has one height — with sub-agents or not, in any row or group (the tallest content decides)', () => {
+    const plain = (id: string, p: Partial<LiveSession> = {}) => ({ ...ses([ag('main', null)]), id, ...p });
+    const long = 'A very long session title that certainly wraps onto a second line of the card for sure';
+    const withKids = { ...ses([ag('main', null), ag('k1', 'main'), ag('k2', 'main')]), id: 'T' };
+    const L = layoutSessions([plain('A'), withKids, plain('B', { status: 'ended', name: long, mcpServers: ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'] } as never)], new Set(), new Set(), undefined, Date.now(), 900);
+    const roots = L.nodes.filter(n => n.root);
+    expect(roots).toHaveLength(3);
+    expect(new Set(roots.map(n => n.h)).size).toBe(1);
+    expect(roots[0].h).toBeGreaterThan(RH);
+  });
+});

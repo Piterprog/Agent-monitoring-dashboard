@@ -1,0 +1,28 @@
+import type { Tab } from './components/Header';
+
+const TABS: Tab[] = ['graph', 'usage', 'analysis', 'toolkit', 'history'];
+
+/** The tab named in the address (#/usage …), so a refresh or a bookmark opens the same tab.
+ *  `#/wall` (the Wall view was removed) opens the graph, so old bookmarks keep working. */
+export function tabFromHash(hash: string): Tab | null {
+  const t = hash.replace(/^#\/?/, '');
+  if (t === 'wall') return 'graph';
+  const alias = ALIAS[t];
+  if (alias) return alias;
+  return TABS.includes(t as Tab) ? (t as Tab) : null;
+}
+
+/** Shown names: Toolkit is "Extensions", History is "Sessions" (their old addresses still work). */
+const NAME: Partial<Record<Tab, string>> = { toolkit: 'extensions', history: 'sessions' };
+const ALIAS: Record<string, Tab> = { extensions: 'toolkit', sessions: 'history' };
+
+export const hashForTab = (t: Tab) => `#/${NAME[t] ?? t}`;
+
+/** `#/chat/<sessionId>`: one session's chat on its own (opened in a separate browser window). */
+export function chatFromHash(hash: string): string | null {
+  const m = /^#\/chat\/(.+)$/.exec(hash);
+  if (!m) return null;
+  try { return decodeURIComponent(m[1]) || null; } catch { return null; }
+}
+
+export const hashForChat = (sessionId: string) => `#/chat/${encodeURIComponent(sessionId)}`;

@@ -1,0 +1,169 @@
+/* Analysis tab. Model-family hues: a validated order (dataviz validator, adjacent pairs, light and dim surfaces);
+   heatmaps: one blue ramp, light → dark on the light theme, dark → light on dim. */
+:root,[data-theme=light]{
+  --m-opus:#6a4ce2;--m-sonnet:#f2a600;--m-haiku:#00b894;--m-fable:#f47230;--m-other:#94A3B8;
+  --hm1:#cce3fd;--hm2:#9dc8f7;--hm3:#6aabf1;--hm4:#2370cd;--hm5:#0f4a96;--a-line:#257de0}
+[data-theme=dim]{
+  --m-opus:#9887ef;--m-sonnet:#d28e05;--m-haiku:#00a888;--m-fable:#e76624;--m-other:#64748B;
+  --hm1:#0e3d7e;--hm2:#1757ac;--hm3:#257de0;--hm4:#6aabf1;--hm5:#b6d5f8;--a-line:#5B9BFF}
+
+#vA{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain;scroll-behavior:smooth}
+#vA .hf{align-items:flex-end;margin:0 0 20px;padding-bottom:16px;border-bottom:1px solid var(--line2)}
+#vA .sub{font-size:var(--fs-xs);color:var(--mut)}
+#vA .period{display:flex;align-items:center;gap:10px}
+#vA .legend{font-size:var(--fs-xs);gap:16px;margin-top:8px;flex-wrap:wrap}
+
+.agrid>.acard{min-width:0;transition:opacity .2s}
+.acard.busy{opacity:.55}
+.acard .ahead{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
+.acard .aq{min-width:0;flex:1 1 320px}
+.acard h3{font:600 var(--fs-lg)/var(--lh-tight) var(--sans);color:var(--txt);margin:0 0 4px}
+.acard .how{font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-ui);max-width:110ch;margin:0;text-wrap:pretty}
+.acard .atools,.acard .dtools{display:flex;gap:8px;flex-wrap:wrap}
+.acard .dtools{margin-bottom:8px}
+.acard h4.subq{font:600 var(--fs-sm)/var(--lh-tight) var(--sans);margin:14px 0 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.acard h4.subq:first-child{margin-top:0}
+.acard .verdict{margin:2px 0 6px}
+.acard .anote{margin:0 0 8px}
+.aempty{padding:18px 14px;border:1px dashed var(--line);border-radius:8px;color:var(--mut);font-size:var(--fs-sm);line-height:var(--lh-ui);text-wrap:pretty}
+
+.achart{width:100%;min-width:0}
+.tipbox{position:relative}
+.tipbox.scrollx{overflow-x:auto;overflow-y:visible}
+.atip{position:absolute;z-index:5;transform:translate(-50%,calc(-100% - 8px));pointer-events:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;
+  box-shadow:0 4px 14px var(--shadow);padding:6px 9px;display:flex;flex-direction:column;gap:1px;font-size:var(--fs-xs);color:var(--mut);white-space:nowrap}
+.atip b{font:600 var(--fs-sm)/1.3 var(--sans);color:var(--txt);font-variant-numeric:tabular-nums}
+
+/* marks */
+.uchart .grid{stroke:var(--line2);stroke-width:1;shape-rendering:crispEdges}
+.uchart .even{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:4 4;fill:none}
+.uchart .nowline{stroke:var(--line);stroke-width:1}
+.uchart .pline{stroke:var(--a-line);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.uchart .pline.thin,svg .pline.thin{stroke-width:1.5}
+.uchart .wash{fill:var(--a-line);opacity:.1}
+.uchart .ftail{stroke:var(--a-line);stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
+.uchart .pend,.uchart .pdot{fill:var(--a-line);stroke:var(--panel);stroke-width:2}
+.uchart .phit{fill:transparent;stroke:none}
+.uchart [data-mark]{outline:none;cursor:default}
+.uchart .phit:focus-visible,.uchart .phit:hover{fill:color-mix(in srgb,var(--a-line) 18%,transparent)}
+.uchart rect[data-mark]:hover,.uchart rect[data-mark]:focus-visible{stroke:var(--txt);stroke-width:1.5}
+.uchart .burn{fill:var(--a-line)}
+.uchart .endlbl{fill:var(--txt);font-weight:600}
+.uchart .hm.s0,.hmkey .hm.s0{fill:var(--panel2);background:var(--panel2)}
+.hm.s1{fill:var(--hm1);background:var(--hm1)}.hm.s2{fill:var(--hm2);background:var(--hm2)}.hm.s3{fill:var(--hm3);background:var(--hm3)}
+.hm.s4{fill:var(--hm4);background:var(--hm4)}.hm.s5{fill:var(--hm5);background:var(--hm5)}
+.hot{fill:var(--err)}
+.hmkey{display:inline-flex;gap:2px;margin-right:6px;vertical-align:-1px}.hmkey i{width:10px!important;height:10px!important;margin:0!important;border-radius:2px}
+
+/* 1. pace */
+.panes{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.apane{min-width:0}
+.apane-h{font-size:var(--fs-sm);display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.pastlist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px}
+.pastw{border:1px solid var(--line2);border-radius:8px;padding:8px 9px;display:flex;flex-direction:column;gap:3px;min-width:0;outline:none}
+.pastw:focus-visible{border-color:var(--a-line)}
+.pastw svg{display:block;width:100%;height:auto}
+
+/* 2. split + 6. delegation: bar rows */
+.splits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}
+.abar{display:grid;grid-template-columns:minmax(80px,40%) 1fr 56px;gap:10px;align-items:center;font-size:var(--fs-sm);margin:7px 0}
+.abar .t,.drow .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.abar .t .linkbtn{color:var(--txt);text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;text-align:left}
+.abar .t .linkbtn:hover{text-decoration:underline}
+.abar .b,.drow .b{height:16px;display:flex;align-items:center;border-radius:4px;outline:none;cursor:default}
+.abar .b::before,.drow .b::before{content:none}
+.abar .b>div,.drow .b>div{height:8px;border-radius:0 4px 4px 0;background:var(--a-line);min-width:2px}
+.abar .b:focus-visible,.drow .b:focus-visible,.abar .b:hover,.drow .b:hover{background:var(--panel2)}
+.abar .v,.drow .v{text-align:right;color:var(--mut);font-size:var(--fs-xs)}
+.drow .v{white-space:nowrap}
+.drow{display:grid;grid-template-columns:minmax(90px,34%) 1fr 44px 72px 48px;gap:10px;align-items:center;font-size:var(--fs-sm);margin:7px 0}
+.drow.dhead{margin:0;font-size:var(--fs-2xs);color:var(--mut);text-transform:uppercase;letter-spacing:.04em}
+.drow.dhead span{text-align:right}
+
+/* 4. rhythm */
+.rhythm{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.hmap{min-width:0}.hmap.grow{flex:1 1 360px}
+
+/* 5. autonomy */
+.lines{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}
+.aline{min-width:0}
+
+/* table view */
+.atable{margin-top:10px;font-size:var(--fs-xs)}
+.atable summary{cursor:pointer;color:var(--mut)}
+.atable table{border-collapse:collapse;margin-top:6px;width:100%;max-width:720px}
+.atable th,.atable td{padding:3px 8px;border-bottom:1px solid var(--line2);text-align:right}
+.atable th:first-child,.atable td:first-child{text-align:left}
+
+@media (max-width:1100px){.splits{grid-template-columns:1fr 1fr}.splits>:last-child{grid-column:1 / -1}}
+@media (max-width:1180px){.agrid>[data-chart=autonomy],.agrid>[data-chart=delegation]{grid-column:span 12!important}}
+
+/* answers first: the strip of big live numbers above the charts */
+.glance{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:1px;margin:0 0 18px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--line)}
+.gl{background:var(--panel);padding:14px 16px 13px;display:flex;flex-direction:column;gap:4px;min-width:0;position:relative}
+.gl-l{font-size:var(--fs-xs);color:var(--mut);font-weight:500}
+.gl-v{font:600 var(--fs-3xl)/1.05 var(--sans);color:var(--txt);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.gl-s{font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-ui);text-wrap:pretty}
+.gl.warn::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--wait)}
+.gl.warn .gl-s{color:var(--wait)}
+/* how a chart is computed: behind an ⓘ next to its question */
+.acard h3{display:flex;align-items:center;gap:6px}
+.ainfo{border:0;background:none;color:var(--dim);cursor:pointer;font-size:var(--fs-sm);line-height:1;padding:2px;border-radius:50%}
+.ainfo:hover,.ainfo[aria-expanded=true]{color:var(--txt)}
+.ainfo:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+.acard .how[hidden]{display:none}
+.acard .how{margin-top:4px}
+/* life: marks grow in once when a chart first appears; refreshes keep the same nodes, so nothing replays */
+@media (prefers-reduced-motion:no-preference){
+  .acard .uchart rect{transform-box:fill-box;transform-origin:50% 100%;animation:a-grow .55s cubic-bezier(.2,.8,.2,1) both}
+  .acard .uchart .hm{animation:a-fade .5s ease-out both;transform:none}
+  .acard .uchart .pline{stroke-dasharray:var(--len,2000);stroke-dashoffset:0;animation:a-draw .9s ease-out both}
+  .acard .uchart .wash{animation:a-fade .8s ease-out both}
+  .abar .b>div,.drow .b>div{transform-origin:0 50%;animation:a-grow-x .6s cubic-bezier(.2,.8,.2,1) both}
+}
+@keyframes a-grow{from{transform:scaleY(0)}to{transform:none}}
+@keyframes a-grow-x{from{transform:scaleX(0)}to{transform:none}}
+@keyframes a-fade{from{opacity:0}}
+@keyframes a-draw{from{stroke-dashoffset:var(--len,2000)}to{stroke-dashoffset:0}}
+.pastnone{margin:12px 0 0;font-size:var(--fs-xs);color:var(--mut)}
+.abar .atag{margin-left:6px;font-size:var(--fs-2xs);color:var(--mut)}
+.burnnote{margin:0 0 6px}
+/* 7. outcomes */
+:root,[data-theme=light]{--o-pr:#2C7A39;--o-commit:#4EBA65;--o-edited:#D77757;--o-explored:#5769F7;--o-abandoned:#A7AEBA}
+[data-theme=dim]{--o-pr:#4EBA65;--o-commit:#8FD49E;--o-edited:#D77757;--o-explored:#8593FF;--o-abandoned:#566070}
+.obar{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;margin:10px 0 12px}
+.oseg{min-width:6px;outline:none}.oseg:hover,.oseg:focus-visible{filter:brightness(1.15)}
+.o-pr{background:var(--o-pr)}.o-commit{background:var(--o-commit)}.o-edited{background:var(--o-edited)}.o-explored{background:var(--o-explored)}.o-abandoned{background:var(--o-abandoned)}
+.olist{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px 16px;font-size:var(--fs-sm)}
+.olist li{display:flex;align-items:center;gap:8px}.olist b{margin-left:auto}.osw{width:10px;height:10px;border-radius:3px;flex:none}
+.oships{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm)}.oships li{display:flex;justify-content:space-between;gap:12px;min-width:0}
+.oships li>:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* 8. friction */
+.abar .b .ferr{height:8px;border-radius:0 4px 4px 0;background:var(--err);min-width:2px}
+.uchart path,.uchart line{vector-effect:non-scaling-stroke}
+/* Your Claude Code stats (/stats): calendar, eight answers, token mix */
+.acard[data-chart=ccstats] .ccs-cal{margin:4px 0 14px}
+.acard[data-chart=ccstats] .ccs-cal text{font-size:var(--fs-2xs);fill:var(--dim)}
+.ccs-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin:0;border-top:1px solid var(--line2)}
+.ccs-tiles>div{padding:12px 14px 12px 0;border-bottom:1px solid var(--line2);min-width:0}
+.ccs-tiles>div:nth-child(4n+2),.ccs-tiles>div:nth-child(4n+3),.ccs-tiles>div:nth-child(4n+4){padding-left:14px;border-left:1px solid var(--line2)}
+.ccs-tiles dt{font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color)}
+.ccs-tiles dd{margin:4px 0 0;font-size:var(--fs-lg);font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:900px){.ccs-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.ccs-tiles>div:nth-child(n){padding-left:0;border-left:0}.ccs-tiles>div:nth-child(2n){padding-left:14px;border-left:1px solid var(--line2)}}
+.ccs-mix{margin-top:14px}
+.ccs-mix .bar{display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden}
+.ccs-mix .bar span{min-width:3px}
+.ccs-mix .legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:8px;font-size:var(--fs-xs)}
+.ccs-mix .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:0}
+.ccs-mix .legend b{font-weight:600;font-variant-numeric:tabular-nums}
+.ccs-mix .m-input{background:var(--hm5)}.ccs-mix .m-output{background:var(--brand)}.ccs-mix .m-cacheWrite{background:var(--hm3)}.ccs-mix .m-cacheRead{background:var(--line)}
+/* /stats in Claude's own orange: empty days grey, then five steps toward Claude orange */
+.ccs-cal .hm.s1{fill:color-mix(in srgb,#D77757 22%,var(--panel2))}.ccs-cal .hm.s2{fill:color-mix(in srgb,#D77757 42%,var(--panel2))}
+.ccs-cal .hm.s3{fill:color-mix(in srgb,#D77757 62%,var(--panel2))}.ccs-cal .hm.s4{fill:color-mix(in srgb,#D77757 82%,var(--panel2))}.ccs-cal .hm.s5{fill:#D77757}
+.ccs-mix .m-input{background:#B35A3D}.ccs-mix .m-output{background:#D77757}.ccs-mix .m-cacheWrite{background:color-mix(in srgb,#D77757 45%,var(--panel2))}.ccs-mix .m-cacheRead{background:var(--line)}
+/* counts and meta stay on one line ("228 of 8347", "14 commits · 691 h 15 m") */
+.abar{grid-template-columns:minmax(80px,40%) 1fr auto}
+.abar .v{white-space:nowrap;min-width:9ch}
+.oships li>.sub{white-space:nowrap;flex:none}
+/* the /stats calendar fits its card, so it never scrolls — and its tooltips are not clipped by a scroll box */
+.ccs-cal.tipbox{overflow:visible}

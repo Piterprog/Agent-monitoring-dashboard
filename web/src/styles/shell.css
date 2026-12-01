@@ -1,0 +1,22 @@
+/* App shell: bottom nudges, Settings save feedback, onboarding errors.
+   Loaded after styles.css (imported from App.tsx). */
+
+/* the bottom nudges (notifications, plan question) share one stack, never on top of each other */
+.nudges{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:30;
+  display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(100vw - 32px);pointer-events:none}
+.nudges:empty{display:none}
+.nudges .banner.nudge{position:static;transform:none;pointer-events:auto;max-width:100%;animation-name:fadein}
+
+/* Settings: a save that failed, and the question before history is deleted */
+.modal .save-err{padding:8px 12px;border-radius:8px;font-size:var(--fs-sm);line-height:var(--lh-ui);color:var(--err);background:var(--errbg);
+  border:1px solid color-mix(in srgb,var(--err) 45%,var(--line))}
+.modal .confirm-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;border-radius:8px;font-size:var(--fs-sm);line-height:var(--lh-ui);
+  background:var(--errbg);border:1px solid color-mix(in srgb,var(--err) 40%,var(--line));color:var(--txt)}
+.modal .confirm-row>span{flex:1 1 220px}
+
+/* onboarding: a save that failed */
+.onb-err{padding:8px 12px;border-radius:8px;font-size:var(--fs-sm);line-height:var(--lh-ui);color:var(--err);background:var(--errbg);
+  border:1px solid color-mix(in srgb,var(--err) 45%,var(--line))}
+/* a helper that stopped reporting (Settings) */
+.fld small.warnc{color:var(--wait)}
+

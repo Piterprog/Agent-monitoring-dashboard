@@ -1,0 +1,79 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
+const rules = (sel: RegExp) => [...css.matchAll(/([^{}]+)\{([^}]*)\}/g)].filter(m => sel.test(m[1])).map(m => m[2]).join(';');
+
+describe('graph styles', () => {
+  it('a long folder path stays on one line above its card (cut at the start, the folder name stays)', () => {
+    const r = rules(/\.sesslabel\b/);
+    expect(r).toMatch(/white-space:nowrap/);
+    expect(r).toMatch(/text-overflow:ellipsis/);
+    expect(r).toMatch(/direction:rtl/);
+  });
+  it('the fold button shows when the card or the button has keyboard focus (not only on hover)', () => {
+    expect(css).toMatch(/\.node:focus-visible \.collapse[^{]*\{[^}]*opacity:1/);
+    expect(css).toMatch(/\.collapse:focus-visible[^{]*\{[^}]*opacity:1/);
+  });
+});
+
+describe('sub-agent footer chips', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+  it('an MCP / skill chip that does not fit is hidden whole (the row wraps into a clipped second line), never squeezed into a dot', () => {
+    expect(g).toMatch(/\.canvas \.node:not\(\.root\) \.ak\{[^}]*flex-wrap:wrap[^}]*height:\d+px/);
+    expect(g).toMatch(/\.canvas \.node:not\(\.root\) \.ak \.tchips\{[^}]*flex:none/);
+  });
+});
+
+describe('card live strip', () => {
+  const m = fs.readFileSync(path.join(__dirname, 'styles/motion.css'), 'utf8');
+  it('fades out toward both ends (no hard cut next to the rounded corners)', () => {
+    expect(m).toMatch(/\.trace \.tbar\{[^}]*mask-image:linear-gradient\(90deg,transparent/);
+  });
+});
+
+describe('compacting bar width', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+  it('the running bar under "Compacting conversation…" spans the whole line (the old 46px context bar rule does not leak in)', () => {
+    expect(g).toMatch(/\.canvas \.node\.root \.rnow\.compacting \.cbar\{[^}]*width:auto/);
+  });
+});
+
+describe('sub-agent tile details', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+  it('the agent mark sits inside its square (the graph\'s absolute svg rule does not apply) and the second line starts on the left', () => {
+    expect(g).toMatch(/\.canvas \.node\.agtile \.tmark \.ti\{[^}]*position:static/);
+    expect(g).toMatch(/\.canvas \.node\.agtile \.tl2 \.tg\{[^}]*margin:0/);
+  });
+});
+
+describe('soft folding', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+  const all = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
+  it('Hide N: tiles slide back into their session one after another and fade (not a snap); the generic leave rule skips tiles', () => {
+    expect(all).toMatch(/\.node\.leaving:not\(\.done-exit\):not\(\.agtile\)\{opacity:0!important/);
+    expect(g).toMatch(/\.canvas \.node\.agtile\.leaving:not\(\.done-exit\)\{[^}]*animation:tile-out/);
+    expect(g).toMatch(/@keyframes tile-out\{to\{opacity:0;transform:translateX\(-18px\) scale\(\.97\)\}\}/);
+  });
+});
+
+describe('a tile finishing', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+  const v = fs.readFileSync(path.join(__dirname, 'views/GraphView.tsx'), 'utf8');
+  it('is quiet: no green corner badge or green frame — its mark turns into a soft ✓, it pauses, then slides back into the session', () => {
+    expect(v).toMatch(/doneExit && !n\.compact && <span className="doneok"/);
+    expect(g).toMatch(/\.canvas \.node\.agtile\.leaving\.done-exit\{[^}]*animation:tile-done/);
+    expect(g).toMatch(/\.canvas \.node\.agtile\.done \.cspin::before\{content:"✓"/);
+    expect(g).toMatch(/\.canvas \.node\.agtile\.done\{[^}]*border-color:var\(--line\)/);
+  });
+});
+
+describe('side panel over the Agents graph', () => {
+  const all = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
+  const d = fs.readFileSync(path.join(__dirname, 'components/AgentDrawer.tsx'), 'utf8');
+  it('opens over the graph without pushing the agents aside, and is narrower (400px)', () => {
+    expect(all).toMatch(/body\.docked main>#vD\.view\.on\{right:0!important\}/);
+    expect(d).toMatch(/const DEFAULT_W = 400;/);
+  });
+});

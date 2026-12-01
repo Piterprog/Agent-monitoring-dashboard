@@ -1,0 +1,128 @@
+/* Top header: one font (Inter), KPIs grouped in one block, plan limits with mini bars.
+   Loaded after styles.css; selectors are more specific than the older header rules there. */
+
+header{font-family:var(--sans)}
+header .logo{font:700 var(--fs-lg)/1 var(--sans);letter-spacing:-.005em;white-space:nowrap}
+
+/* the KPI block: one quiet container, thin vertical separators, shared baselines */
+header .kpis{gap:0;align-items:stretch;padding:4px 0;border:1px solid var(--line2);border-radius:9px;
+  background:color-mix(in srgb,var(--panel) 70%,transparent)}
+header .kpis .kpi{position:relative;display:flex;flex-direction:column;justify-content:center;padding:0 16px;min-width:0;line-height:1}
+header .kpis .kpi + .kpi{border-left:1px solid var(--line2)}
+
+/* figure: --fs-lg semibold Inter with tabular digits */
+header .kpis .kpi b,
+header .kpis .kpi .limchip{font-family:var(--sans)!important;font-feature-settings:"tnum" 1,"cv11" 1;font-variant-numeric:tabular-nums;
+  font-size:var(--fs-md);font-weight:600;letter-spacing:-.01em;line-height:18px;color:var(--txt);white-space:nowrap}
+header .kpis .kpi .kpi-of{font-size:var(--fs-sm);font-weight:500;letter-spacing:0;color:var(--dim)}
+header .kpis .kpi b.kpi-live{color:var(--live)}
+
+/* label: small sentence-case, muted, same offset under every figure */
+header .kpis .kpi i{display:block;margin-top:5px;font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);line-height:13px;
+  letter-spacing:0;text-transform:none;color:var(--label-color);white-space:nowrap}
+
+/* plan limits: the figure is a button; its bars sit in the gap above the label, so baselines match the other KPIs */
+header .kpis .kpi .limchip{position:relative;display:block;background:none;border:0;border-radius:4px;padding:0;margin:0;text-align:left;cursor:pointer;transition:color .15s}
+header .kpis .kpi .limchip:hover{color:var(--run)}
+header .kpis .kpi .limchip:focus-visible{outline:2px solid var(--run);outline-offset:3px}
+header .kpis .kpi .limchip.warn{color:var(--wait)}
+header .kpis .kpi .limchip.hot{color:var(--err);background:none}
+header .kpis .kpi .limchip.stale{opacity:.6}
+
+
+header .kpis .kpi .lbm{flex:1;height:3px;border-radius:2px;overflow:hidden;background:color-mix(in srgb,var(--line) 80%,transparent)}
+header .kpis .kpi .lbm>span{display:block;height:100%;border-radius:inherit;background:var(--run);transition:width .4s ease,background-color .2s}
+header .kpis .kpi .lbm.warn>span{background:var(--wait)}
+header .kpis .kpi .lbm.hot>span{background:var(--err)}
+
+/* limits not on yet: a small dashed pill on the same line height */
+header .kpis .kpi .limchip.off{display:inline-flex;align-items:center;align-self:flex-start;height:18px;padding:0 9px;border:1px dashed color-mix(in srgb,var(--run) 55%,var(--line));
+  border-radius:999px;font-size:var(--fs-xs);font-weight:600;letter-spacing:0;color:var(--run);text-decoration:none}
+header .kpis .kpi .limchip.off:hover{background:color-mix(in srgb,var(--run) 10%,transparent)}
+
+/* the icon buttons and the profile line up with the block */
+header .iconbtn{color:var(--mut)}
+header .hgreet .hg-t b{font-family:var(--sans)}
+
+@media (max-width:1440px){header .kpis .kpi{padding:0 12px}}
+@media (max-width:1280px){header .kpis .kpi{padding:0 10px}}
+
+/* narrow screens show one word on the attention chip: "completed" when it only counts finished turns (styles.css says "needs you") */
+
+header .iconbtn.kbdbtn{font:600 var(--fs-md)/1 var(--sans)}
+
+/* contrast (WCAG AA 4.5:1 on the header in both themes): the light theme's bright green / orange / blue are a shade too pale for text,
+   so header text in those colours is mixed a little toward the text colour (dim keeps nearly its own colour) */
+header .kpis .kpi b.kpi-live{color:color-mix(in srgb,var(--live) 60%,var(--txt))}
+header .kpis .kpi .limchip.warn{color:color-mix(in srgb,var(--wait) 80%,var(--txt))}
+header .kpis .kpi .limchip.off{color:color-mix(in srgb,var(--run) 85%,var(--txt))}
+/* the connection badge stays readable: only its dot pulses, never the text */
+header .conn.down{animation:none;color:color-mix(in srgb,var(--wait) 80%,var(--txt))}
+header .conn.down::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--wait);margin-right:6px;vertical-align:1px;animation:pulse3 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){header .conn.down::before{animation:none}}
+
+/* the KPI block on the right and the tab bar on the left are one height, so the header reads as two matching halves */
+header .kpis{height:40px;padding:0;box-sizing:border-box}
+header>.tabs{height:40px;box-sizing:border-box;align-items:center}
+
+/* narrow windows: the header gives way step by step and never scrolls sideways — the theme / shortcuts / settings buttons
+   and the profile always stay on screen. Order: KPI labels → Tokens / min → logo text, short chip → sessions figure.
+   (Sub-agents go at 1280px and the tabs turn into icons at 1100px, in styles.css.) */
+header{min-width:0}
+header>.logo,header>.tabs,header>.iconbtn,header>.hgreet,header>.conn{flex:none}
+header .kpis{min-width:0;flex:0 1 auto;overflow:clip;overflow-clip-margin:4px}
+header .kpis .kpi{flex:none}
+
+@media (max-width:1180px){
+  header .kpis .kpi i{display:none}
+  header .kpis{padding:0}
+}
+@media (max-width:1024px){
+  header .kpis .kpi-tpm{display:none}
+}
+@media (max-width:900px){
+  header{gap:10px;padding:0 12px}
+  header .logo>span{display:none}
+  header .tabs:not(.theme) button{padding:6px 7px}
+  
+  
+  
+  
+}
+@media (max-width:760px){
+  header .kpis .kpi-sess{display:none}
+}
+
+/* plan limits: two meter rows — "5h ▬▬▬░ 67%" over "wk ▬░░░ 43%" — names and % in tabular digits, bars aligned */
+header .kpis .kpi.kpi-lim .limchip{display:flex;flex-direction:column;justify-content:center;gap:5px;height:100%;font-size:var(--fs-xs);line-height:14px;font-weight:600}
+header .kpis .kpi.kpi-lim .limchip.off{height:18px}
+header .kpis .kpi.kpi-lim .lrow{display:grid;grid-template-columns:auto 60px auto;align-items:center;column-gap:8px}
+header .kpis .kpi.kpi-lim .ln{width:16px;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color)}
+header .kpis .kpi.kpi-lim .lv{min-width:30px;text-align:right;font-variant-numeric:tabular-nums}
+header .kpis .kpi.kpi-lim .lbm{height:4px;flex:none;background:var(--line)}
+header .kpis .kpi.kpi-lim .lsep{display:none}
+
+/* KPIs read like the filter chips: the label first, the number at the end, on one line — in the DOM too, so a screen reader reads it in that order */
+header .kpis .kpi.inl{flex-direction:row;align-items:baseline;justify-content:flex-start;gap:8px;align-self:center}
+header .kpis .kpi.inl i{margin-top:0;font-size:var(--fs-sm);font-weight:500;line-height:18px;color:var(--mut)}
+header .kpis .kpi.inl b{font-size:var(--fs-sm)}
+header .kpis .kpi.inl .kpi-of{font-size:var(--fs-sm)}
+/* the limits on the same line: "5h ▬▬▬░ 68%   wk ▬░░░ 43%" */
+header .kpis .kpi.kpi-lim{align-self:center}
+header .kpis .kpi.kpi-lim .limchip{flex-direction:row;align-items:center;gap:16px;height:auto;font-size:var(--fs-sm);line-height:18px}
+header .kpis .kpi.kpi-lim .lrow{grid-template-columns:auto 48px auto;column-gap:8px}
+header .kpis .kpi.kpi-lim .ln{width:auto;font-size:var(--fs-sm);font-weight:500;color:var(--mut)}
+header .kpis .kpi.kpi-lim .lv{min-width:0;text-align:left}
+@media (max-width:1180px){header .kpis .kpi.inl i{display:none}}
+/* one-line KPIs are wider: Tokens / min gives way below 2100px, the limit bars are a little shorter */
+@media (max-width:2100px){header .kpis .kpi-tpm{display:none}}
+header .kpis .kpi.kpi-lim .limchip{gap:14px}
+header .kpis .kpi.kpi-lim .lrow{grid-template-columns:auto 40px auto}
+/* the KPI block fills the space between the tabs and the icons; its items share it evenly, each centred */
+header .kpis{flex:0 1 auto;margin-left:auto}
+header .kpis>.kpi{flex:none;justify-content:flex-start;padding:0 18px;min-width:max-content}
+header .kpis>.kpi.kpi-lim{align-items:center}
+/* fewer words: "● Working 1 / 9 open" (the dot like the Working filter, orange while anything works) and "Sub-agents 0" */
+header .kpis .kpi.kpi-sess i::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--dim);vertical-align:1px}
+header .kpis .kpi.kpi-sess.on i::before{background:var(--live)}
+header .kpis .kpi .kpi-of{color:var(--dim)}

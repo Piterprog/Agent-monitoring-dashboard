@@ -1,0 +1,85 @@
+import { Fragment } from 'react';
+import type { LiveSnapshot, Settings } from '@av/shared';
+import { Logo } from './Logo';
+import { REPO_URL } from '../repo';
+import { Icon } from './icons';
+import { ktok, usd } from '../format';
+import { AttentionChip } from './AttentionPanel';
+import type { AttItem } from '../attention';
+import '../styles/header.css';
+import { limitRows, pctShown } from './LimitsBar';
+
+export type Tab = 'graph' | 'usage' | 'analysis' | 'toolkit' | 'history';
+export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
+
+interface Props {
+  tab: Tab; onTab: (t: Tab) => void; snap: LiveSnapshot | null; settings: Settings; onTheme: (t: 'light' | 'dim') => void;
+  plan?: { tier: string; seat?: string; since?: string } | null; /** billed per token: $ is real spend */ perToken?: boolean; /** open Settings at Plan & limits */ onLimits?: () => void; onNeedsYou: () => void; /** open the keyboard shortcut list */ onHelp?: () => void; connected: boolean; /** false until the first live connection: then it is "Connecting…", not "Reconnecting…" */ everConnected?: boolean; onSettings: () => void;
+  attention: AttItem[]; attnOpen: boolean;
+  /** attention items already seen in the bell's panel */
+  attnSeen?: Set<string>;
+  /** the bell's panel, shown under it */
+  attnPanel?: React.ReactNode; greeting?: string; userName?: string;
+}
+
+export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName }: Props) {
+  const k = snap?.kpis;
+  return (
+    <header>
+      <div className="logo" style={{ display: 'flex', alignItems: 'center', gap: 9 }}><Logo /><span title="Agent Monitor for Claude Code">Agent Monitor</span></div>
+      <nav className="tabs rail" aria-label="Views">
+        {(() => {
+          const working = (snap?.sessions ?? []).filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
+          return TABS.map(([id, label, ic]) => (
+            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : label}><Icon name={ic} />{label}
+              {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}</button>
+          ));
+        })()}
+        <a className="railgh" href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="Agent Monitor on GitHub" data-label="Agent Monitor on GitHub">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" /></svg>
+        </a>
+      </nav>
+      <div className="kpis">
+        {(() => {
+          const ss = snap?.sessions ?? [];
+          const open = ss.filter(x => x.status !== 'ended').length;
+          const working = ss.filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
+          const subs = ss.reduce((n, x) => n + x.agents.filter(a => a.id !== 'main' && a.status === 'running').length, 0);
+          return <>
+            <div className={`kpi inl kpi-sess${working ? ' on' : ''}`} title={`${working} of ${open} open session${open === 1 ? '' : 's'} working right now`}><i>Working</i><b className="mono">{working}<span className="kpi-of"> / {open} open</span></b></div>
+            <div className="kpi inl kpi-subs" title={`${subs} sub-agent${subs === 1 ? '' : 's'} working right now, in all sessions`}><i>Sub-agents</i><b className={`mono ${subs ? 'kpi-live' : ''}`}>{subs}</b></div>
+          </>; })()}
+        <div className="kpi inl kpi-tpm" title="New tokens per minute (input + output + cache writes), all sessions. Cache reads are not counted."><i>Tokens / min</i><b className="mono">{ktok(k?.tokensPerMin ?? 0)}</b></div>
+        {perToken
+          ? <div className="kpi" title="All sessions, today only — billed per token, so this is real spend."><b className="mono">{usd(k?.costTodayUsd ?? 0)}</b><i>Today</i></div>
+          : (() => {
+            // on a plan the dollars are not spend: the header shows the plan's limits instead (dollars stay on Usage)
+            const l = snap?.limits;
+            if (!l || !(l.fiveHour || l.sevenDay)) return <div className="kpi"><button className="limchip off" onClick={() => onLimits?.()} title="Show your plan's 5-hour / weekly limits here (the same numbers as /usage)">Enable</button><i>Plan limits</i></div>;
+            const now = Date.now(), live = (x?: { usedPct: number; resetsAt: number }) => (x && x.resetsAt > now ? x.usedPct : 0); // a window past its reset counts as reset
+            const top = Math.max(live(l.fiveHour), live(l.sevenDay));
+            const part = (n: string, x?: { usedPct: number; resetsAt: number }) => x && (x.resetsAt > now ? `${n} ${pctShown(x.usedPct)}%` : `${n} reset`);
+            const txt = [part('5h', l.fiveHour), part('wk', l.sevenDay)].filter(Boolean).join(' · ');
+            // the tooltip lists every row `/usage` shows, with Claude Code's own names (per-model weeks too), % floored like it
+            const full = limitRows(l).map(r => `${r.title}: ${r.window.resetsAt > now ? `${pctShown(r.window.usedPct)}% used` : 'reset'}`).join('\n');
+            // one meter row per window: name, a text-free bar, % (textContent still reads "5h 67% · wk 43%")
+            const row = (k: string, x?: { usedPct: number; resetsAt: number }) => { if (!x) return null; const p = Math.min(100, Math.max(0, live(x)));
+              return <span key={k} className="lrow"><span className="ln">{k}</span><span className={`lbm ${p >= 95 ? 'hot' : p >= 80 ? 'warn' : ''}`} aria-hidden="true"><span style={{ width: `${p}%` }} /></span> <span className="lv">{x.resetsAt > now ? `${pctShown(x.usedPct)}%` : 'reset'}</span></span>; };
+            const rows = [row('5h', l.fiveHour), row('wk', l.sevenDay)].filter(Boolean);
+            return <div className="kpi kpi-lim"><button className={`limchip ${top >= 95 ? 'hot' : top >= 80 ? 'warn' : ''} ${l.stale ? 'stale' : ''}`} onClick={() => onTab('usage')} aria-label={`Plan limits: ${txt}`} title={`${full}\n— the same numbers as /usage${l.stale ? ' (not updated for a while)' : ''}`}>{rows.map((r, i) => <Fragment key={i}>{i > 0 && <span className="lsep"> · </span>}{r}</Fragment>)}</button></div>;
+          })()}
+      </div>
+      {(() => { const dim = settings.theme === 'dim'; const next = dim ? 'light' : 'dim';
+        return <button className="iconbtn" onClick={() => onTheme(next)} aria-label={`Switch to ${next} theme`} title={`${dim ? 'Light' : 'Dim'} theme (T)`}><Icon name={dim ? 'sun' : 'moon'} /></button>; })()}
+      <span className="bellwrap"><AttentionChip items={attention} seen={attnSeen} open={attnOpen} onToggle={onNeedsYou} />{attnPanel}</span>
+      <button className="iconbtn" onClick={onSettings} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
+      {/* only shown when the live connection drops */}
+      {!connected && (() => { const t = everConnected ? 'Reconnecting…' : 'Connecting…'; return <span className="conn down" role="status" title={everConnected ? 'The live connection dropped — reconnecting…' : 'Connecting to the live feed…'}>{t}</span>; })()}
+      {userName && (() => { const hello = greeting ?? '', name = userName; return (
+        <div className="hgreet" title={hello}>
+          <span className="av" aria-hidden="true">{(name ?? '?').trim().charAt(0).toUpperCase()}</span>
+          <span className="hg-t"><b>{name}</b></span>
+        </div>); })()}
+    </header>
+  );
+}

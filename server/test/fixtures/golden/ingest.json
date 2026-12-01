@@ -1,0 +1,402 @@
+{
+ "sessions": [
+  {
+   "id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "name": "demo: dark mode",
+   "cwd": "/work/demo-app",
+   "branch": "feature/demo",
+   "source": "cli",
+   "started_at": 1795946405000,
+   "last_event_at": 1795946483000,
+   "ended_at": null,
+   "permission_mode": "plan",
+   "continues_from": null,
+   "started_provisional": 0
+  },
+  {
+   "id": "aaaaaaaa-0000-4000-8000-000000000002",
+   "name": "demo-app",
+   "cwd": "/work/demo-app",
+   "branch": "feature/demo",
+   "source": "sdk",
+   "started_at": 1795946480000,
+   "last_event_at": 1795946530000,
+   "ended_at": null,
+   "permission_mode": null,
+   "continues_from": "aaaaaaaa-0000-4000-8000-000000000001",
+   "started_provisional": 0
+  }
+ ],
+ "agents": [
+  {
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "a0f00000000000001",
+   "parent_id": "main",
+   "type": "Explore",
+   "description": "Find theme tokens",
+   "task": "Find where colors are defined",
+   "started_at": 1795946416000,
+   "ended_at": 1795946439000
+  }
+ ],
+ "events": [
+  {
+   "id": "00000002-0000-4000-8000-000000000002:0",
+   "ts": 1795946420000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "a0f00000000000001",
+   "kind": "tool_call",
+   "tool": "Grep",
+   "target": "--color-",
+   "extra": "{\"callId\":\"toolu_s001\"}"
+  },
+  {
+   "id": "00000002-0000-4000-8000-000000000003:r0",
+   "ts": 1795946421000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "a0f00000000000001",
+   "kind": "tool_result",
+   "tool": null,
+   "target": null,
+   "extra": "{\"ok\":true,\"callId\":\"toolu_s001\"}"
+  },
+  {
+   "id": "00000002-0000-4000-8000-000000000004:t0",
+   "ts": 1795946439000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "a0f00000000000001",
+   "kind": "narration",
+   "tool": null,
+   "target": null,
+   "extra": "{\"snippet\":\"Colors live in src/theme.css\"}"
+  },
+  {
+   "id": "a0f00000000000001:done",
+   "ts": 1795946439000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "a0f00000000000001",
+   "kind": "agent_done",
+   "tool": "Done",
+   "target": "Find theme tokens",
+   "extra": null
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000002",
+   "ts": 1795946405000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "prompt",
+   "tool": null,
+   "target": "Add a dark mode toggle to the settings page",
+   "extra": null
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000003:t1",
+   "ts": 1795946408000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "narration",
+   "tool": null,
+   "target": null,
+   "extra": "{\"snippet\":\"I will look at the settings page first.\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000004:0",
+   "ts": 1795946409000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_call",
+   "tool": "Read",
+   "target": "/work/demo-app/src/Settings.tsx",
+   "extra": "{\"callId\":\"toolu_0001\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000005:r0",
+   "ts": 1795946410000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_result",
+   "tool": null,
+   "target": null,
+   "extra": "{\"ok\":true,\"callId\":\"toolu_0001\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000006:0",
+   "ts": 1795946412000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_call",
+   "tool": "Bash",
+   "target": "curl -H \"Authorization: [REDACTED]\" https://example.test/api",
+   "extra": "{\"callId\":\"toolu_0002\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000007:r0",
+   "ts": 1795946413000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_result",
+   "tool": null,
+   "target": null,
+   "extra": "{\"ok\":false,\"exitCode\":7,\"snippet\":\"curl: (7) Failed to connect\",\"callId\":\"toolu_0002\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000008:0",
+   "ts": 1795946415000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "agent_spawn",
+   "tool": "Agent",
+   "target": "Find theme tokens",
+   "extra": "{\"callId\":\"toolu_0003\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000009:r0",
+   "ts": 1795946440000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_result",
+   "tool": null,
+   "target": null,
+   "extra": "{\"ok\":true,\"callId\":\"toolu_0003\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-00000000000a:0",
+   "ts": 1795946442000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_call",
+   "tool": "Edit",
+   "target": "/work/demo-app/src/Settings.tsx",
+   "extra": "{\"callId\":\"toolu_0004\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-00000000000b:r0",
+   "ts": 1795946443000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_result",
+   "tool": null,
+   "target": null,
+   "extra": "{\"ok\":true,\"added\":2,\"removed\":1,\"callId\":\"toolu_0004\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-00000000000c:0",
+   "ts": 1795946444000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_call",
+   "tool": "mcp__docs__search",
+   "target": "dark mode guidelines",
+   "extra": "{\"callId\":\"toolu_0005\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-00000000000d:r0",
+   "ts": 1795946445000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "permission_denied",
+   "tool": null,
+   "target": null,
+   "extra": "{\"ok\":false,\"snippet\":\"The user doesn't want to proceed with this tool use. The tool use was rejected\",\"callId\":\"toolu_0005\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-00000000000e:turn",
+   "ts": 1795946446000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "turn",
+   "tool": null,
+   "target": null,
+   "extra": "{\"durationMs\":41000}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000011:compact",
+   "ts": 1795946465000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "compact",
+   "tool": "Compact",
+   "target": "manual",
+   "extra": "{\"snippet\":\"manual · 120.0k → 9.0k tokens\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000015",
+   "ts": 1795946480000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "prompt",
+   "tool": null,
+   "target": "Now also persist the choice",
+   "extra": null
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000016:0",
+   "ts": 1795946482000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_call",
+   "tool": "Write",
+   "target": "/work/demo-app/src/theme-store.ts",
+   "extra": "{\"callId\":\"toolu_0006\"}"
+  },
+  {
+   "id": "00000001-0000-4000-8000-000000000017:r0",
+   "ts": 1795946483000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "kind": "tool_result",
+   "tool": null,
+   "target": null,
+   "extra": "{\"ok\":true,\"added\":2,\"removed\":0,\"callId\":\"toolu_0006\"}"
+  },
+  {
+   "id": "00000004-0000-4000-8000-000000000001",
+   "ts": 1795946520000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000002",
+   "agent_id": "main",
+   "kind": "prompt",
+   "tool": null,
+   "target": "Run the tests",
+   "extra": null
+  },
+  {
+   "id": "00000004-0000-4000-8000-000000000002:0",
+   "ts": 1795946525000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000002",
+   "agent_id": "main",
+   "kind": "tool_call",
+   "tool": "Bash",
+   "target": "npm test",
+   "extra": "{\"callId\":\"toolu_b001\"}"
+  }
+ ],
+ "usage": [
+  {
+   "key": "msg_0001:req_0001",
+   "ts": 1795946408000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "model": "claude-opus-5-5",
+   "input": 3,
+   "output": 40,
+   "cache_write": 1200,
+   "cache_write_1h": 0,
+   "cache_read": 9000,
+   "service_tier": "standard",
+   "cost_usd": 0.008612
+  },
+  {
+   "key": "msg_0002:req_0002",
+   "ts": 1795946412000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "model": "claude-opus-5-5",
+   "input": 5,
+   "output": 60,
+   "cache_write": 300,
+   "cache_write_1h": 0,
+   "cache_read": 10200,
+   "service_tier": "standard",
+   "cost_usd": 0.00476
+  },
+  {
+   "key": "msg_0003:req_0003",
+   "ts": 1795946415000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "model": "claude-opus-5-5",
+   "input": 4,
+   "output": 80,
+   "cache_write": 500,
+   "cache_write_1h": 0,
+   "cache_read": 10500,
+   "service_tier": "standard",
+   "cost_usd": 0.006216
+  },
+  {
+   "key": "msg_0004:req_0004",
+   "ts": 1795946442000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "model": "claude-opus-5-5",
+   "input": 2,
+   "output": 120,
+   "cache_write": 200,
+   "cache_write_1h": 0,
+   "cache_read": 11000,
+   "service_tier": "standard",
+   "cost_usd": 0.005608
+  },
+  {
+   "key": "msg_0005:req_0005",
+   "ts": 1795946444000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "model": "claude-opus-5-5",
+   "input": 2,
+   "output": 30,
+   "cache_write": 100,
+   "cache_write_1h": 0,
+   "cache_read": 11200,
+   "service_tier": "standard",
+   "cost_usd": 0.003348
+  },
+  {
+   "key": "msg_0006:req_0006",
+   "ts": 1795946482000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "main",
+   "model": "claude-opus-5-5",
+   "input": 1,
+   "output": 90,
+   "cache_write": 400,
+   "cache_write_1h": 0,
+   "cache_read": 12000,
+   "service_tier": "standard",
+   "cost_usd": 0.006204
+  },
+  {
+   "key": "msg_b001:req_b001",
+   "ts": 1795946525000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000002",
+   "agent_id": "main",
+   "model": "claude-sonnet-5-5",
+   "input": 7,
+   "output": 50,
+   "cache_write": 2000,
+   "cache_write_1h": 0,
+   "cache_read": 5000,
+   "service_tier": "standard",
+   "cost_usd": 0.006014
+  },
+  {
+   "key": "msg_s001:req_s001",
+   "ts": 1795946420000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "a0f00000000000001",
+   "model": "claude-haiku-5-5",
+   "input": 10,
+   "output": 20,
+   "cache_write": 800,
+   "cache_write_1h": 0,
+   "cache_read": 3000,
+   "service_tier": "standard",
+   "cost_usd": 0.000141
+  },
+  {
+   "key": "msg_s002:req_s002",
+   "ts": 1795946439000,
+   "session_id": "aaaaaaaa-0000-4000-8000-000000000001",
+   "agent_id": "a0f00000000000001",
+   "model": "claude-haiku-5-5",
+   "input": 5,
+   "output": 15,
+   "cache_write": 0,
+   "cache_write_1h": 0,
+   "cache_read": 3800,
+   "service_tier": "standard",
+   "cost_usd": 0.000046
+  }
+ ]
+}

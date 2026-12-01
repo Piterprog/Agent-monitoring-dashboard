@@ -1,0 +1,134 @@
+import { ModesReader } from './ingest/modes.js';
+import { StatusReader } from './ingest/statusFiles.js';
+import { HookReader } from './ingest/hookFiles.js';
+import { JobsReader } from './ingest/jobs.js';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadConfig, type Config } from './config.js';
+import { openDb } from './db/db.js';
+import { Repo } from './db/repo.js';
+import { Ingester } from './ingest/ingester.js';
+import { LiveState } from './live/liveState.js';
+import { Hub } from './api/ws.js';
+import { buildHttp } from './api/http.js';
+import { startRetention } from './retention.js';
+import type { AvEvent, UsageRec } from '@av/shared';
+import { readLimits } from './ingest/limits.js';
+import { trackLimits } from './live/limitsTrack.js';
+import { costUsd, loadPrices } from './ingest/pricing.js';
+import { readAccount } from './ingest/account.js';
+import { detectPlan, effectivePlan, planWarnsOnLimits } from '@av/shared';
+
+const DAY = 86_400_000;
+
+/** Events worth pushing to browsers: none during the initial backfill, and at most the newest 500 per burst. */
+export function broadcastable(events: AvEvent[], ready: boolean, max = 500): AvEvent[] {
+  if (!ready) return [];
+  return events.length > max ? events.slice(-max) : events;
+}
+
+/** Rebuild the live model from the DB (the ingester only emits *new* lines after a restart). */
+export function hydrate(repo: Repo, live: LiveState, now: number, retentionDays = repo.getSettings().retentionDays): void {
+  for (const h of repo.hiddenSessions()) live.hide(h.id, h.hiddenAt);
+  for (const f of repo.forks()) live.setForkOf(f.id, f.forkOf, false); // links only: the stored sessions come next
+  // the whole kept history: a session idle for days can still be open in a terminal and must not show zeros
+  const recent = repo.listSessions({ from: now - retentionDays * DAY, limit: 1000 }, { fold: false }); // every part: dashboard copies are folded in the live model
+  const recentIds = new Set(recent.map(s => s.id));
+  for (const s of recent) {
+    live.applySession({ id: s.id, name: s.name, cwd: s.cwd, branch: s.branch, source: s.source, startedAt: s.startedAt, lastEventAt: s.lastEventAt, ...(s.startedProvisional ? { startedProvisional: true } : {}), ...(s.permissionMode ? { permissionMode: s.permissionMode } : {}), ...(s.continuesFrom ? { continuesFrom: s.continuesFrom } : {}) });
+    const agents = repo.getSessionAgents(s.id);
+    for (const a of agents) live.applyAgent(s.id, { id: a.id, parentId: a.parentId, type: a.type, description: a.description, task: a.task, startedAt: a.startedAt, ...(a.endedAt ? { endedAt: a.endedAt } : {}), finished: !!a.endedAt });
+    // replay the newest events for "last action", skills and MCP; the counts then come from the whole DB
+    live.applyEvents(repo.listEvents({ sessionId: s.id, limit: 1000 }).reverse());
+    for (const a of agents) live.seedTotals(s.id, a.id, a.tokens, a.toolCalls);
+    const main = repo.mainTotals(s.id);
+    live.seedTotals(s.id, 'main', main.tokens, main.toolCalls);
+    live.seedSessionTotals(s.id, s.tokens, s.costUsd, s.cacheReadTokens ?? 0);
+  }
+  const rows = repo.raw.prepare('SELECT * FROM usage WHERE ts >= ? ORDER BY ts').all(now - DAY) as Record<string, any>[];
+  const us: UsageRec[] = rows.map(r => ({ key: r.key, ts: r.ts, sessionId: r.session_id, agentId: r.agent_id, model: r.model, input: r.input, output: r.output, cacheWrite: r.cache_write, cacheWrite1h: r.cache_write_1h, cacheRead: r.cache_read, costUsd: r.cost_usd, ...(r.speed ? { speed: r.speed } : {}) }));
+  live.applyUsage(us, { totals: false });
+  // latest model per session/agent, also for sessions idle longer than the replay window (still open in a terminal)
+  const models = repo.raw.prepare(`SELECT u.session_id AS s, u.agent_id AS a, u.model AS m, u.ts AS ts, u.speed AS sp FROM usage u
+    JOIN (SELECT session_id, agent_id, MAX(ts) AS mt FROM usage GROUP BY session_id, agent_id) x
+    ON x.session_id = u.session_id AND x.agent_id = u.agent_id AND x.mt = u.ts`).all() as { s: string; a: string; m: string; ts: number; sp: string | null }[];
+  for (const m of models) live.seedModel(m.s, m.a, m.m, m.ts, m.sp === 'fast');
+  // context % of each session from its latest main request, whatever its age
+  // plus the largest main context the session ever used (over 200k means a 1M window)
+  const ctx = repo.raw.prepare(`SELECT u.session_id AS s, u.ts AS ts, u.model AS m, (u.input + u.cache_read + u.cache_write + u.cache_write_1h) AS c, x.mc AS mc FROM usage u
+    JOIN (SELECT session_id, MAX(ts) AS mt, MAX(input + cache_read + cache_write + cache_write_1h) AS mc FROM usage WHERE agent_id = 'main' GROUP BY session_id) x ON x.session_id = u.session_id AND x.mt = u.ts WHERE u.agent_id = 'main'`).all() as { s: string; ts: number; m: string; c: number; mc: number }[];
+  for (const c of ctx) live.seedContext(c.s, c.ts, c.m, c.c, c.mc);
+  // latest compaction of each main conversation (the replayed tail can miss it under many sub-agent events)
+  const compactions = repo.raw.prepare(`SELECT e.id, e.ts, e.session_id AS s, e.target AS t FROM events e
+    JOIN (SELECT session_id, MAX(ts) AS mt FROM events WHERE kind = 'compact' AND agent_id = 'main' GROUP BY session_id) x ON x.session_id = e.session_id AND x.mt = e.ts
+    WHERE e.kind = 'compact' AND e.agent_id = 'main'`).all() as { id: string; ts: number; s: string; t: string | null }[];
+  live.applyEvents(compactions.filter(c => recentIds.has(c.s)).map(c => ({ id: c.id, ts: c.ts, sessionId: c.s, agentId: 'main', kind: 'compact' as const, tool: 'Compact', ...(c.t ? { target: c.t } : {}) })));
+}
+
+export async function start(cfg: Config = loadConfig(process.env)) {
+  const repo = new Repo(openDb(path.join(cfg.dataDir, 'agents-view.db')));
+  // stored $ follow the current price table (a corrected price also fixes usage ingested before it)
+  const prices = loadPrices(cfg.claudeJson);
+  repo.recostUsage(u => costUsd(u, prices));
+  const live = new LiveState(cfg.staleAfterMs);
+  const hub = new Hub();
+  hydrate(repo, live, Date.now());
+
+  const ingester = new Ingester(cfg, repo);
+  // live permission modes from the hook (optional helper): cheap directory poll
+  const modes = new ModesReader(cfg.modesDir);
+  // Claude Code background jobs (`claude agents`): needs input / working / completed + their one-line status
+  const jobs = new JobsReader(path.join(cfg.claudeDir, 'jobs'));
+  live.applyJobs(jobs.poll());
+  setInterval(() => { const j = jobs.poll(); if (j.length) { live.applyJobs(j); dirty = true; } }, cfg.pollMs).unref();
+  setInterval(() => { for (const m of modes.poll()) { live.setHookMode(m.sessionId, m.mode, m.ts); dirty = true; } }, cfg.pollMs).unref();
+  const statusFiles = new StatusReader(cfg.statusDir);
+  setInterval(() => { for (const u of statusFiles.poll()) { live.setStatusline(u.sessionId, u.status); dirty = true; } }, cfg.pollMs).unref();
+  const hookFiles = new HookReader(cfg.hooksDir);
+  setInterval(() => { for (const u of hookFiles.poll()) { live.setHookState(u.sessionId, u.state); dirty = true; } }, cfg.pollMs).unref();
+  let dirty = true;
+  ingester.on('registry', r => { live.applyRegistry(r); dirty = true; });
+  ingester.on('session', m => { live.applySession(m); dirty = true; });
+  ingester.on('agent', (sid, a) => { live.applyAgent(sid, a); dirty = true; });
+  ingester.on('usage', u => { live.applyUsage(u); dirty = true; });
+  let ready = false;
+  ingester.on('events', e => { live.applyEvents(e); const b = broadcastable(e, ready); if (b.length) hub.broadcast({ type: 'events', data: b }); dirty = true; });
+  ingester.on('error', e => console.error('[ingest]', e));
+
+  let lastRegistry = '';
+  ingester.on('registry', r => { const sig = JSON.stringify(r.map((x: any) => [x.sessionId, x.status])); if (sig !== lastRegistry) { lastRegistry = sig; dirty = true; } });
+
+  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; } });
+  await app.listen({ port: cfg.port, host: cfg.host });
+  await ingester.start();
+  ready = true;
+  const stopRetention = startRetention(repo);
+
+  let lastPush = 0, lastLimits = 0, limitsSig = '', lastTrack = 0, detected: { at: number; plan: ReturnType<typeof detectPlan> } | null = null;
+  /** limit warnings only for a plan with limits: never for an API key (chosen in Settings, or detected) */
+  const warnsOnLimits = (now: number) => {
+    if (!detected || now - detected.at >= 60_000) { const a = readAccount(cfg.claudeJson, cfg.claudeDir).plan; detected = { at: now, plan: detectPlan(a?.tier ?? null, a?.seat ?? null) }; }
+    return planWarnsOnLimits(effectivePlan(repo.getSettings().plan, detected.plan));
+  };
+  const tick = setInterval(() => {
+    const now = Date.now();
+    if (now - lastLimits >= 5000) { lastLimits = now; const raw = readLimits(cfg.limitsFile, now); const warn = warnsOnLimits(now); // re-run at least every minute even when the file is unchanged: a window can reset (and its warnings expire) while Claude Code is quiet
+      const sig = JSON.stringify([raw, warn]);
+      if (sig !== limitsSig || now - lastTrack >= 60_000) { limitsSig = sig; lastTrack = now; live.limits = trackLimits(repo, raw, now, { warn }); dirty = true; } }
+    if ((dirty && now - lastPush >= 1000) || now - lastPush >= 5000) {
+      hub.broadcast({ type: 'snapshot', data: live.snapshot(now) });
+      dirty = false; lastPush = now;
+    }
+  }, 250);
+
+  const port = (app.server.address() as { port: number }).port;
+  const address = `http://${cfg.host === '0.0.0.0' ? 'localhost' : cfg.host}:${port}`;
+  return {
+    app, repo, live, hub, ingester, address,
+    async stop() { clearInterval(tick); stopRetention(); ingester.stop(); await app.close(); },
+  };
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  start().then(s => console.log(`Agent Monitor listening on ${s.address}`)).catch(e => { console.error(e); process.exit(1); });
+}

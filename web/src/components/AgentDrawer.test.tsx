@@ -1,0 +1,224 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
+import { AgentDrawer } from './AgentDrawer';
+
+const agent: LiveAgent = { id: 'A1', parentId: 'main', type: 'Explore', description: 'Research', task: 'Mine GitHub feature requests', status: 'running', startedAt: Date.now() - 60_000, tokens: 42_000, toolCalls: 3, children: 0 };
+const session: LiveSession = { id: 'S', name: 'agents-view-system', cwd: '/w', branch: 'main', source: 'cli', status: 'running', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0, agents: [agent] };
+const ev = (id: string, ts: number, target: string): AvEvent => ({ id, ts, sessionId: 'S', agentId: 'A1', kind: 'tool_call', tool: 'Bash', target });
+
+describe('AgentDrawer', () => {
+  it('shows task, renders events newest first, Esc closes', async () => {
+    const onClose = vi.fn();
+    const load = vi.fn().mockResolvedValue([ev('b', 2000, 'second'), ev('a', 1000, 'first')]);
+    render(<AgentDrawer session={session} agent={agent} liveEvents={[ev('c', 3000, 'third')]} loadEvents={load} onClose={onClose} />);
+    expect(screen.getByText('Mine GitHub feature requests')).toBeInTheDocument();
+    await screen.findByText('first');
+    const rows = [...document.querySelectorAll('.jtarget')].map(n => n.textContent);
+    expect(rows).toEqual(['third', 'second', 'first']);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+  });
+  it('a background job that asks a question says so (not "permission") and offers claude attach', () => {
+    const job = { ...session, kind: 'bg', status: 'waiting' as const, waitingFor: 'Proceed?', job: { state: 'blocked', needs: 'Proceed?' }, hasConversation: true, pid: 9, agents: [{ ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const }] };
+    render(<AgentDrawer session={job as never} agent={job.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText(/Waiting for your answer/)).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for your permission/)).toBeNull();
+    expect(screen.getAllByText(/claude attach /).length).toBeGreaterThan(0);
+    expect(screen.getByText(/running in the background/i)).toBeInTheDocument();
+  });
+  it('the session panel shows the whole session: its tokens incl. sub-agents, no "· –" filler, and the last prompt as task', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', task: '', description: '', tokens: 100_000 };
+    const ses = { ...session, branch: '', tokens: 1_500_000, cacheReadTokens: 80_000_000, lastPrompt: { text: 'fix the login bug', ts: 1 }, agents: [main, { ...agent, tokens: 1_400_000 }] };
+    const { container } = render(<AgentDrawer session={ses} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const stats = container.querySelector('.stats')!.textContent!;
+    expect(stats).toContain('1.5M');
+    expect(container.querySelector('.hd .sub')!.textContent).not.toMatch(/·\s*[–—]/);
+    expect(screen.getByText('fix the login bug')).toBeInTheDocument();
+  });
+  it('a finished sub-agent that woke up again reads as running (not "Took"), here and in its parent list', () => {
+    const woke = { ...agent, status: 'running' as const, startedAt: Date.now() - 3_600_000, endedAt: Date.now() - 1_800_000 };
+    const { container } = render(<AgentDrawer session={{ ...session, agents: [woke] }} agent={woke} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.stats')!.textContent).toContain('Elapsed');
+    expect(container.querySelector('.stats')!.textContent).not.toContain('Took');
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 1 };
+    const { container: c2 } = render(<AgentDrawer session={{ ...session, agents: [main, woke] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(c2.querySelector('.spawnrow .sp-d')!.textContent).toBe('running');
+  });
+  it('an unfinished sub-agent of a closed session does not keep ticking', () => {
+    const t0 = Date.now();
+    const a = { ...agent, status: 'ended' as const, startedAt: t0 - 3_600_000 };
+    const { container } = render(<AgentDrawer session={{ ...session, status: 'ended', lastEventAt: t0 - 3_000_000, agents: [a] }} agent={a} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.stats')!.textContent).toContain('10m 0s');
+    expect(container.querySelector('.stats')!.textContent).not.toContain('Elapsed');
+  });
+  it('a sub-agent panel says which session it belongs to', () => {
+    const { container } = render(<AgentDrawer session={session} agent={agent} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.hd .sub')!.textContent).toContain('Explore · in agents-view-system');
+  });
+  it('a sub-agent panel has a back button to its parent', () => {
+    const onOpenAgent = vi.fn();
+    const main = { ...agent, id: 'main', parentId: null, type: 'main' };
+    render(<AgentDrawer session={{ ...session, agents: [main, agent] }} agent={agent} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onOpenAgent={onOpenAgent} />);
+    fireEvent.click(screen.getByRole('button', { name: /Back to agents-view-system/ }));
+    expect(onOpenAgent).toHaveBeenCalledWith('main');
+  });
+  it('a sub-agent task reads as formatted text, opens in full and can be copied', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText } });
+    const task = 'Review the branch.\n\n- Read-only\n- Run `npx tsc`\n\n' + 'Details. '.repeat(80) + 'THE END';
+    const { container } = render(<AgentDrawer session={session} agent={{ ...agent, task }} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const box = container.querySelector('.task')!;
+    expect(box.querySelector('li')).not.toBeNull(); // markdown list, not one run-on line
+    expect(box.textContent).not.toContain('THE END'); // long: folded first
+    fireEvent.click(screen.getByRole('button', { name: 'Show full task' }));
+    expect(container.querySelector('.task')!.textContent).toContain('THE END');
+    fireEvent.click(screen.getByRole('button', { name: /Copy task/ }));
+    expect(writeText).toHaveBeenCalledWith(task);
+    expect(await screen.findByText(/Copied/)).toBeInTheDocument();
+  });
+
+  it('the main panel shows a full context and the last compaction in one small line', () => {
+    const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main' };
+    const ses: LiveSession = { ...session, agents: [main], contextPct: 97, contextLevel: 'full', contextLeftPct: 0, compaction: { at: Date.now() - 3 * 3_600_000, trigger: 'auto' } };
+    const { container } = render(<AgentDrawer session={ses} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const line = container.querySelector('.ctxline')!;
+    expect(line.textContent).toContain('Context full · /compact');
+    expect(line.textContent).toContain('97% used');
+    expect(line.textContent).toContain('Compacted 3h ago · auto');
+    expect(line.querySelector('.ctxtag.full')).toBeTruthy();
+  });
+  it('right after a compaction the panel says the size shows after the next request; no line when there is nothing to say', () => {
+    const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main' };
+    const { container, rerender } = render(<AgentDrawer session={{ ...session, agents: [main], compaction: { at: Date.now() - 60_000, trigger: 'manual', pending: true } }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.ctxline')!.textContent).toMatch(/Compacted 1m ago · \/compact.*next request/);
+    rerender(<AgentDrawer session={{ ...session, agents: [main], contextPct: 40, contextLeftPct: 55 }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.ctxline')).toBeNull();
+  });
+
+  describe('session panel matches the card', () => {
+    const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main', task: '', description: '', children: 1 };
+    it('a background session waiting for permission is approved with claude attach, not "switch to the terminal"', () => {
+      const bg = { ...session, id: 'abcdef12-3456', kind: 'bg' as const, status: 'waiting' as const, pid: 9, agents: [{ ...main, status: 'waiting' as const }] };
+      const { container } = render(<AgentDrawer session={bg} agent={bg.agents[0]} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+      const box = container.querySelector('.permbox')!;
+      expect(box.textContent).toContain('Waiting for your permission');
+      expect(box.textContent).toContain('claude attach abcdef12');
+      expect(box.textContent).not.toMatch(/switch to the terminal/i);
+    });
+    it('a copy names the session it copies (the id only as a fallback)', async () => {
+      const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => String(u).includes('ORIG-1')
+        ? new Response(JSON.stringify({ summary: { id: 'ORIG-1', name: 'original work' }, agents: [] }), { status: 200 })
+        : new Response('{}', { status: 404 }));
+      const { container } = render(<AgentDrawer session={{ ...session, forkOf: 'ORIG-1', agents: [main] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+      expect(await screen.findByText('⑂ fork of original work')).toBeInTheDocument();
+      expect(container.querySelector('.hd .sub')!.textContent).not.toContain('ORIG-1');
+      f.mockRestore();
+    });
+    it('Sub-agents counts every depth, like the card, and says so', () => {
+      const kid = { ...agent, id: 'K1', parentId: 'main', children: 1 }, grand = { ...agent, id: 'K2', parentId: 'K1' };
+      const { container } = render(<AgentDrawer session={{ ...session, agents: [main, kid, grand] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+      const cell = [...container.querySelectorAll('.stats > div')].find(d => /Sub-agents/.test(d.textContent!))!;
+      expect(cell.querySelector('b')!.textContent).toBe('2');
+      expect(cell.querySelector('i')!.textContent).toBe('Sub-agents');
+      expect(cell.getAttribute('title')).toBe('All levels (1 direct)');
+    });
+    it('Working with: a plugin skill named like its plugin shows once, like the card', () => {
+      const m = { ...main, skills: ['frontend-design:frontend-design', 'superpowers:brainstorming'] };
+      render(<AgentDrawer session={{ ...session, agents: [m] }} agent={m} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+      expect(screen.getByLabelText('Skill frontend-design').textContent).toBe('✦ frontend-design');
+      expect(screen.getByLabelText('Skill superpowers · brainstorming').textContent).toBe('✦ superpowers · brainstorming');
+    });
+    it('the status pill has its time, and the last prompt says when', () => {
+      const t = Date.now();
+      const ses: LiveSession = { ...session, status: 'running', statusSince: t - 125_000, lastEventAt: t, lastPrompt: { text: 'fix it', ts: t - 3 * 60_000 }, agents: [{ ...main, status: 'running' }] };
+      const { container } = render(<AgentDrawer session={ses} agent={ses.agents[0]} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+      expect(container.querySelector('.hd .spill')!.textContent).toMatch(/ · 2m 5s$/);
+      expect(container.querySelector('.task i')!.textContent).toBe('Last prompt · 3m ago');
+    });
+  });
+});
+
+describe('AgentDrawer — sub-agent list heading', () => {
+  it('says "Unfinished" when none of the open sub-agents really runs (no response), "Running" when one does', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' as const, children: 1 };
+    const quiet = { ...agent, status: 'stale' as const };
+    const { container } = render(<AgentDrawer session={{ ...session, status: 'idle', agents: [main, quiet] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.spawned > i')!.textContent).toBe('Unfinished sub-agents (1)');
+    const { container: c2 } = render(<AgentDrawer session={{ ...session, agents: [main, agent] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(c2.querySelector('.spawned > i')!.textContent).toBe('Running sub-agents (1)');
+  });
+  it('the session panel has no Timeline chart (removed: it did not help)', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 1 };
+    const { container } = render(<AgentDrawer session={{ ...session, agents: [main, agent] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.queryByRole('button', { name: /^.?Timeline/ })).toBeNull();
+    expect(container.querySelector('.tl')).toBeNull();
+  });
+  it('a job question shows the reply Claude Code suggests; a working job shows its tasks still in flight', () => {
+    const job = { ...session, kind: 'bg', status: 'waiting' as const, waitingFor: 'Proceed?', job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' }, hasConversation: true, pid: 9, agents: [{ ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const }] };
+    const { unmount } = render(<AgentDrawer session={job as never} agent={job.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText(/Suggested reply/)).toBeInTheDocument();
+    expect(screen.getByText(/yes, go ahead/)).toBeInTheDocument();
+    unmount();
+    const w = { ...job, status: 'running' as const, job: { state: 'working', inFlight: { tasks: 2, queued: 1 } }, agents: [{ ...job.agents[0], status: 'running' as const }] };
+    render(<AgentDrawer session={w as never} agent={w.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText('2 tasks running · 1 queued')).toBeInTheDocument();
+  });
+  it('a finished session shows Claude Code\'s recap, and how long its last turn took', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' as const };
+    const done = { ...session, status: 'idle' as const, lastPrompt: { text: 'ship it', ts: 1000 }, lastTurn: { ms: 452_574, ts: 2000 }, recap: { text: 'Goal: ship the dashboard. Next: reload the tab.', ts: 3000 }, agents: [main] };
+    const { container } = render(<AgentDrawer session={done as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.recap')!.textContent).toContain('Goal: ship the dashboard. Next: reload the tab.');
+    expect(container.querySelector('.task i')!.textContent).toContain('took 7m 32s');
+  });
+  it('the header shows what Claude Code\'s statusline knows: effort, thinking, cache, worktree, PR', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' as const };
+    const st = { ...session, status: 'idle' as const, statusline: { ts: 1, effort: 'high', thinking: true, pr: { number: 42, url: 'https://github.com/o/r/pull/42', reviewState: 'approved' } }, agents: [main] };
+    const { container } = render(<AgentDrawer session={st as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const chips = [...container.querySelectorAll('.slbit')].map(c => c.textContent);
+    expect(chips).toEqual(['high effort', 'thinking', 'PR #42 · approved']);
+    expect(container.querySelector('a.slbit')!.getAttribute('href')).toBe('https://github.com/o/r/pull/42');
+  });
+  it('the main agent\'s "Working with" lists every skill and MCP server of the session, as the card does', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' as const, skills: ['dataviz'] };
+    const st = { ...session, status: 'idle' as const, skills: ['dataviz', 'frontend-design:frontend-design'], mcpServers: ['claude-in-chrome'], agents: [main] };
+    const { container } = render(<AgentDrawer session={st as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const txt = container.querySelector('.jfiles')!.textContent!;
+    expect(txt).toContain('frontend-design');
+    expect(txt).toContain('claude-in-chrome');
+  });
+  it('Esc in a sub-agent goes back to its parent (like the ← link); Esc on the session closes the panel', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main' };
+    const sub = { ...agent, id: 'A1', parentId: 'main', description: 'Research' };
+    const st = { ...session, agents: [main, sub] };
+    const onClose = vi.fn(), onOpenAgent = vi.fn();
+    render(<AgentDrawer session={st as never} agent={sub as never} liveEvents={[]} loadEvents={async () => []} onClose={onClose} onOpenAgent={onOpenAgent} />);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onOpenAgent).toHaveBeenCalledWith('main');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+  it('a permission prompt says what it asks; a failed turn says why', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const };
+    const w = { ...session, status: 'waiting' as const, permissionAsk: { tool: 'Bash', target: 'git push' }, agents: [main] };
+    const { unmount } = render(<AgentDrawer session={w as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText('Claude needs your permission to use Bash')).toBeInTheDocument();
+    expect(screen.getByText('git push')).toBeInTheDocument();
+    unmount();
+    const f = { ...session, status: 'idle' as const, failure: { error: 'rate_limit', details: 'You hit your limit', ts: 1 }, agents: [{ ...main, status: 'idle' as const }] };
+    render(<AgentDrawer session={f as never} agent={f.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText('Rate limit')).toBeInTheDocument();
+  });
+});
+
+describe('finished sub-agents list', () => {
+  it('is folded by default under "Finished sub-agents (N)"; running ones stay in view', () => {
+    const main = { ...agent, id: 'main', parentId: null } as LiveAgent;
+    const done = [1, 2, 3].map(i => ({ ...agent, id: `D${i}`, parentId: 'main', status: 'done', endedAt: Date.now() } as LiveAgent));
+    const { container } = render(<AgentDrawer session={{ ...session, agents: [main, agent, ...done] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const fold = container.querySelector('details.donefold') as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector('summary')!.textContent).toBe('Finished sub-agents (3)');
+    expect(fold.querySelectorAll('.spawnrow')).toHaveLength(3);
+    expect(container.querySelector('.spawned > .spawnrow')).not.toBeNull(); // the running one is outside the fold
+  });
+});

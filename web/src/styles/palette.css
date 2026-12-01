@@ -1,0 +1,20 @@
+/* command palette (⌘K / Ctrl+K) */
+.cmdk-bg{position:fixed;inset:0;z-index:60;background:var(--scrim);display:flex;justify-content:center;align-items:flex-start;padding:12vh 16px 16px;animation:fadein .15s}
+.cmdk{width:min(640px,100%);max-height:min(560px,76vh);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 30px 60px -24px var(--shadow);overflow:hidden}
+.cmdk-in{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line2);color:var(--dim)}
+.cmdk-in input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--txt);font:inherit;font-size:var(--fs-lg)}
+.cmdk-in input::placeholder{color:var(--dim)}
+.cmdk-list{position:relative;flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 6px 8px}
+.cmdk-gh{padding:12px 8px 4px;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color)}
+.cmdk-o{display:flex;align-items:center;gap:10px;padding:7px 9px;border-radius:8px;cursor:pointer;color:var(--txt)}
+.cmdk-o.on{background:var(--panel2);box-shadow:inset 2px 0 0 var(--brand)}
+.cmdk-o .sd{margin:0}
+.cmdk-ic{width:9px;flex:none;text-align:center;color:var(--dim);font-size:var(--fs-xs)}
+.cmdk-m{flex:1;min-width:0;display:flex;align-items:baseline;gap:8px}
+.cmdk-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:60%;unicode-bidi:plaintext}
+.cmdk-s{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mut);font-size:var(--fs-xs)}
+.cmdk-t{flex:none;color:var(--mut);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
+.cmdk-empty{padding:22px 12px;text-align:center;color:var(--mut)}
+.cmdk-f{display:flex;flex-wrap:wrap;gap:6px 14px;padding:8px 14px;border-top:1px solid var(--line2);font-size:var(--fs-2xs);color:var(--mut);min-height:34px;align-items:center;overflow-wrap:anywhere}
+.cmdk-f .kbd{font-size:var(--fs-2xs);padding:1px 5px;margin-right:4px}
+@media (max-width:560px){.cmdk-bg{padding-top:8vh}.cmdk-l{max-width:none}.cmdk-s{display:none}}

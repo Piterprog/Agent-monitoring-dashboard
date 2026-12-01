@@ -1,0 +1,89 @@
+import { describe, it, expect } from 'vitest';
+import { redact, redactUrl, truncate } from '../src/ingest/redact.js';
+
+describe('redact', () => {
+  it('masks Authorization header values', () => {
+    expect(redact('curl -H "Authorization: Bearer abc.def" x')).toBe('curl -H "Authorization: [REDACTED]" x');
+  });
+  it('masks env-style secret assignments, keeping the name', () => {
+    expect(redact('export ANTHROPIC_API_KEY=sk-ant-api03-AAAA')).toBe('export ANTHROPIC_API_KEY=[REDACTED]');
+  });
+  it('masks GitHub tokens inside URLs', () => {
+    expect(redact('git clone https://ghp_abcdefghijklmnopqrstuvwxyz0123456789@github.com/x')).not.toContain('ghp_');
+  });
+  it('masks --password=value', () => {
+    expect(redact('--password=hunter2')).toBe('--password=[REDACTED]');
+  });
+  it('masks AWS access keys', () => {
+    expect(redact('aws AKIAABCDEFGHIJKLMNOP')).toBe('aws [REDACTED]');
+  });
+  it('masks token= query values but keeps other params', () => {
+    expect(redact('token=xyz&a=1')).toBe('token=[REDACTED]&a=1');
+  });
+  it('masks Slack tokens and bare sk- keys', () => {
+    expect(redact('xoxb-123-456-abc')).toBe('[REDACTED]');
+    expect(redact('key sk-proj-ABCDEFGH12345678')).toBe('key [REDACTED]');
+  });
+  it('masks long opaque secrets (40+ chars)', () => {
+    expect(redact('x ' + 'a1B2'.repeat(12) + ' y')).toBe('x [REDACTED] y');
+  });
+  it('leaves normal commands untouched', () => {
+    expect(redact('npm test -- watcher')).toBe('npm test -- watcher');
+    expect(redact('git log --oneline -n 5 src/watcher/tail.ts')).toBe('git log --oneline -n 5 src/watcher/tail.ts');
+  });
+});
+
+describe('redact — review findings', () => {
+  const cases: [string, string][] = [
+    ['curl "https://x/cb?access_token=abc123"', 'abc123'],
+    ['curl "https://x/cb?client_secret=s3cr3t"', 's3cr3t'],
+    ['curl https://user:hunter2@host/x', 'hunter2'],
+    ['psql postgres://admin:s3cret@db/app', 's3cret'],
+    ['curl -u admin:hunter2 https://x', 'hunter2'],
+    ['curl --user admin:hunter2 https://x', 'hunter2'],
+    ['curl -H "Cookie: session=abcdef123" x', 'abcdef123'],
+    ['mysql -phunter2 -u root', 'hunter2'],
+  ];
+  for (const [input, secret] of cases) it(`masks ${secret} in: ${input}`, () => { expect(redact(input)).not.toContain(secret); });
+  it('keeps the readable parts', () => {
+    expect(redact('psql postgres://admin:s3cret@db/app')).toContain('db/app');
+    expect(redact('mysql -phunter2 -u root')).toContain('-u root');
+  });
+});
+
+describe('redact keeps paths readable', () => {
+  it('does not treat long file paths as secrets', () => {
+    const cmd = 'cd ~/work/platform-ops/logging-view-system/backend/src && grep -rn foo';
+    expect(redact(cmd)).toBe(cmd);
+    expect(redact('/Users/alex/.claude/projects/-Users-alex-agents-view-system/abc.jsonl')).toBe('/Users/alex/.claude/projects/-Users-alex-agents-view-system/abc.jsonl');
+  });
+  it('still masks a long random token', () => {
+    expect(redact('x ' + 'a1B2c3D4'.repeat(6) + ' y')).toBe('x [REDACTED] y');
+  });
+});
+
+describe('redactUrl', () => {
+  it('drops query and fragment', () => {
+    expect(redactUrl('https://h.com/p/q?token=1#f')).toBe('https://h.com/p/q');
+  });
+  it('strips credentials from the URL', () => {
+    expect(redactUrl('https://user:pass@h.com/a')).toBe('https://h.com/a');
+  });
+  it('falls back to redact for non-URLs', () => {
+    expect(redactUrl('not a url token=abc')).toBe('not a url token=[REDACTED]');
+  });
+});
+
+describe('truncate', () => {
+  it('caps length with ellipsis', () => {
+    expect(truncate('a'.repeat(600), 500)).toHaveLength(501);
+    expect(truncate('short', 500)).toBe('short');
+  });
+  it('readable resource names made of words stay visible; random long tokens are still masked', () => {
+    expect(redact('P=gke_acme-prod_me-west1_acme-prod-cluster; D=gke_acme-dev-01_me-west1_acme-dev-01-gke')).toBe('P=gke_acme-prod_me-west1_acme-prod-cluster; D=gke_acme-dev-01_me-west1_acme-dev-01-gke');
+    expect(redact('projects/acme-prod/locations/me-west1/clusters/acme-prod-cluster-2026-v1')).toContain('acme-prod-cluster-2026-v1');
+    expect(redact('token aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9')).toContain('[REDACTED]');
+    expect(redact('x 4f9a1c0e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d')).toContain('[REDACTED]');
+    expect(redact('k=Zq8_vR2-xT6_mN4-pL9_wK3-yH7_bJ5-cF1_dG8_eA2')).toContain('[REDACTED]');
+  });
+});

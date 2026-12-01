@@ -1,0 +1,137 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+// @ts-expect-error plain ESM helper without types
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken } from '../../helper/bridge.mjs';
+
+const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
+let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
+
+beforeEach(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-br-'));
+  claudeDir = path.join(dir, 'claude'); cwd = path.join(dir, 'proj');
+  fs.mkdirSync(cwd); fs.mkdirSync(path.join(claudeDir, 'projects', encodeCwd(cwd)), { recursive: true });
+  fs.writeFileSync(path.join(claudeDir, 'projects', encodeCwd(cwd), `${SID}.jsonl`), '');
+  // fake `claude`: reads the user message, asks permission once, reports the answer and exits
+  bin = path.join(dir, 'fake-claude.mjs');
+  fs.writeFileSync(bin, `#!/usr/bin/env node
+import readline from 'node:readline';
+const rl = readline.createInterface({ input: process.stdin });
+const out = o => process.stdout.write(JSON.stringify(o) + '\\n');
+let step = 0;
+rl.on('line', l => {
+  const m = JSON.parse(l);
+  if (step === 0) { step = 1; out({ type: 'system', args: process.argv.slice(2).join(' '), pwd: process.cwd(), text: m.message.content });
+    out({ type: 'control_request', request_id: 'R1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'touch x' } } }); }
+  else if (step === 1) { step = 2; out({ type: 'result', answer: m.response.response.behavior, rid: m.response.request_id }); }
+});
+rl.on('close', () => process.exit(0));
+`, { mode: 0o755 });
+  srv = createBridge({ token: 'T0K', claudeDir, bin });
+  await new Promise<void>(r => srv.listen(0, '127.0.0.1', r));
+  base = `http://127.0.0.1:${(srv.address() as AddressInfo).port}`;
+});
+afterEach(() => srv.close());
+
+const post = (p: string, body: object, headers: Record<string, string> = { authorization: 'Bearer T0K' }) =>
+  fetch(base + p, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+const ok = () => ({ sessionId: SID, cwd, message: 'hello there', model: 'claude-haiku-5-5', mode: 'ask' });
+
+describe('chat bridge', () => {
+  it('creates a private token once', () => {
+    const d = path.join(dir, 'av');
+    const t = loadToken(d);
+    expect(t).toMatch(/^[0-9a-f]{48}$/);
+    expect(loadToken(d)).toBe(t);
+    expect(fs.statSync(path.join(d, 'bridge.token')).mode & 0o777).toBe(0o600);
+  });
+
+  it('needs the token and refuses browsers', async () => {
+    expect((await post('/chat', ok(), {})).status).toBe(401);
+    expect((await post('/chat', ok(), { authorization: 'Bearer nope' })).status).toBe(401);
+    expect((await post('/chat', ok(), { authorization: 'Bearer T0K', origin: 'http://evil.example' })).status).toBe(403);
+  });
+
+  it('validates: real session in its folder, sane model, only the two safe modes', () => {
+    expect(validate(ok(), claudeDir)).toBeNull();
+    expect(validate({ ...ok(), sessionId: '../../etc' }, claudeDir)).toMatch(/sessionId/);
+    expect(validate({ ...ok(), cwd: '/tmp' }, claudeDir)).toMatch(/no such session/);
+    expect(validate({ ...ok(), model: 'x; rm -rf /' }, claudeDir)).toMatch(/model/);
+    expect(validate({ ...ok(), mode: 'bypass' }, claudeDir)).toMatch(/mode/);
+    expect(validate({ ...ok(), mode: 'bypassPermissions' }, claudeDir)).toMatch(/mode/);
+    // the session's own mode can be used: auto mode and plan mode
+    expect(claudeArgs({ ...ok(), mode: 'auto' })).toContain('auto');
+    expect(claudeArgs({ ...ok(), mode: 'plan' })).toContain('plan');
+    expect(validate({ ...ok(), message: ' ' }, claudeDir)).toMatch(/message/);
+    expect(claudeArgs({ ...ok(), mode: 'edits' })).toEqual(['-p', '--resume', SID, '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']);
+    expect(claudeArgs(ok())).toContain('manual');
+    expect(claudeArgs(ok()).join(' ')).not.toMatch(/bypass/);
+    // a session that is open elsewhere (terminal / background) gets a copy instead
+    expect(claudeArgs({ ...ok(), fork: true })).toContain('--fork-session');
+    expect(claudeArgs(ok())).not.toContain('--fork-session');
+    expect(validate({ ...ok(), fork: 'yes' }, claudeDir)).toMatch(/fork/);
+  });
+
+  it('runs claude in the session folder, relays a permission question and our answer', async () => {
+    const r = await post('/chat', ok());
+    expect(r.status).toBe(200);
+    const rd = r.body!.getReader(); const dec = new TextDecoder(); let buf = ''; const lines: any[] = [];
+    for (;;) {
+      const { value, done } = await rd.read(); if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let i; while ((i = buf.indexOf('\n')) >= 0) {
+        const o = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); lines.push(o);
+        if (o.type === 'control_request') expect((await post('/answer', { sessionId: SID, requestId: 'R1', allow: true })).status).toBe(200);
+      }
+    }
+    expect(lines[0].args).toContain(`--resume ${SID}`);
+    expect(lines[0].args).toContain('--permission-prompt-tool stdio');
+    expect(lines[0].text).toBe('hello there');
+    expect(fs.realpathSync(lines[0].pwd)).toBe(fs.realpathSync(cwd));
+    expect(lines.at(-1)).toMatchObject({ type: 'result', answer: 'allow', rid: 'R1' });
+  });
+
+  it('a dropped connection does not stop the run: attach replays everything and the question can still be answered', async () => {
+    const ac = new AbortController();
+    const r = await fetch(base + '/chat', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer T0K' }, body: JSON.stringify(ok()), signal: ac.signal });
+    const rd = r.body!.getReader(); let got = '';
+    while (!got.includes('control_request')) got += new TextDecoder().decode((await rd.read()).value);
+    ac.abort(); // the browser / server went away
+    await new Promise(res => setTimeout(res, 50));
+    const a = await fetch(base + '/attach?sessionId=' + SID, { headers: { authorization: 'Bearer T0K' } });
+    expect(a.status).toBe(200);
+    const ard = a.body!.getReader(); let buf = ''; const lines: any[] = [];
+    for (;;) {
+      const { value, done } = await ard.read(); if (done) break;
+      buf += new TextDecoder().decode(value);
+      let i; while ((i = buf.indexOf('\n')) >= 0) {
+        const o = JSON.parse(buf.slice(0, i)); buf = buf.slice(i + 1); lines.push(o);
+        if (o.type === 'control_request') expect((await post('/answer', { sessionId: SID, requestId: 'R1', allow: true })).status).toBe(200);
+      }
+    }
+    expect(lines[0]).toMatchObject({ type: 'bridge_attach', message: 'hello there' });
+    expect(lines.at(-1)).toMatchObject({ type: 'result', answer: 'allow' });
+    expect((await fetch(base + '/attach?sessionId=' + SID, { headers: { authorization: 'Bearer T0K' } })).status).toBe(404);
+  });
+
+  it('a run for a branch is keyed by its conversation: health, answer and attach use the card id', async () => {
+    const CARD = 'aaaaaaaa-2961-4207-8967-49e1c2a2d302';
+    expect(validate({ ...ok(), key: 'nope' }, claudeDir)).toMatch(/key/);
+    const r = await post('/chat', { ...ok(), key: CARD });
+    const rd = r.body!.getReader(); let got = '';
+    while (!got.includes('control_request')) got += new TextDecoder().decode((await rd.read()).value);
+    const h = await (await fetch(base + '/health', { headers: { authorization: 'Bearer T0K' } })).json();
+    expect(h.running).toEqual([CARD]);
+    expect((await post('/chat', { ...ok(), key: CARD })).status).toBe(409);
+    expect((await post('/answer', { sessionId: SID, requestId: 'R1', allow: true })).status).toBe(404);
+    expect((await post('/answer', { sessionId: CARD, requestId: 'R1', allow: true })).status).toBe(200);
+    for (;;) { const { done } = await rd.read(); if (done) break; }
+    expect(JSON.parse(got.split('\n')[0]).args).toContain(`--resume ${SID}`);
+  });
+
+  it('answers only a question that is actually pending', async () => {
+    expect((await post('/answer', { sessionId: SID, requestId: 'nope', allow: true })).status).toBe(404);
+  });
+});

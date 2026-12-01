@@ -1,0 +1,247 @@
+import { deliverWarnings } from './limitAlerts';
+import { useDaySummaryNotice } from './daySummaryNotice';
+import { detectPlan, PLANS, type PlanId } from '@av/shared';
+import { CostVisibleContext, PerTokenContext, effectivePlan, planDisplay } from './plan';
+import { ChatDock } from './components/ChatDock';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PlanConfirmBanner } from './components/PlanPicker';
+import { tabFromHash, hashForTab } from './route';
+import { modalOpen, typingIn } from './escStack';
+import { revealFilter } from './components/SessionFilter';
+import { useCallback, useEffect, useState } from 'react';
+import type { Profile, Settings as S } from '@av/shared';
+import { api } from './api';
+import { useLive } from './useLive';
+import { Header, type Tab } from './components/Header';
+import { Onboarding } from './screens/Onboarding';
+import { Settings } from './screens/Settings';
+import { greeting, tierName } from './format';
+import { Views } from './Views';
+import { ShortcutHelp } from './components/ShortcutHelp';
+import { CommandPalette, REPLAY_EVENT } from './components/CommandPalette';
+import { KioskIdle, setFavicon, shortcutFor, titleFor } from './kiosk';
+import { alertChanges, alertTitle, attentionChanges, attentionList, notDismissed, chime, presenceReport, sendPresence } from './attention';
+import { AttentionPanel, attKey } from './components/AttentionPanel';
+import { IndexProgress } from './components/IndexProgress';
+import { useRef } from 'react';
+import './styles/shell.css';
+
+export function applyTheme(t: 'light' | 'dim') {
+  const el = document.documentElement;
+  if (el.dataset.theme === t) return;
+  el.classList.add('theming');
+  el.dataset.theme = t;
+  setTimeout(() => el.classList.remove('theming'), 400);
+}
+
+export default function App() {
+  const [profile, setProfile] = useState<Profile | null | undefined>(undefined);
+  // #/welcome replays the start page without touching the saved profile
+  const [intro, setIntro] = useState(() => location.hash === '#/welcome');
+  useEffect(() => { const h = () => setIntro(location.hash === '#/welcome'); window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
+  const closeIntro = useCallback(() => { history.replaceState(null, '', location.pathname); setIntro(false); }, []);
+  const [settings, setSettings] = useState<S | null>(null);
+  const [tab, setTab] = useState<Tab>(() => tabFromHash(location.hash) ?? 'graph');
+  // the open tab lives in the address (#/usage …): a refresh or a bookmark comes back to it; back/forward switch tabs.
+  // Nothing is written before the settings load (no tab in the address → the saved view opens); a switch between tabs is a history step.
+  const loaded = settings !== null;
+  useEffect(() => {
+    if (!loaded || intro) return;
+    const h = location.hash, want = hashForTab(tab);
+    if (h === want) return;
+    if (tabFromHash(h)) history.pushState(null, '', want); else history.replaceState(null, '', want);
+  }, [tab, loaded, intro]);
+  // Back / Forward is a tab switch like a click: the old tab's panels close too
+  useEffect(() => { const h = () => { const t = tabFromHash(location.hash); if (t) goTabRef.current(t); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
+  const [showSettings, setShowSettings] = useState(false);
+  const [settingsFocus, setSettingsFocus] = useState<'limits' | undefined>(undefined);
+  const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
+  const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
+  const [help, setHelp] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [kiosk, setKiosk] = useState(false);
+  const [health, setHealth] = useState<{ claudeDirOk: boolean; claudeDir: string } | null>(null);
+  const [everConnected, setEverConnected] = useState(false);
+  const [attnOpen, setAttnOpen] = useState(false);
+  // finished turns the viewer cleared from the bell (per browser); a new turn has a new key and shows again
+  const [attnCleared, setAttnCleared] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem('av.attnCleared') ?? '[]') as string[]); } catch { return new Set(); } });
+  // the bell counts only what is new since it was last opened (kept per browser)
+  const [attnSeen, setAttnSeen] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem('av.attnSeen') ?? '[]')); } catch { return new Set(); } });
+  const attnPrev = useRef(new Map<string, { status: string; notifiedAt: number }>());
+  const alertSeen = useRef({ ready: false, keys: new Set<string>() });
+  const presenceLast = useRef({ at: 0 });
+  const [nowTick, setNowTick] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNowTick(Date.now()), 15_000); return () => clearInterval(t); }, []);
+  const live = useLive();
+  const [plan, setPlan] = useState<{ tier: string; seat?: string; since?: string } | null>(null);
+  useEffect(() => { void api.get<{ plan: { tier: string | null; seat: string | null; since: string | null } | null }>('/api/account').then(a => (setDetected(detectPlan(a.plan?.tier ?? null, a.plan?.seat ?? null)), setPlan(a.plan ? { tier: tierName(a.plan.tier), ...(a.plan.seat ? { seat: tierName(a.plan.seat) } : {}), ...(a.plan.since ? { since: a.plan.since } : {}) } : { tier: 'API key' }))).catch(() => {}); }, []);
+  const [focusAgent, setFocusAgent] = useState<{ sessionId: string; agentId: string; eventId?: string } | null>(null);
+
+  useEffect(() => { void Promise.all([api.getProfile(), api.getSettings()]).then(([p, s]) => { setProfile(p); setSettings(s); setTab(tabFromHash(location.hash) ?? 'graph'); /* the graph is the one live view (a saved 'wall' from before it was removed opens it too) */ applyTheme(s.theme); }).catch(() => setProfile(null)); }, []);
+  const patch = useCallback(async (p: Partial<S>) => { const s = await api.updateSettings(p); setSettings(s); if (p.theme) applyTheme(s.theme); return s; }, []);
+
+  useEffect(() => { void api.get<{ claudeDirOk: boolean; claudeDir: string }>('/api/health').then(setHealth).catch(() => {}); }, []);
+  useEffect(() => { if (live.connected) setEverConnected(true); }, [live.connected]);
+  const attention = notDismissed(attentionList(live.snapshot?.sessions ?? [], nowTick), attnCleared);
+  // limit warnings: each shown once (this tab), then acknowledged so other tabs and later visits skip it
+  const limitSeen = useRef(new Set<string>());
+  useEffect(() => {
+    const ws = live.snapshot?.limits?.warnings; if (!ws?.length || !settings) return;
+    // limits belong to a plan: an API key never gets limit notifications (an unknown account neither, until it is known)
+    const onPlan = (settings.plan ?? detected) !== null && !planDisplay(settings, detected).perToken;
+    deliverWarnings(ws, { enabled: settings.notifyLimits && onPlan, seen: limitSeen.current, now: Date.now(), ack: k => void api.limitWarningShown(k),
+      notify: (t, w) => { let shown = false; if (settings.notifySound && document.visibilityState === 'visible') { chime('approval'); shown = true; } /* the chime only in a tab you can see, not in every open tab */ if (typeof Notification !== 'undefined' && Notification.permission === 'granted') { new Notification(`⏳ ${t.title}`, { body: t.body, tag: `av-limit-${w.key}`, icon: '/favicon.svg' }); shown = true; } return shown; } });
+  }, [live.snapshot?.limits?.warnings, settings?.notifyLimits, settings?.plan, detected]);
+  // desktop notifications / sound / reminders
+  useEffect(() => {
+    if (!live.snapshot || !settings) return;
+    const notes = attentionChanges(attnPrev.current, live.snapshot.sessions, Date.now(), { approval: settings.notifyApproval, finished: settings.notifyFinished, remindMs: settings.remindEveryMin * 60_000 });
+    for (const n of notes) {
+      if (settings.notifySound) chime(n.kind);
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        const title = n.kind === 'approval' ? `◆ ${n.name} needs your approval` : `↩ ${n.name} completed — waiting for your next message`;
+        const note = new Notification(title, { body: n.reminder ? 'Still waiting — reminder from Agent Monitor' : 'Click to open Agent Monitor', tag: `av-${n.sessionId}-${n.kind}`, icon: '/favicon.svg', requireInteraction: n.kind === 'approval' } as NotificationOptions);
+        note.onclick = () => { window.focus(); setFocusAgent({ sessionId: n.sessionId, agentId: 'main' }); setTab('graph'); note.close(); };
+      }
+    }
+    // stuck / waiting-too-long alerts (server-detected, Settings → Notifications): once per alert key
+    const granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
+    for (const a of alertChanges(alertSeen.current, live.snapshot.alerts ?? [], { stuck: settings.alertStuckMin > 0, waiting: settings.alertWaitMin > 0 })) {
+      if (settings.notifySound) chime('approval');
+      if (!granted) continue;
+      const note = new Notification(alertTitle(a), { body: a.text, tag: `av-alert-${a.key}`, icon: '/favicon.svg' });
+      note.onclick = () => { window.focus(); setFocusAgent({ sessionId: a.sessionId, agentId: a.agentId ?? 'main' }); setTab('graph'); note.close(); };
+    }
+    // tell the host notifier (helper/notify.mjs) this tab has it covered, so you don't get the same alert twice
+    const pr = presenceReport(presenceLast.current, Date.now(), { visible: document.visibilityState === 'visible', notify: granted });
+    if (pr) sendPresence(pr);
+  }, [live.snapshot, settings, nowTick]);
+  // the evening day summary (Settings → Notifications, off by default): once per local day; a click opens History
+  useDaySummaryNotice(settings, api.get, () => { setFocusAgent(null); setTab('history'); });
+  const needsN = live.snapshot?.kpis.needsYou ?? 0;
+  useEffect(() => { document.title = titleFor(needsN); setFavicon(needsN > 0); }, [needsN]);
+  // settings live on the server and are shared by every open tab: pick up changes made elsewhere when this tab comes back
+  useEffect(() => {
+    const sync = () => { if (document.visibilityState === 'visible') void api.getSettings().then(setSettings).catch(() => {}); };
+    window.addEventListener('focus', sync); document.addEventListener('visibilitychange', sync);
+    return () => { window.removeEventListener('focus', sync); document.removeEventListener('visibilitychange', sync); };
+  }, []);
+  // a tab switch, from the header or a number key: closes the panels of the old tab; the graph is remembered as the view
+  const goTab = (t: Tab) => {
+    if (t !== tab) { setFocusAgent(null); setAttnOpen(false); }
+    setTab(t);
+    if (t === 'graph' && settings && settings.view !== t) void patch({ view: t });
+  };
+  const goTabRef = useRef(goTab);
+  goTabRef.current = goTab;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+  // keyboard shortcuts
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      // ⌘K / Ctrl+K: the command palette — also from a text field, never over another dialog (pressed again, it closes)
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => (p ? false : !modalOpen())); return; }
+      if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return;
+      const sc = shortcutFor(e.key);
+      if (!sc) return;
+      if (modalOpen() && !('action' in sc && sc.action === 'help')) return; // nothing changes underneath a dialog
+      e.preventDefault();
+      if ('tab' in sc) goTabRef.current(sc.tab);
+      else if (sc.action === 'help') setHelp(h => !h);
+      else if (sc.action === 'kiosk') setKiosk(v => !v);
+      // read the current settings from a ref: a save inside a state updater runs twice under StrictMode
+      else if (sc.action === 'theme') { const s = settingsRef.current; if (s) void patch({ theme: s.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}); }
+      // the search field of the screen in view: a screen marks it with [data-search]; History's is its "Search sessions" box; Usage / Toolkit have none (nothing happens)
+      else if (sc.action === 'search') (document.querySelector<HTMLElement>('main [data-search]') ?? document.getElementById('session-search') ?? document.querySelector<HTMLElement>('main input[aria-label="Search sessions"]') ?? document.querySelector<HTMLElement>('[aria-label="Filter log"]'))?.focus();
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+  // kiosk: fullscreen, drift, auto-dim
+  const idle = useRef<KioskIdle | null>(null);
+  useEffect(() => {
+    document.body.classList.toggle('kiosk', kiosk);
+    if (!kiosk) { document.body.classList.remove('dimmed'); idle.current?.stop(); idle.current = null; if (document.fullscreenElement) void document.exitFullscreen().catch(() => {}); return; }
+    void document.documentElement.requestFullscreen?.().catch(() => {});
+    idle.current = new KioskIdle(d => document.body.classList.toggle('dimmed', d));
+    idle.current.start();
+    const drift = setInterval(() => { const m = document.querySelector('main') as HTMLElement | null; if (m) m.style.transform = `translate(${Math.round(Math.random() * 8 - 4)}px, ${Math.round(Math.random() * 8 - 4)}px)`; }, 10 * 60_000);
+    // the browser's own way out of fullscreen (Esc) leaves kiosk mode too — otherwise the tabs stay hidden
+    const fsOut = () => { if (!document.fullscreenElement) setKiosk(false); };
+    document.addEventListener('fullscreenchange', fsOut);
+    const wake = () => idle.current?.activity();
+    window.addEventListener('pointermove', wake); window.addEventListener('keydown', wake);
+    return () => { clearInterval(drift); document.removeEventListener('fullscreenchange', fsOut); window.removeEventListener('pointermove', wake); window.removeEventListener('keydown', wake); const m = document.querySelector('main') as HTMLElement | null; if (m) m.style.transform = ''; };
+  }, [kiosk]);
+  useEffect(() => { if (live.events[0]) idle.current?.activity(); }, [live.events]);
+
+  // whatever opens a session (attention panel, activity log, a notification) also brings its card on screen
+  const focusSid = focusAgent?.sessionId;
+  useEffect(() => {
+    if (!focusSid || !settings || tab !== 'graph') return;
+    const s = live.snapshot?.sessions.find(x => x.id === focusSid);
+    const f = s && revealFilter(s, settings.sessionFilter);
+    if (f) void patch({ sessionFilter: f });
+  }, [focusSid]);
+
+  if (profile === undefined || !settings) return <div className="view-empty">Loading…</div>;
+  // no subscription: $ is real spend — never assumed while the account is unknown
+  const perToken = planDisplay(settings, detected).perToken;
+  if (intro) return <Onboarding api={api} detected={detected} onCancel={closeIntro} initial={profile ? { name: profile.name, retentionDays: settings.retentionDays, plan: { plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd } } : undefined} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); closeIntro(); }} />;
+  if (!profile) return <Onboarding api={api} detected={detected} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); }} />;
+
+  const needsYou = () => attnOpen ? void window.dispatchEvent(new Event('av:attn-close')) : setAttnOpen(o => {
+    if (!o) { const next = new Set(attention.map(attKey)); setAttnSeen(next); try { localStorage.setItem('av.attnSeen', JSON.stringify([...next])); } catch { /* private mode */ } }
+    return !o;
+  });
+  const showSession = (id: string) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); };
+
+  return (
+    <>
+      <Header greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('limits')}
+        onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
+        attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
+      <main>
+        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} onSettings={() => openSettings('limits')} detected={detected} onTab={goTab} />
+      </main>
+      {/* floating chat windows, one per session (not modal: the graph stays usable) */}
+      <ErrorBoundary label="chat windows"><PerTokenContext.Provider value={perToken}><CostVisibleContext.Provider value={planDisplay(settings, detected).showCost}>
+        <ChatDock sessions={live.snapshot?.sessions ?? []} reserveRight={tab === 'graph' && focusAgent ? drawerWidth() : 0} />
+      </CostVisibleContext.Provider></PerTokenContext.Provider></ErrorBoundary>
+      {health && !health.claudeDirOk && <div className="banner err" role="alert">Can't read Claude Code data at {health.claudeDir} — check the ~/.claude volume in docker-compose.yml</div>}
+      {help && <ShortcutHelp onClose={() => setHelp(false)} />}
+      <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true) }} />
+      {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
+      <div className="nudges">
+        <IndexProgress />
+        <NotifyNudge />
+        {/* names the plan in force: a plan picked by hand (not yet confirmed) is not called "detected" */}
+        {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
+      </div>
+      {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} focus={settingsFocus} onClose={() => setShowSettings(false)}
+        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} />}
+    </>
+  );
+}
+
+/** The side panel's width (it can be dragged), so the chat windows dock left of it. */
+function drawerWidth() {
+  const w = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--drawerw'), 10);
+  return Number.isFinite(w) && w > 0 ? w : 480;
+}
+
+function NotifyNudge() {
+  const [hide, setHide] = useState(() => { try { return localStorage.getItem('av-notify-nudge') === 'no'; } catch { return false; } });
+  // read on every render: permission given in Settings or the browser's own site settings hides the nudge without a reload
+  const [, setAsked] = useState(0);
+  const perm = typeof Notification !== 'undefined' ? Notification.permission : 'denied';
+  if (hide || perm !== 'default') return null;
+  const dismiss = () => { setHide(true); try { localStorage.setItem('av-notify-nudge', 'no'); } catch { /* ignore */ } };
+  return (
+    <div className="banner nudge" role="status">
+      🔔 Get a desktop notification when an agent needs your approval — so you never miss one.
+      <button className="btn pri" onClick={() => void Notification.requestPermission().then(p => { setAsked(n => n + 1); if (p !== 'default') dismiss(); })}>Turn on</button>
+      <button className="btn" onClick={dismiss}>Not now</button>
+    </div>
+  );
+}

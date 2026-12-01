@@ -1,0 +1,91 @@
+/* Agents tab session cards — one quiet surface: only the state pill carries colour; the trace head is the one live marker. */
+
+/* the trace runs inside the card's side padding, so its head never sits in the rounded corner */
+.canvas .node.root>.trace{position:absolute!important;top:0;left:10px;right:10px;margin:0;height:2px!important;border-radius:0 0 2px 2px}
+.canvas .node.root{padding-top:16px}
+
+/* model and source badges are outlines in the muted ink; the mode badge keeps Claude Code's colour for that mode */
+.canvas .node.root .t .mbadge,.canvas .node.root .rmeta .tsrc,
+.canvas .node.root .t .bgbadge{color:var(--mut);border-color:var(--line);background:transparent}
+
+/* the "now" line: sans, short ("Bash · git diff"), muted; its time on the right */
+.canvas .node.root .rnow{font:500 var(--fs-2xs)/16px var(--sans);color:var(--soft)}
+.canvas .node.root .rnow .ago{font-family:var(--mono)}
+/* sub-agent cards: the action reads as words too (sans), only the timer stays tabular */
+.canvas .node:not(.root) .s{font-family:var(--sans)}
+.canvas .node:not(.root) .s .ago{font-family:var(--mono)}
+
+/* sub-agent card: room to breathe; the skill chip sits in the meta row, not on the border; badges muted like the session card's */
+.canvas .node:not(.root){padding:11px 13px}
+.canvas .node:not(.root) .t{gap:8px}
+.canvas .node:not(.root) .s{margin-top:7px}
+.canvas .node:not(.root) .ak{margin-top:9px;padding-top:8px;display:flex;align-items:center;column-gap:10px;row-gap:12px;flex-wrap:wrap;height:30px;box-sizing:border-box;overflow:hidden}
+.canvas .node:not(.root) .ak .tchips{position:static;margin-left:auto;flex:none;max-width:100%}
+.canvas .node:not(.root) .t .mbadge{color:var(--mut);border-color:var(--line);background:transparent}
+.canvas .node:not(.root).running{border-color:color-mix(in srgb,var(--live) 60%,var(--line))}
+.canvas .node:not(.root).waiting{border-color:color-mix(in srgb,var(--wait) 70%,var(--line))}
+.canvas .node:not(.root).stale{border-color:var(--line);border-style:dashed}
+.canvas .node.root .rnow.recapline .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}.canvas .node.root .rnow .rcp{color:var(--mut);flex:none}
+/* the fold button: always there, quiet, above the arrow's start (not on it) */
+.canvas .collapse{opacity:1;top:10px;transform:none;font-family:var(--sans);gap:4px}
+.spill.stuck{--stc:var(--wait)}.canvas .node .stuckt{color:var(--wait)}
+.canvas .node.root .rmeta .slb{flex:none;font:500 var(--fs-2xs)/16px var(--sans);color:var(--mut);white-space:nowrap}
+.canvas .node.root .rnow.ask .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--wait)}.canvas .node.root .rnow.fail{color:var(--err)}.canvas .node.root .rnow.fail .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.root .rmeta .conflict{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 var(--fs-2xs)/16px var(--sans);color:var(--wait)}
+/* crisp edges and traces at any zoom */
+.canvas svg path{vector-effect:non-scaling-stroke}
+/* compacting: an indeterminate bar running along the bottom of the "now" line */
+.canvas .node.root .rnow.compacting{position:relative;overflow:hidden;color:var(--soft)}
+.canvas .node.root .rnow.compacting .cbar{position:absolute;left:0;right:0;bottom:0;width:auto;height:2px;border-radius:0;background:color-mix(in srgb,var(--live) 20%,transparent);overflow:hidden}
+.canvas .node.root .rnow.compacting .cbar::after{content:"";position:absolute;top:0;bottom:0;width:35%;background:var(--live);border-radius:2px;animation:cbarrun 1.4s cubic-bezier(.4,0,.2,1) infinite}
+@keyframes cbarrun{0%{transform:translateX(-100%)}100%{transform:translateX(300%)}}
+@media (prefers-reduced-motion:reduce){.canvas .node.root .rnow.compacting .cbar::after{animation:none;width:100%;opacity:.6}}
+/* the context cell while / right after compacting: a thin loading bar under the word, running while Claude Code works */
+.node.root .rctx.compact .rcol{min-width:64px}
+.node.root .rctx .cload{display:block;position:relative;height:3px;margin-top:5px;padding:0;border-radius:2px;overflow:hidden;background:var(--live)}
+.node.root .rctx .cload.run{background:color-mix(in srgb,var(--live) 20%,transparent)}
+.node.root .rctx .cload.run::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:2px;background:var(--live);animation:cbarrun 1.2s cubic-bezier(.4,0,.2,1) infinite}
+@media (prefers-reduced-motion:reduce){.node.root .rctx .cload.run::after{animation:none;width:100%;opacity:.6}}
+.node.root .rctx .cload{align-self:stretch;width:100%;background:var(--line)}
+.node.root .rctx .cload.run{background:color-mix(in srgb,var(--live) 20%,transparent)}
+
+/* sub-agent tiles (4+ parallel sub-agents): small, but clearly an agent — its mark, its task, its type and what it does now */
+.canvas .node.agtile{padding:9px 12px 8px;border-radius:10px;display:flex;flex-direction:column;justify-content:center;gap:5px;overflow:hidden}
+.canvas .node.agtile .tl1{display:flex;align-items:center;gap:8px;min-width:0}
+.canvas .node.agtile .tmark{flex:none;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:var(--live);background:color-mix(in srgb,var(--live) 14%,transparent)}
+.canvas .node.agtile .tmark .ti{position:static!important;width:12px;height:12px;opacity:1}
+.canvas .node.agtile .tnm{flex:1;min-width:0;font-size:var(--fs-sm);font-weight:600;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.agtile .ago{flex:none;font:500 var(--fs-2xs)/1 var(--mono);color:var(--dim)}
+.canvas .node.agtile .tl2{display:flex;align-items:center;gap:6px;min-width:0;padding-left:26px;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap}
+.canvas .node.agtile .tl2 .tg{flex:none!important;margin:0;max-width:none;font:500 var(--fs-2xs)/16px var(--mono);padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--soft)}
+.canvas .node.agtile .tl2 .prose{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.agtile .tl2 .toolico{flex:none}
+.canvas .node.agtile.done .tmark,.canvas .node.agtile.ended .tmark{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.canvas .node.agtile.waiting .tmark{color:var(--wait);background:color-mix(in srgb,var(--wait) 16%,transparent)}
+/* a running tile: a thin strip along its top with a soft light sweeping across (like the session card) */
+.canvas .node.agtile.running::before{content:"";position:absolute;top:0;left:10px;right:10px;height:2px;border-radius:0 0 2px 2px;
+  background:linear-gradient(90deg,transparent,var(--live) 18%,var(--live) 82%,transparent);opacity:.85}
+.canvas .node.agtile.running::after{content:"";position:absolute;top:0;left:10px;width:30%;height:2px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.8),transparent);transform:translateX(-100%);animation:tsweep 1.8s cubic-bezier(.4,0,.2,1) infinite;animation-delay:calc(var(--ti,0) * -180ms)}
+/* entrance: each tile slides out of its session one after another, its cord drawing in with it */
+.canvas .node.agtile.new{animation:tile-in .38s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--ti,0) * 45ms)}
+@keyframes tile-in{from{opacity:0;transform:translateX(-18px) scale(.97)}}
+.canvas .node.agtile:hover{border-color:color-mix(in srgb,var(--live) 55%,var(--line))}
+@media (prefers-reduced-motion:reduce){.canvas .node.agtile.new,.canvas .node.agtile.running::after{animation:none}}
+/* the tile's mark is Claude Code's own spinner glyph: it turns (· ✢ ✳ ✶ ✻ ✽) while the agent works, rests as ✻ otherwise */
+.canvas .node.agtile .tmark{font:600 13px/1 var(--sans)}
+.canvas .node.agtile .cspin::before{content:"✻";display:block;width:12px;text-align:center}
+.canvas .node.agtile.running .cspin::before{animation:cspin 1.2s steps(1,end) infinite;animation-delay:calc(var(--ti,0) * -200ms)}
+@keyframes cspin{0%{content:"·"}16%{content:"✢"}33%{content:"✳"}50%{content:"✶"}66%{content:"✻"}83%{content:"✽"}}
+@media (prefers-reduced-motion:reduce){.canvas .node.agtile.running .cspin::before{animation:none}}
+/* folding (Hide N): tiles slide back into their session one after another and fade; unfolding (+N) plays tile-in */
+.canvas .node.agtile.leaving:not(.done-exit){animation:tile-out .3s cubic-bezier(.4,0,1,1) both;animation-delay:calc(var(--ti,0) * 25ms)}
+@keyframes tile-out{to{opacity:0;transform:translateX(-18px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){.canvas .node.agtile.leaving:not(.done-exit){animation:none;opacity:0}}
+/* a tile finishing is quiet: no corner badge, no green frame — the mark turns into a soft ✓, a short pause, then it slides back into its session */
+.canvas .node.agtile.done{border-color:var(--line)!important;box-shadow:none}
+.canvas .node.agtile.done .cspin::before{content:"✓";animation:none}
+.canvas .node.agtile.done .tmark{color:color-mix(in srgb,var(--ok) 75%,var(--txt));background:color-mix(in srgb,var(--ok) 10%,transparent)}
+.canvas .node.agtile.leaving.done-exit{animation:tile-done .9s cubic-bezier(.4,0,.2,1) both}
+@keyframes tile-done{0%,55%{opacity:1;transform:none}100%{opacity:0;transform:translateX(-18px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){.canvas .node.agtile.leaving.done-exit{animation:none;opacity:0}}

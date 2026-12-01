@@ -1,0 +1,180 @@
+import { describe, it, expect } from 'vitest';
+import { parseLine } from '../src/ingest/transcript.js';
+
+const ctx = { sessionId: 'S1', agentId: 'main' };
+const ts = '2026-11-30T06:00:00.000Z';
+const asst = (content: unknown[], extra: Record<string, unknown> = {}, usage: Record<string, unknown> = { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 4 }) =>
+  JSON.stringify({ type: 'assistant', uuid: 'u1', timestamp: ts, requestId: 'req1', gitBranch: 'main', cwd: '/w/p_x', message: { id: 'msg1', model: 'claude-opus-5-5', content, usage }, ...extra });
+
+describe('parseLine', () => {
+  it('Bash tool_use becomes a redacted tool_call event', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'curl -H "Authorization: Bearer SECRET" x' } }]), ctx);
+    expect(r.events).toHaveLength(1);
+    expect(r.events[0]).toMatchObject({ id: 'u1:0', kind: 'tool_call', tool: 'Bash', sessionId: 'S1', agentId: 'main', callId: 'tu1' });
+    expect(r.events[0].target).not.toContain('SECRET');
+    expect(r.ts).toBe(Date.parse(ts));
+    expect(r.branch).toBe('main');
+    expect(r.cwd).toBe('/w/p_x');
+  });
+
+  it('Agent tool_use becomes agent_spawn and records the tool_use id', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'toolu_9', name: 'Agent', input: { description: 'Research dashboards', prompt: 'long…' } }]), ctx);
+    expect(r.events[0]).toMatchObject({ kind: 'agent_spawn', tool: 'Agent', target: 'Research dashboards' });
+    expect(r.toolUseIds).toEqual(['toolu_9']);
+  });
+
+  it('targets per tool', () => {
+    const r = parseLine(asst([
+      { type: 'tool_use', id: 'a', name: 'WebFetch', input: { url: 'https://h.com/p?token=1' } },
+      { type: 'tool_use', id: 'b', name: 'Read', input: { file_path: '/x/y.ts' } },
+      { type: 'tool_use', id: 'c', name: 'Grep', input: { pattern: 'foo' } },
+      { type: 'tool_use', id: 'd', name: 'WebSearch', input: { query: 'q' } },
+    ]), ctx);
+    expect(r.events.map(e => e.target)).toEqual(['https://h.com/p', '/x/y.ts', 'foo', 'q']);
+  });
+
+  it('usage keyed by message id + request id, with 5m/1h cache split', () => {
+    const line = asst([{ type: 'text', text: 'hi' }], {}, { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 3, cache_creation_input_tokens: 10, cache_creation: { ephemeral_5m_input_tokens: 4, ephemeral_1h_input_tokens: 6 }, speed: 'fast', service_tier: 'standard' });
+    const a = parseLine(line, ctx), b = parseLine(line, ctx);
+    expect(a.usage).toMatchObject({ key: 'msg1:req1', model: 'claude-opus-5-5', input: 1, output: 2, cacheRead: 3, cacheWrite: 4, cacheWrite1h: 6, speed: 'fast', serviceTier: 'standard' });
+    expect(a.usage!.key).toBe(b.usage!.key);
+  });
+
+  it('without cache_creation breakdown all writes count as 5-minute', () => {
+    expect(parseLine(asst([]), ctx).usage).toMatchObject({ cacheWrite: 4, cacheWrite1h: 0 });
+  });
+
+  it('<synthetic> model has no usage', () => {
+    const line = JSON.stringify({ type: 'assistant', uuid: 'u', timestamp: ts, message: { id: 'm', model: '<synthetic>', content: [], usage: { input_tokens: 1 } } });
+    expect(parseLine(line, ctx).usage).toBeUndefined();
+  });
+
+  it('garbage and unknown types are ignored', () => {
+    expect(parseLine('{not json', ctx)).toEqual({ events: [], toolUseIds: [], invalid: true });
+    expect(parseLine(JSON.stringify({ type: 'api-request-blob', timestamp: ts }), ctx).events).toEqual([]);
+  });
+
+  it('user prompt in main becomes a prompt event capped at 200 chars', () => {
+    const line = JSON.stringify({ type: 'user', uuid: 'p1', timestamp: ts, message: { role: 'user', content: 'x'.repeat(500) } });
+    const r = parseLine(line, ctx);
+    expect(r.events[0]).toMatchObject({ kind: 'prompt', id: 'p1' });
+    expect(r.events[0].target!.length).toBeLessThanOrEqual(201);
+  });
+
+  it('user prompt inside a sub-agent is not a prompt event', () => {
+    const line = JSON.stringify({ type: 'user', uuid: 'p1', timestamp: ts, message: { role: 'user', content: 'do the task' } });
+    expect(parseLine(line, { sessionId: 'S1', agentId: 'A1' }).events).toEqual([]);
+  });
+
+  it('meta user lines and tool_result-only user lines are not prompts', () => {
+    expect(parseLine(JSON.stringify({ type: 'user', uuid: 'm', isMeta: true, timestamp: ts, message: { content: 'x' } }), ctx).events).toEqual([]);
+    const tr = JSON.stringify({ type: 'user', uuid: 't', timestamp: ts, message: { content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'ok' }] } });
+    expect(parseLine(tr, ctx).events.filter(e => e.kind === 'prompt')).toEqual([]);
+  });
+
+  it('a compaction summary is not a prompt (and not a sub-agent task)', () => {
+    const line = JSON.stringify({ type: 'user', uuid: 'c', timestamp: ts, isCompactSummary: true, isVisibleInTranscriptOnly: true,
+      message: { role: 'user', content: 'This session is being continued from a previous conversation that ran out of context. Summary…' } });
+    const r = parseLine(line, ctx);
+    expect(r.events).toEqual([]);
+    expect(r.userText).toBeUndefined();
+  });
+
+  it('a finished turn becomes a turn event with its duration; a recap ("while you were away") keeps its text, redacted', () => {
+    const turn = parseLine(JSON.stringify({ type: 'system', subtype: 'turn_duration', uuid: 'td1', timestamp: ts, durationMs: 452574, messageCount: 326 }), ctx);
+    expect(turn.events).toEqual([{ id: 'td1:turn', ts: Date.parse(ts), sessionId: 'S1', agentId: 'main', kind: 'turn', durationMs: 452574 }]);
+    const recap = parseLine(JSON.stringify({ type: 'system', subtype: 'away_summary', uuid: 'as1', timestamp: ts, content: 'Goal: ship the dashboard. Next: reload the tab. token=sk-ant-abcdefghijk12345 (turn off recaps in /config)' }), ctx);
+    expect(recap.events[0]).toMatchObject({ id: 'as1:recap', kind: 'recap' });
+    expect(recap.events[0].snippet).toContain('Goal: ship the dashboard. Next: reload the tab.');
+    expect(recap.events[0].snippet).not.toContain('sk-ant');
+    expect(recap.events[0].snippet).not.toContain('/config'); // Claude Code's own footer
+  });
+
+  it('a compact_boundary line becomes a compact event with trigger and token counts (nothing else of its metadata)', () => {
+    const line = JSON.stringify({ type: 'system', subtype: 'compact_boundary', uuid: 'cb1', timestamp: ts, content: 'Conversation compacted', level: 'info', isSidechain: false,
+      compactMetadata: { trigger: 'auto', preTokens: 969189, postTokens: 49098, durationMs: 72557, preCompactOrganizations: ['org-secret'], preCompactDiscoveredTools: ['mcp__x__y'] } });
+    const r = parseLine(line, ctx);
+    expect(r.events).toEqual([{ id: 'cb1:compact', ts: Date.parse(ts), sessionId: 'S1', agentId: 'main', kind: 'compact', tool: 'Compact', target: 'auto', snippet: 'auto · 969.2k → 49.1k tokens' }]);
+    expect(JSON.stringify(r)).not.toContain('org-secret');
+    const manual = parseLine(JSON.stringify({ type: 'system', subtype: 'compact_boundary', uuid: 'cb2', timestamp: ts, compactMetadata: { trigger: 'manual' } }), ctx);
+    expect(manual.events[0]).toMatchObject({ kind: 'compact', target: 'manual', snippet: 'manual' });
+    const bare = parseLine(JSON.stringify({ type: 'system', subtype: 'compact_boundary', uuid: 'cb3', timestamp: ts }), ctx);
+    expect(bare.events[0]).toMatchObject({ kind: 'compact' });
+    expect(bare.events[0].target).toBeUndefined();
+    // not a real exchange
+    expect(manual.usage).toBeUndefined();
+  });
+
+  it('a dragged-in screenshot path is shortened to its file name, so the question itself fits in the prompt', () => {
+    const text = "'/var/folders/pd/nv7pz_g96mx3frnfsdwgf7pc0000gn/T/TemporaryItems/NSIRD_screencaptureui_DV1zI4/Screenshot 2026-11-30 at 13.16.26.png' why are the tiles different sizes";
+    const line = JSON.stringify({ type: 'user', uuid: 'q', timestamp: ts, message: { role: 'user', content: text } });
+    expect(parseLine(line, ctx).events[0].target).toBe('[Screenshot 2026-11-30 at 13.16.26.png] why are the tiles different sizes');
+    const two = JSON.stringify({ type: 'user', uuid: 'q2', timestamp: ts, message: { role: 'user', content: '/var/folders/x/T/a.png /var/folders/x/T/b.png compare' } });
+    expect(parseLine(two, ctx).events[0].target).toBe('[a.png] [b.png] compare');
+  });
+
+  it('Claude Code interrupt markers are not prompts', () => {
+    for (const t of ['[Request interrupted by user]', '[Request interrupted by user for tool use]']) {
+      const line = JSON.stringify({ type: 'user', uuid: 'i', timestamp: ts, message: { role: 'user', content: [{ type: 'text', text: t }] } });
+      expect(parseLine(line, ctx).events).toEqual([]);
+    }
+  });
+
+  it('a Write that creates a file counts its lines as added', () => {
+    const line = JSON.stringify({ type: 'user', uuid: 'w', timestamp: ts, message: { content: [{ type: 'tool_result', tool_use_id: 'tw', content: 'File created' }] },
+      toolUseResult: { type: 'create', filePath: '/w/a.txt', content: 'one\ntwo\nthree\n', structuredPatch: [] } });
+    expect(parseLine(line, ctx).events[0]).toMatchObject({ kind: 'tool_result', added: 3, removed: 0 });
+  });
+
+  it('ai-title yields a title', () => {
+    expect(parseLine(JSON.stringify({ type: 'ai-title', aiTitle: 'Fix nginx', timestamp: ts }), ctx).title).toBe('Fix nginx');
+  });
+
+  it('entrypoint maps to a source', () => {
+    expect(parseLine(asst([], { entrypoint: 'cli' }), ctx).source).toBe('cli');
+    expect(parseLine(asst([], { entrypoint: 'sdk-cli' }), ctx).source).toBe('sdk');
+    expect(parseLine(asst([], { entrypoint: 'claude-desktop' }), ctx).source).toBe('desktop');
+  });
+
+  it('custom-title / agent-name are the user\'s own session name', () => {
+    expect(parseLine(JSON.stringify({ type: 'custom-title', customTitle: 'check service with-out pods', timestamp: ts }), ctx).customTitle).toBe('check service with-out pods');
+    expect(parseLine(JSON.stringify({ type: 'agent-name', agentName: 'renamed', timestamp: ts }), ctx).customTitle).toBe('renamed');
+  });
+  it('permission-mode lines report the mode the session runs in', () => {
+    expect(parseLine(JSON.stringify({ type: 'permission-mode', permissionMode: 'auto', sessionId: 'S1' }), ctx).permissionMode).toBe('auto');
+    expect(parseLine(JSON.stringify({ type: 'permission-mode', permissionMode: 'rm -rf' }), ctx).permissionMode).toBeUndefined();
+  });
+  it('lines carried over from another session reveal which session this one continues', () => {
+    expect(parseLine(asst([], { requestSessionId: 'OLD-ID' }), ctx).continuesFrom).toBe('OLD-ID');
+    expect(parseLine(asst([], { requestSessionId: 'S1' }), ctx).continuesFrom).toBeUndefined();
+  });
+  it('narration keeps the whole answer with its line breaks (long answers are not cut to a teaser)', () => {
+    const text = 'Line one\n\n| a | b |\n|---|---|\n| 1 | 2 |\n' + 'x'.repeat(3000);
+    const r = parseLine(asst([{ type: 'text', text }]), ctx);
+    const n = r.events.find(e => e.kind === 'narration')!;
+    expect(n.snippet).toContain('| a | b |\n|---|---|');
+    expect(n.snippet!.length).toBeGreaterThan(3000);
+  });
+});
+
+describe('agentStops', () => {
+  it('reads background agents stopped (killed / failed) from a task notification, in any line shape', async () => {
+    const { agentStops } = await import('../src/ingest/transcript.js');
+    const q = JSON.stringify({ type: 'queue-operation', timestamp: '2026-12-01T07:44:00.000Z', content: '<task-notification>\n<task-id>abad0e0587b0d59ce</task-id>\n<tool-use-id>toolu_1</tool-use-id>\n<output-file>/tmp/x.output</output-file>\n<status>killed</status>\n<summary>Agent "A" was stopped</summary>\n</task-notification>' });
+    expect(agentStops(q)).toEqual([{ id: 'abad0e0587b0d59ce', ts: Date.parse('2026-12-01T07:44:00.000Z') }]);
+    const f = JSON.stringify({ type: 'user', timestamp: '2026-12-01T07:45:00.000Z', message: { content: '<task-notification><task-id>b1</task-id><status>failed</status></task-notification>' } });
+    expect(agentStops(f)).toEqual([{ id: 'b1', ts: Date.parse('2026-12-01T07:45:00.000Z') }]);
+    // completed ones are read from the agent's own meta file; anything else is no stop
+    expect(agentStops(JSON.stringify({ type: 'user', timestamp: 'x', message: { content: '<task-notification><task-id>c1</task-id><status>completed</status></task-notification>' } }))).toEqual([]);
+    expect(agentStops('{"type":"assistant"}')).toEqual([]);
+  });
+});
+
+describe('pasted text in a prompt', () => {
+  it('the <pasted_content> wrapper Claude Code adds is not shown — the pasted text is, marked as pasted', async () => {
+    const { cleanPrompt } = await import('../src/ingest/transcript.js');
+    expect(cleanPrompt('<pasted_content id="8060">\n AlexK ~ 11:33\n❯ ! sh install.sh\n</pasted_content id="8060">')).toBe('[pasted] AlexK ~ 11:33 ❯ ! sh install.sh');
+    expect(cleanPrompt('see this <pasted_content id="1">log line</pasted_content id="1"> please')).toBe('see this [pasted] log line please');
+    expect(cleanPrompt('plain')).toBe('plain');
+  });
+});

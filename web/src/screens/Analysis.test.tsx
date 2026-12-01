@@ -1,0 +1,194 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { Analysis, analysisUrl } from './Analysis';
+import type { AutonomyReport, DelegationReport, LimitPaceReport, ModelMixReport, RhythmReport, WeekSplitReport } from '@av/shared';
+
+const H = 3_600_000, DAY = 86_400_000;
+const NOW = Date.now();
+const fam = (opus: number, haiku = 0) => ({ opus, sonnet: 0, haiku, fable: 0, other: 0 });
+
+const FULL: Record<string, unknown> = {
+  pace: {
+    since: NOW - 3 * DAY,
+    current: {
+      sevenDay: { window: 'sevenDay', start: NOW - 3 * DAY, resetsAt: NOW + 4 * DAY, usedPct: 42, points: [{ ts: NOW - 2 * DAY, usedPct: 20 }, { ts: NOW, usedPct: 42 }], forecast: { ratePctPerHour: 0.58, runsOutAt: NOW + 99 * H, beforeReset: false }, atResetPct: 98 },
+      fiveHour: { window: 'fiveHour', start: NOW - 3 * H, resetsAt: NOW + 2 * H, usedPct: 80, points: [{ ts: NOW - H, usedPct: 50 }, { ts: NOW, usedPct: 80 }], forecast: { ratePctPerHour: 90, runsOutAt: NOW + 13 * 60_000, beforeReset: true }, atResetPct: 100 },
+    },
+    past: [{ start: NOW - 10 * DAY, resetsAt: NOW - 3 * DAY, finalPct: 72, peakDay: { day: '2026-11-24', pct: 40 }, partial: false, points: [{ ts: NOW - 9 * DAY, usedPct: 10 }, { ts: NOW - 4 * DAY, usedPct: 72 }] }],
+  } satisfies LimitPaceReport,
+  week: {
+    windows: [{ start: NOW - 3 * DAY, resetsAt: NOW + 4 * DAY, usedPct: 42, current: true }, { start: NOW - 10 * DAY, resetsAt: NOW - 3 * DAY, usedPct: 72, current: false }],
+    window: { start: NOW - 3 * DAY, resetsAt: NOW + 4 * DAY, current: true }, from: NOW - 3 * DAY, to: NOW, usedPct: 42, covered: true,
+    byProject: [{ key: '/Users/me/repo', label: '/Users/me/repo', share: 0.75, pts: 31.5 }, { key: 'Temporary folders', label: 'Temporary folders', share: 0.25, pts: 10.5 }],
+    byModel: [{ key: 'claude-opus-5-5', label: 'claude-opus-5-5', share: 1, pts: 42 }],
+    bySession: [{ key: 'S1', label: 'Fix the login', share: 1, pts: 42 }],
+  } satisfies WeekSplitReport,
+  models: { days: [{ day: '2026-11-29', byFamily: fam(0.4), burnPct: null }, { day: '2026-11-30', byFamily: fam(0.5, 0.1), burnPct: 12 }], total: fam(0.9, 0.1), burnKnown: true } satisfies ModelMixReport,
+  rhythm: { days: [{ day: '2026-11-29', activeMin: 0 }, { day: '2026-11-30', activeMin: 95 }], prompts: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => (d === 0 && h === 10 ? 4 : 0))), hot: [[0, 10]], totalPrompts: 4 } satisfies RhythmReport,
+  autonomy: { weeks: [{ week: '2026-11-23', prompts: 10, medianTools: 3, maxRun: 40 }, { week: '2026-11-30', prompts: 5, medianTools: 6.5, maxRun: 120 }] } satisfies AutonomyReport,
+  delegation: { agents: [{ name: 'Explore', runs: 3, activeMs: 5 * 60_000, share: 0.1 }], skills: [{ name: 'dataviz', runs: 2, activeMs: 60_000, share: 0.2 }], mcp: [{ name: 'claude-in-chrome', runs: 9, activeMs: 30_000, share: 0.05 }] } satisfies DelegationReport,
+};
+const EMPTY: Record<string, unknown> = {
+  pace: { since: null, current: {}, past: [] },
+  week: { windows: [], window: null, from: NOW - 7 * DAY, to: NOW, usedPct: null, covered: true, byProject: [], byModel: [], bySession: [] },
+  models: { days: [{ day: '2026-11-30', byFamily: fam(0), burnPct: null }], total: fam(0), burnKnown: false },
+  rhythm: { days: [{ day: '2026-11-30', activeMin: 0 }], prompts: Array.from({ length: 7 }, () => new Array(24).fill(0)), hot: [], totalPrompts: 0 },
+  autonomy: { weeks: [{ week: '2026-11-30', prompts: 0, medianTools: 0, maxRun: 0 }] },
+  delegation: { agents: [], skills: [], mcp: [] },
+};
+const loader = (data: Record<string, unknown>) => vi.fn(async (url: string) => data[/\/api\/analysis\/(\w+)/.exec(url)![1]] as never);
+
+describe('analysisUrl', () => {
+  it('names the chart, the period and the viewer\'s zone', () => {
+    const u = analysisUrl('models', 30);
+    expect(u).toMatch(/^\/api\/analysis\/models\?days=30&tz=-?\d+/);
+    expect(analysisUrl('week', 7, { window: 123 })).toContain('window=123');
+  });
+});
+
+describe('Analysis tab', () => {
+  it('six charts in order, each titled by its question with a line on how it is computed', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Estimated split of the 42% used/);
+    const qs = [...container.querySelectorAll('.acard h3')].map(h => h.firstChild!.textContent);
+    expect(qs).toEqual([
+      'Will I run out before the reset?', 'Where did this week go?', 'Am I spending Opus on work a cheaper model could do?',
+      'What does my rhythm look like?', 'Am I delegating more, or babysitting?', 'Which agents, skills and MCP servers actually do the work?', 'Where did my sessions get to?', 'Where does time go to problems?', 'Your Claude Code stats',
+    ]);
+    for (const c of container.querySelectorAll('.acard')) expect(c.querySelector('.how')?.textContent?.length).toBeGreaterThan(20);
+    // every chart is an accessible group with a title and a description
+    for (const svg of container.querySelectorAll('svg.uchart')) { expect(svg.querySelector('title')).not.toBeNull(); expect(svg.querySelector('desc')).not.toBeNull(); }
+    expect(container.textContent).not.toContain('$');
+  });
+
+  it('shows real values: pace verdicts, the split in points of the limit, model shares, hot hours, autonomy and delegation', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Estimated split of the 42% used/);
+    expect(screen.getByText(/runs out .*before the reset/)).toBeInTheDocument();
+    expect(screen.getByText(/≈ 98% at the reset/)).toBeInTheDocument();
+    expect(screen.getByText('~/repo')).toBeInTheDocument();
+    expect(screen.getByText('32%')).toBeInTheDocument(); // 31.5 points of the 42% (exact in the tooltip)
+    expect(screen.getByText(/Opus did 90% of the usage/)).toBeInTheDocument();
+    expect(container.querySelectorAll('[data-chart=rhythm] svg.uchart path.hot')).toHaveLength(1);
+    expect(screen.getByText('72%')).toBeInTheDocument(); // the past week's final %
+    expect(screen.getByText('120 calls')).toBeInTheDocument();
+    const del = container.querySelector('[data-chart=delegation]') as HTMLElement;
+    expect(within(del).getByText('Explore')).toBeInTheDocument();
+    fireEvent.click(within(del).getByRole('radio', { name: 'MCP servers' }));
+    expect(within(del).getByText('9')).toBeInTheDocument();
+    expect(container.textContent).not.toContain('$');
+  });
+
+  it('a tooltip with the exact value on hover and on keyboard focus', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Estimated split of the 42% used/);
+    const cell = container.querySelector('[data-chart=rhythm] rect.hm.s5, [data-chart=rhythm] rect[aria-label^="4 prompts"]') as SVGElement;
+    fireEvent.mouseEnter(cell);
+    expect(screen.getByRole('tooltip').textContent).toMatch(/4 prompts.*Mon 10:00–11:00.*95%/);
+    fireEvent.mouseLeave(cell);
+    const bar = container.querySelector('[data-chart=week] [data-mark]') as HTMLElement;
+    fireEvent.focus(bar);
+    expect(screen.getByRole('tooltip').textContent).toContain('31.5% of the limit');
+  });
+
+  it('honest empty states, and still no $', async () => {
+    const { container } = render(<Analysis load={loader(EMPTY)} retentionDays={30} />);
+    await screen.findByText(/No limit readings yet/);
+    expect(screen.getByText(/No weekly limit reading: the last 7 days/)).toBeInTheDocument();
+    expect(screen.getByText('No usage in this period.')).toBeInTheDocument();
+    expect(screen.getByText('No activity in this period.')).toBeInTheDocument();
+    expect(screen.getByText('No prompts in this period.')).toBeInTheDocument();
+    expect(screen.getByText(/No sub-agents used in this period/)).toBeInTheDocument();
+    expect(container.textContent).not.toContain('$');
+  });
+
+  it('the period selector: capped by retention, refetches charts 2–6 (not the pace)', async () => {
+    const load = loader(FULL);
+    render(<Analysis load={load} retentionDays={14} />);
+    await screen.findByText(/Estimated split of the 42% used/);
+    expect(screen.getByRole('radio', { name: '90d' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '30d' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '14d' })).toBeChecked();
+    load.mockClear();
+    fireEvent.click(screen.getByRole('radio', { name: '7d' }));
+    await waitFor(() => expect(load.mock.calls.length).toBe(7));
+    const urls = load.mock.calls.map(c => c[0]);
+    expect(urls.every(u => u.includes('days=7'))).toBe(true);
+    expect(urls.some(u => u.includes('/pace'))).toBe(false);
+  });
+
+  it('picks a previous weekly window', async () => {
+    const load = loader(FULL);
+    render(<Analysis load={load} retentionDays={30} />);
+    await screen.findByText(/Estimated split of the 42% used/);
+    load.mockClear();
+    fireEvent.click(screen.getByRole('radio', { name: /^To / }));
+    await waitFor(() => expect(load.mock.calls.some(c => String(c[0]).includes(`window=${NOW - 3 * DAY}`))).toBe(true));
+  });
+  it('labels at the right edge of the autonomy charts are not clipped: the last x label and the end value anchor at their end', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText('120 calls');
+    const svgs = container.querySelectorAll('[data-chart=autonomy] svg.uchart');
+    expect(svgs.length).toBe(2);
+    for (const svg of svgs) {
+      expect(svg.querySelector('text.endlbl')!.getAttribute('text-anchor')).toBe('end');
+      const xs = [...svg.querySelectorAll('text.xl')];
+      expect(xs.at(-1)!.getAttribute('text-anchor')).toBe('end');
+    }
+  });
+  it('answers first: a strip of big numbers above the charts; how each chart is computed sits behind an ⓘ', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await waitFor(() => expect(container.querySelector('.glance')).not.toBeNull());
+    expect(container.querySelector('.glance')!.textContent).toContain('Weekly limit');
+    const card = container.querySelector('[data-chart=week]') as HTMLElement;
+    const info = within(card).getByRole('button', { name: /How this is computed/ });
+    expect(info.getAttribute('aria-expanded')).toBe('false');
+    expect(card.querySelector('.how')!.hasAttribute('hidden')).toBe(true);
+    fireEvent.click(info);
+    expect(card.querySelector('.how')!.hasAttribute('hidden')).toBe(false);
+  });
+  it('limit charts: the 5-hour axis keeps its edge labels inside; the week axis marks days at midnight with the name centred on the day', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Estimated split/);
+    const panes = container.querySelectorAll('[data-chart=pace] svg.uchart');
+    const five = [...panes[0].querySelectorAll('text.xt')];
+    expect(five.at(-1)!.getAttribute('text-anchor')).toBe('end');
+    expect(five[0].getAttribute('text-anchor')).toBe('start');
+    const week = panes[1];
+    const mid = [...week.querySelectorAll('line.dayl')].map(l => Number(l.getAttribute('x1')));
+    expect(mid.length).toBeGreaterThan(4);
+    for (const t of week.querySelectorAll('text.xt')) expect(t.getAttribute('text-anchor')).toBe('middle');
+  });
+  it('two sessions with the same name in "Top sessions" are told apart by their start day; each ⓘ names its chart', async () => {
+    const twin = { ...FULL, week: { ...(FULL.week as object), bySession: [{ key: 'a', label: 'twin', share: 0.4, pts: 10, startedAt: Date.parse('2026-11-30T07:55') }, { key: 'b', label: 'twin', share: 0.2, pts: 5, startedAt: Date.parse('2026-11-29T10:54') }] } };
+    const { container } = render(<Analysis load={loader(twin as never)} retentionDays={30} />);
+    await screen.findByText(/Estimated split/);
+    const tags = [...container.querySelectorAll('[data-chart=week] .abar .atag')].map(t => t.textContent);
+    expect(tags).toHaveLength(2);
+    expect(new Set(tags).size).toBe(2);
+    const infos = [...container.querySelectorAll('.ainfo')].map(b => b.getAttribute('aria-label'));
+    expect(new Set(infos).size).toBe(infos.length);
+  });
+  it('the week used before limit history began is said under the burn chart, not lost', async () => {
+    const m = { ...(FULL.models as object), beforeHistory: { pct: 18, since: Date.parse('2026-11-30T15:37') } };
+    const { container } = render(<Analysis load={loader({ ...FULL, models: m } as never)} retentionDays={30} />);
+    await screen.findByText(/Estimated split/);
+    expect(container.querySelector('[data-chart=models] .burnnote')!.textContent).toMatch(/^\+18% of this week was used before limit history began \(Mon 30 Nov, 15:37\)/);
+  });
+  it('where sessions got to (shipped / edited / explored / abandoned) and where time goes to problems', async () => {
+    const data = { ...FULL,
+      outcomes: { counts: { pr: 1, commit: 2, edited: 3, explored: 1, abandoned: 4 }, sessions: [{ id: 'a', name: 'Fix login', outcome: 'pr', commits: 2, prs: 1, edits: 5, durationMs: 3_600_000 }] },
+      friction: { errorsByTool: [{ tool: 'Bash', errors: 7, calls: 120 }, { tool: 'mcp__claude-in-chrome__computer', errors: 1, calls: 9 }], denied: 2, interrupted: 3 } };
+    const { container } = render(<Analysis load={loader(data as never)} retentionDays={30} />);
+    await screen.findByText(/Estimated split/);
+    await waitFor(() => expect(container.querySelector('[data-chart=outcomes]')).not.toBeNull());
+    const out = container.querySelector('[data-chart=outcomes]') as HTMLElement;
+    expect(out.textContent).toMatch(/Shipped/);
+    expect(out.textContent).toMatch(/3 of 11/);
+    const fr = container.querySelector('[data-chart=friction]') as HTMLElement;
+    expect(fr.textContent).toMatch(/Bash/);
+    expect(fr.textContent).toMatch(/7 of 120/);
+    expect(fr.textContent).toMatch(/2 denied/);
+    expect(fr.textContent).not.toContain('mcp__');
+  });
+});

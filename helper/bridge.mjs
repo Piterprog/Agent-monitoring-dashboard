@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+// Agent Monitor chat bridge — runs on your Mac, lets the dashboard send a message to an existing Claude Code
+// session with your own `claude` CLI. Listens on 127.0.0.1 only and requires a secret token.
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+const HOME = os.homedir();
+const DIR = path.join(HOME, '.agents-view');
+const TOKEN_FILE = path.join(DIR, 'bridge.token');
+const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR || path.join(HOME, '.claude');
+const PORT = Number(process.env.AV_BRIDGE_PORT || 7421);
+// 127.0.0.1 by default. Native Linux Docker reaches the host only through the docker bridge address
+// (e.g. AV_BRIDGE_HOST=172.17.0.1): still a host-only address, still token-protected. Never a wildcard.
+const HOST = process.env.AV_BRIDGE_HOST || '127.0.0.1';
+const CLAUDE = process.env.AV_CLAUDE_BIN || 'claude';
+// ask = like the terminal: every action that needs approval is sent to the dashboard as a question
+const ORPHAN_MS = Number(process.env.AV_BRIDGE_ORPHAN_MS || 15 * 60_000);
+// the session's own mode (auto / plan) can be reused; bypassPermissions is never offered
+const MODES = { ask: 'manual', edits: 'acceptEdits', auto: 'auto', plan: 'plan' };
+
+export function loadToken(dir = DIR) {
+  const f = path.join(dir, 'bridge.token');
+  fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(f)) fs.writeFileSync(f, crypto.randomBytes(24).toString('hex') + '\n', { mode: 0o600 });
+  return fs.readFileSync(f, 'utf8').trim();
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Claude Code's project folder name for a cwd. */
+export const encodeCwd = cwd => cwd.replace(/[^a-zA-Z0-9]/g, '-');
+
+export function validate(b, claudeDir = CLAUDE_DIR) {
+  if (!b || typeof b !== 'object') return 'bad body';
+  if (!UUID.test(b.sessionId ?? '')) return 'bad sessionId';
+  if (b.key !== undefined && !UUID.test(b.key)) return 'bad key';
+  if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return 'bad cwd';
+  if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`))) return 'no such session in that folder';
+  if (!fs.existsSync(b.cwd)) return 'session folder no longer exists';
+  if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return 'bad model';
+  if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return 'bad mode';
+  if (b.fork !== undefined && typeof b.fork !== 'boolean') return 'bad fork';
+  if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return 'bad message';
+  return null;
+}
+
+export function claudeArgs(b) {
+  // fork: the session is open in a terminal / running in the background → continue in a copy, leave the original alone.
+  // Never resume an open session in place: both processes append to the same transcript from their own in-memory history,
+  // the file forks inside (two children of one message) and the next --resume follows only the newest leaf.
+  return ['-p', '--resume', b.sessionId, ...(b.fork ? ['--fork-session'] : []), ...(b.model ? ['--model', b.model] : []), '--permission-mode', MODES[b.mode],
+    '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
+}
+
+export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE } = {}) {
+  const runs = new Map();
+  const authed = req => {
+    const h = req.headers.authorization ?? '';
+    const a = Buffer.from(h), e = Buffer.from(`Bearer ${token}`);
+    return a.length === e.length && crypto.timingSafeEqual(a, e);
+  };
+  const body = req => new Promise((res, rej) => { let d = ''; req.on('data', c => { d += c; if (d.length > 100_000) rej(new Error('too big')); }); req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch (e) { rej(e); } }); });
+  /** a dropped connection never stops the run; nobody watching for 15 min (e.g. an unanswered question) → stop it */
+  const follow = (run, res) => {
+    run.listeners.add(res); clearTimeout(run.orphanTimer);
+    res.on('close', () => {
+      run.listeners.delete(res);
+      if (!run.listeners.size) run.orphanTimer = setTimeout(() => run.p.kill('SIGINT'), ORPHAN_MS);
+    });
+  };
+  const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
+
+  return http.createServer(async (req, res) => {
+    if (req.headers.origin) return send(res, 403, { error: 'browsers may not call the bridge' });
+    if (!authed(req)) return send(res, 401, { error: 'bad token' });
+    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()] });
+    if (req.method === 'GET' && req.url.startsWith('/attach?')) {
+      // reconnect to a run after the dashboard lost its connection: replay everything, then follow
+      const r = runs.get(new URL(req.url, 'http://x').searchParams.get('sessionId'));
+      if (!r) return send(res, 404, { error: 'nothing running' });
+      res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
+      res.write(JSON.stringify({ type: 'bridge_attach', message: r.message }) + '\n');
+      for (const l of r.lines) res.write(l + '\n');
+      follow(r, res);
+      return;
+    }
+    let b; try { b = await body(req); } catch { return send(res, 400, { error: 'bad json' }); }
+    if (req.method === 'POST' && req.url === '/stop') {
+      const r = runs.get(b?.sessionId); if (r) r.p.kill('SIGINT');
+      return send(res, 200, { stopped: !!r });
+    }
+    if (req.method === 'POST' && req.url === '/answer') {
+      // the person's Allow / Deny for a pending permission question
+      const r = runs.get(b?.sessionId);
+      const q = r?.pending.get(b?.requestId);
+      if (!r || !q) return send(res, 404, { error: 'no such question' });
+      r.pending.delete(b.requestId);
+      const response = b.allow ? { behavior: 'allow', updatedInput: q.input ?? {} } : { behavior: 'deny', message: 'Denied by the user in Agent Monitor' };
+      r.p.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: b.requestId, response } }) + '\n');
+      return send(res, 200, { ok: true });
+    }
+    if (req.method !== 'POST' || req.url !== '/chat') return send(res, 404, { error: 'not found' });
+    const err = validate(b, claudeDir);
+    if (err) return send(res, 400, { error: err });
+    // key: the conversation the run belongs to (the dashboard card) — /attach, /stop, /answer and /health use it
+    const key = b.key ?? b.sessionId;
+    if (runs.has(key)) return send(res, 409, { error: 'a message is already running in this session' });
+    const p = spawn(bin, claudeArgs(b), { cwd: b.cwd, env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const run = { p, pending: new Map(), lines: [], listeners: new Set(), message: b.message, orphanTimer: null };
+    runs.set(key, run);
+    res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
+    follow(run, res);
+    const emit = line => { run.lines.push(line); for (const l of run.listeners) l.write(line + '\n'); };
+    let buf = '';
+    p.stdout.on('data', c => {
+      buf += c;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        if (!line.trim()) continue;
+        let o = null; try { o = JSON.parse(line); } catch { /* pass through */ }
+        if (o?.type === 'control_request' && o.request?.subtype === 'can_use_tool') run.pending.set(o.request_id, { input: o.request.input });
+        emit(line);
+        if (o?.type === 'result') p.stdin.end(); // one turn per message
+      }
+    });
+    let errText = '';
+    p.stderr.on('data', c => { errText = (errText + c).slice(-4000); });
+    p.on('error', e => { errText += String(e.message); });
+    p.on('close', code => {
+      runs.delete(key); clearTimeout(run.orphanTimer);
+      if (code) emit(JSON.stringify({ type: 'bridge_error', code, stderr: errText }));
+      for (const l of run.listeners) l.end();
+    });
+    p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: b.message } }) + '\n');
+  });
+}
+
+/** Only a specific address: a wildcard would put the bridge on every network the computer is on. */
+export function bindHostError(h) {
+  if (!h || /^(0\.0\.0\.0|::|\[::\]|\*)$/.test(h)) return `refusing to listen on "${h}" — use 127.0.0.1 or the docker bridge address`;
+  return null;
+}
+
+/** true when this file is the program being run (also with spaces in the path or through a symlink) */
+const isMain = () => {
+  try { return !!process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href; } catch { return false; }
+};
+
+if (isMain()) {
+  const bad = bindHostError(HOST);
+  if (bad) { console.error(`Agent Monitor chat bridge: ${bad}`); process.exit(1); }
+  const token = loadToken();
+  const server = createBridge({ token });
+  server.on('error', e => {
+    console.error(e.code === 'EADDRINUSE'
+      ? `Agent Monitor chat bridge: ${HOST}:${PORT} is already in use — another bridge? Stop it with: sh helper/bridge.sh stop`
+      : `Agent Monitor chat bridge: ${e.message}`);
+    process.exit(1);
+  });
+  server.listen(PORT, HOST, () => console.log(`Agent Monitor chat bridge on ${HOST}:${PORT}`));
+}

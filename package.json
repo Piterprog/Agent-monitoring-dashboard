@@ -1,0 +1,19 @@
+{
+  "name": "agents-view",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "workspaces": [
+    "shared",
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "test": "npm -w server test && npm -w web test --if-present",
+    "build": "npm -w shared run build && npm -w server run build && npm -w web run build --if-present",
+    "dev": "npm -w server run dev"
+  }
+}
