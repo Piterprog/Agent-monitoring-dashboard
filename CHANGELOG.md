@@ -4,6 +4,21 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.2.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.1.2...v0.2.0) (2026-12-01)
+
+
+### Added
+
+* Settings → About shows the installed version, and an opt-in check offers new releases with their notes ([baf6d03](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/baf6d03bf320adfc8fe2d4a7c131baf20429368d))
+* Update now installs the newest release with a progress bar and the live install console ([baf6d03](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/baf6d03bf320adfc8fe2d4a7c131baf20429368d))
+
+
+### Fixed
+
+* limit warning layout and Settings → About spacing ([baf6d03](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/baf6d03bf320adfc8fe2d4a7c131baf20429368d))
+* the Agents button in the rail always opens the Working filter ([baf6d03](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/baf6d03bf320adfc8fe2d4a7c131baf20429368d))
+* the chosen skill chip's ring is no longer clipped in Extensions ([baf6d03](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/baf6d03bf320adfc8fe2d4a7c131baf20429368d))
+
 ## [0.1.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.1.1...v0.1.2) (2026-12-01)
 
 
