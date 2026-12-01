@@ -205,6 +205,8 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
 
   // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on
   app.get('/api/update', async () => ({ ...update.status(), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
+  // the console of the running / last update: the last 300 lines of update.log, without terminal colour codes
+  app.get('/api/update/log', async () => ({ lines: tailLines(path.join(path.dirname(cfg.limitsFile), 'update.log'), 300) }));
   // "Update now": the host bridge runs helper/update.sh (clean main only); the browser never reaches the bridge itself
   app.post('/api/update/run', async (_req, reply) => {
     let token = '';
@@ -364,6 +366,21 @@ export function readLastRun(file: string): UpdateStatus['lastRun'] {
   try {
     const j = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
     if (j.state !== 'running' && j.state !== 'ok' && j.state !== 'failed') return null;
-    return { state: j.state, at: Number(j.at) || 0, message: String(j.message ?? '').slice(0, 200), version: String(j.version ?? '').slice(0, 40) };
+    const n = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 20 ? v as number : 0);
+    return { state: j.state, at: Number(j.at) || 0, message: String(j.message ?? '').slice(0, 200), version: String(j.version ?? '').slice(0, 40), step: n(j.step), total: n(j.total) };
   } catch { return null; }
+}
+
+/** the last `n` lines of a log on the host (at most the last 256 KB are read), ANSI escapes removed */
+export function tailLines(file: string, n: number): string[] {
+  try {
+    const st = fs.statSync(file), len = Math.min(st.size, 256 * 1024);
+    const fd = fs.openSync(file, 'r');
+    try {
+      const buf = Buffer.alloc(len); fs.readSync(fd, buf, 0, len, st.size - len);
+      // eslint-disable-next-line no-control-regex
+      const lines = buf.toString('utf8').replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '').split(/\r?\n|\r/).filter(l => l.trim() !== '');
+      return lines.slice(-n).map(l => l.slice(0, 400));
+    } finally { fs.closeSync(fd); }
+  } catch { return []; }
 }

@@ -86,7 +86,15 @@ describe('update routes', () => {
       expect(no.json().error).toMatch(/branch feat\/x/);
       // the result update.sh left behind shows in GET /api/update
       fs.writeFileSync(path.join(dir, 'update.json'), JSON.stringify({ state: 'ok', at: NOW, message: 'Updated', version: '0.2.0' }));
-      expect((await app.inject({ method: 'GET', url: '/api/update' })).json().lastRun).toEqual({ state: 'ok', at: NOW, message: 'Updated', version: '0.2.0' });
+      expect((await app.inject({ method: 'GET', url: '/api/update' })).json().lastRun).toEqual({ state: 'ok', at: NOW, message: 'Updated', version: '0.2.0', step: 0, total: 0 });
+      fs.writeFileSync(path.join(dir, 'update.json'), JSON.stringify({ state: 'running', at: NOW, message: 'Building and restarting', version: '0.1.2', step: 3, total: 4 }));
+      expect((await app.inject({ method: 'GET', url: '/api/update' })).json().lastRun).toMatchObject({ state: 'running', step: 3, total: 4 });
+      // the console: the last lines of update.log, terminal colours removed
+      expect((await app.inject({ method: 'GET', url: '/api/update/log' })).json()).toEqual({ lines: [] });
+      fs.writeFileSync(path.join(dir, 'update.log'), ['▸ Checking', ...Array.from({ length: 400 }, (_, i) => `line ${i}`), '\u001b[32m✓ Installed v0.2.0\u001b[0m'].join('\n') + '\n');
+      const log = (await app.inject({ method: 'GET', url: '/api/update/log' })).json().lines as string[];
+      expect(log).toHaveLength(300);
+      expect(log[log.length - 1]).toBe('✓ Installed v0.2.0');
     } finally { await new Promise(r => fake.close(r)); }
     // no bridge at all
     const cfg2 = { ...cfg, bridgeUrl: 'http://127.0.0.1:9', bridgeTokenFile: path.join(dir, 'missing.token') };

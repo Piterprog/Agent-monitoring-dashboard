@@ -464,5 +464,5 @@ export interface UpdateStatus {
   /** the shell command that updates this install */
   command: string;
   /** the last "Update now" (helper/update.sh writes ~/.agents-view/update.json) */
-  lastRun?: { state: 'running' | 'ok' | 'failed'; at: number; message: string; version: string } | null;
+  lastRun?: { state: 'running' | 'ok' | 'failed'; at: number; message: string; version: string; step: number; total: number } | null;
 }
