@@ -358,5 +358,6 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
       {on && st?.checkedAt != null && <span className="sub">{st.error ? `Last check failed (${st.error}) · ${agoShort(Date.now() - st.checkedAt)}` : `Last checked ${agoShort(Date.now() - st.checkedAt)}`}</span>}
     </div>
     {on && st?.available && st.latest && <p className="sub upd-avail">Agent Monitor v{st.latest.version} is available — use the Update button at the top.</p>}
+    {on && st?.checkedAt != null && !st.error && !st.available && <p className="sub upd-ok">✓ You're on the latest version.</p>}
   </>);
 }

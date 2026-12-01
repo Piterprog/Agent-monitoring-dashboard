@@ -74,7 +74,7 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession }: Pro
           <div className="psub">How your plan's limits get used — live from Claude Code's own limit readings.</div></div>
         <div className="period" title="The charts marked “Last N days” follow this. The limit charts use your plan's own windows; Your Claude Code stats has its own switch."><span className="sub">Period</span><Seg label="Period" value={days} options={opts} onChange={setDays} /></div>
       </div>
-      <Glance tiles={glance({ pace: pace.data, rhythm: rhythm.data, models: models.data, autonomy: autonomy.data, now })} />
+      <Glance busy={rhythm.busy || models.busy || autonomy.busy} tiles={glance({ pace: pace.data, rhythm: rhythm.data, models: models.data, autonomy: autonomy.data, now })} />
       <PeriodContext.Provider value={days}>
       <div className="ugrid agrid">
         <PaceCard r={pace.data} now={now} onSettings={onSettings} />

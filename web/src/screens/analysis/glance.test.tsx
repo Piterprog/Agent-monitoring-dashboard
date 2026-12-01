@@ -49,3 +49,15 @@ describe('glance: a range within one day', () => {
     expect(g[0].sub).toBe('runs out Thu 3 Dec, 16:00–20:00 · before the reset');
   });
 });
+
+describe('Glance while a period loads', () => {
+  it('dims the tiles and says so, instead of showing the previous period as current', async () => {
+    const { render } = await import('@testing-library/react');
+    const { Glance } = await import('./Glance');
+    const tile = { label: 'Active time', value: 60, format: (n: number) => `${n}m`, sub: 'x', tone: 'plain' as const };
+    const { container } = render(<Glance tiles={[tile]} busy />);
+    const s = container.querySelector('section.glance')!;
+    expect(s.classList.contains('busy')).toBe(true);
+    expect(s.getAttribute('aria-busy')).toBe('true');
+  });
+});

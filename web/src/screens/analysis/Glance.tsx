@@ -49,10 +49,10 @@ export function glance({ pace, rhythm, models, autonomy, now }: { pace: LimitPac
 }
 
 /** The strip of answers above the charts: big live numbers that roll to their new value on each refresh. */
-export function Glance({ tiles }: { tiles: GlanceTile[] }) {
+export function Glance({ tiles, busy }: { tiles: GlanceTile[]; /** a new period is loading: the numbers shown are the previous one's */ busy?: boolean }) {
   if (!tiles.length) return null;
   return (
-    <section className="glance" aria-label="At a glance">
+    <section className={`glance${busy ? ' busy' : ''}`} aria-label="At a glance" aria-busy={busy || undefined}>
       {tiles.map(t => (
         <div key={t.label} className={`gl ${t.tone}`}>
           <span className="gl-l">{t.label}</span>

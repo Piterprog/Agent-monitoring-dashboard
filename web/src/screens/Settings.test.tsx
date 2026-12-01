@@ -362,6 +362,10 @@ describe('Settings → About', () => {
     open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), error: 'GitHub answered 403' });
     expect(screen.getByText(/Last check failed/)).toBeInTheDocument();
   });
+  it('a check that found nothing newer says you are up to date', () => {
+    open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now() - 60_000, available: false, latest: { version: '0.1.2', notes: '', url: 'u', publishedAt: '' } });
+    expect(screen.getByText(/You're on the latest version/)).toBeInTheDocument();
+  });
   it('an available update is named, with its version', () => {
     open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), available: true, latest: { version: '0.2.0', notes: '', url: 'u', publishedAt: '' } });
     expect(screen.getByText(/v0\.2\.0 is available/)).toBeInTheDocument();
