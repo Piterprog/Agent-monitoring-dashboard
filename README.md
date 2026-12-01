@@ -1,21 +1,65 @@
+<div align="center">
+
+<img src="docs/assets/logo-spawn-tree.svg" width="88" alt="Agent Monitor logo" />
+
 # Agent Monitor
+
+**A live dashboard for every Claude Code session on your machine — its agents, who needs you, and how much of your plan is left.**
+
+[Quick start](#quick-start) · [Features](#features) · [Screenshots](#screenshots) · [Privacy](#privacy) · [FAQ](#troubleshooting--faq) · [Contributing](CONTRIBUTING.md)
 
 [![CI](https://github.com/Piterprog/Agent-monitoring-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/Piterprog/Agent-monitoring-dashboard/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/Piterprog/Agent-monitoring-dashboard?sort=semver)](https://github.com/Piterprog/Agent-monitoring-dashboard/releases)
+[![Docker image](https://img.shields.io/badge/ghcr.io-amd64%20%7C%20arm64-2496ED?logo=docker&logoColor=white)](https://github.com/Piterprog/Agent-monitoring-dashboard/pkgs/container/agent-monitoring-dashboard)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-![Runs locally](https://img.shields.io/badge/runs-100%25%20local-success)
-![Docker](https://img.shields.io/badge/Docker-Compose%20v2-2496ED?logo=docker&logoColor=white)
-![Made for Claude Code](https://img.shields.io/badge/made%20for-Claude%20Code-D77757)
+[![Made for Claude Code](https://img.shields.io/badge/made%20for-Claude%20Code-D77757)](https://docs.claude.com/en/docs/claude-code/overview)
 
-A local, live dashboard for **Claude Code**. It shows every Claude Code session on your computer, the agents and
-sub-agents each one starts, what each of them is doing right now, which session is **waiting for you**, tokens,
-cost and plan limits — on a screen you can leave open on a second monitor. You can also send a message to a
-session from the dashboard.
+🔒 **Localhost only** &nbsp;·&nbsp; 📖 **Reads `~/.claude` read-only** &nbsp;·&nbsp; 🧹 **Secrets redacted before storage** &nbsp;·&nbsp; 🐳 **One command to run**
 
-Everything runs on your computer, in Docker, on **http://localhost:7420**. Nothing is sent anywhere — unless you turn on
-the optional update check.
+<img src="docs/screenshots/agents.jpg" alt="Agents: four sessions working, each with its sub-agents as tiles" width="100%" />
 
-![Agents: four sessions working, each with its sub-agents as tiles](docs/screenshots/agents.jpg)
+</div>
+
+Agent Monitor shows every Claude Code session on your computer, the agents and sub-agents each one starts, what each
+of them is doing right now and which session is **waiting for you** — with tokens and plan limits — on a screen you
+can leave open on a second monitor. You can also answer a session from the dashboard. Everything runs in Docker on
+**http://localhost:7420**; nothing is sent anywhere unless you turn on the optional update check.
+
+## Features
+
+- 🕸 **Live agents graph** — one card per session: status in Claude Code's own words, permission mode, model, git branch, what it is doing right now, context left; its sub-agents hang off it as tiles.
+- 🔔 **Who needs you** — questions and permission prompts stand out, with a bell, browser notifications and optional desktop alerts.
+- 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; bypass-permissions is never offered.
+- ⏱ **Plan limits like `/usage`** — the 5-hour session and weekly limits straight from Claude Code, a forecast of whether you run out before the reset, warnings at 80 % and 95 %.
+- 📊 **Usage** — tokens by day, project, task, agent type and model; API-equivalent $ only when you turn it on.
+- 🧠 **Analysis** — where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, and your `/stats`.
+- 🗂 **Sessions** — history with filters and search, replay of a session, CSV export, archive from the dashboard.
+- 🧩 **Extensions** — MCP servers with status and errors, skills, plugins, hooks, agent types and models.
+- 🔎 **Search everything** — `⌘K` / `Ctrl K` jumps to any session, agent or line of any conversation.
+- 🖥 **Installable app** — its own window with a Dock icon, light and dim themes, kiosk mode, keyboard shortcuts.
+- 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only, secrets redacted before anything is stored.
+- ⬆️ **Updates in one click** — opt-in check for new releases, release notes, and **Update now** with live progress (Settings → About shows your version).
+- 🐳 **One command** — `sh start.sh` builds and starts it; prebuilt images for amd64 and arm64 on ghcr.io.
+
+## Quick start
+
+```sh
+git clone https://github.com/Piterprog/Agent-monitoring-dashboard.git && cd Agent-monitoring-dashboard
+sh start.sh                     # checks what it needs, builds and starts (the first build takes a few minutes)
+open http://localhost:7420      # Linux: xdg-open http://localhost:7420
+```
+
+> [!NOTE]
+> Needs **Claude Code** (run at least once) and **Docker** with Compose v2. The dashboard listens on `127.0.0.1`
+> only and never writes to your Claude Code files.
+
+`start.sh` tells you what is missing (Docker not installed or not running, no `~/.claude`, port 7420 taken …), then
+builds and starts the container, offers the optional helpers once and starts the chat bridge. The first visit asks
+for your name and how long to keep history (1 / 7 / 14 / 30 days); both can be changed in ⚙ Settings.
+
+Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up -d`) · More: [install options](#install-options), [update](#update), [uninstall](#uninstall).
+
+## Screenshots
 
 | Usage and plan limits | Analysis |
 |---|---|
@@ -24,7 +68,6 @@ the optional update check.
 | ![Sessions](docs/screenshots/sessions.jpg) | ![Welcome](docs/screenshots/welcome.jpg) |
 
 <sub>Screenshots from demo sessions.</sub>
-
 
 ## What you see
 
@@ -52,97 +95,41 @@ The **bell** counts what is new since you last opened it — green for finished 
 and the browser can notify you. Keyboard: `1`–`5` views, `/` search, `⌘K` / `Ctrl K` jump anywhere, `T` theme,
 `F` kiosk mode, `Esc` close; the full list is in ⚙ Settings → Keyboard shortcuts (or press `?`).
 
-## Requirements
+## Privacy
 
-- **Claude Code**, run at least once (so `~/.claude` and `~/.claude.json` exist).
-- **Docker** with Compose v2 (`docker compose …`): Docker Desktop on macOS / Windows, or Docker Engine + the
-  compose plugin on Linux. See [Linux](#linux) and [Windows (WSL)](#windows-wsl) for the differences.
-- Optional, on your computer (not in Docker):
-  - **python3** — for the limits / permission-mode helpers (`install.sh`); macOS: `xcode-select --install`.
-  - **Node.js 18+** and the `claude` CLI in your `PATH` — for chatting with sessions from the dashboard.
+What is read (all **read-only**: `~/.claude` and `~/.claude.json` are mounted read-only into the container, and the
+container never writes to them):
 
-macOS is the main, tested platform. Linux works for the dashboard; see the notes below for the chat.
-
-## Install in 3 steps
-
-```sh
-git clone https://github.com/Piterprog/Agent-monitoring-dashboard.git && cd Agent-monitoring-dashboard   # 1. get the code
-sh start.sh                                                 # 2. build and start (the first build takes a few minutes)
-open http://localhost:7420                                  # 3. open it (Linux: xdg-open http://localhost:7420)
-```
-
-`start.sh` checks what it needs first and tells you what is missing (Docker not installed or not running, no
-`~/.claude`, port 7420 already taken …). Then it builds and starts the container, offers the optional helpers once,
-and starts the chat bridge.
-
-The first visit asks for your name and how long to keep history (1 / 7 / 14 / 30 days). Both can be changed in
-⚙ Settings.
-
-Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up -d`).
-
-### Install options
-
-```sh
-sh start.sh --help              # all options
-sh start.sh --port 7430         # another port if 7420 is taken (remembered in .env for later runs)
-sh start.sh --no-helpers        # do not offer the Claude Code helpers (you can run sh helper/install.sh later)
-sh start.sh --no-bridge         # dashboard only, no chat from the dashboard
-sh start.sh --notify            # also turn on native desktop notifications
-```
-
-| You want | Do this |
+| Source | Used for |
 |---|---|
-| **Just look** at your sessions, nothing installed into Claude Code | `sh start.sh --no-helpers --no-bridge` |
-| **Everything**: live limits and permission modes, chat, desktop alerts | `sh start.sh --notify` and answer *yes* to the helpers |
-| Only the **Docker** part, by hand | `mkdir -p ~/.agents-view && docker compose up -d --build` (port: `AV_PORT=7430 docker compose up -d`) |
-| A **prebuilt image** instead of building | in `docker-compose.yml` replace `build: .` with `image: ghcr.io/piterprog/agent-monitoring-dashboard:latest` (newest release) or `:edge` (newest `main`), then `docker compose up -d` |
-| **Develop** on it | see [Development](#development-without-docker) |
+| `~/.claude/sessions/*.json` | which Claude Code processes are running, and their status |
+| `~/.claude/projects/**/*.jsonl` (+ sub-agent transcripts) | events, tool calls, token usage, titles, permission mode |
+| `~/.claude/jobs/*/state.json` | background jobs (`claude agents`): state and the question they are waiting on |
+| `~/.claude.json` | **only**: plan tier and seat, model price and model-list caches, MCP server names and types |
+| `~/.claude/stats-cache.json` | numbers and dates only, for Analysis → Your Claude Code stats |
+| `~/.agents-view/` | limits, modes, live hook signals and statusline facts from the helpers; the bridge token |
 
-The helpers can be added or removed at any time: `sh helper/install.sh` / `sh helper/install.sh --uninstall`.
+**Never read or stored:** email, organization or account ids, OAuth / API tokens, environment variables, MCP
+headers, file contents, full tool output.
 
-## How it runs
+**Stored** in the app's own SQLite database (Docker volume `agents-view-data`) for the retention you chose
+(1–30 days; older data is deleted every hour): tool names with their target (file path, command, URL path, search
+pattern — shortened), the start of your prompts (200 chars), sub-agent tasks, agent answers (up to 8,000 chars),
+token usage and cost. Before anything is stored, secrets are **redacted**: `Authorization` / `Cookie` / API-key
+headers, passwords in URLs and command lines, `KEY=` / `TOKEN=` / `SECRET=` / `PASSWORD=` values, known token
+formats (`sk-…`, `ghp_…`, `xox…-`, `AKIA…`) and long random strings. URL query strings are dropped.
 
-| Part | Where | Runs as | After a reboot |
-|---|---|---|---|
-| **Dashboard** (server + UI) | Docker container `agents-view`, port `127.0.0.1:7420` | a background service: `restart: unless-stopped` | starts again by itself as soon as Docker starts (turn on *Start Docker Desktop when you sign in*) |
-| **Database** | inside the container, file `/data/agents-view.db` on the Docker volume `agents-view-data` | part of the dashboard — no separate database server | kept: the volume survives restarts, updates and rebuilds |
-| **Chat bridge** (optional) | your computer, `127.0.0.1:7421` | a background process started by `start.sh` / `sh helper/bridge.sh` | not started by itself — run `sh start.sh` (or `sh helper/bridge.sh`) again |
-| **Hook + statusline helpers** (optional) | your computer | small scripts that Claude Code itself runs on its events | nothing to start — they run whenever Claude Code does |
-| **Desktop notifications** (optional) | your computer | a background process, `sh helper/notify.sh start` | start it again after a reboot |
+**Optional, off by default — the update check.** Settings → About (or the first-start screen) can turn on a check for
+new Agent Monitor releases: one request a day to `api.github.com` for the latest release, with a generic user agent and
+nothing about you or your sessions. When a newer version exists, an **Update** button in the header shows its notes and
+the command that updates this install. With the chat bridge running, **Update now** does it for you: the bridge runs
+`helper/update.sh`, which works only on a clean `main` (no local changes), fast-forwards it to the newest release tag,
+rebuilds with `sh start.sh` and shows its progress and console in the dialog. Settings → About always shows the
+installed version.
 
-**Storage.** The dashboard keeps its own data in **SQLite** — the database built into Node.js (`node:sqlite`), one
-file, no server to install or run. It uses WAL mode (fast writes while the UI reads), versioned schema migrations
-(a backup copy `agents-view.db.bak-v<from>-<time>` is written before every upgrade, the last 3 are kept), and a
-full-text index for search (⌘K). It holds sessions, events, token usage, limit readings, your settings and name —
-only for the retention you chose (1–30 days; older rows are deleted every hour). Your Claude Code files stay where
-they are and are only read. To start from scratch: `docker compose down -v` (deletes the volume).
-
-## Open it as an app (no browser tab)
-
-Agent Monitor can be installed as its own app window with a Dock icon:
-
-- **Chrome / Edge:** open http://localhost:7420, then the install icon at the right of the address bar
-  (or ⋮ → *Cast, save and share* → *Install page as app…*; Edge: ⋯ → *Apps* → *Install this site as an app*).
-- **Safari (macOS 14+):** open http://localhost:7420, then *File* → *Add to Dock…*.
-
-The app opens on the Agents tab. Its title bar follows the app theme (light / dim).
-
-**When the server is not running** (Docker stopped), the app window shows *"Agent Monitor server is not running —
-start it with `sh start.sh`"* and reloads by itself once the server answers. The UI code and icons are cached for a
-fast start; live data (`/api`, the WebSocket) is never cached, so nothing you see is old data.
-
-**Updates.** After `git pull` + `sh start.sh` an open window shows a small *"New version of Agent Monitor — Reload"*
-banner at the bottom left. Pages always load the newest build from the server, so a reload is all it takes.
-
-**With a custom name** (⚙ Settings → *Open it by name*): a `.localhost` name such as `http://agents.localhost:7420`
-is a secure context like `localhost`, so everything above works there (Chrome / Edge; an app installed on one name
-does not carry over to another). Names under `.test`, `.local`, `.internal`, `.lan` or `.home.arpa` over plain
-http are **not** secure contexts: browsers refuse the offline worker there, so there is no offline page (the
-dashboard and the update banner still work, and Chrome may offer only a plain shortcut instead of an app). Use
-`localhost` or a `.localhost` name for the app.
-
-The icons in `web/public/icons/` are drawn from the shapes of `web/public/favicon.svg` by `node web/scripts/gen-icons.mjs`
-(no dependencies); update the shapes there and re-run it after changing the logo.
+**Local only:** the port is published on `127.0.0.1` only. The server also rejects requests whose `Host` or
+`Origin` is not local (protection against DNS rebinding and cross-site requests). Settings → **Open it by name**
+can add a local-only name such as `agents.localhost`; public domain names are refused.
 
 ## Optional helpers
 
@@ -212,42 +199,6 @@ sh helper/bridge.sh stop
   current window. Nothing is predicted from old readings.
 - **Who spends** = share of cost.
 
-## Privacy
-
-What is read (all **read-only**: `~/.claude` and `~/.claude.json` are mounted read-only into the container, and the
-container never writes to them):
-
-| Source | Used for |
-|---|---|
-| `~/.claude/sessions/*.json` | which Claude Code processes are running, and their status |
-| `~/.claude/projects/**/*.jsonl` (+ sub-agent transcripts) | events, tool calls, token usage, titles, permission mode |
-| `~/.claude/jobs/*/state.json` | background jobs (`claude agents`): state and the question they are waiting on |
-| `~/.claude.json` | **only**: plan tier and seat, model price and model-list caches, MCP server names and types |
-| `~/.claude/stats-cache.json` | numbers and dates only, for Analysis → Your Claude Code stats |
-| `~/.agents-view/` | limits, modes, live hook signals and statusline facts from the helpers; the bridge token |
-
-**Never read or stored:** email, organization or account ids, OAuth / API tokens, environment variables, MCP
-headers, file contents, full tool output.
-
-**Stored** in the app's own SQLite database (Docker volume `agents-view-data`) for the retention you chose
-(1–30 days; older data is deleted every hour): tool names with their target (file path, command, URL path, search
-pattern — shortened), the start of your prompts (200 chars), sub-agent tasks, agent answers (up to 8,000 chars),
-token usage and cost. Before anything is stored, secrets are **redacted**: `Authorization` / `Cookie` / API-key
-headers, passwords in URLs and command lines, `KEY=` / `TOKEN=` / `SECRET=` / `PASSWORD=` values, known token
-formats (`sk-…`, `ghp_…`, `xox…-`, `AKIA…`) and long random strings. URL query strings are dropped.
-
-**Optional, off by default — the update check.** Settings → About (or the first-start screen) can turn on a check for
-new Agent Monitor releases: one request a day to `api.github.com` for the latest release, with a generic user agent and
-nothing about you or your sessions. When a newer version exists, an **Update** button in the header shows its notes and
-the command that updates this install. With the chat bridge running, **Update now** does it for you: the bridge runs
-`helper/update.sh`, which works only on a clean `main` (no local changes), fast-forwards it to the newest release tag,
-rebuilds with `sh start.sh` and shows its progress and console in the dialog. Settings → About always shows the
-installed version.
-
-**Local only:** the port is published on `127.0.0.1` only. The server also rejects requests whose `Host` or
-`Origin` is not local (protection against DNS rebinding and cross-site requests). Settings → **Open it by name**
-can add a local-only name such as `agents.localhost`; public domain names are refused.
-
 ## Troubleshooting / FAQ
 
 **No limits are shown.** Install the helper (`sh helper/install.sh`) and do anything in Claude Code — limits arrive
@@ -286,6 +237,46 @@ Settings, or archive single sessions in Sessions (they are only hidden in the da
 
 **Remove everything.** See [Uninstall](#uninstall).
 
+## Requirements
+
+- **Claude Code**, run at least once (so `~/.claude` and `~/.claude.json` exist).
+- **Docker** with Compose v2 (`docker compose …`): Docker Desktop on macOS / Windows, or Docker Engine + the
+  compose plugin on Linux. See [Linux](#linux) and [Windows (WSL)](#windows-wsl) for the differences.
+- Optional, on your computer (not in Docker):
+  - **python3** — for the limits / permission-mode helpers (`install.sh`); macOS: `xcode-select --install`.
+  - **Node.js 18+** and the `claude` CLI in your `PATH` — for chatting with sessions from the dashboard.
+
+macOS is the main, tested platform. Linux works for the dashboard; see the notes below for the chat.
+
+## Install options
+
+```sh
+sh start.sh --help              # all options
+sh start.sh --port 7430         # another port if 7420 is taken (remembered in .env for later runs)
+sh start.sh --no-helpers        # do not offer the Claude Code helpers (you can run sh helper/install.sh later)
+sh start.sh --no-bridge         # dashboard only, no chat from the dashboard
+sh start.sh --notify            # also turn on native desktop notifications
+```
+
+| You want | Do this |
+|---|---|
+| **Just look** at your sessions, nothing installed into Claude Code | `sh start.sh --no-helpers --no-bridge` |
+| **Everything**: live limits and permission modes, chat, desktop alerts | `sh start.sh --notify` and answer *yes* to the helpers |
+| Only the **Docker** part, by hand | `mkdir -p ~/.agents-view && docker compose up -d --build` (port: `AV_PORT=7430 docker compose up -d`) |
+| A **prebuilt image** instead of building | in `docker-compose.yml` replace `build: .` with `image: ghcr.io/piterprog/agent-monitoring-dashboard:latest` (newest release) or `:edge` (newest `main`), then `docker compose up -d` |
+| **Develop** on it | see [Development](#development-without-docker) |
+
+The helpers can be added or removed at any time: `sh helper/install.sh` / `sh helper/install.sh --uninstall`.
+
+## Update
+
+```sh
+git pull
+sh start.sh                     # rebuilds the image; your history is kept in the volume
+sh helper/install.sh            # only if you use the helpers: refreshes the copies in ~/.agents-view/bin
+sh helper/bridge.sh             # restarts the bridge with the new code (waits for no running chat)
+```
+
 ## Uninstall
 
 Everything Agent Monitor added can be taken back; your Claude Code sessions and transcripts are never touched.
@@ -302,15 +293,6 @@ cd .. && rm -rf Agent-monitoring-dashboard   # this folder
 
 `install.sh` also left a backup next to your settings (`~/.claude/settings.json.agents-view-backup-<time>`); delete it
 when you no longer need it.
-
-## Update
-
-```sh
-git pull
-sh start.sh                     # rebuilds the image; your history is kept in the volume
-sh helper/install.sh            # only if you use the helpers: refreshes the copies in ~/.agents-view/bin
-sh helper/bridge.sh             # restarts the bridge with the new code (waits for no running chat)
-```
 
 ## Linux
 
@@ -338,6 +320,58 @@ for that distro: run `sh start.sh` inside WSL. Claude Code installed natively on
 supported by the scripts. Whether the chat bridge (listening on WSL's `127.0.0.1`) is reachable from the container
 depends on Docker Desktop's networking; if the chat says the bridge is not running, try the Linux steps above.
 
+## More
+
+<details>
+<summary><b>How it runs — the parts, where they live, what happens after a reboot</b></summary>
+
+| Part | Where | Runs as | After a reboot |
+|---|---|---|---|
+| **Dashboard** (server + UI) | Docker container `agents-view`, port `127.0.0.1:7420` | a background service: `restart: unless-stopped` | starts again by itself as soon as Docker starts (turn on *Start Docker Desktop when you sign in*) |
+| **Database** | inside the container, file `/data/agents-view.db` on the Docker volume `agents-view-data` | part of the dashboard — no separate database server | kept: the volume survives restarts, updates and rebuilds |
+| **Chat bridge** (optional) | your computer, `127.0.0.1:7421` | a background process started by `start.sh` / `sh helper/bridge.sh` | not started by itself — run `sh start.sh` (or `sh helper/bridge.sh`) again |
+| **Hook + statusline helpers** (optional) | your computer | small scripts that Claude Code itself runs on its events | nothing to start — they run whenever Claude Code does |
+| **Desktop notifications** (optional) | your computer | a background process, `sh helper/notify.sh start` | start it again after a reboot |
+
+**Storage.** The dashboard keeps its own data in **SQLite** — the database built into Node.js (`node:sqlite`), one
+file, no server to install or run. It uses WAL mode (fast writes while the UI reads), versioned schema migrations
+(a backup copy `agents-view.db.bak-v<from>-<time>` is written before every upgrade, the last 3 are kept), and a
+full-text index for search (⌘K). It holds sessions, events, token usage, limit readings, your settings and name —
+only for the retention you chose (1–30 days; older rows are deleted every hour). Your Claude Code files stay where
+they are and are only read. To start from scratch: `docker compose down -v` (deletes the volume).
+
+</details>
+
+<details>
+<summary><b>Open it as an app (no browser tab)</b></summary>
+
+Agent Monitor can be installed as its own app window with a Dock icon:
+
+- **Chrome / Edge:** open http://localhost:7420, then the install icon at the right of the address bar
+  (or ⋮ → *Cast, save and share* → *Install page as app…*; Edge: ⋯ → *Apps* → *Install this site as an app*).
+- **Safari (macOS 14+):** open http://localhost:7420, then *File* → *Add to Dock…*.
+
+The app opens on the Agents tab. Its title bar follows the app theme (light / dim).
+
+**When the server is not running** (Docker stopped), the app window shows *"Agent Monitor server is not running —
+start it with `sh start.sh`"* and reloads by itself once the server answers. The UI code and icons are cached for a
+fast start; live data (`/api`, the WebSocket) is never cached, so nothing you see is old data.
+
+**Updates.** After `git pull` + `sh start.sh` an open window shows a small *"New version of Agent Monitor — Reload"*
+banner at the bottom left. Pages always load the newest build from the server, so a reload is all it takes.
+
+**With a custom name** (⚙ Settings → *Open it by name*): a `.localhost` name such as `http://agents.localhost:7420`
+is a secure context like `localhost`, so everything above works there (Chrome / Edge; an app installed on one name
+does not carry over to another). Names under `.test`, `.local`, `.internal`, `.lan` or `.home.arpa` over plain
+http are **not** secure contexts: browsers refuse the offline worker there, so there is no offline page (the
+dashboard and the update banner still work, and Chrome may offer only a plain shortcut instead of an app). Use
+`localhost` or a `.localhost` name for the app.
+
+The icons in `web/public/icons/` are drawn from the shapes of `web/public/favicon.svg` by `node web/scripts/gen-icons.mjs`
+(no dependencies); update the shapes there and re-run it after changing the logo.
+
+</details>
+
 ## Development (without Docker)
 
 ```sh
@@ -350,6 +384,10 @@ node --test helper/test/*.test.mjs   # the helper scripts and start.sh, in throw
 ```
 
 Needs Node 22.5+ (24 recommended, see `.nvmrc`; the server uses the built-in `node:sqlite`). The Docker image brings its own Node, so this is only for development. Project notes for contributors: [CONTRIBUTING.md](CONTRIBUTING.md) and `CLAUDE.md` (the project guide Claude Code reads).
+
+## Contributing
+
+Issues and pull requests are welcome — read [CONTRIBUTING.md](CONTRIBUTING.md) first (tests first, Conventional Commit titles). Security problems: [SECURITY.md](SECURITY.md). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
