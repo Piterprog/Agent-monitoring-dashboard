@@ -64,6 +64,9 @@ export default function App() {
   const upd = useUpdate(api);
   const [skipped, setSkipped] = useState<string | null>(() => skippedVersion());
   const [showUpdate, setShowUpdate] = useState(false);
+  // the release the dialog was opened for: it stays even if the check is turned off mid-update
+  const [updSnap, setUpdSnap] = useState<typeof upd.status>(null);
+  const dlgStatus = upd.status?.latest ? upd.status : updSnap;
   const checkOn = !!settings?.checkUpdates;
   // after "Update now": once the restarted dashboard reports how update.sh ended, say so once
   const [updNote, setUpdNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -216,7 +219,7 @@ export default function App() {
   return (
     <>
       <Header greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('limits')}
-        update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => setShowUpdate(true) } : undefined}
+        update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => { setUpdSnap(upd.status); setShowUpdate(true); } } : undefined}
         onAgents={() => { goTab('graph'); if (settings.sessionFilter !== 'work') void patch({ sessionFilter: 'work' }); }}
         onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
@@ -239,7 +242,7 @@ export default function App() {
       </div>
       {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} focus={settingsFocus} onClose={() => setShowSettings(false)}
         onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={upd} />}
-      {showUpdate && upd.status?.latest && <UpdateDialog status={upd.status} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(upd.status!.latest!.version); setSkipped(upd.status!.latest!.version); setShowUpdate(false); }}
+      {showUpdate && dlgStatus?.latest && <UpdateDialog status={dlgStatus} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(dlgStatus.latest!.version); setSkipped(dlgStatus.latest!.version); setShowUpdate(false); }}
         onUpdateNow={async () => { await api.runUpdate(); const t = Date.now() - 2000; markUpdateStarted(t); setUpdStarted(t); }}
         progress={progress} onReload={() => { clearUpdateStarted(); location.reload(); }} />}
       {updNote && <div className={`updnote ${updNote.ok ? 'ok' : 'fail'}`} role="status"><span>{updNote.text}</span><button className="limwarn-x" aria-label="Dismiss" onClick={() => setUpdNote(null)}>✕</button></div>}

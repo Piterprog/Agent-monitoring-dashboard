@@ -69,12 +69,14 @@ export function updateOutcome(startedAt: number | null, lastRun: UpdateStatus['l
  * Polling stops once the run started at or after `startedAt` is over. null = no update started here.
  */
 export function useUpdateProgress(api: { updateStatus: () => Promise<UpdateStatus>; updateLog: () => Promise<{ lines: string[] }> }, startedAt: number | null) {
-  const [p, setP] = useState<{ lastRun: NonNullable<UpdateStatus['lastRun']> | null; log: string[]; offline: boolean } | null>(null);
+  const [p, setP] = useState<{ lastRun: NonNullable<UpdateStatus['lastRun']> | null; log: string[]; offline: boolean; stalled?: boolean } | null>(null);
   useEffect(() => {
     if (startedAt === null) { setP(null); return; }
     let stop = false;
     setP(cur => cur ?? { lastRun: null, log: [], offline: false });
     const tick = async () => {
+      // no result after 15 minutes: stop polling and say so (git or docker may hang on something outside our reach)
+      if (Date.now() - startedAt > 15 * 60_000) { stop = true; clearInterval(t); setP(cur => ({ lastRun: cur?.lastRun ?? null, log: cur?.log ?? [], offline: false, stalled: true })); return; }
       try {
         const [s, l] = await Promise.all([api.updateStatus(), api.updateLog()]);
         if (stop) return;

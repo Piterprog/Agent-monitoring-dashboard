@@ -66,11 +66,12 @@ describe('useUpdateProgress: the live state of an update started here', () => {
   it('polls the status and the console; an unreachable server reads as restarting; stops when the run is over', async () => {
     vi.useFakeTimers();
     let down = false, state: 'running' | 'ok' = 'running';
+    const t0 = Date.now();
     const api = {
-      updateStatus: vi.fn(async () => { if (down) throw new Error('fetch failed'); return { lastRun: { state, at: 10, message: 'Building and restarting', version: '0.2.0', step: 3, total: 4 } } as never; }),
+      updateStatus: vi.fn(async () => { if (down) throw new Error('fetch failed'); return { lastRun: { state, at: t0 + 10, message: 'Building and restarting', version: '0.2.0', step: 3, total: 4 } } as never; }),
       updateLog: vi.fn(async () => ({ lines: ['▸ Checking', 'built'] })),
     };
-    const { result } = renderHook(() => useUpdateProgress(api, 5));
+    const { result } = renderHook(() => useUpdateProgress(api, t0));
     await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
     expect(result.current).toMatchObject({ offline: false, log: ['▸ Checking', 'built'], lastRun: { step: 3 } });
     down = true;
@@ -89,5 +90,20 @@ describe('useUpdateProgress: the live state of an update started here', () => {
     const { result } = renderHook(() => useUpdateProgress(api as never, null));
     expect(result.current).toBeNull();
     expect(api.updateStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('useUpdateProgress gives up waiting', () => {
+  it('after 15 minutes with no result it reports stalled and stops polling', async () => {
+    vi.useFakeTimers();
+    const t0 = Date.now();
+    const api = { updateStatus: vi.fn(async () => ({ lastRun: { state: 'running', at: t0, message: 'Downloading', version: '0.1.2', step: 2, total: 4 } }) as never), updateLog: vi.fn(async () => ({ lines: [] })) };
+    const { result } = renderHook(() => useUpdateProgress(api, t0));
+    await act(async () => { await vi.advanceTimersByTimeAsync(15 * 60_000 + 2000); });
+    expect(result.current?.stalled).toBe(true);
+    const n = api.updateStatus.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(api.updateStatus.mock.calls.length).toBe(n);
+    vi.useRealTimers();
   });
 });

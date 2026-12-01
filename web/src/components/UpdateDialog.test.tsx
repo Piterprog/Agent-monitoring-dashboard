@@ -91,5 +91,20 @@ describe('UpdateDialog', () => {
     expect(document.activeElement).toBe(opener);
     opener.remove();
   });
+  it('after a failed run, Try again starts a new one', () => {
+    const onUpdateNow = vi.fn(async () => {});
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} progress={{ lastRun: run({ state: 'failed', step: 2, message: 'could not download from GitHub - check the network' }), log: [], offline: false }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onUpdateNow).toHaveBeenCalled();
+  });
+  it('an update with no result after a long time says so instead of spinning for ever', () => {
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} progress={{ lastRun: run({}), log: ['▸ Downloading the new version'], offline: false, stalled: true }} />);
+    expect(screen.getByText(/Taking longer than expected/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+  it('links only to github.com', () => {
+    render(<UpdateDialog status={{ ...status, latest: { ...status.latest!, url: 'javascript:alert(1)' } }} onLater={() => {}} onClose={() => {}} />);
+    expect(screen.queryByRole('link', { name: /GitHub/ })).toBeNull();
+  });
 });
 
