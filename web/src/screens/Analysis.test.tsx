@@ -93,6 +93,11 @@ describe('Analysis tab', () => {
     fireEvent.click(screen.getByRole('radio', { name: '7d' }));
     await waitFor(() => expect(chip('rhythm')).toBe('Last 7 days'));
   });
+  it('the model chart says what its bars measure', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await waitFor(() => expect(container.querySelector('[data-chart=models] .uchart')).not.toBeNull());
+    expect(container.querySelector('[data-chart=models]')!.textContent).toMatch(/Share of the period's usage, per day/);
+  });
   it('a tooltip with the exact value on hover and on keyboard focus', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await screen.findByText(/Estimated split of the 42% used/);

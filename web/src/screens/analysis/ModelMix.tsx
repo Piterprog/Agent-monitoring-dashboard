@@ -36,6 +36,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
       {empty ? <Empty>No usage in this period.</Empty> : (
         <>
           <div className="sub verdict">{mixVerdict(r)}</div>
+          <h4 className="subq">Share of the period's usage, per day</h4>
           <div ref={ref} className="achart">
             <div ref={tipsTop.box} className="tipbox" onKeyDown={tipsTop.onKeyDown}>
               <svg width={W} height={H1} viewBox={`0 0 ${W} ${H1}`} className="uchart" role="group" aria-labelledby="mm-t" aria-describedby="mm-d">
