@@ -239,7 +239,10 @@ formats (`sk-…`, `ghp_…`, `xox…-`, `AKIA…`) and long random strings. URL
 **Optional, off by default — the update check.** Settings → About (or the first-start screen) can turn on a check for
 new Agent Monitor releases: one request a day to `api.github.com` for the latest release, with a generic user agent and
 nothing about you or your sessions. When a newer version exists, an **Update** button in the header shows its notes and
-the command that updates this install (`git pull && sh start.sh`). Settings → About always shows the installed version.
+the command that updates this install. With the chat bridge running, **Update now** does it for you: the bridge runs
+`helper/update.sh`, which works only on a clean `main` (no local changes), fast-forwards it to the newest release tag,
+rebuilds with `sh start.sh` and shows its progress and console in the dialog. Settings → About always shows the
+installed version.
 
 **Local only:** the port is published on `127.0.0.1` only. The server also rejects requests whose `Host` or
 `Origin` is not local (protection against DNS rebinding and cross-site requests). Settings → **Open it by name**
