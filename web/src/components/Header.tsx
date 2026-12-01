@@ -18,13 +18,15 @@ interface Props {
   attention: AttItem[]; attnOpen: boolean;
   /** attention items already seen in the bell's panel */
   attnSeen?: Set<string>;
+  /** the Agents button in the rail: open Agents on the Working filter */
+  onAgents?: () => void;
   /** a newer release found by the opt-in update check: the header shows an Update button */
   update?: { version: string; onOpen: () => void };
   /** the bell's panel, shown under it */
   attnPanel?: React.ReactNode; greeting?: string; userName?: string;
 }
 
-export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update }: Props) {
+export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents }: Props) {
   const k = snap?.kpis;
   return (
     <header>
@@ -33,7 +35,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
         {(() => {
           const working = (snap?.sessions ?? []).filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
           return TABS.map(([id, label, ic]) => (
-            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : label}><Icon name={ic} />{label}
+            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : label}><Icon name={ic} />{label}
               {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}</button>
           ));
         })()}

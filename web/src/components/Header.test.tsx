@@ -180,5 +180,15 @@ describe('left rail: project link', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Update to v0.2.0' }));
     expect(onOpen).toHaveBeenCalled();
   });
+  it('the Agents button in the rail always opens the Working filter (also when Agents is already open)', () => {
+    const onTab = vi.fn(), onAgents = vi.fn();
+    const props = { tab: 'graph' as const, onTab, snap: null, settings: { theme: 'light' } as never, onTheme: () => {}, plan: null, onNeedsYou: () => {}, connected: true, onSettings: () => {}, attention: [], attnOpen: false, onAgents };
+    const { container } = render(<Header {...props} />);
+    fireEvent.click(container.querySelector('button[data-label="Agents"]')!);
+    expect(onAgents).toHaveBeenCalledTimes(1);
+    fireEvent.click(container.querySelector('button[data-label="Usage"]')!);
+    expect(onTab).toHaveBeenCalledWith('usage');
+    expect(onAgents).toHaveBeenCalledTimes(1);
+  });
 });
 
