@@ -29,7 +29,8 @@ describe('App: the tab in the address', () => {
     render(<App />);
     // the first App render of the file also pays for loading every screen: under a full parallel run that can pass 1 s
     expect(await screen.findByRole('button', { name: /^Agents$/, current: 'page' }, { timeout: process.env.CI ? 20_000 : 5000 })).toBeInTheDocument();
-    expect(location.hash).toBe('#/graph');
+    // the address is written by an effect after the render that marks the tab: wait for it, do not race it
+    await waitFor(() => expect(location.hash).toBe('#/graph'));
     expect(screen.queryByRole('button', { name: /Wall/ })).toBeNull();
   });
 
