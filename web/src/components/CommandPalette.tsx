@@ -212,7 +212,7 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const lastTarget = useRef<PaletteItem | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /** conversation search: the hits for `found.q`; 'error' when the server could not answer */
   const [found, setFound] = useState<{ q: string; hits: SearchHit[]; state: 'loading' | 'done' | 'error' }>({ q: '', hits: [], state: 'done' });
   /** "Show all results" dialog, open for this query */
