@@ -11,7 +11,7 @@
 .hb.tk-plug.tk-off .t,.hb.tk-plug.tk-off .v{opacity:.55}
 .tk-tag{margin-left:6px;font-size:var(--fs-2xs);color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-family:var(--mono)}
 
-.hb.tk-hook{grid-template-columns:1fr auto auto auto;gap:14px}
+.hb.tk-hook{grid-template-columns:minmax(0,1fr) 48px 48px 64px;gap:12px}.hb.tk-hook .v{text-align:right}
 .tk-note{margin-top:12px;line-height:var(--lh-text);max-width:90ch}
 .tk-note .mono{color:var(--soft)}
 

@@ -268,6 +268,18 @@ describe('toolkit QA round 4', () => {
     expect(r.skillInfo['ship-local']).toBe('Commit and push.');
   });
 
+  it('a long skill description is cut at a word, with an ellipsis', async () => {
+    const { root, p } = mk('longdesc');
+    const long = 'Analyze meeting notes to find action items and create tasks for assigned work, '.repeat(6).trim();
+    fs.writeFileSync(path.join(p, 'S.jsonl'), L({ type: 'attachment', timestamp: iso(9000), attachment: { type: 'skill_listing', names: "['notes']", content: `- notes: ${long}` } }));
+    const r = await scanToolkit({ claudeDir: root, claudeJson: none(root), days: 30, now: NOW });
+    const d = r.skillInfo.notes;
+    expect(d.length).toBeLessThanOrEqual(301);
+    expect(d.endsWith('…')).toBe(true);
+    expect(long.startsWith(d.slice(0, -1))).toBe(true);
+    expect(long[d.length - 1]).toBe(' ');
+  });
+
   it('speed is counted for requests without an effort field too', async () => {
     const { root, p } = mk('speed');
     fs.writeFileSync(path.join(p, 'S.jsonl'),

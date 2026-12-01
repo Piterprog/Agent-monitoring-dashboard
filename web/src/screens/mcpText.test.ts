@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { summaryOf, humanTool, statusNote, STATUS_MEANING } from './mcpText';
+import { summaryOf, humanTool, statusNote, STATUS_MEANING, cleanMcpError } from './mcpText';
 
 describe('mcp text helpers', () => {
   it('summary is the first full sentence, never cut mid-word', () => {
@@ -28,4 +28,12 @@ describe('mcp text helpers', () => {
   it('every status has a plain-words meaning (QA4)', () => {
     for (const s of ['connected', 'failed', 'needs auth', 'available', 'configured', 'pending', 'disconnected']) expect(STATUS_MEANING[s]).toBeTruthy();
   });
+});
+
+describe('cleanMcpError', () => {
+  it('turns an HTML error page pasted into the error into a short note with its title', () => {
+    const raw = 'Server rejected the configured Authorization header (HTTP 403). Error detail: !doctype html meta charset= utf-8 meta name=viewport content= width=device-width, initial-scale=1 title 403 /title 403 Forbidden';
+    expect(cleanMcpError(raw)).toBe('Server rejected the configured Authorization header (HTTP 403). Error detail: an HTML error page (403 Forbidden)');
+  });
+  it('leaves a plain error alone', () => { expect(cleanMcpError('connection refused')).toBe('connection refused'); });
 });
