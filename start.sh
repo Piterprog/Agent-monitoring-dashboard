@@ -71,7 +71,7 @@ fi
 
 # --- Docker
 if ! command -v docker >/dev/null 2>&1; then
-  [ "$OS" = Darwin ] && die "Docker is not installed." "Install Docker Desktop (https://www.docker.com/products/docker-desktop/)."
+  if [ "$OS" = Darwin ]; then die "Docker is not installed." "Install Docker Desktop (https://www.docker.com/products/docker-desktop/)."; fi
   die "Docker is not installed." "Install Docker Engine and the compose plugin (https://docs.docker.com/engine/install/)."
 fi
 if ! err=$(docker info 2>&1 >/dev/null); then
@@ -121,7 +121,7 @@ export AV_PORT=$PORT
 
 echo "Building and starting Agent Monitor on $URL (the first build takes a few minutes)…"
 if ! docker compose up -d --build; then
-  [ "$OS" = Darwin ] && die "docker compose failed — see the messages above." "Docker Desktop: make sure your home folder is shared (Settings → Resources → File sharing)."
+  if [ "$OS" = Darwin ]; then die "docker compose failed — see the messages above." "Docker Desktop: make sure your home folder is shared (Settings → Resources → File sharing)."; fi
   die "docker compose failed — see the messages above."
 fi
 

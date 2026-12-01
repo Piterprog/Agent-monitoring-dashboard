@@ -58,4 +58,4 @@ if ! kill -0 "$pid" 2>/dev/null; then
   exit 1
 fi
 echo "notifier running (pid $pid, log: $LOG)"
-[ "$(uname -s 2>/dev/null)" = Darwin ] && echo "  the system asks once whether Script Editor may show notifications"
+if [ "$(uname -s 2>/dev/null)" = Darwin ]; then echo "  the system asks once whether Script Editor may show notifications"; fi
