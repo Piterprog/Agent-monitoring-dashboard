@@ -65,7 +65,7 @@
 .pastw svg{display:block;width:100%;height:auto}
 
 /* 2. split + 6. delegation: bar rows */
-.splits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.splits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:stretch}
 .abar{display:grid;grid-template-columns:minmax(80px,40%) 1fr 56px;gap:10px;align-items:center;font-size:var(--fs-sm);margin:7px 0}
 .abar .t,.drow .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .abar .t .linkbtn{color:var(--txt);text-decoration:none;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;text-align:left}
@@ -186,7 +186,8 @@
 .opuswork .abar .t{display:flex;align-items:center;gap:8px;overflow:visible;min-width:0}
 .opuswork .abar .t .tn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 /* the week split: three blocks, each a framed panel with its own header (what it splits · the unit) */
-.splits .split{padding:12px 14px 8px;border:1px solid var(--line2);border-radius:12px;background:color-mix(in srgb,var(--panel2) 55%,transparent);min-width:0}
+.splits .split{box-sizing:border-box;padding:12px 18px 10px 16px;border:1px solid var(--line2);border-radius:12px;background:color-mix(in srgb,var(--panel2) 55%,transparent);min-width:0}
 .split-h{display:flex;align-items:baseline;gap:8px;padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--line2)}
 .split-h .subq{margin:0}.split-h .sub{font-size:var(--fs-xs)}.split-h .unit{margin-left:auto;white-space:nowrap}
-.splits .split .abar{grid-template-columns:minmax(90px,45%) 1fr 52px;margin:6px 0}
+.splits .split .abar{grid-template-columns:minmax(90px,42%) minmax(0,1fr) 56px;column-gap:12px;margin:6px 0}
+.splits .split .abar .v{text-align:right;padding-right:2px}
