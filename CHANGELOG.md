@@ -4,6 +4,22 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.3.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.2.0...v0.3.0) (2026-12-01)
+
+
+### Added
+
+* Analysis shows which Opus work a cheaper model could do (Opus work, by agent) ([3dc69ed](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/3dc69ed8946e61aad4d82e949e04904988ab6d59))
+
+
+### Fixed
+
+* Analysis → delegation shows weekly bars with their values and the trend in words ([3dc69ed](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/3dc69ed8946e61aad4d82e949e04904988ab6d59))
+* Analysis → Shipped shows each session's active time, not how long it stayed open ([3dc69ed](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/3dc69ed8946e61aad4d82e949e04904988ab6d59))
+* Analysis heatmaps use the card's width; the burn chart and day labels no longer show empty or crowded days ([3dc69ed](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/3dc69ed8946e61aad4d82e949e04904988ab6d59))
+* Analysis never shows a 100% share while another model has some (&gt;99%) ([3dc69ed](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/3dc69ed8946e61aad4d82e949e04904988ab6d59))
+* Analysis says what its numbers are — weekly-limit points, failed calls, the period each chart follows ([3dc69ed](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/3dc69ed8946e61aad4d82e949e04904988ab6d59))
+
 ## [0.2.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.1.2...v0.2.0) (2026-12-01)
 
 
