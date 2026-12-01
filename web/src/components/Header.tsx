@@ -18,11 +18,13 @@ interface Props {
   attention: AttItem[]; attnOpen: boolean;
   /** attention items already seen in the bell's panel */
   attnSeen?: Set<string>;
+  /** a newer release found by the opt-in update check: the header shows an Update button */
+  update?: { version: string; onOpen: () => void };
   /** the bell's panel, shown under it */
   attnPanel?: React.ReactNode; greeting?: string; userName?: string;
 }
 
-export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName }: Props) {
+export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update }: Props) {
   const k = snap?.kpis;
   return (
     <header>
@@ -69,6 +71,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
             return <div className="kpi kpi-lim"><button className={`limchip ${top >= 95 ? 'hot' : top >= 80 ? 'warn' : ''} ${l.stale ? 'stale' : ''}`} onClick={() => onTab('usage')} aria-label={`Plan limits: ${txt}`} title={`${full}\n— the same numbers as /usage${l.stale ? ' (not updated for a while)' : ''}`}>{rows.map((r, i) => <Fragment key={i}>{i > 0 && <span className="lsep"> · </span>}{r}</Fragment>)}</button></div>;
           })()}
       </div>
+      {update && <button className="updbtn" onClick={update.onOpen} title="A newer Agent Monitor release is out — see what changed"><span aria-hidden="true">⬆ </span>Update to v{update.version}</button>}
       {(() => { const dim = settings.theme === 'dim'; const next = dim ? 'light' : 'dim';
         return <button className="iconbtn" onClick={() => onTheme(next)} aria-label={`Switch to ${next} theme`} title={`${dim ? 'Light' : 'Dim'} theme (T)`}><Icon name={dim ? 'sun' : 'moon'} /></button>; })()}
       <span className="bellwrap"><AttentionChip items={attention} seen={attnSeen} open={attnOpen} onToggle={onNeedsYou} />{attnPanel}</span>

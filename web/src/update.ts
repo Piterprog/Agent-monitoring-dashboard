@@ -19,7 +19,8 @@ export function showUpdateButton(s: UpdateStatus | null, skipped: string | null)
 /** the update status from the server: on mount, every 30 minutes and when the window gets focus */
 export function useUpdate(api: Pick<Api, 'updateStatus' | 'checkUpdate'>) {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
-  const refresh = useCallback(() => { void api.updateStatus().then(setStatus).catch(() => {}); }, [api]);
+  // a stubbed api without these methods (tests, an old build) simply has no update info
+  const refresh = useCallback(() => { void Promise.resolve().then(() => api.updateStatus()).then(setStatus).catch(() => {}); }, [api]);
   useEffect(() => {
     refresh();
     const t = setInterval(refresh, 30 * 60_000);

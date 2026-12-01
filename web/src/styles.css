@@ -1131,3 +1131,15 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .card>.chips.skillcloud{flex:1;min-height:0;align-content:flex-start;overflow:auto;max-height:520px}
 /* tables that scroll with the page keep a static header: with html zoom a sticky header was misplaced and rows showed above it */
 #vT .tbl th,#vU .tbl th,#vA .tbl th{position:static}
+
+/* the opt-in update check: a header pill (only when a newer release is out) and its dialog */
+.updbtn{flex:none;padding:3px 10px;border:1px solid color-mix(in srgb,var(--brand) 55%,transparent);border-radius:999px;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand);font:inherit;font-size:var(--fs-xs);font-weight:600;line-height:1.6;white-space:nowrap;cursor:pointer;transition:background-color .15s,border-color .15s}
+.updbtn:hover{background:color-mix(in srgb,var(--brand) 20%,transparent);border-color:var(--brand)}
+.updbtn:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+.updwin{width:min(620px,calc(100vw - 32px));display:flex;flex-direction:column;gap:12px}
+.updnotes{max-height:min(42vh,360px);overflow:auto;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2)}
+.updcmd{display:flex;flex-direction:column;gap:6px}.updcmd .row2{display:flex;gap:8px;align-items:center}
+.updcmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-family:var(--mono);font-size:var(--fs-xs);padding:7px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+.updact{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.aboutver{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}.aboutver b{font-size:var(--fs-lg)}
+.upd-avail{color:var(--brand);font-weight:600}

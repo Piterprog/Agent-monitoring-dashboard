@@ -25,6 +25,8 @@ import { AttentionPanel, attKey } from './components/AttentionPanel';
 import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
+import { UpdateDialog } from './components/UpdateDialog';
+import { showUpdateButton, skippedVersion, skipVersion, useUpdate } from './update';
 
 export function applyTheme(t: 'light' | 'dim') {
   const el = document.documentElement;
@@ -58,6 +60,13 @@ export default function App() {
   const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
   const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
   const [help, setHelp] = useState(false);
+  // the opt-in update check: the header button and its dialog ("Later" is remembered per browser, per version)
+  const upd = useUpdate(api);
+  const [skipped, setSkipped] = useState<string | null>(() => skippedVersion());
+  const [showUpdate, setShowUpdate] = useState(false);
+  const checkOn = !!settings?.checkUpdates;
+  // the server checks when the switch turns on: ask again shortly after
+  useEffect(() => { upd.refresh(); if (!checkOn) return; const t = setTimeout(upd.refresh, 3000); return () => clearTimeout(t); }, [checkOn, upd.refresh]);
   const [palette, setPalette] = useState(false);
   const [kiosk, setKiosk] = useState(false);
   const [health, setHealth] = useState<{ claudeDirOk: boolean; claudeDir: string } | null>(null);
@@ -199,6 +208,7 @@ export default function App() {
   return (
     <>
       <Header greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('limits')}
+        update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => setShowUpdate(true) } : undefined}
         onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
@@ -219,7 +229,8 @@ export default function App() {
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
       </div>
       {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} focus={settingsFocus} onClose={() => setShowSettings(false)}
-        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} />}
+        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={upd} />}
+      {showUpdate && upd.status?.latest && <UpdateDialog status={upd.status} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(upd.status!.latest!.version); setSkipped(upd.status!.latest!.version); setShowUpdate(false); }} />}
     </>
   );
 }
