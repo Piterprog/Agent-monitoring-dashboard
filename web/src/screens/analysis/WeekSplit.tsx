@@ -48,6 +48,7 @@ export function WeekSplitCard({ r, pick, onPick, onOpenSession }: { r: WeekSplit
         : <>No weekly limit reading: the last 7 days, as share of usage (weighted by API prices). Worktrees count under their repository.</>}>
       {!r ? <Empty>Loading…</Empty> : (
         <>
+          <div className="sub anote">{used !== null ? `Each bar: % of your weekly limit · ${Math.round(used)}% used in all` : 'Each bar: share of usage over the last 7 days (no weekly limit reading)'}</div>
           {!r.covered && <div className="sub anote">This window started {when(r.from)}, before the kept history: the split covers only the part that is kept.</div>}
           <div className="splits">
             <Bars title="By project" rows={r.byProject} usedPct={used} name={x => projectName(x.key)} />

@@ -79,6 +79,10 @@ describe('Analysis tab', () => {
     expect(container.textContent).not.toContain('$');
   });
 
+  it('says on the card what the week split percentages are (points of the weekly limit), not only in the ⓘ', async () => {
+    render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    expect(await screen.findByText(/Each bar: % of your weekly limit · 42% used in all/)).toBeInTheDocument();
+  });
   it('a tooltip with the exact value on hover and on keyboard focus', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await screen.findByText(/Estimated split of the 42% used/);
