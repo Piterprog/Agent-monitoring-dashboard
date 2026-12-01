@@ -95,12 +95,9 @@ body.docked .chatwin{width:min(360px,calc(100vw - var(--drawerw,480px) - 32px))}
 .cw-menu button:hover,.cw-menu button:focus-visible{background:var(--panel2);outline:none}
 .cw-menu .cw-mn{font-size:var(--fs-sm);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
-/* the Chat button on a session card: a neutral ghost control at the end of the badge row, sized like the badges.
-   Its room is always kept (shown with opacity), so nothing shifts when it appears. */
+/* the badge row of a session card: the branch name gives way first */
 .node.root .rmeta{overflow:visible}
 .node.root .rmeta .rbr{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  font:600 var(--fs-2xs)/16px var(--sans);color:var(--mut);background:none;border:1px solid var(--line);border-radius:4px;cursor:pointer;opacity:0;
-  transition:opacity .15s,color .15s,border-color .15s,background .15s}
 
 /* the side panel's Chat button sits next to Open in terminal */
 
