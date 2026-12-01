@@ -129,6 +129,15 @@ describe('Analysis tab', () => {
     expect(container.querySelector('[data-chart=models] .burnchart svg title')).toBeNull();
     expect(container.querySelector('[data-chart=models] .burnchart svg')!.getAttribute('aria-label')).toMatch(/Weekly limit % burned per day/);
   });
+  it('rhythm reads without hovering: two framed blocks with their units, legends with numbers, an hour label every 3 hours', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await waitFor(() => expect(container.querySelectorAll('[data-chart=rhythm] .ablock').length).toBe(2));
+    const card = container.querySelector('[data-chart=rhythm]')!;
+    expect([...card.querySelectorAll('.ablock-h .subq')].map(h => h.textContent)).toEqual(['Active time per day', 'Prompts by hour']);
+    expect(card.querySelector('.rh-cal .hmlegend')!.textContent).toMatch(/^0.*1 h 35 m$/);
+    expect(card.querySelector('.rh-hours .hmlegend')!.textContent).toMatch(/^0.*\d+ prompts$/);
+    expect([...card.querySelectorAll('.rh-hours svg text.hl')].map(t => t.textContent)).toEqual(['00', '03', '06', '09', '12', '15', '18', '21']);
+  });
   it('the burn chart starts at the first day with a limit reading', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await waitFor(() => expect(container.querySelector('[data-chart=models] .burnchart')).not.toBeNull());
