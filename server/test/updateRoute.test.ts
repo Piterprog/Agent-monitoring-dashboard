@@ -63,4 +63,37 @@ describe('update routes', () => {
     expect(updateCommand("/Users/me/My Projects/it's/")).toBe(`cd '/Users/me/My Projects/it'\\''s' && git pull && sh start.sh`);
     expect(updateCommand('')).toBe('git pull && sh start.sh');
   });
+
+  it('POST /api/update/run asks the bridge (with its token), passes on its refusal, and says when there is no bridge', async () => {
+    const http = await import('node:http'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-updrun-'));
+    fs.writeFileSync(path.join(dir, 'bridge.token'), 'tok\n');
+    let answer: [number, object] = [202, { started: true }]; const seen: string[] = [];
+    const fake = http.createServer((req, res) => { seen.push(`${req.method} ${req.url} ${req.headers.authorization}`); res.writeHead(answer[0], { 'content-type': 'application/json' }); res.end(JSON.stringify(answer[1])); });
+    await new Promise<void>(r => fake.listen(0, '127.0.0.1', r));
+    const port = (fake.address() as { port: number }).port;
+    const cfg = { ...loadConfig({ HOME: '/nowhere' }), bridgeUrl: `http://127.0.0.1:${port}`, bridgeTokenFile: path.join(dir, 'bridge.token'), limitsFile: path.join(dir, 'limits.json') };
+    const repo = new Repo(openDb(':memory:'));
+    const app = await buildHttp(cfg, { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
+    try {
+      const ok = await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN });
+      expect(ok.statusCode).toBe(202);
+      expect(ok.json()).toEqual({ started: true });
+      expect(seen).toEqual(['POST /update Bearer tok']);
+      answer = [409, { error: 'you are on branch feat/x - switch to main first' }];
+      const no = await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN });
+      expect(no.statusCode).toBe(409);
+      expect(no.json().error).toMatch(/branch feat\/x/);
+      // the result update.sh left behind shows in GET /api/update
+      fs.writeFileSync(path.join(dir, 'update.json'), JSON.stringify({ state: 'ok', at: NOW, message: 'Updated', version: '0.2.0' }));
+      expect((await app.inject({ method: 'GET', url: '/api/update' })).json().lastRun).toEqual({ state: 'ok', at: NOW, message: 'Updated', version: '0.2.0' });
+    } finally { await new Promise(r => fake.close(r)); }
+    // no bridge at all
+    const cfg2 = { ...cfg, bridgeUrl: 'http://127.0.0.1:9', bridgeTokenFile: path.join(dir, 'missing.token') };
+    const app2 = await buildHttp(cfg2, { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
+    const none = await app2.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN });
+    expect(none.statusCode).toBe(503);
+    expect(none.json().error).toMatch(/bridge/i);
+  });
 });
+

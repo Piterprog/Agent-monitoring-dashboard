@@ -1,3 +1,4 @@
+import type { UpdateStatus } from '@av/shared';
 import { readCcStats, parsePeriod } from './ccStats.js';
 import { registerChat } from './chat.js';
 import { registerSearch } from '../search/routes.js';
@@ -203,7 +204,20 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   });
 
   // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on
-  app.get('/api/update', async () => update.status());
+  app.get('/api/update', async () => ({ ...update.status(), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
+  // "Update now": the host bridge runs helper/update.sh (clean main only); the browser never reaches the bridge itself
+  app.post('/api/update/run', async (_req, reply) => {
+    let token = '';
+    try { token = fs.readFileSync(cfg.bridgeTokenFile, 'utf8').trim(); } catch { /* no bridge set up */ }
+    const noBridge = 'The chat bridge is not running — start it with sh helper/bridge.sh, or run the command below in a terminal';
+    if (!token) return reply.code(503).send({ error: noBridge });
+    try {
+      const r = await fetch(cfg.bridgeUrl + '/update', { method: 'POST', headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+      const body = await r.json().catch(() => ({})) as { error?: string; started?: boolean };
+      if (r.status === 404) return reply.code(503).send({ error: 'The chat bridge is too old for one-click updates — run the command below once' });
+      return reply.code(r.status).send(r.ok ? { started: true } : { error: body.error ?? `bridge answered ${r.status}` });
+    } catch { return reply.code(503).send({ error: noBridge }); }
+  });
   app.post('/api/update/check', async (_req, reply) => {
     if (!repo.getSettings().checkUpdates) return reply.code(409).send({ error: 'update check is off' });
     return update.check();
@@ -343,4 +357,13 @@ export function shellQuotePath(p: string): string {
 export function updateCommand(hostRepo: string): string {
   const repo = hostRepo.replace(/\/+$/, '');
   return repo ? `cd ${shellQuotePath(repo)} && git pull && sh start.sh` : 'git pull && sh start.sh';
+}
+
+/** ~/.agents-view/update.json from helper/update.sh, checked field by field (it is a file on the host) */
+export function readLastRun(file: string): UpdateStatus['lastRun'] {
+  try {
+    const j = JSON.parse(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
+    if (j.state !== 'running' && j.state !== 'ok' && j.state !== 'failed') return null;
+    return { state: j.state, at: Number(j.at) || 0, message: String(j.message ?? '').slice(0, 200), version: String(j.version ?? '').slice(0, 40) };
+  } catch { return null; }
 }
