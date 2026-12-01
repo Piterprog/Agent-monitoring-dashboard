@@ -3,3 +3,6 @@ contact_links:
   - name: Security issue
     url: https://github.com/Piterprog/Agent-monitoring-dashboard/security/advisories/new
     about: Please report security problems privately (see SECURITY.md).
+  - name: Question or idea
+    url: https://github.com/Piterprog/Agent-monitoring-dashboard/discussions
+    about: Ask how something works or share an idea before it becomes a feature request.
