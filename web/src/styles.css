@@ -1142,5 +1142,6 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .updcmd{display:flex;flex-direction:column;gap:6px}.updcmd .row2{display:flex;gap:8px;align-items:flex-start}
 .updcmd code{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:var(--fs-xs);padding:7px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
 .updact{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.aboutver{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}.aboutver b{font-size:var(--fs-lg)}
-.upd-avail{color:var(--brand);font-weight:600}
+.aboutver{display:flex;align-items:baseline;gap:12px;margin:2px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line2)}.aboutver b{font-size:var(--fs-lg)}.aboutver a{font-size:var(--fs-sm)}
+.aboutact{display:flex;align-items:center;gap:12px;margin-top:10px}.aboutact .sub{margin:0}
+.upd-avail{color:var(--brand);font-weight:600;margin-top:10px}

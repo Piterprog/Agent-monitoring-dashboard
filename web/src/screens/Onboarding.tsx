@@ -145,7 +145,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
         </form>
       )}
       {step === 'launch' && <div className="onb-launch"><Logo size={72} /><div>Loading your agents…</div></div>}
-      <footer className="onb-foot">Runs locally · reads ~/.claude read-only · nothing leaves your machine</footer>
+      <footer className="onb-foot">Runs locally · reads ~/.claude read-only · nothing leaves your machine unless you turn on update checks</footer>
     </div>
   );
 }
