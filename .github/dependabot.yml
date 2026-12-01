@@ -7,8 +7,10 @@ updates:
       interval: weekly
     open-pull-requests-limit: 3
     groups:
-      npm:
+      # minor + patch updates together in one PR; a major version comes as its own PR (it may need code changes)
+      npm-minor-patch:
         patterns: ['*']
+        update-types: [minor, patch]
   # all GitHub Actions updates in one pull request
   - package-ecosystem: github-actions
     directory: /
