@@ -37,16 +37,25 @@ cd .. && node --test helper/test/*.mjs
 - Database changes: add a new migration at the end of `MIGRATIONS` in `server/src/db/db.ts`; never edit a released one.
 - Parser changes: bump `PARSER_VERSION` in `server/src/ingest/ingester.ts` so old transcripts are read again.
 - When testing chat or archiving, use throw-away sessions, never your real work.
+- Commit messages (and the pull request title, used when squash-merging) follow
+  [Conventional Commits](https://www.conventionalcommits.org/): `feat: …` (a new feature → minor version),
+  `fix: …` (a bug fix → patch version), `feat!: …` or a `BREAKING CHANGE:` footer for a breaking change. Others
+  (`docs:`, `test:`, `ci:`, `build:`, `refactor:`, `chore:`) do not start a release and stay out of the changelog.
+  A scope is welcome: `fix(web): …`.
 
 More background for contributors: `CLAUDE.md`.
 
 ## Releasing (maintainers)
 
-1. Move the `[Unreleased]` notes in `CHANGELOG.md` under a new version heading.
-2. Set the same version in `package.json` (`npm version 0.2.0 --no-git-tag-version`), commit both: `Release 0.2.0`.
-3. Tag and push: `git tag v0.2.0 && git push origin main v0.2.0`.
+Releases are made by [release-please](https://github.com/googleapis/release-please); nothing is tagged by hand.
 
-CI then runs the tests, publishes `ghcr.io/<owner>/<repo>:0.2.0`, `:0.2` and `:latest` (amd64 + arm64) and creates
-the GitHub Release with generated notes. Every push to `main` also publishes `:edge`.
+1. Every push to `main` updates an open pull request **`chore: release X.Y.Z`** with the next version (from the
+   `feat:` / `fix:` commits since the last release), the bumped `package.json` files and the new `CHANGELOG.md`
+   section. CI runs on it like on any pull request.
+2. Merge it when you want to ship. That push tags `vX.Y.Z`, creates the GitHub Release with the changelog section
+   and publishes `ghcr.io/<owner>/<repo>:X.Y.Z`, `:X.Y` and `:latest` (amd64 + arm64).
+
+Every push to `main` also publishes `:edge` and `:sha-<short>`. While the version is below 1.0, `feat:` raises the
+minor version and `fix:` the patch version. To force a version, add a `Release-As: 1.0.0` footer to a commit.
 
 By contributing you agree that your contribution is licensed under the Apache License 2.0.

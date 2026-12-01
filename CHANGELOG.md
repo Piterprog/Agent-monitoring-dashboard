@@ -1,9 +1,8 @@
 # Changelog
 
 All notable changes to Agent Monitor. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
-versions follow [Semantic Versioning](https://semver.org/).
-
-## [Unreleased]
+versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
+conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
 ## [0.1.0] — first public release
 
