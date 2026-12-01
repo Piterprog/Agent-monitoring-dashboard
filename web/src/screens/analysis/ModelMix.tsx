@@ -33,7 +33,9 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
   const cx = (i: number) => padL + slot * i + slot / 2;
   const burnT = ticks(Math.max(0, ...burnDays.map(d => d.burnPct ?? 0)));
   const burnMax = burnT[burnT.length - 1] || 1;
-  const H2 = 96, ih2 = H2 - 26;
+  const H2 = 110, ih2 = H2 - 26;
+  // as wide as the days it shows (a week at most at full size), not a strip across the whole card
+  const CW = Math.min(W, padL + padR + Math.max(n, 7) * slot);
   const every = labelEvery(slot);
   const empty = fams.length === 0;
   return (
@@ -42,27 +44,31 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
       {empty ? <Empty>No usage in this period.</Empty> : (
         <>
           <div className="sub verdict">{mixVerdict(r)}</div>
-          <div className="mixbar" role="img" aria-label={`Usage by model: ${fams.map(f => `${FAMILY_LABEL[f]} ${pctShare(r.total[f])}`).join(', ')}`}>
-            {fams.map(f => <i key={f} data-family={f} style={{ flexGrow: r.total[f] / total, background: FAMILY_COLOR[f] }} title={`${FAMILY_LABEL[f]} ${pctShare(r.total[f])}`} />)}
+          <div className="mmgrid">
+            <section className="ablock mm-mix" aria-label="Models">
+              <div className="ablock-h"><h4 className="subq">Models</h4><span className="sub">share of the period's usage</span></div>
+              <div className="mixbar" role="img" aria-label={`Usage by model: ${fams.map(f => `${FAMILY_LABEL[f]} ${pctShare(r.total[f])}`).join(', ')}`}>
+                {fams.map(f => <i key={f} data-family={f} style={{ flexGrow: r.total[f] / total, background: FAMILY_COLOR[f] }} title={`${FAMILY_LABEL[f]} ${pctShare(r.total[f])}`} />)}
+              </div>
+              <ul className="mmlegend" aria-label="Model families">{fams.map(f => <li key={f}><i style={{ background: FAMILY_COLOR[f] }} /><span>{FAMILY_LABEL[f]}</span><b className="mono">{pctShare(r.total[f])}</b></li>)}</ul>
+            </section>
+            <section className="ablock opuswork" aria-label="Opus work, by agent">
+              <div className="ablock-h"><h4 className="subq">Opus work, by agent</h4><span className="sub">who used Opus</span><span className="sub unit">% of usage</span></div>
+              {!work.length ? <div className="sub">No Opus usage in this period.</div> : work.slice(0, 8).map(w => <div key={w.type} className={`abar${w.light ? ' light' : ''}`}>
+                <span className="t" title={w.type}><span className="tn">{workName(w.type)}</span>{w.light && <em className="cheaper" title="This agent only searches and reads (no edits, no decisions). Haiku usually does that as well as Opus, for a fraction of your limit — set it as the agent's model.">→ Haiku would do</em>}</span>
+                <div className="b"><div className="fopus" style={{ width: `${(w.share / workMax) * 100}%` }} /></div>
+                <span className="v mono">{pctShare(w.share)} · {w.runs} {w.type === 'main' ? (w.runs === 1 ? 'session' : 'sessions') : (w.runs === 1 ? 'run' : 'runs')}</span>
+              </div>)}
+            </section>
           </div>
-          <div className="legend" aria-label="Model families">{fams.map(f => <span key={f}><i style={{ background: FAMILY_COLOR[f] }} />{FAMILY_LABEL[f]} {pctShare(r.total[f])}</span>)}</div>
-          {work.length > 0 && <div className="opuswork">
-            <h4 className="subq">Opus work, by agent <span className="sub">share of the period's usage</span></h4>
-            {work.slice(0, 8).map(w => <div key={w.type} className={`abar${w.light ? ' light' : ''}`}>
-              <span className="t" title={w.type}><span className="tn">{workName(w.type)}</span>{w.light && <em className="cheaper" title="This agent only searches and reads (no edits, no decisions). Haiku usually does that as well as Opus, for a fraction of your limit — set it as the agent's model.">→ Haiku would do</em>}</span>
-              <div className="b"><div className="fopus" style={{ width: `${(w.share / workMax) * 100}%` }} /></div>
-              <span className="v mono">{pctShare(w.share)} · {w.runs} {w.type === 'main' ? (w.runs === 1 ? 'session' : 'sessions') : (w.runs === 1 ? 'run' : 'runs')}</span>
-            </div>)}
-          </div>}
-          <div ref={ref} className="achart">
-            <h4 className="subq">Weekly limit burned per day</h4>
+          <div ref={ref} className="ablock achart" role="region" aria-label="Weekly limit burned per day">
+            <div className="ablock-h"><h4 className="subq">Weekly limit burned per day</h4><span className="sub">from your limit readings</span><span className="sub unit">% of limit</span></div>
             {r.beforeHistory && <p className="burnnote sub">+{pctPts(r.beforeHistory.pct)} of this week was used before limit history began ({when(r.beforeHistory.since)}) — it cannot be placed on a day.</p>}
             {!r.burnKnown ? <div className="sub">No weekly limit readings in this period (they start when the statusline helper is installed).</div> : (
               <div ref={tipsBot.box} className="tipbox burnchart" onKeyDown={tipsBot.onKeyDown}>
-                <svg width={W} height={H2} viewBox={`0 0 ${W} ${H2}`} className="uchart" role="group" aria-labelledby="mb-t" aria-describedby="mb-d">
-                  <title id="mb-t">Weekly limit % burned per day</title>
+                <svg width={CW} height={H2} viewBox={`0 0 ${CW} ${H2}`} className="uchart" role="img" aria-label="Weekly limit % burned per day" aria-describedby="mb-d">
                   <desc id="mb-d">Percentage points of the weekly limit used each day, from the first day with a limit reading.</desc>
-                  {burnT.map(t => { const yy = 4 + ih2 - (t / burnMax) * ih2; return <g key={t}><line x1={padL} x2={W - padR} y1={yy} y2={yy} className="grid" /><text x={padL - 6} y={yy + 4} textAnchor="end">{t}%</text></g>; })}
+                  {burnT.map(t => { const yy = 4 + ih2 - (t / burnMax) * ih2; return <g key={t}><line x1={padL} x2={CW - padR} y1={yy} y2={yy} className="grid" /><text x={padL - 6} y={yy + 4} textAnchor="end">{t}%</text></g>; })}
                   {burnDays.map((d, i) => {
                     const h = ((d.burnPct ?? 0) / burnMax) * ih2;
                     return <g key={d.day}>

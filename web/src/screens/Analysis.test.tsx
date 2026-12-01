@@ -57,7 +57,8 @@ describe('Analysis tab', () => {
     ]);
     for (const c of container.querySelectorAll('.acard')) expect(c.querySelector('.how')?.textContent?.length).toBeGreaterThan(20);
     // every chart is an accessible group with a title and a description
-    for (const svg of container.querySelectorAll('svg.uchart')) { expect(svg.querySelector('title')).not.toBeNull(); expect(svg.querySelector('desc')).not.toBeNull(); }
+    // (an aria-label names it as well as a <title>, without the browser's own tooltip over the whole chart)
+    for (const svg of container.querySelectorAll('svg.uchart')) { expect(svg.querySelector('title') ?? svg.getAttribute('aria-label')).toBeTruthy(); expect(svg.querySelector('desc')).not.toBeNull(); }
     expect(container.textContent).not.toContain('$');
   });
 
@@ -118,6 +119,15 @@ describe('Analysis tab', () => {
     await waitFor(() => expect(container.querySelectorAll('[data-chart=week] .split').length).toBe(3));
     const heads = [...container.querySelectorAll('[data-chart=week] .split .split-h')].map(h => h.textContent);
     expect(heads).toEqual(['By projectwhich folder the work ran in% of limit', 'By modelwhich model did it% of limit', 'Top sessionswhich conversations% of limit']);
+  });
+  it('the model card is three framed blocks, each saying what it shows', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await waitFor(() => expect(container.querySelectorAll('[data-chart=models] .ablock').length).toBe(3));
+    const heads = [...container.querySelectorAll('[data-chart=models] .ablock .ablock-h')].map(h => h.textContent);
+    expect(heads).toEqual(["Modelsshare of the period's usage", 'Opus work, by agentwho used Opus% of usage', 'Weekly limit burned per dayfrom your limit readings% of limit']);
+    // no native tooltip over the whole burn chart (the bars have their own)
+    expect(container.querySelector('[data-chart=models] .burnchart svg title')).toBeNull();
+    expect(container.querySelector('[data-chart=models] .burnchart svg')!.getAttribute('aria-label')).toMatch(/Weekly limit % burned per day/);
   });
   it('the burn chart starts at the first day with a limit reading', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);

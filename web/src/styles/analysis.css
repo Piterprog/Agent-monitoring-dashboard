@@ -173,7 +173,7 @@
 .acard[data-chart=ccstats] .ccs-cal svg{display:block;margin-inline:auto}
 /* model mix: one bar for the period, then Opus work by agent */
 .mixbar{display:flex;gap:2px;height:14px;border-radius:999px;overflow:hidden;margin:8px 0 6px;background:var(--panel2)}.mixbar i{display:block;min-width:3px}
-.opuswork{margin:10px 0 14px}.opuswork .fopus{height:100%;border-radius:3px;background:var(--m-opus)}
+.opuswork{margin:0}.opuswork .fopus{height:100%;border-radius:3px;background:var(--m-opus)}
 .opuswork .abar.light .fopus{background:repeating-linear-gradient(135deg,var(--m-opus) 0 6px,color-mix(in srgb,var(--m-opus) 55%,transparent) 6px 10px)}
 .cheaper{flex:none;margin-left:0;padding:1px 7px;line-height:15px;border-radius:999px;font-style:normal;font-size:var(--fs-2xs);font-weight:600;color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);white-space:nowrap}
 .wbars .wbar{fill:color-mix(in srgb,var(--run) 45%,var(--panel2))}.wbars .wbar.now{fill:var(--run)}
@@ -186,8 +186,15 @@
 .opuswork .abar .t{display:flex;align-items:center;gap:8px;overflow:visible;min-width:0}
 .opuswork .abar .t .tn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 /* the week split: three blocks, each a framed panel with its own header (what it splits · the unit) */
-.splits .split{box-sizing:border-box;padding:12px 18px 10px 16px;border:1px solid var(--line2);border-radius:12px;background:color-mix(in srgb,var(--panel2) 55%,transparent);min-width:0}
-.split-h{display:flex;align-items:baseline;gap:8px;padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--line2)}
-.split-h .subq{margin:0}.split-h .sub{font-size:var(--fs-xs)}.split-h .unit{margin-left:auto;white-space:nowrap}
+.splits .split,.ablock{box-sizing:border-box;padding:12px 18px 10px 16px;border:1px solid var(--line2);border-radius:12px;background:color-mix(in srgb,var(--panel2) 55%,transparent);min-width:0}
+.split-h,.ablock-h{display:flex;align-items:baseline;gap:8px;padding-bottom:8px;margin-bottom:6px;border-bottom:1px solid var(--line2)}
+.split-h .subq,.ablock-h .subq{margin:0}.split-h .sub,.ablock-h .sub{font-size:var(--fs-xs)}.split-h .unit,.ablock-h .unit{margin-left:auto;white-space:nowrap}
 .splits .split .abar{grid-template-columns:minmax(90px,42%) minmax(0,1fr) 56px;column-gap:12px;margin:6px 0}
 .splits .split .abar .v{text-align:right;padding-right:2px}
+/* the model card: Models | Opus work by agent, then the burn chart, each a framed block */
+.mmgrid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,2.2fr);gap:14px;align-items:stretch;margin:10px 0 14px}
+@media (max-width:1100px){.mmgrid{grid-template-columns:1fr}}
+.mm-mix .mixbar{margin:4px 0 12px}
+.mmlegend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-sm)}
+.mmlegend li{display:grid;grid-template-columns:10px 1fr auto;align-items:center;gap:8px}.mmlegend i{width:10px;height:10px;border-radius:3px}.mmlegend b{font-weight:500;color:var(--soft)}
+.ablock.achart .burnchart{margin-top:4px}
