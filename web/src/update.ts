@@ -62,3 +62,29 @@ export function updateOutcome(startedAt: number | null, lastRun: UpdateStatus['l
     ? { ok: true, text: `Agent Monitor updated to v${lastRun.version}` }
     : { ok: false, text: `The update did not finish: ${lastRun.message}` };
 }
+
+/**
+ * While an update this page started runs: helper/update.sh's step (GET /api/update → lastRun) and its console
+ * (GET /api/update/log), every second. A server that does not answer is being rebuilt and restarted.
+ * Polling stops once the run started at or after `startedAt` is over. null = no update started here.
+ */
+export function useUpdateProgress(api: { updateStatus: () => Promise<UpdateStatus>; updateLog: () => Promise<{ lines: string[] }> }, startedAt: number | null) {
+  const [p, setP] = useState<{ lastRun: NonNullable<UpdateStatus['lastRun']> | null; log: string[]; offline: boolean } | null>(null);
+  useEffect(() => {
+    if (startedAt === null) { setP(null); return; }
+    let stop = false;
+    setP(cur => cur ?? { lastRun: null, log: [], offline: false });
+    const tick = async () => {
+      try {
+        const [s, l] = await Promise.all([api.updateStatus(), api.updateLog()]);
+        if (stop) return;
+        const run = s.lastRun && s.lastRun.at >= startedAt ? s.lastRun : null;
+        setP({ lastRun: run, log: l.lines, offline: false });
+        if (run && run.state !== 'running') { stop = true; clearInterval(t); }
+      } catch { if (!stop) setP(cur => ({ lastRun: cur?.lastRun ?? null, log: cur?.log ?? [], offline: true })); }
+    };
+    const t = setInterval(() => { void tick(); }, 1000);
+    return () => { stop = true; clearInterval(t); };
+  }, [api, startedAt]);
+  return p;
+}

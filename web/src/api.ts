@@ -35,6 +35,7 @@ export const api = {
   },
   updateStatus: () => j<UpdateStatus>('/api/update'),
   checkUpdate: () => j<UpdateStatus>('/api/update/check', { method: 'POST' }),
+  updateLog: () => j<{ lines: string[] }>('/api/update/log'),
   /** "Update now": resolves when the bridge started helper/update.sh, rejects with the reason it cannot */
   runUpdate: async (): Promise<void> => {
     const r = await fetch('/api/update/run', { method: 'POST' });

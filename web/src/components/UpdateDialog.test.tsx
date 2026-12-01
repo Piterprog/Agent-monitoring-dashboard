@@ -27,15 +27,17 @@ describe('UpdateDialog', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
   });
-  it('Update now runs the update and says the dashboard restarts; the command stays as a fallback', async () => {
+  it('Update now starts the update and shows the progress section; the command stays as a fallback', async () => {
     let finish!: () => void;
     const onUpdateNow = vi.fn(() => new Promise<void>(r => { finish = r; }));
     render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} />);
     fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
     expect(onUpdateNow).toHaveBeenCalled();
+    // at once: the progress section takes the button's place
+    expect(screen.getByRole('progressbar')).toBeInTheDocument();
+    expect(screen.getByText('Starting…')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
     finish();
-    expect(await screen.findByText(/Updating… Agent Monitor rebuilds and restarts/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Updating/ })).toBeDisabled();
     expect([...document.querySelectorAll('code')].map(c => c.textContent)).toContain(status.command);
   });
   it('a refused update says why, and Update now can be tried again', async () => {
@@ -44,6 +46,31 @@ describe('UpdateDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
     expect(await screen.findByText(/you are on branch feat\/x/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Update now' })).not.toBeDisabled();
+  });
+  const run = (over: Record<string, unknown>) => ({ state: 'running' as const, at: 2, message: 'Building and restarting', version: '0.1.2', step: 3, total: 4, ...over });
+  it('while it installs: a progress bar by step, the step name and the console output', () => {
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} progress={{ lastRun: run({}), log: ['▸ Checking', '▸ Downloading the new version', 'Building image…'], offline: false }} />);
+    const bar = screen.getByRole('progressbar');
+    expect(bar.getAttribute('aria-valuenow')).toBe('3');
+    expect(bar.getAttribute('aria-valuemax')).toBe('4');
+    expect(screen.getByText('Building and restarting')).toBeInTheDocument();
+    expect(screen.getByLabelText('Update console').textContent).toContain('Building image…');
+    expect(screen.queryByRole('button', { name: 'Update now' })).toBeNull();
+  });
+  it('while the dashboard restarts it says so instead of an error', () => {
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} progress={{ lastRun: run({}), log: [], offline: true }} />);
+    expect(screen.getByText(/Restarting the dashboard/)).toBeInTheDocument();
+  });
+  it('done: Installed with the version and a Reload button; a failure keeps the reason and the console', () => {
+    const onReload = vi.fn();
+    const { unmount } = render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} onReload={onReload} progress={{ lastRun: run({ state: 'ok', step: 4, message: 'Installed', version: '0.2.0' }), log: ['✓ Installed v0.2.0'], offline: false }} />);
+    expect(screen.getByText(/Installed v0\.2\.0/, { selector: '.upd-done' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(onReload).toHaveBeenCalled();
+    unmount();
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} progress={{ lastRun: run({ state: 'failed', step: 2, message: 'git pull failed - run it in a terminal to see why' }), log: ['✗ git pull failed'], offline: false }} />);
+    expect(screen.getByText(/git pull failed - run it in a terminal/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Update console').textContent).toContain('✗ git pull failed');
   });
 });
 

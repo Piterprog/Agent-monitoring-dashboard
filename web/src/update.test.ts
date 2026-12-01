@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
 import type { UpdateStatus } from '@av/shared';
-import { cleanNotes, showUpdateButton, skippedVersion, skipVersion, updateOutcome } from './update';
+import { cleanNotes, showUpdateButton, skippedVersion, skipVersion, updateOutcome, useUpdateProgress } from './update';
 
 const st = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({ installed: '0.1.2', enabled: true, checkedAt: 1, error: null, available: true, command: 'git pull && sh start.sh',
   latest: { version: '0.2.0', notes: '* x', url: 'https://github.com/x/releases/tag/v0.2.0', publishedAt: '2026-12-02T10:00:00Z' }, ...over });
@@ -48,7 +49,7 @@ describe('cleanNotes: release-please notes read cleanly in the dialog', () => {
 });
 
 describe('updateOutcome: what to tell after Update now, once the dashboard is back', () => {
-  const run = (state: 'running' | 'ok' | 'failed', at: number) => ({ state, at, message: state === 'failed' ? 'git pull failed' : 'Updated', version: '0.2.0' });
+  const run = (state: 'running' | 'ok' | 'failed', at: number) => ({ state, at, message: state === 'failed' ? 'git pull failed' : 'Updated', version: '0.2.0', step: 4, total: 4 });
   it('nothing unless this browser started an update', () => { expect(updateOutcome(null, run('ok', 10))).toBeNull(); });
   it('nothing while it runs, or from an older run', () => {
     expect(updateOutcome(5, run('running', 10))).toBeNull();
@@ -58,5 +59,35 @@ describe('updateOutcome: what to tell after Update now, once the dashboard is ba
   it('the result of the run this browser started', () => {
     expect(updateOutcome(5, run('ok', 10))).toEqual({ ok: true, text: 'Agent Monitor updated to v0.2.0' });
     expect(updateOutcome(5, run('failed', 10))).toEqual({ ok: false, text: 'The update did not finish: git pull failed' });
+  });
+});
+
+describe('useUpdateProgress: the live state of an update started here', () => {
+  it('polls the status and the console; an unreachable server reads as restarting; stops when the run is over', async () => {
+    vi.useFakeTimers();
+    let down = false, state: 'running' | 'ok' = 'running';
+    const api = {
+      updateStatus: vi.fn(async () => { if (down) throw new Error('fetch failed'); return { lastRun: { state, at: 10, message: 'Building and restarting', version: '0.2.0', step: 3, total: 4 } } as never; }),
+      updateLog: vi.fn(async () => ({ lines: ['▸ Checking', 'built'] })),
+    };
+    const { result } = renderHook(() => useUpdateProgress(api, 5));
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(result.current).toMatchObject({ offline: false, log: ['▸ Checking', 'built'], lastRun: { step: 3 } });
+    down = true;
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(result.current?.offline).toBe(true);
+    down = false; state = 'ok';
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(result.current).toMatchObject({ offline: false, lastRun: { state: 'ok' } });
+    const calls = api.updateStatus.mock.calls.length;
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(api.updateStatus.mock.calls.length).toBe(calls);
+    vi.useRealTimers();
+  });
+  it('does nothing while no update was started', () => {
+    const api = { updateStatus: vi.fn(), updateLog: vi.fn() };
+    const { result } = renderHook(() => useUpdateProgress(api as never, null));
+    expect(result.current).toBeNull();
+    expect(api.updateStatus).not.toHaveBeenCalled();
   });
 });

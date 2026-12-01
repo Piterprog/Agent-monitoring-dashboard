@@ -26,7 +26,7 @@ import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
 import { UpdateDialog } from './components/UpdateDialog';
-import { clearUpdateStarted, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, useUpdate } from './update';
+import { clearUpdateStarted, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, useUpdate, useUpdateProgress } from './update';
 
 export function applyTheme(t: 'light' | 'dim') {
   const el = document.documentElement;
@@ -67,7 +67,10 @@ export default function App() {
   const checkOn = !!settings?.checkUpdates;
   // after "Update now": once the restarted dashboard reports how update.sh ended, say so once
   const [updNote, setUpdNote] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => { const o = updateOutcome(updateStartedAt(), upd.status?.lastRun ?? null); if (o) { setUpdNote(o); clearUpdateStarted(); } }, [upd.status]);
+  const [updStarted, setUpdStarted] = useState<number | null>(() => updateStartedAt());
+  const progress = useUpdateProgress(api, updStarted);
+  // the dialog shows the result itself; the corner note is for a page that was reloaded or had the dialog closed
+  useEffect(() => { if (showUpdate) return; const o = updateOutcome(updateStartedAt(), upd.status?.lastRun ?? null); if (o) { setUpdNote(o); clearUpdateStarted(); } }, [upd.status, showUpdate]);
   // while an update runs the server restarts: ask often so the result shows soon after
   useEffect(() => { if (updateStartedAt() === null) return; const t = setInterval(upd.refresh, 5000); return () => clearInterval(t); }, [upd.refresh, upd.status]);
   // the server checks when the switch turns on: ask again shortly after
@@ -237,7 +240,8 @@ export default function App() {
       {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} focus={settingsFocus} onClose={() => setShowSettings(false)}
         onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={upd} />}
       {showUpdate && upd.status?.latest && <UpdateDialog status={upd.status} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(upd.status!.latest!.version); setSkipped(upd.status!.latest!.version); setShowUpdate(false); }}
-        onUpdateNow={async () => { await api.runUpdate(); markUpdateStarted(Date.now() - 2000); }} />}
+        onUpdateNow={async () => { await api.runUpdate(); const t = Date.now() - 2000; markUpdateStarted(t); setUpdStarted(t); }}
+        progress={progress} onReload={() => { clearUpdateStarted(); location.reload(); }} />}
       {updNote && <div className={`updnote ${updNote.ok ? 'ok' : 'fail'}`} role="status"><span>{updNote.text}</span><button className="limwarn-x" aria-label="Dismiss" onClick={() => setUpdNote(null)}>✕</button></div>}
     </>
   );
