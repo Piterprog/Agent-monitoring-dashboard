@@ -24,6 +24,14 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
 }) {
   useEscape(onClose);
   const [start, setStart] = useState<{ state: 'idle' | 'starting' | 'error'; error?: string }>({ state: 'idle' });
+  // focus moves into the dialog on open (Update now when offered) and back to where it was (the header button) on close
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const updateNowRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    (updateNowRef.current ?? dialogRef.current)?.focus();
+    return () => { if (prev?.isConnected) prev.focus?.(); };
+  }, []);
   const l = status.latest;
   if (!l) return null;
   const notes = cleanNotes(l.notes);
@@ -36,14 +44,14 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
   const installing = !!progress || start.state === 'starting';
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal updwin" role="dialog" aria-modal="true" aria-label={`Agent Monitor v${l.version} is available`} onClick={e => e.stopPropagation()}>
+      <div className="modal updwin" role="dialog" aria-modal="true" aria-label={`Agent Monitor v${l.version} is available`} tabIndex={-1} ref={dialogRef} onClick={e => e.stopPropagation()}>
         <div className="modal-h"><h3>Agent Monitor v{l.version} is available</h3><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
         <p className="sub">You have v{status.installed}.{l.publishedAt ? ` Released ${new Date(l.publishedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.` : ''}</p>
         {notes ? <div className="updnotes"><Md text={notes} /></div> : <p className="sub">No release notes.</p>}
         {installing
           ? <Installing run={run} log={progress?.log ?? []} offline={!!progress?.offline} onReload={onReload} />
           : onUpdateNow && <div className="updnow">
-            <button className="btn primary" onClick={() => void updateNow()}>Update now</button>
+            <button className="btn primary" ref={updateNowRef} onClick={() => void updateNow()}>Update now</button>
             {start.state === 'error' && <span className="upd-err" role="alert">{start.error}</span>}
           </div>}
         <div className="updcmd">

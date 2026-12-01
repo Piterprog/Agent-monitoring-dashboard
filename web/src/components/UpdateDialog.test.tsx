@@ -72,5 +72,24 @@ describe('UpdateDialog', () => {
     expect(screen.getByText(/git pull failed - run it in a terminal/)).toBeInTheDocument();
     expect(screen.getByLabelText('Update console').textContent).toContain('✗ git pull failed');
   });
+  it('takes keyboard focus on open: Update now when it is offered', () => {
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} />);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Update now' }));
+  });
+  it('takes keyboard focus on open: the dialog itself without Update now', () => {
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} />);
+    expect(screen.getByRole('dialog').contains(document.activeElement)).toBe(true);
+  });
+  it('gives focus back to the element that opened it on close', () => {
+    const opener = document.createElement('button');
+    opener.textContent = 'Update to v0.2.0';
+    document.body.appendChild(opener);
+    opener.focus();
+    const { unmount } = render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} />);
+    expect(document.activeElement).not.toBe(opener);
+    unmount();
+    expect(document.activeElement).toBe(opener);
+    opener.remove();
+  });
 });
 
