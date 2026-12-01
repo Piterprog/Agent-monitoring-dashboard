@@ -72,7 +72,11 @@ export interface ModelDay {
   /** weekly limit % points burned that day (from reading deltas); null when no reading covers the day */
   burnPct: number | null;
 }
-export interface ModelMixReport { days: ModelDay[]; total: Record<ModelFamily, number>; burnKnown: boolean; /** % of the week used before limit history began (not placed on any day) */ beforeHistory?: { pct: number; since: number } }
+/** Opus usage by who did it: the main conversation or a sub-agent type; `light` = read-only kinds (searching, fetching) a cheaper model usually handles */
+export interface OpusWork { type: string; share: number; runs: number; light: boolean }
+export interface ModelMixReport { days: ModelDay[]; total: Record<ModelFamily, number>; burnKnown: boolean; /** % of the week used before limit history began (not placed on any day) */ beforeHistory?: { pct: number; since: number };
+  /** Opus usage by agent type, share of the period's usage, largest first */
+  opusWork: OpusWork[] }
 
 /** 4. When I work. */
 export interface RhythmReport {

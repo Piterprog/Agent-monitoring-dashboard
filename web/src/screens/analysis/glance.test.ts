@@ -10,7 +10,7 @@ const pace = {
   },
 };
 const rhythm = { days: [{ day: '2026-11-30', activeMin: 300 }, { day: '2026-12-01', activeMin: 90 }, { day: '2026-11-29', activeMin: 0 }], prompts: [], hot: [], totalPrompts: 10 };
-const models = { days: [], total: { opus: 0.9, sonnet: 0.1, haiku: 0, fable: 0, other: 0 }, burnKnown: true };
+const models = { days: [], total: { opus: 0.9, sonnet: 0.1, haiku: 0, fable: 0, other: 0 }, burnKnown: true, opusWork: [] };
 const autonomy = { weeks: [{ week: '2026-11-23', prompts: 5, medianTools: 3, maxRun: 40 }, { week: '2026-11-30', prompts: 9, medianTools: 17, maxRun: 504 }] };
 
 describe('glance (the answers first, above the charts)', () => {

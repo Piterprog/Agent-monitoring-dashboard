@@ -171,3 +171,8 @@
 /* the period a chart follows (the Period switch at the top) */
 .aperiod{margin-left:8px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut);font-size:var(--fs-2xs);font-weight:500;vertical-align:middle;white-space:nowrap}
 .acard[data-chart=ccstats] .ccs-cal svg{display:block;margin-inline:auto}
+/* model mix: one bar for the period, then Opus work by agent */
+.mixbar{display:flex;gap:2px;height:14px;border-radius:999px;overflow:hidden;margin:8px 0 6px;background:var(--panel2)}.mixbar i{display:block;min-width:3px}
+.opuswork{margin:10px 0 14px}.opuswork .fopus{height:100%;border-radius:3px;background:var(--m-opus)}
+.opuswork .abar.light .fopus{background:repeating-linear-gradient(135deg,var(--m-opus) 0 6px,color-mix(in srgb,var(--m-opus) 55%,transparent) 6px 10px)}
+.cheaper{margin-left:8px;padding:0 6px;border-radius:999px;font-style:normal;font-size:var(--fs-2xs);font-weight:600;color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);white-space:nowrap}

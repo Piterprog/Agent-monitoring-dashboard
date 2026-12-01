@@ -165,6 +165,29 @@ describe('modelMix', () => {
     // history began mid-window: the 10% used before it is said, not lost
     expect(r.beforeHistory).toEqual({ pct: 10, since: d('2026-11-29T10:00:00Z') });
   });
+  it('Opus work by agent type, with the read-only kinds marked as ones a cheaper model could do', () => {
+    const { repo, sess } = setup();
+    sess('S1');
+    const t = NOW - 2 * 3_600_000;
+    repo.upsertAgent('S1', { id: 'e1', parentId: 'main', type: 'Explore', description: '', task: '', startedAt: t, endedAt: t + 60_000 });
+    repo.upsertAgent('S1', { id: 'e2', parentId: 'main', type: 'Explore', description: '', task: '', startedAt: t, endedAt: t + 60_000 });
+    repo.upsertAgent('S1', { id: 'g1', parentId: 'main', type: 'general-purpose', description: '', task: '', startedAt: t, endedAt: t + 60_000 });
+    repo.upsertAgent('S1', { id: 'w1', parentId: 'main', type: 'web-fetch', description: '', task: '', startedAt: t, endedAt: t + 60_000 });
+    repo.insertUsage([
+      use('S1', t, 4),                                   // the main conversation on Opus
+      use('S1', t, 2, { agentId: 'e1' }), use('S1', t, 1, { agentId: 'e2' }),
+      use('S1', t, 1, { agentId: 'g1' }),
+      use('S1', t, 1, { agentId: 'w1', model: 'claude-haiku-5-5' }), // already cheap: not Opus work
+      use('S1', t, 1, { agentId: 'w1' }),
+    ]);
+    const r = modelMix(repo, { now: NOW, days: 3, ...UTC });
+    expect(r.opusWork).toEqual([
+      { type: 'main', share: 4 / 10, runs: 1, light: false },
+      { type: 'Explore', share: 3 / 10, runs: 2, light: true },
+      { type: 'general-purpose', share: 1 / 10, runs: 1, light: false },
+      { type: 'web-fetch', share: 1 / 10, runs: 1, light: true },
+    ]);
+  });
   it('a reset starts the count again from the new window\'s reading', () => {
     const { repo, sample } = setup();
     const d = (iso: string) => Date.parse(iso);
