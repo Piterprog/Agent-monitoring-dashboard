@@ -407,11 +407,11 @@ export function outcomes(repo: Repo, o: PeriodOpts): OutcomesReport {
   const p = period(o);
   const rows = repo.raw.prepare("SELECT session_id, ts, kind, tool, target FROM events WHERE ts >= ? AND ts <= ? AND agent_id = 'main' ORDER BY session_id, ts").all(p.from, o.now) as Row[];
   const names = new Map((repo.raw.prepare('SELECT id, name FROM sessions').all() as Row[]).map(r => [String(r.id), String(r.name)]));
-  const by = new Map<string, { first: number; last: number; commits: number; prs: number; edits: number }>();
+  const by = new Map<string, { first: number; last: number; times: number[]; commits: number; prs: number; edits: number }>();
   for (const r of rows) {
     const id = String(r.session_id), ts = Number(r.ts);
-    let s = by.get(id); if (!s) by.set(id, (s = { first: ts, last: ts, commits: 0, prs: 0, edits: 0 }));
-    s.last = ts;
+    let s = by.get(id); if (!s) by.set(id, (s = { first: ts, last: ts, times: [], commits: 0, prs: 0, edits: 0 }));
+    s.last = ts; s.times.push(ts);
     if (r.kind !== 'tool_call') continue;
     if (EDIT_TOOLS.has(String(r.tool))) s.edits++;
     if (r.tool === 'Bash' && typeof r.target === 'string') { if (COMMIT.test(r.target)) s.commits++; if (PR.test(r.target)) s.prs++; }
@@ -419,10 +419,12 @@ export function outcomes(repo: Repo, o: PeriodOpts): OutcomesReport {
   const counts: OutcomesReport['counts'] = { pr: 0, commit: 0, edited: 0, explored: 0, abandoned: 0 };
   const sessions: OutcomesReport['sessions'] = [];
   for (const [id, s] of by) {
-    const ms = s.last - s.first;
-    const outcome: Outcome = s.prs ? 'pr' : s.commits ? 'commit' : s.edits ? 'edited' : ms >= 10 * MIN ? 'explored' : 'abandoned';
+    // the outcome looks at how long the session spanned; the time shown is the active time (a session left open
+    // for days would otherwise read as hundreds of hours of work)
+    const span = s.last - s.first;
+    const outcome: Outcome = s.prs ? 'pr' : s.commits ? 'commit' : s.edits ? 'edited' : span >= 10 * MIN ? 'explored' : 'abandoned';
     counts[outcome]++;
-    sessions.push({ id, name: names.get(id) ?? id.slice(0, 8), outcome, commits: s.commits, prs: s.prs, edits: s.edits, durationMs: ms });
+    sessions.push({ id, name: names.get(id) ?? id.slice(0, 8), outcome, commits: s.commits, prs: s.prs, edits: s.edits, durationMs: activeMs(s.times) });
   }
   sessions.sort((a, b) => b.durationMs - a.durationMs);
   return { counts, sessions: sessions.slice(0, 200) };

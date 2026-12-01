@@ -31,7 +31,7 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
           <h4 className="subq">Shipped</h4>
           <ul className="oships">{r.sessions.filter(s => s.outcome === 'pr' || s.outcome === 'commit').slice(0, 6).map(s => <li key={s.id}>
             {onOpenSession ? <button type="button" className="linkbtn" onClick={() => onOpenSession(s.id)}>{s.name}</button> : <span>{s.name}</span>}
-            <span className="sub mono">{s.prs ? `${s.prs} PR · ` : ''}{s.commits} commit{s.commits === 1 ? '' : 's'} · {dur(s.durationMs)}</span></li>)}</ul>
+            <span className="sub mono">{s.prs ? `${s.prs} PR · ` : ''}{s.commits} commit{s.commits === 1 ? '' : 's'} · {dur(s.durationMs)} active</span></li>)}</ul>
         </>}
       </>}
     </ChartCard>

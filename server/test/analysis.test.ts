@@ -286,6 +286,19 @@ describe('outcomes and friction', () => {
     expect(r.counts).toEqual({ pr: 1, commit: 1, edited: 1, explored: 1, abandoned: 1 });
     expect(r.sessions.find(s => s.id === 'P')).toMatchObject({ outcome: 'pr', commits: 1, edits: 1 });
   });
+  it('a shipped session shows its active time, not how long it stayed open', async () => {
+    const { outcomes } = await import('../src/api/analysis.js');
+    const { repo, sess } = setup();
+    sess('L');
+    const t = NOW - 3 * 24 * H, t2 = NOW - H;
+    repo.insertEvents([
+      prompt('L', t), ev('L', t + 3 * MIN, { tool: 'Edit', target: '/w/a.ts' }), ev('L', t + 6 * MIN, { target: 'ls' }), ev('L', t + 9 * MIN, { target: 'git commit -qm a' }),
+      // two days later, a few more minutes in the same (still open) session
+      prompt('L', t2), ev('L', t2 + 4 * MIN, { target: 'git commit -qm b' }),
+    ]);
+    const r = outcomes(repo, { now: NOW, days: 7, ...UTC });
+    expect(r.sessions.find(s => s.id === 'L')).toMatchObject({ outcome: 'commit', commits: 2, durationMs: 13 * MIN });
+  });
   it('friction: failed tool calls by tool, denied permissions, interrupts', async () => {
     const { friction } = await import('../src/api/analysis.js');
     const { repo, sess } = setup();
