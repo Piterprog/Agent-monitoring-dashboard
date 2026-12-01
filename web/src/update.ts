@@ -48,3 +48,17 @@ export function cleanNotes(md: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
+
+/** "Update now" started in this browser (sessionStorage survives the reload after the restart) */
+const STARTED_KEY = 'av-update-started';
+export function markUpdateStarted(at: number): void { try { sessionStorage.setItem(STARTED_KEY, String(at)); } catch { /* ignore */ } }
+export function updateStartedAt(): number | null { try { const v = Number(sessionStorage.getItem(STARTED_KEY)); return v > 0 ? v : null; } catch { return null; } }
+export function clearUpdateStarted(): void { try { sessionStorage.removeItem(STARTED_KEY); } catch { /* ignore */ } }
+
+/** once the dashboard is back: how the update this browser started ended (null = nothing to tell yet) */
+export function updateOutcome(startedAt: number | null, lastRun: UpdateStatus['lastRun']): { ok: boolean; text: string } | null {
+  if (startedAt === null || !lastRun || lastRun.at < startedAt || lastRun.state === 'running') return null;
+  return lastRun.state === 'ok'
+    ? { ok: true, text: `Agent Monitor updated to v${lastRun.version}` }
+    : { ok: false, text: `The update did not finish: ${lastRun.message}` };
+}

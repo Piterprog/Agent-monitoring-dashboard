@@ -35,6 +35,11 @@ export const api = {
   },
   updateStatus: () => j<UpdateStatus>('/api/update'),
   checkUpdate: () => j<UpdateStatus>('/api/update/check', { method: 'POST' }),
+  /** "Update now": resolves when the bridge started helper/update.sh, rejects with the reason it cannot */
+  runUpdate: async (): Promise<void> => {
+    const r = await fetch('/api/update/run', { method: 'POST' });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
   get: <T,>(url: string) => j<T>(url),
 };
 export type Api = typeof api;

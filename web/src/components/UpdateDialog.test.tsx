@@ -27,4 +27,23 @@ describe('UpdateDialog', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalled();
   });
+  it('Update now runs the update and says the dashboard restarts; the command stays as a fallback', async () => {
+    let finish!: () => void;
+    const onUpdateNow = vi.fn(() => new Promise<void>(r => { finish = r; }));
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    expect(onUpdateNow).toHaveBeenCalled();
+    finish();
+    expect(await screen.findByText(/Updating… Agent Monitor rebuilds and restarts/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Updating/ })).toBeDisabled();
+    expect([...document.querySelectorAll('code')].map(c => c.textContent)).toContain(status.command);
+  });
+  it('a refused update says why, and Update now can be tried again', async () => {
+    const onUpdateNow = vi.fn().mockRejectedValue(new Error('you are on branch feat/x - switch to main first'));
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    expect(await screen.findByText(/you are on branch feat\/x/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Update now' })).not.toBeDisabled();
+  });
 });
+

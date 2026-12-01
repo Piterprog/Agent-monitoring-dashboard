@@ -1145,3 +1145,9 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .aboutver{display:flex;align-items:baseline;gap:12px;margin:2px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line2)}.aboutver b{font-size:var(--fs-lg)}.aboutver a{font-size:var(--fs-sm)}
 .aboutact{display:flex;align-items:center;gap:12px;margin-top:10px}.aboutact .sub{margin:0}
 .upd-avail{color:var(--brand);font-weight:600;margin-top:10px}
+.updnow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.updnow .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--onbrand);font-weight:600}
+.updnow .btn.primary:hover:not(:disabled){filter:brightness(1.06)}
+.upd-err{color:var(--err);font-size:var(--fs-sm);font-weight:500}
+.updnote{position:fixed;left:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 14px;border-radius:10px;font-size:var(--fs-sm);background:var(--panel);border:1px solid var(--line);box-shadow:0 6px 24px var(--shadow)}
+.updnote.ok{box-shadow:inset 3px 0 0 var(--ok),0 6px 24px var(--shadow)}.updnote.fail{box-shadow:inset 3px 0 0 var(--err),0 6px 24px var(--shadow)}

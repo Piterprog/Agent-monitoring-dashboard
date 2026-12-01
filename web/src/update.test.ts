@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { UpdateStatus } from '@av/shared';
-import { cleanNotes, showUpdateButton, skippedVersion, skipVersion } from './update';
+import { cleanNotes, showUpdateButton, skippedVersion, skipVersion, updateOutcome } from './update';
 
 const st = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({ installed: '0.1.2', enabled: true, checkedAt: 1, error: null, available: true, command: 'git pull && sh start.sh',
   latest: { version: '0.2.0', notes: '* x', url: 'https://github.com/x/releases/tag/v0.2.0', publishedAt: '2026-12-02T10:00:00Z' }, ...over });
@@ -44,5 +44,19 @@ describe('cleanNotes: release-please notes read cleanly in the dialog', () => {
   it('keeps the text of any other link and leaves plain notes alone', () => {
     expect(cleanNotes('* see [the docs](https://x.y/z) now')).toBe('* see the docs now');
     expect(cleanNotes('* plain')).toBe('* plain');
+  });
+});
+
+describe('updateOutcome: what to tell after Update now, once the dashboard is back', () => {
+  const run = (state: 'running' | 'ok' | 'failed', at: number) => ({ state, at, message: state === 'failed' ? 'git pull failed' : 'Updated', version: '0.2.0' });
+  it('nothing unless this browser started an update', () => { expect(updateOutcome(null, run('ok', 10))).toBeNull(); });
+  it('nothing while it runs, or from an older run', () => {
+    expect(updateOutcome(5, run('running', 10))).toBeNull();
+    expect(updateOutcome(50, run('ok', 10))).toBeNull();
+    expect(updateOutcome(5, null)).toBeNull();
+  });
+  it('the result of the run this browser started', () => {
+    expect(updateOutcome(5, run('ok', 10))).toEqual({ ok: true, text: 'Agent Monitor updated to v0.2.0' });
+    expect(updateOutcome(5, run('failed', 10))).toEqual({ ok: false, text: 'The update did not finish: git pull failed' });
   });
 });
