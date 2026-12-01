@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HOME = os.homedir();
 const DIR = path.join(HOME, '.agents-view');
@@ -57,7 +57,29 @@ export function claudeArgs(b) {
     '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 }
 
-export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE } = {}) {
+/** this checkout: the bridge runs from <repo>/helper */
+const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** "Update now": why it cannot run here, or null. update.sh checks the same again before it touches anything. */
+export function updateBlocker(repo) {
+  const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
+  const b = git('rev-parse', '--abbrev-ref', 'HEAD');
+  if (b.status !== 0) return 'this folder is not a git checkout';
+  const branch = b.stdout.trim();
+  if (branch !== 'main') return `you are on branch ${branch} - switch to main first`;
+  if (git('status', '--porcelain', '--untracked-files=no').stdout.trim()) return 'you have local changes - commit or stash them first';
+  if (!fs.existsSync(path.join(repo, 'helper', 'update.sh'))) return 'helper/update.sh is missing';
+  return null;
+}
+
+/** run helper/update.sh on its own: it restarts this bridge (start.sh), so it must not be our child */
+function spawnUpdate(repo) {
+  fs.mkdirSync(DIR, { recursive: true });
+  const log = fs.openSync(path.join(DIR, 'update.log'), 'a');
+  spawn('sh', [path.join(repo, 'helper', 'update.sh')], { cwd: repo, detached: true, stdio: ['ignore', log, log] }).unref();
+}
+
+export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo = REPO, startUpdate = spawnUpdate } = {}) {
   const runs = new Map();
   const authed = req => {
     const h = req.headers.authorization ?? '';
@@ -103,6 +125,13 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE } = {
       const response = b.allow ? { behavior: 'allow', updatedInput: q.input ?? {} } : { behavior: 'deny', message: 'Denied by the user in Agent Monitor' };
       r.p.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: b.requestId, response } }) + '\n');
       return send(res, 200, { ok: true });
+    }
+    // "Update now" in the dashboard: only this fixed script, only on a clean main, never while a chat runs
+    if (req.method === 'POST' && req.url === '/update') {
+      const why = runs.size ? 'a chat is running - wait for it to finish' : updateBlocker(repo);
+      if (why) return send(res, 409, { error: why });
+      try { startUpdate(repo); } catch (e) { return send(res, 500, { error: `could not start the update: ${e.message}` }); }
+      return send(res, 202, { started: true });
     }
     if (req.method !== 'POST' || req.url !== '/chat') return send(res, 404, { error: 'not found' });
     const err = validate(b, claudeDir);
