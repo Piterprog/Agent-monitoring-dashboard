@@ -196,11 +196,11 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
         <div className="card plancard" style={{ gridColumn: 'span 12' }}>{perToken ? <h4>Plan <small>no plan limits — every token is billed</small></h4> : <h4>Plan &amp; limits <small>shared across Claude Desktop, claude.ai and Claude Code</small></h4>}
           <div className={`plangrid${withPlanner ? ' two' : ''}`}>
           <div className="pl-main">
-          {plan.label && <div className="planrow"><span className="pl-n">★ {plan.label}{perToken ? ' · billed per token' : plan.priceText ? ` · ${plan.priceText}` : ''}</span>{onSettings && <button className="linkbtn" onClick={onSettings}>change</button>}</div>}
+          {plan.label && <div className="planrow"><span className="pl-n">★ {plan.label}{perToken ? ' · billed per token' : plan.priceText ? ` · ${plan.priceText}` : ''}</span>{onSettings && <button className="planchg" onClick={onSettings} title="Pick your plan in Settings">Change plan</button>}</div>}
           {(() => { const v = perToken || !showCost ? null : valueLine(r.totals.d30.costUsd, plan.price, Math.min(30, retentionDays), plan.perSeat); return v ? <div className="sub valueline">{v}</div> : null; })()}
           {!perToken && limitLines(limits, Date.now()).filter(w => !hidden.has(w.key) && !isDismissed(w.key)).map(w => (
-            <div key={w.key} className={`limwarn ${w.kind}`} role="status"><span>{warningText(w, Date.now()).title}</span>
-              <button className="x" aria-label="Hide until the reset" title="Hide until the reset" onClick={() => { dismiss(w.key); setHidden(h => new Set(h).add(w.key)); }}>✕</button></div>))}
+            <div key={w.key} className={`limwarn ${w.kind}`} role="status"><span className="limwarn-i" aria-hidden="true">{w.kind === 'p80' ? '◔' : '⚠'}</span><span className="limwarn-t">{warningText(w, Date.now()).title}</span>
+              <button className="limwarn-x" aria-label="Hide until the reset" title="Hide until the reset" onClick={() => { dismiss(w.key); setHidden(h => new Set(h).add(w.key)); }}>✕</button></div>))}
           {perToken ? null : limits?.fiveHour || limits?.sevenDay ? <>
               {/* the rows Claude Code's /usage shows, with its names; the window's $ (the % tooltip) only when $ is shown */}
               {limitRows(limits).map(row => <LimitsBar key={row.key} label={row.title} info={row.key === 'fiveHour' ? SESSION_INFO : undefined} window={row.window} forecast={row.forecast} lengthMs={row.lengthMs} week={row.week}

@@ -821,7 +821,18 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 .limbar{margin:8px 0 10px}.limbar .lb-top{display:flex;justify-content:space-between;align-items:baseline;font-size:var(--fs-sm)}.limbar .lb-l{font-weight:500}.limbar .lb-pct{font-weight:600;font-variant-numeric:tabular-nums}.limbar .lb-sub{font-size:var(--fs-xs);line-height:var(--lh-ui);color:var(--mut);margin-top:4px;font-variant-numeric:tabular-nums}
 .limbar .lbar{margin-top:4px}.limbar.warn .lbar>div{background:var(--wait)}.limbar.hot .lbar>div{background:var(--err)}.lb-fc.bad{color:var(--err);font-weight:600}.lb-fc.note{color:var(--wait)}
 .valueline{margin:2px 0 8px}.limhint{margin:6px 0 10px;display:flex;flex-direction:column;gap:6px}
-.limwarn{display:flex;align-items:center;gap:8px;justify-content:space-between;margin:4px 0 8px;padding:6px 10px;border-radius:8px;font-size:var(--fs-sm);font-weight:600;background:color-mix(in srgb,var(--wait) 14%,transparent);color:var(--wait)}.limwarn.p95,.limwarn.early{background:color-mix(in srgb,var(--err) 14%,transparent);color:var(--err)}
+/* limit warning: a tinted note with an accent bar and icon in the warning colour; the text stays readable */
+.limwarn{--lw:var(--wait);display:flex;align-items:center;gap:10px;margin:4px 0 10px;padding:8px 8px 8px 12px;border-radius:10px;font-size:var(--fs-sm);font-weight:500;line-height:var(--lh-ui);color:var(--txt);background:color-mix(in srgb,var(--lw) 9%,var(--panel));border:1px solid color-mix(in srgb,var(--lw) 28%,transparent);box-shadow:inset 3px 0 0 var(--lw)}
+.limwarn.p95,.limwarn.early{--lw:var(--err)}
+.limwarn-i{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:13px;line-height:1;color:var(--lw);background:color-mix(in srgb,var(--lw) 16%,transparent)}
+.limwarn-t{flex:1;min-width:0}
+.limwarn-x{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:none;color:var(--mut);font-size:12px;line-height:1;cursor:pointer;transition:background-color .15s,color .15s}
+.limwarn-x:hover{background:color-mix(in srgb,var(--lw) 14%,transparent);color:var(--txt)}
+.limwarn-x:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+/* "Change plan": a quiet chip next to the plan name, not a browser link */
+.planchg{align-self:center;padding:2px 9px;border:1px solid var(--line);border-radius:999px;background:none;color:var(--mut);font:inherit;font-size:var(--fs-xs);font-weight:500;line-height:1.6;cursor:pointer;transition:border-color .15s,color .15s,background-color .15s}
+.planchg:hover{color:var(--txt);border-color:color-mix(in srgb,var(--brand) 50%,var(--line));background:color-mix(in srgb,var(--brand) 7%,transparent)}
+.planchg:focus-visible{outline:2px solid var(--run);outline-offset:1px}
 .limchip.off{color:var(--run);border-style:dashed}
 .hb.stacked{grid-template-columns:1fr 72px;row-gap:4px;margin:8px 0}.hb.stacked .t{grid-column:1 / -1;white-space:normal}.hb.stacked .t .tn{white-space:normal;overflow:visible;line-height:var(--lh-ui)}
 /* the plan-limits figure in the header reads like the other header numbers */
