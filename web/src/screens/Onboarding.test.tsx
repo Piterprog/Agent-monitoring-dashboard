@@ -23,13 +23,13 @@ describe('Onboarding', () => {
     fireEvent.click(screen.getByRole('button', { name: /let's go/i }));
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(api.setProfile).toHaveBeenCalledWith('Alex');
-    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 7, plan: 'team', planPriceUsd: 200, planConfirmed: true });
+    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 7, plan: 'team', planPriceUsd: 200, planConfirmed: true, checkUpdates: false });
   });
   it('Skip on the plan step keeps the detected plan and does not ask again', async () => {
     const { onDone, api } = await start();
     fireEvent.click(await screen.findByRole('button', { name: /skip/i }));
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 7, planConfirmed: true });
+    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 7, planConfirmed: true, checkUpdates: false });
   });
   it('the plan detected after the form opened is the one saved (never "API key" by accident)', async () => {
     const onDone = vi.fn();
@@ -55,7 +55,7 @@ describe('Onboarding', () => {
     expect(await screen.findByLabelText('Seat price per month (USD)')).toHaveValue(200);
     fireEvent.click(screen.getByRole('button', { name: /let's go/i }));
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
-    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 30, plan: 'team', planPriceUsd: 200, planConfirmed: true });
+    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 30, plan: 'team', planPriceUsd: 200, planConfirmed: true, checkUpdates: false });
   });
   it('a failed save is shown and can be retried (no silent dead end)', async () => {
     const onDone = vi.fn();
@@ -117,4 +117,26 @@ describe('Onboarding promise', () => {
     expect(src).toContain('Usage &amp; limits');
     expect(src).not.toContain('Cost &amp; limits');
   });
+
+  it('the name step offers the update check, off by default, and saves the choice', async () => {
+    const api = { setProfile: vi.fn().mockResolvedValue({ name: 'Alex', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };
+    render(<Onboarding api={api} onDone={() => {}} detected="team" />);
+    fireEvent.click(screen.getByText('PRESS START'));
+    fireEvent.change(screen.getByLabelText('What should I call you?'), { target: { value: 'Alex' } });
+    const box = screen.getByRole('checkbox', { name: /Check GitHub for new versions/ });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/one request a day to GitHub/)).toBeInTheDocument();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByText(/^Next/));
+    fireEvent.click(screen.getByRole('button', { name: /let's go/i }));
+    await vi.waitFor(() => expect(api.updateSettings).toHaveBeenCalled());
+    expect(api.updateSettings.mock.calls[0][0]).toMatchObject({ checkUpdates: true });
+  });
+  it('a replayed intro starts with the update check as it is now', () => {
+    const api = { setProfile: vi.fn(), updateSettings: vi.fn() };
+    render(<Onboarding api={api as never} onDone={() => {}} onCancel={() => {}} detected="team" initial={{ name: 'Alex', retentionDays: 30, plan: { plan: 'team', priceUsd: 200 }, checkUpdates: true }} />);
+    fireEvent.click(screen.getByText('PRESS START'));
+    expect(screen.getByRole('checkbox', { name: /Check GitHub for new versions/ })).toBeChecked();
+  });
 });
+

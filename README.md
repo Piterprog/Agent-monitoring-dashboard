@@ -12,7 +12,8 @@ sub-agents each one starts, what each of them is doing right now, which session 
 cost and plan limits — on a screen you can leave open on a second monitor. You can also send a message to a
 session from the dashboard.
 
-Everything runs on your computer, in Docker, on **http://localhost:7420**. Nothing is sent anywhere.
+Everything runs on your computer, in Docker, on **http://localhost:7420**. Nothing is sent anywhere — unless you turn on
+the optional update check.
 
 ![Agents: four sessions working, each with its sub-agents as tiles](docs/screenshots/agents.jpg)
 
@@ -234,6 +235,11 @@ pattern — shortened), the start of your prompts (200 chars), sub-agent tasks, 
 token usage and cost. Before anything is stored, secrets are **redacted**: `Authorization` / `Cookie` / API-key
 headers, passwords in URLs and command lines, `KEY=` / `TOKEN=` / `SECRET=` / `PASSWORD=` values, known token
 formats (`sk-…`, `ghp_…`, `xox…-`, `AKIA…`) and long random strings. URL query strings are dropped.
+
+**Optional, off by default — the update check.** Settings → About (or the first-start screen) can turn on a check for
+new Agent Monitor releases: one request a day to `api.github.com` for the latest release, with a generic user agent and
+nothing about you or your sessions. When a newer version exists, an **Update** button in the header shows its notes and
+the command that updates this install (`git pull && sh start.sh`). Settings → About always shows the installed version.
 
 **Local only:** the port is published on `127.0.0.1` only. The server also rejects requests whose `Host` or
 `Origin` is not local (protection against DNS rebinding and cross-site requests). Settings → **Open it by name**

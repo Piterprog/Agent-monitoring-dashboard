@@ -519,6 +519,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .onb-ret button.rec::after{content:"★";position:absolute;top:6px;right:8px;font-size:var(--fs-2xs);color:var(--brand)}
 .onb-note{font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-text);margin-top:4px}
 .onb-note code{font-family:var(--mono);font-size:var(--fs-2xs)}
+.onb-chk{display:flex;align-items:flex-start;gap:8px;margin-top:6px;font-size:var(--fs-sm);cursor:pointer}.onb-chk input{margin-top:3px;accent-color:var(--brand)}.onb-chk small{display:block;color:var(--mut);font-size:var(--fs-xs)}
 .onb-go{margin-top:6px;padding:13px;border:0;border-radius:11px;background:var(--brand);color:var(--onbrand);font:600 var(--fs-lg) var(--sans);cursor:pointer;transition:filter .2s,transform .1s,opacity .2s}
 .onb-go span{display:inline-block;transition:transform .2s}.onb-go:hover:not(:disabled) span{transform:translateX(4px)}
 .onb-go:hover:not(:disabled){filter:brightness(1.08)}.onb-go:active:not(:disabled){transform:translateY(1px)}

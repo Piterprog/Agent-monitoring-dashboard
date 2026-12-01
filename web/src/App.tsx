@@ -196,7 +196,7 @@ export default function App() {
   if (profile === undefined || !settings) return <div className="view-empty">Loading…</div>;
   // no subscription: $ is real spend — never assumed while the account is unknown
   const perToken = planDisplay(settings, detected).perToken;
-  if (intro) return <Onboarding api={api} detected={detected} onCancel={closeIntro} initial={profile ? { name: profile.name, retentionDays: settings.retentionDays, plan: { plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd } } : undefined} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); closeIntro(); }} />;
+  if (intro) return <Onboarding api={api} detected={detected} onCancel={closeIntro} initial={profile ? { name: profile.name, retentionDays: settings.retentionDays, plan: { plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd }, checkUpdates: settings.checkUpdates } : undefined} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); closeIntro(); }} />;
   if (!profile) return <Onboarding api={api} detected={detected} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); }} />;
 
   const needsYou = () => attnOpen ? void window.dispatchEvent(new Event('av:attn-close')) : setAttnOpen(o => {

@@ -48,7 +48,7 @@ function SpawnField() {
 }
 
 /** Replaying the intro: start from what is saved, so finishing it never resets history kept (deleting history) or the plan. */
-export interface OnboardingInitial { name: string; retentionDays: Retention; plan: PlanValue }
+export interface OnboardingInitial { name: string; retentionDays: Retention; plan: PlanValue; checkUpdates?: boolean }
 
 export function Onboarding({ api, onDone, onCancel, detected = null, initial }: { api: Pick<Api, 'setProfile' | 'updateSettings'>; onDone: (name: string) => void; onCancel?: () => void; detected?: PlanId | null; initial?: OnboardingInitial }) {
   const [step, setStep] = useState<'start' | 'name' | 'plan' | 'launch'>('start');
@@ -59,6 +59,8 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
   useEffect(() => { if (!touched && detected) setPlanRaw(p => ({ ...p, plan: detected })); }, [detected, touched]);
   const [name, setName] = useState(initial?.name ?? '');
   const [ret, setRet] = useState<Retention>(initial?.retentionDays ?? 14);
+  // the opt-in GitHub release check: off unless the user ticks it (a replay starts from the current choice)
+  const [checkUpd, setCheckUpd] = useState(initial?.checkUpdates ?? false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -83,7 +85,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
     try {
       await api.setProfile(name.trim());
       // Skip keeps the detected plan; either way the plan question is answered
-      await api.updateSettings(choose ? { retentionDays: ret, plan: plan.plan, planPriceUsd: plan.priceUsd, planConfirmed: true } : { retentionDays: ret, planConfirmed: true });
+      await api.updateSettings(choose ? { retentionDays: ret, plan: plan.plan, planPriceUsd: plan.priceUsd, planConfirmed: true, checkUpdates: checkUpd } : { retentionDays: ret, planConfirmed: true, checkUpdates: checkUpd });
       setStep('launch');
       setTimeout(() => onDone(name.trim()), 900);
     } catch (e) {
@@ -124,6 +126,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
               </button>
             ))}
           </div>
+          <label className="onb-chk"><input type="checkbox" checked={checkUpd} onChange={e => setCheckUpd(e.target.checked)} /><span>Check GitHub for new versions <small>one request a day to GitHub, nothing about you — off unless you tick it</small></span></label>
           <div className="onb-note">🔒 Runs only on this computer. Reads <code>~/.claude</code> read-only. Change anything later in ⚙ Settings.</div>
           <button type="submit" className="onb-go" disabled={!name.trim() || busy}>Next <span>▸</span></button>
           {onCancel && <button type="button" className="linkbtn" onClick={onCancel} style={{ alignSelf: 'center' }}>back to the dashboard</button>}
