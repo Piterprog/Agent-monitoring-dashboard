@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CcStats, StatsPeriod, AutonomyReport, DelegationReport, FrictionReport, LimitPaceReport, ModelMixReport, OutcomesReport, RhythmReport, WeekSplitReport } from '@av/shared';
-import { Seg } from './analysis/kit';
+import { Seg, PeriodContext } from './analysis/kit';
 import { PaceCard } from './analysis/Pace';
 import { WeekSplitCard } from './analysis/WeekSplit';
 import { ModelMixCard } from './analysis/ModelMix';
@@ -72,9 +72,10 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession }: Pro
       <div className="hf">
         <div className="ptitle" style={{ marginRight: 'auto' }}><h2>Analysis</h2>
           <div className="psub">How your plan's limits get used — live from Claude Code's own limit readings.</div></div>
-        <div className="period"><span className="sub">Period (charts 2–6)</span><Seg label="Period" value={days} options={opts} onChange={setDays} /></div>
+        <div className="period" title="The charts marked “Last N days” follow this. The limit charts use your plan's own windows; Your Claude Code stats has its own switch."><span className="sub">Period</span><Seg label="Period" value={days} options={opts} onChange={setDays} /></div>
       </div>
       <Glance tiles={glance({ pace: pace.data, rhythm: rhythm.data, models: models.data, autonomy: autonomy.data, now })} />
+      <PeriodContext.Provider value={days}>
       <div className="ugrid agrid">
         <PaceCard r={pace.data} now={now} onSettings={onSettings} />
         <WeekSplitCard r={split.data} pick={week} onPick={setWeek} onOpenSession={onOpenSession} />
@@ -86,6 +87,7 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession }: Pro
         <FrictionCard r={fric.data} busy={fric.busy} />
         <StatsCard r={ccs.data?.stats ?? null} period={statsPeriod} onPeriod={setStatsPeriod} today={today} busy={ccs.busy} />
       </div>
+      </PeriodContext.Provider>
     </>
   );
 }

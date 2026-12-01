@@ -83,6 +83,16 @@ describe('Analysis tab', () => {
     render(<Analysis load={loader(FULL)} retentionDays={30} />);
     expect(await screen.findByText(/Each bar: % of your weekly limit · 42% used in all/)).toBeInTheDocument();
   });
+  it('each chart that follows the period says which one; the limit charts and the /stats card do not', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Each bar: % of your weekly limit/);
+    const chip = (id: string) => container.querySelector(`[data-chart="${id}"] .aperiod`)?.textContent ?? null;
+    for (const id of ['models', 'rhythm', 'autonomy', 'delegation', 'outcomes', 'friction']) expect(chip(id)).toBe('Last 30 days');
+    for (const id of ['pace', 'week', 'ccstats']) expect(chip(id)).toBeNull();
+    expect(container.textContent).not.toMatch(/charts 2–6/);
+    fireEvent.click(screen.getByRole('radio', { name: '7d' }));
+    await waitFor(() => expect(chip('rhythm')).toBe('Last 7 days'));
+  });
   it('a tooltip with the exact value on hover and on keyboard focus', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await screen.findByText(/Estimated split of the 42% used/);

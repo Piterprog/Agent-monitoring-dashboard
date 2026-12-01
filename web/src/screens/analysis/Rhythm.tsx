@@ -80,7 +80,7 @@ function HourGrid({ r }: { r: RhythmReport }) {
 
 export function RhythmCard({ r, busy }: { r: RhythmReport | null; busy?: boolean }) {
   return (
-    <ChartCard id="rhythm" busy={busy} question="What does my rhythm look like?"
+    <ChartCard id="rhythm" periodBound busy={busy} question="What does my rhythm look like?"
       how="Left: minutes with any agent or human activity per local day (gaps over 5 minutes count as idle; sessions running at once count once). Right: your prompts by weekday and hour; ▲ = an hour in which a plan limit reached 95%.">
       {!r ? <Empty>Loading…</Empty> : !r.days.some(d => d.activeMin > 0) && !r.totalPrompts ? <Empty>No activity in this period.</Empty> : (
         <div className="rhythm"><Calendar days={r.days} /><HourGrid r={r} /></div>

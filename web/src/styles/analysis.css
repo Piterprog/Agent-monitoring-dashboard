@@ -167,3 +167,6 @@
 .oships li>.sub{white-space:nowrap;flex:none}
 /* the /stats calendar fits its card, so it never scrolls — and its tooltips are not clipped by a scroll box */
 .ccs-cal.tipbox{overflow:visible}
+
+/* the period a chart follows (the Period switch at the top) */
+.aperiod{margin-left:8px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--mut);font-size:var(--fs-2xs);font-weight:500;vertical-align:middle;white-space:nowrap}

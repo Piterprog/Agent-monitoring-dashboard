@@ -16,7 +16,7 @@ export function mixVerdict(r: ModelMixReport): string {
 export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boolean }) {
   const [ref, W] = useWidth(300, 900);
   const tipsTop = useTips(), tipsBot = useTips();
-  if (!r) return <ChartCard id="models" question="Am I spending Opus on work a cheaper model could do?" how="…"><Empty>Loading…</Empty></ChartCard>;
+  if (!r) return <ChartCard id="models" periodBound question="Am I spending Opus on work a cheaper model could do?" how="…"><Empty>Loading…</Empty></ChartCard>;
   const fams = MODEL_FAMILIES.filter(f => r.total[f] > 0);
   const n = r.days.length, padL = 40, padR = 8;
   const iw = W - padL - padR, slot = iw / Math.max(1, n), bw = Math.max(2, Math.min(24, slot - 4));
@@ -31,7 +31,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
   const every = Math.max(1, Math.ceil(46 / slot));
   const empty = fams.length === 0;
   return (
-    <ChartCard id="models" busy={busy} question="Am I spending Opus on work a cheaper model could do?"
+    <ChartCard id="models" periodBound busy={busy} question="Am I spending Opus on work a cheaper model could do?"
       how="Top: each day's share of the period's usage (weighted by API prices), stacked by model family. Bottom: weekly-limit % burned that day, from the rise between limit readings.">
       {empty ? <Empty>No usage in this period.</Empty> : (
         <>

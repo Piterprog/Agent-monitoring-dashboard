@@ -16,7 +16,7 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
   const total = r ? Object.values(r.counts).reduce((a, b) => a + b, 0) : 0;
   const shipped = r ? r.counts.pr + r.counts.commit : 0;
   return (
-    <ChartCard id="outcomes" span={6} busy={busy} question="Where did my sessions get to?"
+    <ChartCard id="outcomes" periodBound span={6} busy={busy} question="Where did my sessions get to?"
       how="Each session of the period, by how far it got: a pull request (gh pr create) or a commit (git commit) in its commands, file edits without a commit, reading only, or abandoned (under 10 minutes and nothing changed).">
       {!r ? <Empty>Loading…</Empty> : !total ? <Empty>No sessions in this period.</Empty> : <>
         <p className="verdict"><b>Shipped {shipped} of {total}</b> <span className="sub">sessions ended in a commit or a pull request</span></p>
@@ -42,7 +42,7 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
 export function FrictionCard({ r, busy }: { r: FrictionReport | null; busy?: boolean }) {
   const max = Math.max(1, ...(r?.errorsByTool ?? []).map(t => t.errors));
   return (
-    <ChartCard id="friction" span={6} busy={busy} question="Where does time go to problems?"
+    <ChartCard id="friction" periodBound span={6} busy={busy} question="Where does time go to problems?"
       how="Tool calls that failed (the command or tool returned an error), by tool, out of all its calls; permissions you denied; and calls you interrupted (Esc), counted apart.">
       {!r ? <Empty>Loading…</Empty> : <>
         <p className="verdict"><b>{r.denied} denied</b> <span className="sub">permission prompts</span> · <b>{r.interrupted} interrupted</b> <span className="sub">by you</span></p>

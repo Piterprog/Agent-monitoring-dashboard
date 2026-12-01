@@ -42,7 +42,7 @@ const num = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
 export function AutonomyCard({ r, busy, span = 6 }: { r: AutonomyReport | null; busy?: boolean; span?: number }) {
   const active = r?.weeks.filter(w => w.prompts > 0) ?? [];
   return (
-    <ChartCard id="autonomy" span={span} busy={busy} question="Am I delegating more, or babysitting?"
+    <ChartCard id="autonomy" periodBound span={span} busy={busy} question="Am I delegating more, or babysitting?"
       how="Per week: the median number of tool calls each of your prompts led to, and the longest run of tool calls with no human turn in between. Sub-agents' calls count toward the prompt that started them; only your own prompts are human turns.">
       {!r ? <Empty>Loading…</Empty> : !active.length ? <Empty>No prompts in this period.</Empty> : (
         <>
