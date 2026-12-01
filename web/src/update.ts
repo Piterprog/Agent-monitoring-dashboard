@@ -31,3 +31,20 @@ export function useUpdate(api: Pick<Api, 'updateStatus' | 'checkUpdate'>) {
   return { status, checkNow, refresh };
 }
 export type UpdateHandle = { status: UpdateStatus | null; checkNow: () => Promise<void> };
+
+/**
+ * Release notes as release-please writes them, made readable in the dialog (our Markdown has no links):
+ * no version heading (the dialog title has it), no commit-hash links, other links keep their text,
+ * and nothing after a `---` line (the "Run this version" footer — the dialog shows its own command).
+ */
+export function cleanNotes(md: string): string {
+  const cut = md.split(/\r?\n/);
+  const end = cut.findIndex(l => l.trim() === '---');
+  return (end >= 0 ? cut.slice(0, end) : cut)
+    .filter(l => !/^#{1,3}\s*\[?v?\d+\.\d+\.\d+\]?(\(.*?\))?(\s*\(\d{4}-\d{2}-\d{2}\))?\s*$/.test(l.trim()))
+    .join('\n')
+    .replace(/\s*\(\[[0-9a-f]{7,40}\]\([^)]*\)\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}

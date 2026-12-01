@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import type { UpdateStatus } from '@av/shared';
-import { showUpdateButton, skippedVersion, skipVersion } from './update';
+import { cleanNotes, showUpdateButton, skippedVersion, skipVersion } from './update';
 
 const st = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({ installed: '0.1.2', enabled: true, checkedAt: 1, error: null, available: true, command: 'git pull && sh start.sh',
   latest: { version: '0.2.0', notes: '* x', url: 'https://github.com/x/releases/tag/v0.2.0', publishedAt: '2026-12-02T10:00:00Z' }, ...over });
@@ -22,5 +22,27 @@ describe('Later is remembered per browser', () => {
     expect(skippedVersion()).toBeNull();
     skipVersion('0.2.0');
     expect(skippedVersion()).toBe('0.2.0');
+  });
+});
+
+describe('cleanNotes: release-please notes read cleanly in the dialog', () => {
+  const raw = `## [0.1.2](https://github.com/o/r/compare/v0.1.1...v0.1.2) (2026-12-01)
+
+
+### Fixed
+
+* limit warnings look right ([#18](https://github.com/o/r/issues/18)) ([1523689](https://github.com/o/r/commit/15236890fd8a))
+* the side panel's resize no longer gets stuck ([#17](https://github.com/o/r/issues/17)) ([f87cd7d](https://github.com/o/r/commit/f87cd7d54c90))
+
+---
+**Run this version:** in \`docker-compose.yml\` use \`image: ghcr.io/x:0.1.2\` instead of \`build: .\`, then \`docker compose up -d\`
+— or \`git checkout v0.1.2 && sh start.sh\`.
+`;
+  it('drops the version heading, the PR / commit links and the run-this-version footer; keeps the sections and items', () => {
+    expect(cleanNotes(raw)).toBe('### Fixed\n\n* limit warnings look right (#18)\n* the side panel\'s resize no longer gets stuck (#17)');
+  });
+  it('keeps the text of any other link and leaves plain notes alone', () => {
+    expect(cleanNotes('* see [the docs](https://x.y/z) now')).toBe('* see the docs now');
+    expect(cleanNotes('* plain')).toBe('* plain');
   });
 });

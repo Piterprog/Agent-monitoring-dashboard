@@ -1139,8 +1139,8 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .updbtn:focus-visible{outline:2px solid var(--run);outline-offset:2px}
 .updwin{width:min(620px,calc(100vw - 32px));display:flex;flex-direction:column;gap:12px}
 .updnotes{max-height:min(42vh,360px);overflow:auto;padding:10px 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel2)}
-.updcmd{display:flex;flex-direction:column;gap:6px}.updcmd .row2{display:flex;gap:8px;align-items:center}
-.updcmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;font-family:var(--mono);font-size:var(--fs-xs);padding:7px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
+.updcmd{display:flex;flex-direction:column;gap:6px}.updcmd .row2{display:flex;gap:8px;align-items:flex-start}
+.updcmd code{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--mono);font-size:var(--fs-xs);padding:7px 10px;border-radius:8px;background:var(--panel2);border:1px solid var(--line)}
 .updact{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .aboutver{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}.aboutver b{font-size:var(--fs-lg)}
 .upd-avail{color:var(--brand);font-weight:600}
