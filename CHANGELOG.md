@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.1.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.1.0...v0.1.1) (2026-12-01)
+
+
+### Fixed
+
+* Extensions no longer waits seconds for the toolkit scan ([#9](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/9)) ([9175117](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/917511725fd61b93860a174c1d9c6c8c0fbeb8b8))
+
 ## [0.1.0] — first public release
 
 ### Added
