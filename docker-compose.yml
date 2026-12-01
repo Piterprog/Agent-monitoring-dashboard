@@ -1,0 +1,41 @@
+services:
+  agents-view:
+    build: .
+    image: agents-view:local
+    container_name: agents-view
+    # published on localhost only — never exposed to the network
+    ports: ["127.0.0.1:${AV_PORT:-7420}:7420"]   # sh start.sh --port N (kept in .env)
+    # lets the container reach the chat helper on the host (needed on Linux; harmless on macOS)
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    volumes:
+      # Claude Code data, read-only (honours CLAUDE_CONFIG_DIR)
+      - type: bind
+        source: ${CLAUDE_CONFIG_DIR:-${HOME}/.claude}
+        target: /claude
+        read_only: true
+        bind: { create_host_path: false }
+      # plan tier, model prices, MCP names (read-only; only a few fields are used).
+      # Single-file mount: Claude Code replaces this file atomically, so changes show after `docker compose restart`.
+      - type: bind
+        source: ${HOME}/.claude.json
+        target: /claude-json/claude.json
+        read_only: true
+        bind: { create_host_path: false }
+      # optional subscription limits written by the statusline helper (start.sh creates the folder)
+      - type: bind
+        source: ${HOME}/.agents-view
+        target: /limits
+        read_only: true
+        bind: { create_host_path: false }
+      # this app's small database (profile, settings, up to 30 days of history)
+      - agents-view-data:/data
+    environment:
+      AV_DATA_LABEL: "Docker volume agents-view-data (inside the container: /data)"
+      AV_CLAUDE_LABEL: "${CLAUDE_CONFIG_DIR:-~/.claude} (read-only)"
+      # chat helper on your Mac (helper/bridge.sh); its token is read from ~/.agents-view (read-only mount)
+      AV_BRIDGE_URL: "http://host.docker.internal:7421"
+      # this project's folder on the Mac, so the dashboard can show commands with their full path
+      AV_HOST_REPO: "${PWD}"
+    restart: unless-stopped
+volumes:
+  agents-view-data: {}

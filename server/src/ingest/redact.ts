@@ -1,0 +1,49 @@
+const MASK = '[REDACTED]';
+
+/** "gke_acme-prod_me-west1_acme-prod-cluster": lowercase words (with short numbers) joined by - or _ — a name, not a secret */
+function readableName(m: string): boolean {
+  const segs = m.split(/[-_]/);
+  return segs.length >= 3 && segs.every(x => /^[a-z]{2,}\d{0,3}$|^\d{1,4}$|^[a-z]\d{0,3}$/.test(x));
+}
+
+// Order matters: specific token shapes first, then key=value forms, then generic long secrets.
+const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
+  [/(Authorization\s*:\s*)[^"'\n]+/gi, `$1${MASK}`],
+  [/((?:Cookie|Set-Cookie|X-Api-Key|Api-Key|Proxy-Authorization)\s*:\s*)[^"'\n]+/gi, `$1${MASK}`],
+  // credentials embedded in any URL: scheme://user:pass@host
+  [/([a-z][a-z0-9+.-]*:\/\/[^\s:/@"']+):[^\s@"'/]+@/gi, `$1:${MASK}@`],
+  // curl -u / --user user:pass (keeps the user name, masks the password)
+  [/((?:^|\s)(?:-u|--user)\s+["']?[^\s:"']*:)[^\s"']+/g, `$1${MASK}`],
+  // mysql-style -pPASSWORD (attached value)
+  [/((?:^|\s)-p)(?=[^\s-])\S+/g, `$1${MASK}`],
+  [/\b(?:sk-ant-|sk-)[A-Za-z0-9_-]{8,}/g, MASK],
+  [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, MASK],
+  [/\bxox[abpr]-[A-Za-z0-9-]+/g, MASK],
+  [/\bAKIA[0-9A-Z]{16}\b/g, MASK],
+  [/\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*)=("[^"]*"|'[^']*'|\S+)/g, `$1=${MASK}`],
+  [/\b([a-z0-9_-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|auth))(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&"']+)/gi, `$1$2${MASK}`],
+  // long opaque tokens: no '/', must mix letters and digits (so paths and kebab-case names survive)
+  [/(?<![\w/.-])[A-Za-z0-9+_-]{40,}={0,2}(?![\w/.-])/g, (m: string) => (/[0-9]/.test(m) && /[A-Za-z]/.test(m) && !readableName(m) ? MASK : m)],
+];
+
+export function redact(s: string): string {
+  let out = s;
+  for (const [re, rep] of RULES) out = out.replace(re, rep as string);
+  // collapse a mask swallowed by another mask (e.g. "NAME=[REDACTED]" re-matched)
+  return out.replace(/\[REDACTED\](?:\[REDACTED\])+/g, MASK);
+}
+
+export function redactUrl(u: string): string {
+  try {
+    const url = new URL(u);
+    url.username = '';
+    url.password = '';
+    return redact(`${url.origin}${url.pathname}`);
+  } catch {
+    return redact(u);
+  }
+}
+
+export function truncate(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max) + '…' : s;
+}

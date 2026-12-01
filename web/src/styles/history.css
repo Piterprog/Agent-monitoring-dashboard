@@ -1,0 +1,67 @@
+/* History tab and the session replay. Loaded after styles.css. */
+
+/* sortable column headers: the whole label is the button, same look as a plain header */
+.htbl th.sortable{padding:0}
+.htbl th.sortable button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:3px;width:100%;padding:8px 10px;cursor:pointer;
+  font:inherit;letter-spacing:inherit;text-transform:inherit;color:inherit}
+.htbl th.sortable.num button{justify-content:flex-end}
+.htbl th.sortable button:hover,.htbl th.sortable button.on{color:var(--txt)}
+.htbl th.sortable button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:4px}
+.htbl th.sortable .sortarr{display:inline-block;width:10px;font-size:var(--fs-2xs)}
+.htbl td.sname{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+
+/* summary line: the cost of removed sessions reconciles it with Usage */
+#vH .hsummary .hremoved{cursor:help;border-bottom:1px dotted var(--line)}
+
+/* replay: older events on demand, and a session that is gone */
+.hsess .hmore{display:flex;justify-content:center;padding:8px 0 6px}
+.hsess .hmore .sub{align-self:center}
+.hsess .lh .hcount{margin-left:8px}
+/* the time column widens when rows carry a date (events from before today) */
+.hsess .lb.dated .ll{grid-template-columns:112px 190px 230px 1fr!important}
+.hsess .ptitle h2 .forkbadge{font-size:var(--fs-2xs);vertical-align:middle;margin-left:6px}
+
+/* replay toolbar: narrow by kind, search the session, jump to a day */
+.hsess .hrbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 16px 8px}
+.hsess .hrbar .seg button{font-size:var(--fs-xs);padding:4px 10px}
+.hsess .hrbar input{width:240px;max-width:100%}
+.hsess .hrbar select{max-width:170px}
+/* names in any script: a right-to-left name keeps its own order and does not drag the badges after it */
+.htbl td bdi,.hsess .ptitle h2 bdi{unicode-bidi:isolate}
+
+/* a conversation's dashboard chat branches: the chip opens the list under the name */
+.htbl .hbrchip{cursor:pointer;background:none;font:600 var(--fs-2xs) var(--mono);line-height:inherit}
+.htbl .hbranches{margin-top:4px;font-size:var(--fs-2xs);color:var(--soft);white-space:normal;display:flex;flex-direction:column;gap:2px}
+.hsess .ptitle h2 .brchip{font-size:var(--fs-2xs);vertical-align:middle;margin-left:6px}
+
+/* type scale on History: shared badges never drop below 11px here */
+.htbl .forkbadge{font-size:var(--fs-2xs)}
+#vH .src{font-size:var(--fs-2xs)}
+.hsess .ll .jchat{font-size:var(--fs-2xs)}
+/* replay: the activity card's header is a heading, its count muted beside it */
+.hsess .card>.lh{display:flex;align-items:baseline;gap:8px;padding:12px 16px}
+.hsess .card>.lh b{font-size:var(--fs-md);font-weight:600}
+.hsess .card>.lh .hcount{margin:0}
+.hsess .ll:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
+
+/* History top: the page header (title + Export CSV), the filter row on its own line, then a plain summary line */
+#vH>.hf{flex-wrap:nowrap;justify-content:space-between;align-items:flex-end;gap:16px;margin:0 0 16px;padding-bottom:14px}
+#vH>.hf .hexport{flex:none}
+#vH .hfilt{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px}
+#vH .hfilt select,#vH .hfilt input[type=search]{background:var(--panel);border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 10px;font:inherit;font-size:var(--fs-sm);line-height:var(--lh-tight);height:32px;box-sizing:border-box}
+#vH .hfilt select{max-width:220px}
+#vH .hfilt input[type=search]{flex:1 1 220px;min-width:180px}
+#vH .hfilt input[type=search]::placeholder{color:var(--dim)}
+#vH .hfilt :is(select,input):focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+#vH .hfilt .seg button{font-size:var(--fs-sm)}
+#vH .htiny{display:flex;align-items:center;gap:7px;font-size:var(--fs-sm);color:var(--soft);cursor:pointer;white-space:nowrap;user-select:none}
+#vH .htiny input{margin:0;accent-color:var(--brand)}
+#vH .hsummary{margin:10px 0 18px;font-size:var(--fs-sm);line-height:var(--lh-ui);color:var(--mut);font-variant-numeric:tabular-nums;text-wrap:pretty}
+#vH .hsummary .hcost{color:var(--soft)}
+/* replay activity rows: time · agent · tool · text */
+.hsess .ll{display:grid;grid-template-columns:64px 190px 230px 1fr;gap:10px;padding:4px 8px;border-radius:5px;font-size:var(--fs-xs);line-height:var(--lh-ui);font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap;transition:background-color .6s}
+.hsess .ll:hover{background:var(--panel2)}
+.hsess .ll span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hsess .ll .ls{color:var(--mut)}.hsess .ll .la{color:var(--txt);font-weight:500}.hsess .ll .lx{color:var(--soft)}
+.hsess .ll .lt{color:var(--run2);display:flex;align-items:center;gap:5px}.hsess .ll .lt .tico{width:13px;height:13px;flex:none}
+.hsess .ll .jchat{display:block;margin-top:2px;width:max-content;font:600 var(--fs-2xs)/var(--lh-tight) var(--sans);padding:1px 4px;border-radius:3px;color:var(--run);border:1px dashed var(--run)}

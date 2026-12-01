@@ -1,0 +1,120 @@
+/* Chat windows: one per session, docked bottom-right like a messenger (newest rightmost).
+   Not modal. They sit at the bottom right, left of the side panel, and never reach the header. */
+.chatdock{--dockb:16px;position:fixed;right:16px;bottom:var(--dockb);z-index:20;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:10px;pointer-events:none;max-width:calc(100vw - 32px)}
+body.docked .chatdock{right:calc(var(--drawerw,480px) + 16px);max-width:calc(100vw - var(--drawerw,480px) - 32px)}
+.chatdock>*{pointer-events:auto}
+
+.chatwin{flex:none;display:flex;flex-direction:column;width:min(360px,calc(100vw - 32px));height:min(560px,calc(100vh - 56px - var(--dockb) - 12px));
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;transform-origin:bottom right;
+  box-shadow:0 1px 2px var(--shadow),0 22px 48px -20px var(--shadow);animation:cwin .22s cubic-bezier(.2,.8,.2,1)}
+body.docked .chatwin{width:min(360px,calc(100vw - var(--drawerw,480px) - 32px))}
+.chatwin:focus{outline:none}
+.chatwin:focus-within{border-color:color-mix(in srgb,var(--brand) 40%,var(--line))}
+.chatwin.min,body.docked .chatwin.min{width:min(240px,calc(100vw - 32px));height:auto;animation:cwmin .18s ease-out}
+@keyframes cwin{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes cwmin{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* header: who you are talking to, and what it is doing */
+.cw-h{flex:none;display:flex;align-items:flex-start;gap:8px;padding:10px 8px 10px 12px;border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
+.chatwin.min .cw-h{border-bottom:0;cursor:pointer;align-items:center;padding:8px 6px 8px 10px}
+.cw-i{color:var(--brand);opacity:1;margin-top:2px}
+.cw-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.cw-t b{font-size:var(--fs-md);font-weight:600;line-height:var(--lh-tight);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chatwin.min .cw-t b{font-size:var(--fs-sm)}
+.cw-st{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
+.cw-st .spill{white-space:nowrap;flex:none}
+.cw-meta{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut);font-size:var(--fs-xs)}
+.cw-asks{flex:none;font:600 var(--fs-2xs)/16px var(--sans);color:var(--wait)}
+.cw-b{flex:none;width:26px;height:26px;display:grid;place-items:center;border:1px solid transparent;border-radius:7px;background:none;color:var(--mut);cursor:pointer;transition:color .15s,background .15s}
+.cw-b:hover{color:var(--txt);background:var(--panel2)}
+.cw-b:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.cw-b .ti{width:14px;height:14px;opacity:1}
+/* a session that needs you, or a chat question waiting for Allow / Deny: the bar says so even when minimized */
+.chatwin.cw-attn{border-color:color-mix(in srgb,var(--wait) 55%,var(--line))}
+.chatwin.cw-attn .cw-h{background:color-mix(in srgb,var(--waitbg) 70%,var(--panel))}
+.chatwin.cw-attn .cw-i{color:var(--wait)}
+
+/* body: the conversation sits on a slightly recessed surface; the composer stays at the bottom */
+.cw-body{flex:1;min-height:0;display:flex;flex-direction:column;background:color-mix(in srgb,var(--panel2) 45%,var(--panel))}
+.cw-body[hidden]{display:none}
+.cw-body .chat,.chatpage .chat{margin:0;border:0;border-radius:0;background:none;flex:1;min-height:0;padding:12px;gap:10px}
+.cw-body .chat:has(.chat-hint) .chat-h,.chatpage .chat:has(.chat-hint) .chat-h,.cw-body .chat:has(.chat-compose.locked) .chat-h,.chatpage .chat:has(.chat-compose.locked) .chat-h{display:none}
+.cw-body .chat-h b,.chatpage .chat-h b{display:none}
+.cw-body .chat-h small,.chatpage .chat-h small{font-size:var(--fs-2xs);color:var(--dim)}
+.cw-body .chat-log{flex:1;min-height:0;max-height:none;padding:2px 2px 4px 0;gap:14px}
+.cw-body .chat-hint,.chatpage .chat-hint{font-size:var(--fs-2xs);color:var(--mut);line-height:var(--lh-ui);padding:0 4px 0 8px;border-left:2px solid var(--line);margin-bottom:-2px}
+
+/* empty state: what will happen here */
+.chat-empty{flex:1;justify-content:center;margin:0;padding:18px 8px;display:flex;flex-direction:column;gap:6px;text-align:center;color:var(--mut);font-size:var(--fs-xs);line-height:var(--lh-ui)}
+.chat-empty b{color:var(--txt);font-size:var(--fs-sm);font-weight:600}
+
+/* messages: yours are bubbles on the right; Claude's are cards on the left with a byline */
+.cw-body .turn,.chatpage .turn{display:flex;flex-direction:column;gap:6px}
+.cw-body .turn .me,.chatpage .turn .me{display:flex;flex-direction:column;gap:3px;max-width:82%;padding:8px 11px;border-radius:14px 14px 4px 14px;
+  background:color-mix(in srgb,var(--brand) 13%,var(--panel));border:1px solid color-mix(in srgb,var(--brand) 28%,var(--line))}
+.turn .me time{align-self:flex-end;font:500 var(--fs-2xs)/1 var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
+.cw-body .turn .bot,.chatpage .turn .bot{margin-top:0;max-width:94%;padding:9px 11px;border-radius:4px 14px 14px 14px;background:var(--panel);border:1px solid var(--line);gap:6px;line-height:var(--lh-text)}
+.turn .bot .by{display:flex;align-items:baseline;gap:8px}
+.turn .bot .by .via{color:var(--mut)}
+.turn .bot .by time{margin-left:auto;font:500 var(--fs-2xs)/1 var(--sans);color:var(--dim);font-variant-numeric:tabular-nums}
+.cw-body .md pre,.chatpage .md pre{background:var(--panel2);border-color:var(--line);border-radius:8px;padding:8px 10px;font-size:var(--fs-2xs)}
+.cw-body .md code,.chatpage .md code{background:var(--panel2)}
+.cw-body .turn .bot .steps summary{padding:2px 0}
+
+/* Allow / Deny: stands out without alarm — warm tint, a side rule, the command in mono */
+.cw-body .turn .bot .ask,.chatpage .turn .bot .ask{padding:7px 8px 7px 10px;border:1px solid color-mix(in srgb,var(--wait) 35%,var(--line));border-left:3px solid var(--wait);border-radius:8px;background:color-mix(in srgb,var(--waitbg) 60%,var(--panel))}
+.cw-body .turn .bot .ask .ask-c,.chatpage .turn .bot .ask .ask-c{background:var(--panel);border-color:var(--line)}
+.cw-body .turn .bot .ask .btn,.chatpage .turn .bot .ask .btn{padding:3px 10px;border-radius:6px}
+.turn .bot .ask.allowed{border-left-color:var(--live)}.turn .bot .ask.denied{border-left-color:var(--dim)}
+
+/* composer: one box — the field, then the pickers and Send */
+.chat-compose{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--panel);transition:border-color .15s,box-shadow .15s}
+.cw-body .chat-compose{margin-top:auto}
+.chat-compose:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
+.chat .chat-compose textarea{border:0;background:none;padding:2px 4px;min-height:44px;max-height:160px;resize:none;box-shadow:none}
+.chat .chat-compose textarea:focus-visible{box-shadow:none;border:0}
+.chat-compose.locked{flex-direction:row;align-items:center;gap:10px;padding:12px 14px;border-style:dashed;background:color-mix(in srgb,var(--panel2) 60%,var(--panel));cursor:default;user-select:none}
+.chat-compose.locked:focus-within{border-color:var(--line);box-shadow:none}
+.chat-wait{color:var(--mut);font-size:var(--fs-sm);line-height:var(--lh-ui)}
+.chat-compose .chat-bar{gap:6px;flex-wrap:wrap}
+.chat-sel{position:relative;display:inline-flex;min-width:0}
+.chat-sel::after{content:"";position:absolute;right:9px;top:50%;width:5px;height:5px;margin-top:-4px;border-right:1.5px solid var(--mut);border-bottom:1.5px solid var(--mut);transform:rotate(45deg);pointer-events:none}
+.chat .chat-bar .chat-sel select{appearance:none;-webkit-appearance:none;border:1px solid transparent;background:var(--panel2);border-radius:7px;padding:4px 24px 4px 9px;font:500 var(--fs-xs)/var(--lh-tight) var(--sans);color:var(--txt);cursor:pointer;max-width:150px;text-overflow:ellipsis}
+.chat .chat-bar .chat-sel select:hover{border-color:var(--line)}
+.chat .chat-bar .chat-sel select:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.chat .chat-bar .chat-sel select:disabled{opacity:.6;cursor:default}
+.chat-send{display:inline-flex;align-items:center;gap:7px;border-radius:8px}
+.chat-send kbd{font:500 var(--fs-2xs)/1 var(--sans);padding:2px 4px;border-radius:4px;background:color-mix(in srgb,currentColor 18%,transparent);opacity:.85}
+
+/* "+N chats": windows that do not fit */
+.cw-more{position:relative;flex:none}
+.cw-chip{height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:600 var(--fs-xs)/1 var(--sans);cursor:pointer;box-shadow:0 8px 20px -10px var(--shadow)}
+.cw-chip:hover{border-color:var(--brand)}
+.cw-menu{position:absolute;right:0;bottom:calc(100% + 6px);width:240px;max-height:50vh;overflow:auto;display:flex;flex-direction:column;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 18px 40px -16px var(--shadow)}
+.cw-menu button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:6px 8px;border:0;border-radius:6px;background:none;color:var(--txt);text-align:left;cursor:pointer;font:inherit}
+.cw-menu button:hover,.cw-menu button:focus-visible{background:var(--panel2);outline:none}
+.cw-menu .cw-mn{font-size:var(--fs-sm);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* the Chat button on a session card: a neutral ghost control at the end of the badge row, sized like the badges.
+   Its room is always kept (shown with opacity), so nothing shifts when it appears. */
+.node.root .rmeta{overflow:visible}
+.node.root .rmeta .rbr{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  font:600 var(--fs-2xs)/16px var(--sans);color:var(--mut);background:none;border:1px solid var(--line);border-radius:4px;cursor:pointer;opacity:0;
+  transition:opacity .15s,color .15s,border-color .15s,background .15s}
+
+/* the side panel's Chat button sits next to Open in terminal */
+
+/* #/chat/<id>: the chat on its own, in a browser window of its own */
+.chatpage{position:fixed;inset:0;display:flex;flex-direction:column;background:var(--bg);color:var(--txt)}
+.cp-h{flex:none;display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.cp-h h1{margin:0;flex:0 1 auto;min-width:0;font-size:var(--fs-lg);font-weight:600;line-height:var(--lh-tight);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-h .spill{flex:none}
+.cp-back{margin-left:auto;flex:none;font-size:var(--fs-xs)}
+.cp-conv{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px 16px}
+.cp-conv .turn .bot{max-width:92%}
+.cp-none,.cp-empty{color:var(--mut);font-size:var(--fs-sm)}
+.cp-empty{margin:auto;padding:24px;text-align:center;line-height:var(--lh-text)}
+.chatpage>.chat{flex:none;border-top:1px solid var(--line);background:var(--panel)}
+.chatpage .chat-log{max-height:40vh}
+
+@media (prefers-reduced-motion:reduce){.chatwin,.chatwin.min{animation:none}.chat-compose,.cw-b{transition:none}}

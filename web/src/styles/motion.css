@@ -1,0 +1,134 @@
+/* Motion system for the Agents tab cards.
+   Every motion answers a state change; nothing loops for decoration. Only transform / opacity move continuously
+   (the trace scroll, the head pulse, the breathing glow); one-shot animations may touch a cheap extra property
+   (the one amber ring of a new "Needs input"). */
+:root{
+  --m-fast:160ms;--m:300ms;--m-slow:600ms;
+  --m-ease:cubic-bezier(.2,.8,.2,1);--m-in:cubic-bezier(.4,0,1,1);
+  --m-tick:220ms;--m-breathe:3s;
+  /* glow strength: low on the light theme (glows read as dirt on a light panel), stronger on dim */
+  --glow-a:16%;--glow-b:28%}
+[data-theme=dim]{--glow-a:34%;--glow-b:50%}
+
+/* the state colour of a card, registered so a state change cross-fades it (border, glow, trace, pill — all at once) */
+@property --tc{syntax:'<color>';inherits:true;initial-value:#888}
+[data-state]{--tc:var(--dim)}
+[data-state=working]{--tc:var(--live)}
+[data-state=approval]{--tc:var(--wait)}
+[data-state=turn]{--tc:var(--ok)}
+[data-state=noresponse],[data-state=inactive]{--tc:var(--dim)}
+[data-state=closed]{--tc:var(--done)}
+
+/* ── live trace: the signature strip across the top ─────────────────────────────────────────── */
+.trace{position:relative;height:18px;flex:none;overflow:hidden;
+  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 22%);mask-image:linear-gradient(90deg,transparent 0,#000 22%)}
+
+
+.trace svg{color:var(--tc)}
+.trace path.area{stroke:none}
+.trace path.line{fill:none;stroke:var(--tc);stroke-width:1.5;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round;transition:opacity var(--m) var(--m-ease)}
+
+
+/* the head: where "now" is. Glows while working; amber and breathing while it waits for you; hollow when stuck */
+
+
+
+.trace.m-held path{opacity:.75}
+.trace.m-stalled path{opacity:.55}
+
+.trace.m-cool path{opacity:.85}
+.trace.m-flat path{opacity:.45}
+.trace.m-off path{opacity:.4;stroke-dasharray:1 5;stroke-width:1.5}
+
+/* ── cards: state cross-fade, one-time nudge, breathing glow, check sweep ───────────────────── */
+.m-card{transition:--tc var(--m) var(--m-ease),border-color var(--m) var(--m-ease),box-shadow var(--m) var(--m-ease),background-color var(--m) var(--m-ease),opacity var(--m) var(--m-ease),transform var(--m) var(--m-ease)}
+/* breathing glow while it waits for you (opacity of an inset glow only) */
+.m-card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--wait) 55%,transparent),inset 0 0 22px 0 color-mix(in srgb,var(--wait) var(--glow-b),transparent);transition:opacity var(--m) var(--m-ease)}
+.m-card[data-state=approval]::after{animation:m-breathe var(--m-breathe) ease-in-out infinite}
+@keyframes m-breathe{0%,100%{opacity:.35}50%{opacity:1}}
+/* entering Needs input / Approval needed: one nudge + one amber ring expanding (never repeats) */
+.m-card[data-enter=approval]{animation:m-nudge 420ms var(--m-ease) 1,m-ring 900ms ease-out 1}
+@keyframes m-nudge{0%,100%{transform:none}40%{transform:scale(1.015)}}
+@keyframes m-ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--wait) 55%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+/* entering Completed: a single light sweep across the state pill */
+.m-card .spill{position:relative;overflow:hidden}
+.m-card[data-enter=turn] .spill::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(100deg,transparent 20%,color-mix(in srgb,var(--run) 45%,transparent) 50%,transparent 80%);transform:translateX(-110%);animation:m-sweep 700ms var(--m-ease) 120ms 1 both}
+@keyframes m-sweep{to{transform:translateX(110%)}}
+/* first load only: one staggered reveal */
+.m-intro .m-card{animation:m-reveal var(--m) var(--m-ease) both;animation-delay:var(--m-delay,0ms)}
+@keyframes m-reveal{from{opacity:0}to{opacity:1}}
+
+/* ── rolling numbers: the rise flashes for a moment ─────────────────────────────────────────── */
+/* The delta takes the label's line under the number ("Tokens" → "+1.2k" → "Tokens"): inside the stats row, so a row
+   that clips (overflow:hidden) never cuts it, and it never reaches over the content above or the next stat. */
+.mnum{position:relative}
+.mdelta{position:absolute;left:0;top:100%;margin-top:1px;
+  font:600 var(--fs-2xs)/14px var(--mono);color:color-mix(in srgb,var(--live) 75%,var(--txt));white-space:nowrap;pointer-events:none;
+  animation:m-delta 1.3s var(--m-ease) both}
+@keyframes m-delta{0%{opacity:0;transform:translateY(3px)}15%{opacity:1;transform:none}70%{opacity:1}100%{opacity:0;transform:translateY(-3px)}}
+
+/* the label stays hidden for as long as a delta is on screen (deltas restart while tokens keep coming), then fades back */
+.rk span > i{transition:opacity .25s var(--m-ease)}
+.rk span:has(> .mnum > .mdelta) > i{opacity:0;animation:none}
+
+/* ── context ring ────────────────────────────────────────────────────────────────────────────── */
+.ring{position:relative;display:block;width:26px;height:26px;flex:none}
+.ring svg{display:block;width:26px;height:26px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3}
+.ring-bg{stroke:color-mix(in srgb,var(--line) 70%,transparent)}
+.ring-fg{stroke:color-mix(in srgb,var(--run) 75%,var(--txt));stroke-linecap:round;transition:stroke-dashoffset var(--m-slow) var(--m-ease),stroke var(--m) var(--m-ease)}
+.ring.hot .ring-fg,.ring.low .ring-fg{stroke:var(--wait)}
+.ring.full .ring-fg{stroke:var(--err)}
+.ring.full svg{animation:m-full 2.4s ease-in-out infinite}
+@keyframes m-full{0%,100%{opacity:1}50%{opacity:.55}}
+.ring .rc{position:absolute;inset:0;display:grid;place-items:center}
+.ring .rc::before{content:"↺";font:600 13px/1 var(--sans);color:var(--mut)}
+.ring .rc.spin{animation:m-spin var(--m-slow) var(--m-ease) 1}
+@keyframes m-spin{from{transform:rotate(-360deg)}to{transform:none}}
+
+/* ── current action ticker ──────────────────────────────────────────────────────────────────── */
+.mtk{position:relative;display:block;overflow:hidden}
+.mtk-c{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1 1 auto}
+.mtk-in{animation:m-tick-in var(--m-tick) var(--m-ease) both}
+.mtk-out{position:absolute;left:0;right:0;top:0;animation:m-tick-out var(--m-tick) var(--m-in) both}
+@keyframes m-tick-in{from{opacity:0;transform:translateY(70%)}to{opacity:1;transform:none}}
+@keyframes m-tick-out{to{opacity:0;transform:translateY(-70%)}}
+
+
+/* ── Agents tab: sub-agent cards and their connectors ─────────────────────────────────────────── */
+/* a sub-agent starts: its card grows in from .96 and fades in; its connector draws itself from the parent */
+@keyframes m-spawn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+.edgeg .edge.draw{stroke-dasharray:1;stroke-dashoffset:1;animation:m-draw 500ms var(--m-ease) both}
+@keyframes m-draw{to{stroke-dashoffset:0}}
+/* edges follow the cards' FLIP (same duration and easing) */
+.edge{transition:d var(--m) var(--m-ease),stroke var(--m),opacity .4s}
+/* a sub-agent finishes: ✓ for a moment, then the card fades and shrinks a little (its connector fades with it) */
+.node.leaving.done-exit{animation:m-done-exit 1100ms var(--m-ease) both}
+@keyframes m-done-exit{0%,55%{opacity:1;transform:none}100%{opacity:0;transform:scale(.96)}}
+.node .doneok{animation:m-spawn var(--m-fast) var(--m-ease) both}
+
+/* ── a hidden page pauses everything; reduced motion stops it (state changes are instant) ───────── */
+.m-paused *,.m-paused *::before,.m-paused *::after{animation-play-state:paused!important}
+/* …except the trace scroll: it is clock-based, so it stays in phase with the buckets (a hidden tab paints nothing anyway) */
+
+@media (prefers-reduced-motion:reduce){
+  .m-card,.m-card::after,.m-card .spill::after,.mdelta,.ring svg,.ring .rc,.mtk-in,.mtk-out,.node,.node .doneok,.edge{animation:none!important;transition:none!important}
+  .edgeg .edge.draw{stroke-dasharray:none;stroke-dashoffset:0}
+  .node.leaving{opacity:0!important}
+  .m-card[data-state=approval]::after{opacity:.8}
+  .mtk-out,.mdelta{display:none}
+  .rk span > i{animation:none!important}
+  .ring-fg{transition:none!important}
+}
+
+/* the live strip (replaces the drawn activity line): a thin bar; working = a highlight sweeping along it */
+.trace{height:3px!important;overflow:hidden}
+.trace .tbar{position:absolute;inset:0;background:var(--tc);opacity:.9;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent)}
+.trace .tbar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);transform:translateX(-100%);opacity:0}
+.trace.m-live .tbar::after{opacity:1;animation:tsweep 1.8s cubic-bezier(.4,0,.2,1) infinite;will-change:transform}
+@keyframes tsweep{to{transform:translateX(260%)}}
+.trace.m-flat,.trace.m-off{visibility:hidden}
+.trace.m-stalled .tbar{opacity:.45}
+@media (prefers-reduced-motion:reduce){.trace.m-live .tbar::after{animation:none;opacity:0}}

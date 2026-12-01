@@ -1,0 +1,134 @@
+import fs from 'node:fs';
+import { Readable, Transform, pipeline } from 'node:stream';
+import type { FastifyInstance } from 'fastify';
+import type { Config } from '../config.js';
+import type { LiveState } from '../live/liveState.js';
+import type { Repo } from '../db/repo.js';
+
+/** Chat with an existing session through the host bridge (helper/bridge.mjs). The browser never sees the token. */
+export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState, now: () => number, onChange: () => void = () => {}, repo?: Repo): void {
+  const token = () => { try { return fs.readFileSync(cfg.bridgeTokenFile, 'utf8').trim() || null; } catch { return null; } };
+  const call = (p: string, init: RequestInit = {}, t = token()) =>
+    fetch(cfg.bridgeUrl + p, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${t}` } });
+
+  /** running chats by conversation (card id): the ids they run under and the Allow / Deny questions still open */
+  const active = new Map<string, { ids: Set<string>; asked: Set<string> }>();
+  const setWaiting = (key: string) => {
+    const a = active.get(key);
+    if (a) for (const id of a.ids) live.setChatWaiting(id, a.asked.size > 0, now());
+    onChange();
+  };
+
+  app.get('/api/chat/status', async () => {
+    const t = token();
+    if (!t) return { available: false, reason: 'no-token' };
+    try {
+      const r = await call('/health', { signal: AbortSignal.timeout(1500) }, t);
+      if (!r.ok) return { available: false, reason: r.status === 401 ? 'bad-token' : 'not-running' };
+      const h = await r.json() as { running?: string[] };
+      return h.running?.length ? { available: true, running: h.running } : { available: true };
+    } catch { return { available: false, reason: 'not-running' }; }
+  });
+
+  app.post('/api/chat', async (req, reply) => {
+    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string };
+    if (typeof b.sessionId !== 'string') return reply.code(400).send({ error: 'bad sessionId' });
+    // one conversation = the original and its dashboard chat branches (copies); the message goes to its newest part:
+    // in place when nothing has it open, else into a new copy (two processes appending to one transcript split it)
+    const lt = live.chatTarget(b.sessionId);
+    const ht = lt ? null : repo?.chatTarget(b.sessionId) ?? null; // an older closed session known only from History
+    const t = lt ?? (ht ? { root: ht.root, resume: ht.resume, fork: false } : null);
+    const card = live.snapshot(now()).sessions.find(x => x.id === t?.root);
+    const cwd = card?.cwd ?? ht?.cwd;
+    if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
+    if (card && (card.status === 'running' || card.status === 'waiting')) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
+    let r: Response;
+    try {
+      // runs are keyed by the conversation (the card's id): answer / stop / attach use that id whatever part runs
+      r = await call('/chat', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, key: t.root, cwd, message: b.message, model: b.model || undefined, mode: b.mode, fork: t.fork }) });
+    } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
+    reply.header('content-type', 'application/x-ndjson').header('cache-control', 'no-store');
+    const running = new Set([t.root, t.resume]);
+    for (const id of running) live.setChat(id, true, now());
+    const asked = new Set<string>();
+    active.set(t.root, { ids: running, asked });
+    onChange();
+    // watch the stream: a new copy (fork) becomes a branch of the conversation; an Allow / Deny question makes the card "Approval needed"
+    let seen = !t.fork, buf = '';
+    const tap = new Transform({
+      transform(chunk, _enc, cb) {
+        // only complete lines: a line cut in two by the network must not be missed
+        buf += chunk.toString();
+        const end = buf.lastIndexOf('\n');
+        if (end >= 0) {
+          for (const line of buf.slice(0, end).split('\n')) {
+            const init = !seen && line.includes('"init"'), ask = line.includes('"can_use_tool"');
+            if (!init && !ask) continue;
+            let o: { type?: string; subtype?: string; session_id?: string; request_id?: string; request?: { subtype?: string } } | null = null;
+            try { o = JSON.parse(line); } catch { /* not JSON */ }
+            if (o?.type === 'control_request' && o.request?.subtype === 'can_use_tool' && typeof o.request_id === 'string') { asked.add(o.request_id); setWaiting(t.root); continue; }
+            const id = o?.type === 'system' && o.subtype === 'init' ? o.session_id : undefined;
+            if (id && /^[0-9a-f-]{36}$/.test(id)) {
+              seen = true;
+              if (id !== t.resume) { live.setForkOf(id, t.root); repo?.setForkOf(id, t.root); running.add(id); live.setChat(id, true, now()); onChange(); }
+            }
+          }
+          buf = buf.slice(end + 1);
+        }
+        if (buf.length > 200_000) buf = buf.slice(-2000);
+        cb(null, chunk);
+      },
+    });
+    // pipeline (not pipe): a dropped bridge connection ends this reply instead of crashing the server,
+    // and a closed browser tab stops reading from the bridge
+    const src = Readable.fromWeb(r.body as never);
+    pipeline(src, tap, err => { if (err) tap.destroy(); });
+    tap.on('close', () => { src.destroy(); void untilDone(t.root, () => [...running]); });
+    return reply.send(tap);
+  });
+
+  /** The browser may drop (reload, sleep, server restart) — the run goes on; status follows the bridge, not the socket. */
+  const untilDone = async (id: string, ids: () => string[] = () => [id]) => {
+    for (let i = 0; i < 900; i++) {
+      try {
+        const h = await (await call('/health', { signal: AbortSignal.timeout(1500) })).json() as { running?: string[] };
+        if (!h.running?.includes(id)) break;
+      } catch { break; }
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    for (const x of ids()) live.setChat(x, false, now());
+    active.delete(id);
+    onChange();
+  };
+
+  app.get('/api/chat/attach/:id', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    if (!/^[0-9a-f-]{36}$/.test(id)) return reply.code(400).send({ error: 'bad id' });
+    let r: Response;
+    try { r = await call(`/attach?sessionId=${id}`); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    if (!r.ok || !r.body) return reply.code(r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
+    reply.header('content-type', 'application/x-ndjson').header('cache-control', 'no-store');
+    const src = Readable.fromWeb(r.body as never);
+    src.on('error', () => src.destroy());
+    return reply.send(src);
+  });
+
+  app.post('/api/chat/answer', async (req, reply) => {
+    const b = (req.body ?? {}) as { sessionId?: string; requestId?: string; allow?: boolean };
+    try {
+      const r = await call('/answer', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId, requestId: b.requestId, allow: b.allow === true }) });
+      // answered (or no longer pending at the bridge): the card is Working again once no question is left
+      const a = typeof b.sessionId === 'string' ? active.get(b.sessionId) : undefined;
+      if (a && typeof b.requestId === 'string' && (r.ok || r.status === 404) && a.asked.delete(b.requestId)) setWaiting(b.sessionId!);
+      return reply.code(r.status).send(await r.json());
+    }
+    catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+  });
+
+  app.post('/api/chat/stop', async (req, reply) => {
+    const b = (req.body ?? {}) as { sessionId?: string };
+    try { const r = await call('/stop', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId }) }); return reply.code(r.status).send(await r.json()); }
+    catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+  });
+}

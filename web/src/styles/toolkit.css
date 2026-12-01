@@ -1,0 +1,48 @@
+/* Toolkit tab additions. Loaded after styles.css. */
+
+/* calls stopped by a rule, auto mode or the user: under the error count, quieter than an error */
+.tk-denied{display:block;font-size:var(--fs-2xs);color:var(--mut);font-family:var(--mono)}
+
+/* a server's start-up error in the detail panel */
+.mcpd code.tk-err{display:inline;white-space:normal;word-break:break-word;color:var(--err)}
+
+/* plugins: name + version; a turned-off plugin is dimmed and tagged */
+.hb.tk-plug{grid-template-columns:1fr auto}
+.hb.tk-plug.tk-off .t,.hb.tk-plug.tk-off .v{opacity:.55}
+.tk-tag{margin-left:6px;font-size:var(--fs-2xs);color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-family:var(--mono)}
+
+.hb.tk-hook{grid-template-columns:1fr auto auto auto;gap:14px}
+.tk-note{margin-top:12px;line-height:var(--lh-text);max-width:90ch}
+.tk-note .mono{color:var(--soft)}
+
+/* a background refresh failed: the page keeps the last scan and says so */
+.tk-stale{color:var(--wait)}
+.tk-stale .btn{margin-left:4px}
+
+/* empty states: say what is missing instead of an empty grid */
+.tk-empty{padding:12px 16px;line-height:var(--lh-text)}
+
+/* what each MCP status means, folded under the table */
+.tk-legend{padding:4px 16px 8px;font-size:var(--fs-xs)}
+.tk-legend summary{cursor:pointer;color:var(--mut);width:max-content}
+.tk-legend dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;margin:8px 0 4px;align-items:center}
+.tk-legend dd{margin:0;color:var(--soft)}
+.tk-legend p{margin:8px 0 0;color:var(--mut);max-width:90ch;line-height:var(--lh-text)}
+
+/* sessions where a server failed to start */
+.tk-fails{margin-top:10px}
+.tk-fails>i{display:block;margin-bottom:4px}
+.tk-fails ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tk-fails li{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;min-width:0}
+.tk-fails .tk-proj{font-weight:500}
+.tk-fails code{white-space:normal;word-break:break-all;font-size:var(--fs-2xs)}
+.tk-fails .linkbtn{padding:0}
+
+/* type scale on the Toolkit screen: shared chips, pills and source tags read at 11–12px here */
+#vT .pill{font-size:var(--fs-xs)}
+#vT .chip,#vT button.chip{font-size:var(--fs-xs)}
+#vT .src{font-size:var(--fs-2xs)}
+/* hour-of-day axis under "When you work" */
+.tk-hours span{text-align:center;font-size:var(--fs-2xs);color:var(--mut);font-family:var(--mono);font-variant-numeric:tabular-nums}
+/* a relative time in a table column: sans, digits aligned, quieter than the data */
+#vT .tbl td.when{color:var(--mut);font-variant-numeric:tabular-nums}

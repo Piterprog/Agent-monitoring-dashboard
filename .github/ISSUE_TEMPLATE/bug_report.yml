@@ -1,0 +1,29 @@
+name: Bug report
+description: Something in Agent Monitor does not work or looks wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! Please **do not paste transcripts, prompts, tokens or file contents** — screenshots of the dashboard are fine (check them for anything private first).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+  - type: input
+    id: env
+    attributes:
+      label: OS, Docker and Claude Code versions
+      placeholder: macOS 15.2 · Docker Desktop 4.37 · Claude Code 2.1.x
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs (optional)
+      description: "`docker compose logs --tail=50 agents-view` — check them for anything private before pasting."
+      render: text

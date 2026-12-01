@@ -1,0 +1,62 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { HookReader, cleanHookState } from '../src/ingest/hookFiles.js';
+import { LiveState } from '../src/live/liveState.js';
+
+const SID = '7052d3d0-e51d-444b-b9db-008f57d0d856';
+const NOW = 1_800_000_000_000;
+
+describe('HookReader (~/.agents-view/hooks/<session>.json from the local hook)', () => {
+  it('keeps the known signals, redacts the target, reports a file once per change', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-hk-'));
+    fs.writeFileSync(path.join(dir, `${SID}.json`), JSON.stringify({ ask: { tool: 'Bash', target: 'curl -H "Authorization: Bearer sk-ant-abcdefghijk12345" x', ts: 5 }, failure: { error: 'rate_limit', details: 'You hit your limit', ts: 6 }, compact: { trigger: 'auto', ts: 7 }, ended: { reason: 'clear', ts: 8 }, junk: 1 }));
+    fs.writeFileSync(path.join(dir, 'odd.json'), '{}');
+    const r = new HookReader(dir);
+    const [u, ...rest] = r.poll();
+    expect(rest).toEqual([]);
+    expect(u.sessionId).toBe(SID);
+    expect(u.state.ask!.tool).toBe('Bash');
+    expect(u.state.ask!.target).not.toContain('sk-ant');
+    expect(u.state).toMatchObject({ failure: { error: 'rate_limit', ts: 6 }, compact: { trigger: 'auto', ts: 7 }, ended: { reason: 'clear', ts: 8 } });
+    expect(u.state).not.toHaveProperty('junk');
+    expect(r.poll()).toEqual([]);
+  });
+});
+
+describe('live: hook signals on the session', () => {
+  const mk = () => { const l = new LiveState(600_000); l.applySession({ id: SID, name: 'n', cwd: '/w', branch: 'm', source: 'cli', startedAt: NOW - 3_600_000, lastEventAt: NOW - 1000 }); return l; };
+  it('a waiting session says what its permission prompt asks; once it no longer waits, the ask is gone', () => {
+    const l = mk();
+    l.applyRegistry([{ pid: 1, sessionId: SID, cwd: '/w', status: 'waiting', startedAt: NOW - 3_600_000, updatedAt: NOW - 2000 }]);
+    l.setHookState(SID, { ask: { tool: 'Bash', target: 'git push', ts: NOW - 2500 } });
+    expect(l.snapshot(NOW).sessions[0].permissionAsk).toEqual({ tool: 'Bash', target: 'git push' });
+    l.applyRegistry([{ pid: 1, sessionId: SID, cwd: '/w', status: 'busy', startedAt: NOW - 3_600_000, updatedAt: NOW - 500 }]);
+    expect(l.snapshot(NOW).sessions[0].permissionAsk).toBeUndefined();
+  });
+  it('a failed turn shows until the session works again; a compaction in progress shows as compacting', () => {
+    const l = mk();
+    l.setHookState(SID, { failure: { error: 'rate_limit', ts: NOW - 500 }, compact: { trigger: 'auto', ts: NOW - 200 } });
+    const s = l.snapshot(NOW).sessions[0];
+    expect(s.failure).toEqual({ error: 'rate_limit', ts: NOW - 500 });
+    expect(s.compacting).toBe(true);
+    l.setHookState(SID, { failure: { error: 'rate_limit', ts: NOW - 500 }, compact: { trigger: 'auto', ts: NOW - 200, done: NOW - 100 } });
+    l.applyEvents([{ id: 'e1', ts: NOW - 50, sessionId: SID, agentId: 'main', kind: 'tool_call', tool: 'Bash', target: 'ls' }]);
+    const t = l.snapshot(NOW).sessions[0];
+    expect(t.failure).toBeUndefined();
+    expect(t.compacting).toBeUndefined();
+  });
+});
+
+describe('hook targets are cleaned like transcript text (QA security)', () => {
+  it('a URL target goes through redactUrl (short query-string signatures are hidden too)', () => {
+    const s = cleanHookState({ ask: { tool: 'WebFetch', target: 'https://bucket.s3.amazonaws.com/f?X-Amz-Signature=abc123short&ok=1', ts: 1 } })!;
+    expect(s.ask!.target).not.toContain('abc123short');
+  });
+  it('a long command is redacted before it is cut, so a token split by the cut is not left behind', () => {
+    const tok = 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0U1v2W3x4';
+    const s = cleanHookState({ ask: { tool: 'Bash', target: `${'x'.repeat(180)} ${tok} tail`, ts: 1 } })!;
+    expect(s.ask!.target).not.toContain(tok.slice(0, 15));
+  });
+});

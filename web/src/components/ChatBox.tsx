@@ -1,0 +1,192 @@
+import { useEffect, useRef, useState } from 'react';
+import type { LiveSession } from '@av/shared';
+import { answerAsk, chatReduce, initialChat, type ChatState } from '../chatStream';
+import { modelLabel, usd } from '../format';
+import { Md } from './Markdown';
+import { useCostVisible } from '../plan';
+
+export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
+export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode }
+const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
+export type ChatStatus = { available: true; running?: string[] } | { available: false; reason: string };
+interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number }
+const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+interface Props {
+  session: LiveSession;
+  status: ChatStatus | null;
+  models: { id: string; label: string }[];
+  send: (r: ChatRequest, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
+  stop: (sessionId: string) => void;
+  answer?: (sessionId: string, requestId: string, allow: boolean) => Promise<unknown>;
+  /** reconnect to a run that is still going (after a dropped connection or when the panel is reopened) */
+  attach?: (sessionId: string) => Promise<ReadableStream<Uint8Array> | null>;
+  /** how many permission questions wait for Allow / Deny (a minimized chat window shows it) */
+  onAsks?: (pending: number) => void;
+  /** shown before the first message (a chat window's empty state) */
+  empty?: React.ReactNode;
+}
+
+/** Write to an existing session from its panel; the turn is added to that same session. */
+/** Paths inside the session folder read as ./relative, so the file name stays visible in a narrow row. */
+export const relTo = (text: string, cwd: string) => (cwd ? text.split(cwd.replace(/\/+$/, '') + '/').join('./') : text);
+
+export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty }: Props) {
+  const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
+  const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
+  const [model, setModel] = useState(opts[0]?.id ?? '');
+  // same mode as the session itself (auto mode stays auto mode); bypass is never offered
+  const [mode, setMode] = useState<ChatMode>(fromSession(session.permissionMode));
+  // a background job waiting on a question: start from the reply Claude Code suggests (editable)
+  const [text, setText] = useState(() => (session.job?.state === 'blocked' ? session.job.suggestedReply ?? '' : ''));
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const abort = useRef<AbortController | null>(null);
+  const end = useRef<HTMLDivElement>(null);
+  useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }); }, [turns]);
+
+  const running = turns.some(t => t.running);
+  const asks = turns.reduce((n, t) => n + t.reply.parts.filter(p => p.kind === 'ask' && p.state === 'pending').length, 0);
+  const asksFn = useRef(onAsks); asksFn.current = onAsks;
+  useEffect(() => { asksFn.current?.(asks); }, [asks]);
+  // the server sends each message to the newest part of this conversation (the original or a dashboard chat branch);
+  // the browser always talks to the card's id — runs, answers and reconnects are keyed by it
+  const branch = [...turns].reverse().find(t => t.reply.sessionId && t.reply.sessionId !== session.id)?.reply.sessionId;
+  const busy = session.status === 'running' || session.status === 'waiting';
+  const locked = busy || running || !status?.available || session.hasConversation === false;
+  const update = (fn: (t: Turn) => Turn) => setTurns(ts => ts.map((t, i) => (i === ts.length - 1 ? fn(t) : t)));
+
+  /** fold a stream into the last turn; resolves true when the run reported its result */
+  const consume = async (body: ReadableStream<Uint8Array>, fresh: boolean) => {
+    if (fresh) update(t => ({ ...t, reply: initialChat() }));
+    const rd = body.getReader(); const dec = new TextDecoder(); let buf = ''; let finished = false;
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      const lines = buf.split('\n'); buf = lines.pop() ?? '';
+      for (const l of lines) {
+        if (!l.trim()) continue;
+        let o: any; try { o = JSON.parse(l); } catch { continue; }
+        if (o.type === 'bridge_attach') { update(t => ({ ...t, me: t.me || o.message })); continue; }
+        if (o.type === 'result' || o.type === 'bridge_error') finished = true;
+        update(t => ({ ...t, reply: chatReduce(t.reply, o) }));
+      }
+    }
+    return finished;
+  };
+  /** the connection dropped: the run goes on in the helper — re-attach and replay it */
+  const reattach = async (): Promise<boolean> => {
+    if (!attach) return false;
+    for (let i = 0; i < 30; i++) {
+      const body = await attach(session.id).catch(() => undefined);
+      if (body === null) return false; // nothing running any more
+      if (body) { try { return await consume(body, true); } catch { /* dropped again */ } }
+      await new Promise(r => setTimeout(r, 2000));
+    }
+    return false;
+  };
+
+  useEffect(() => {
+    if (status?.available && status.running?.includes(session.id) && !turns.length) {
+      setTurns([{ me: '', model, reply: initialChat(), running: true, at: Date.now() }]);
+      void reattach().finally(() => update(t => ({ ...t, running: false })));
+    }
+  }, [status?.available, (status as { running?: string[] } | null)?.running?.join()]);
+
+  const submit = async () => {
+    const msg = text.trim();
+    if (!msg || locked) return;
+    setText('');
+    setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now() }]);
+    const ac = new AbortController(); abort.current = ac;
+    try {
+      const body = await send({ sessionId: session.id, message: msg, model, mode }, ac.signal);
+      let finished = false;
+      try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
+      if (!finished && !ac.signal.aborted && !(await reattach())) update(t => ({ ...t, reply: { ...t.reply, error: t.reply.done ? undefined : 'Connection lost — the reply may still be in the journal below.' } }));
+    } catch (e) {
+      if (!ac.signal.aborted) update(t => ({ ...t, reply: { ...t.reply, error: String((e as Error).message || e) } }));
+    } finally { update(t => ({ ...t, running: false })); abort.current = null; }
+  };
+  const reply = (requestId: string, allow: boolean) => {
+    update(t => ({ ...t, reply: answerAsk(t.reply, requestId, allow) }));
+    void answer?.(session.id, requestId, allow);
+  };
+  const onStop = () => { stop(session.id); abort.current?.abort(); update(t => ({ ...t, running: false, reply: { ...t.reply, error: 'Stopped' } })); };
+
+  const hint = !status ? 'Checking the chat helper…'
+    : !status.available ? null
+    : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
+    : busy ? (session.status === 'waiting' ? 'The session waits for an approval in its terminal — chat unlocks once it awaits your reply.' : 'The session is running — chat unlocks once it awaits your reply.')
+    : branch ? `⑂ Continued in a chat branch (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
+    : session.resumeId ? `Your message continues the chat branch (${session.resumeId.slice(0, 8)}) — the newest part of this conversation.`
+    : session.pid ? `${session.kind === 'bg' ? 'Running in the background right now' : 'Open in a terminal right now'} — your message goes to a chat branch shown inside this card, with the full history (the ${session.kind === 'bg' ? 'background session' : 'terminal'} does not see it).`
+    : null;
+
+  return (
+    <div className="chat">
+      <div className="chat-h"><b>Chat with this session</b><small>{session.pid || branch || session.resumeId ? 'continues this conversation in a dashboard chat branch' : 'your message is added to this same conversation'}</small></div>
+      {status && !status.available && (
+        <div className="chat-off"><b>Chat helper is not running.</b> Start it once on your Mac (localhost only, uses your own <code>claude</code>):
+          <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>)}
+      {turns.length === 0 && empty && status?.available ? <div className="chat-empty">{empty}</div> : null}
+      {turns.length > 0 && (
+        <div className="chat-log">
+          {turns.map((t, i) => (
+            <div key={i} className="turn">
+              {t.me && <div className="me">{t.me}<time>{hhmm(t.at)}</time></div>}
+              <div className="bot">
+                <span className="by"><span className="via">Claude · {modelLabel(t.reply.model ?? t.model).name}</span>{!t.me && <time>{hhmm(t.at)}</time>}</span>
+                {(() => {
+                  const pending = t.reply.parts.filter(p => p.kind === 'ask' && p.state === 'pending') as { requestId: string }[];
+                  const out: React.ReactNode[] = []; let steps: string[] = [];
+                  const flush = (k: string) => { if (steps.length) { const list = steps; out.push(<details key={k} className="steps"><summary>› {list.length} step{list.length === 1 ? '' : 's'}</summary>{list.map((x, n) => <div key={n} className="tl mono">{x}</div>)}</details>); steps = []; } };
+                  t.reply.parts.forEach((p, j) => {
+                    if (p.kind === 'tool') { steps.push(p.text); return; }
+                    flush(`s${j}`);
+                    if (p.kind === 'text') out.push(<Md key={j} text={p.text} />);
+                    else if (p.kind === 'denied') out.push(<div key={j} className="tl mono denied">⛔ {p.text}</div>);
+                    else if (p.kind === 'ask') out.push(
+                      <div key={j} className={`ask ${p.state}`} title={p.detail}>
+                        <span className="ask-i">◆</span><code className="ask-c" title={p.text}>{relTo(p.text, session.cwd)}</code>
+                        {p.state === 'pending'
+                          ? <><button className="btn pri" onClick={() => reply(p.requestId, true)}>Allow</button><button className="btn" onClick={() => reply(p.requestId, false)}>Deny</button></>
+                          : <small className="ask-r">{p.state === 'allowed' ? '✓ Allowed' : '✗ Denied'}</small>}
+                      </div>);
+                  });
+                  flush('end');
+                  if (pending.length > 1) out.push(<button key="all" className="btn allowall" onClick={() => pending.forEach(p => reply(p.requestId, true))}>Allow all {pending.length}</button>);
+                  return out;
+                })()}
+                {t.running && !t.reply.parts.length && <div className="typing"><i /><i /><i /></div>}
+                {t.reply.error && <div className="err">{t.reply.error}</div>}
+                {t.reply.done && <div className="meta mono">{t.reply.done.ok ? '✓' : '✗'} {[...(showCost && t.reply.done.costUsd !== undefined ? [usd(t.reply.done.costUsd)] : []), ...(t.reply.done.ms ? [`${(t.reply.done.ms / 1000).toFixed(1)}s`] : [])].join(' · ')}</div>}
+              </div>
+            </div>))}
+          <div ref={end} />
+        </div>)}
+      {hint && !(locked && busy) && <small className="chat-hint">{hint}</small>}
+      {locked && !running ? (
+        // nothing to type into or click while it can't take a message: one calm line, no field, no selectors
+        <div className="chat-compose locked" role="status">
+          <span className="chat-wait">{busy
+            ? (session.status === 'waiting' ? 'Waiting for an approval in its terminal — you can reply when it is answered.' : 'Claude is working — you can reply when it finishes.')
+            : 'Chat is not available for this session right now.'}</span>
+        </div>
+      ) : (
+      <div className="chat-compose">
+        <textarea aria-label="Message to this session" placeholder={locked ? '' : 'Write to this session…'} value={text} disabled={locked} rows={3}
+          onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); } }} />
+        <div className="chat-bar">
+          <span className="chat-sel"><select aria-label="Model" value={model} onChange={e => setModel(e.target.value)} disabled={running}>{opts.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></span>
+          <span className="chat-sel"><select aria-label="Permissions" value={mode} onChange={e => setMode(e.target.value as ChatMode)} disabled={running} title="Same rules as the terminal. Ask me: approve each action here. Allow edits: file edits run without asking. Auto mode: Claude decides what is safe. Plan: no changes.">
+            <option value="auto">Auto mode</option><option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="plan">Plan only</option></select></span>
+          <span style={{ flex: 1 }} />
+          {running ? <button className="btn danger" onClick={onStop}>■ Stop</button>
+            : <button className="btn pri chat-send" disabled={locked || !text.trim()} onClick={() => void submit()} title="Send (⌘↩)">Send <kbd>⌘↩</kbd></button>}
+        </div>
+      </div>)}
+    </div>
+  );
+}
+

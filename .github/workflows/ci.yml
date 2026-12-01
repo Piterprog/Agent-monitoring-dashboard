@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Type-check and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm -w shared run build
+      - name: Type-check
+        run: |
+          npx tsc --noEmit -p server
+          npx tsc --noEmit -p web
+      - name: Server tests
+        run: npx vitest run
+        working-directory: server
+      - name: Web tests
+        run: npx vitest run
+        working-directory: web
+      - name: Helper script tests
+        run: node --test helper/test/*.mjs
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          tags: agents-view:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

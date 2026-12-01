@@ -1,0 +1,38 @@
+import type { AvEvent, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent } from '@av/shared';
+
+async function j<T>(url: string, init?: RequestInit): Promise<T> {
+  // content-type only with a body: Fastify rejects an empty JSON body (DELETE without body)
+  const r = await fetch(url, { ...init, headers: { ...(init?.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(init?.headers ?? {}) } });
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return r.json() as Promise<T>;
+}
+const qs = (o: Record<string, unknown>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
+
+export const api = {
+  getProfile: () => j<Profile | null>('/api/profile'),
+  setProfile: (name: string) => j<Profile>('/api/profile', { method: 'POST', body: JSON.stringify({ name }) }),
+  getSettings: () => j<Settings>('/api/settings'),
+  updateSettings: (p: Partial<Settings>) => j<Settings>('/api/settings', { method: 'PATCH', body: JSON.stringify(p) }),
+  live: () => j<LiveSnapshot>('/api/live'),
+  events: (q: { sessionId?: string; agentId?: string; kind?: string; q?: string; before?: number; limit?: number }) => j<AvEvent[]>('/api/events?' + qs(q)),
+  sessions: (q: { from?: number; to?: number; cwd?: string; branch?: string; limit?: number } = {}) => j<SessionSummary[]>('/api/sessions?' + qs(q)),
+  session: (id: string) => j<{ summary: SessionSummary; agents: LiveAgent[] }>(`/api/sessions/${encodeURIComponent(id)}`),
+  limitWarningShown: (key: string) => j<{ ok: true }>(`/api/limits/warnings/${encodeURIComponent(key)}/shown`, { method: 'POST' }).then(() => undefined).catch(() => undefined),
+  removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
+  chatStatus: () => j<{ available: true; running?: string[] } | { available: false; reason: string }>('/api/chat/status'),
+  chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan' }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b), signal });
+    if (!r.ok || !r.body) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+    return r.body;
+  },
+  chatStop: (sessionId: string) => j<{ stopped: boolean }>('/api/chat/stop', { method: 'POST', body: JSON.stringify({ sessionId }) }).catch(() => undefined),
+  chatAnswer: (sessionId: string, requestId: string, allow: boolean) => j<{ ok: true }>('/api/chat/answer', { method: 'POST', body: JSON.stringify({ sessionId, requestId, allow }) }).catch(() => undefined),
+  chatAttach: async (sessionId: string): Promise<ReadableStream<Uint8Array> | null> => {
+    const r = await fetch(`/api/chat/attach/${encodeURIComponent(sessionId)}`);
+    if (r.status === 404) return null;
+    if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
+    return r.body;
+  },
+  get: <T,>(url: string) => j<T>(url),
+};
+export type Api = typeof api;

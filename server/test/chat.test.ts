@@ -1,0 +1,209 @@
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { AddressInfo } from 'node:net';
+import type { FastifyInstance } from 'fastify';
+// @ts-expect-error plain ESM helper without types
+import { createBridge, encodeCwd } from '../../helper/bridge.mjs';
+import { buildHttp } from '../src/api/http.js';
+import { openDb } from '../src/db/db.js';
+import { Repo } from '../src/db/repo.js';
+import { LiveState } from '../src/live/liveState.js';
+import { Hub } from '../src/api/ws.js';
+import { loadConfig } from '../src/config.js';
+
+const SID = '11111111-2222-3333-4444-555555555555';
+const NOW = Date.now();
+let dir: string, cwd: string, bridge: any, app: FastifyInstance, live: LiveState, repo: Repo;
+
+beforeEach(async () => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-chat-'));
+  const claudeDir = path.join(dir, 'claude'); cwd = path.join(dir, 'proj'); fs.mkdirSync(cwd);
+  fs.mkdirSync(path.join(claudeDir, 'projects', encodeCwd(cwd)), { recursive: true });
+  fs.writeFileSync(path.join(claudeDir, 'projects', encodeCwd(cwd), `${SID}.jsonl`), '');
+  const bin = path.join(dir, 'fake-claude');
+  fs.writeFileSync(bin, `#!/usr/bin/env node
+import readline from 'node:readline';
+readline.createInterface({ input: process.stdin }).once('line', l => {
+  const m = JSON.parse(l);
+  const fork = process.argv.includes('--fork-session');
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[process.argv.indexOf('--resume') + 1] }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'result', result: 'echo: ' + m.message.content, args: process.argv.slice(2).join(' ') }) + '\\n');
+});
+`, { mode: 0o755 });
+  bridge = createBridge({ token: 'TT', claudeDir, bin });
+  await new Promise<void>(r => bridge.listen(0, '127.0.0.1', r));
+  fs.mkdirSync(path.join(dir, 'av')); fs.writeFileSync(path.join(dir, 'av', 'bridge.token'), 'TT\n');
+  const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(bridge.address() as AddressInfo).port}` });
+  live = new LiveState(600_000);
+  live.applySession({ id: SID, name: 'n', cwd, branch: 'm', source: 'cli', startedAt: NOW - 1e5, lastEventAt: NOW - 1e4 });
+  live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'idle', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 }]);
+  repo = new Repo(openDb(':memory:'));
+  app = await buildHttp(cfg, { repo, live, hub: new Hub(), now: () => NOW });
+});
+afterEach(async () => { await app.close(); bridge.close(); });
+
+const chat = (b: object) => app.inject({ method: 'POST', url: '/api/chat', payload: b, headers: { origin: 'http://localhost:7420' } });
+
+describe('chat API', () => {
+  it('status reports the bridge is up', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
+  });
+
+  it('sends to the session in its own folder and streams the reply', async () => {
+    const r = await chat({ sessionId: SID, message: 'hi', model: 'claude-haiku-5-5', mode: 'ask' });
+    expect(r.statusCode).toBe(200);
+    const line = JSON.parse(r.body.trim().split('\n').pop()!);
+    expect(line.result).toBe('echo: hi');
+    expect(line.args).toContain('--permission-mode manual');
+    // this session is in the registry (open in a terminal) → the message goes to a copy
+    expect(line.args).toContain('--fork-session');
+  });
+
+  it('a copy made by the chat is a branch of its original: one card, never a card of its own', async () => {
+    const COPY = '33333333-2222-3333-4444-555555555555';
+    await chat({ sessionId: SID, message: 'hi', mode: 'ask' });
+    await new Promise(r => setTimeout(r, 50));
+    const snap = live.snapshot(Date.now());
+    expect(snap.sessions.map(x => x.id)).toEqual([SID]);
+    expect(snap.sessions[0].branches?.map(b => b.id)).toEqual([COPY]);
+    expect(snap.sessions[0].forkOf).toBeUndefined();
+    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID }]);
+  });
+
+  it('the next message continues the chat branch in place (no new copy) once it is the newest part; runs are keyed by the card', async () => {
+    const COPY = '33333333-2222-3333-4444-555555555555';
+    fs.writeFileSync(path.join(dir, 'claude', 'projects', encodeCwd(cwd), `${COPY}.jsonl`), '');
+    live.setForkOf(COPY, SID);
+    live.applySession({ id: COPY, name: 'n', cwd, branch: 'm', source: 'sdk', startedAt: NOW - 1e5, lastEventAt: NOW - 100 }); // the branch's transcript was read
+    const r = await chat({ sessionId: SID, message: 'again', mode: 'ask' });
+    const args = JSON.parse(r.body.trim().split('\n').pop()!).args as string;
+    expect(args).toContain(`--resume ${COPY}`);
+    expect(args).not.toContain('--fork-session');
+    // the branch id resolves to the same conversation (once the first run is over)
+    for (let i = 0; i < 50 && live.snapshot(Date.now()).sessions.find(x => x.id === SID)!.status === 'running'; i++) await new Promise(res => setTimeout(res, 20));
+    const r2 = await chat({ sessionId: COPY, message: 'and again', mode: 'ask' });
+    expect(JSON.parse(r2.body.trim().split('\n').pop()!).args).toContain(`--resume ${COPY}`);
+  });
+
+  it('refuses while the chat branch is working (the card is busy)', async () => {
+    const COPY = '33333333-2222-3333-4444-555555555555';
+    live.setForkOf(COPY, SID);
+    live.setChat(COPY, true, NOW);
+    expect((await chat({ sessionId: SID, message: 'hi', mode: 'ask' })).statusCode).toBe(409);
+  });
+
+  it('the copy is recognised even when its first line arrives in two pieces', async () => {
+    const bin2 = path.join(dir, 'slow-claude');
+    fs.writeFileSync(bin2, `#!/usr/bin/env node
+const line = JSON.stringify({ type: 'system', subtype: 'init', session_id: '44444444-2222-3333-4444-555555555555' });
+const cut = line.indexOf('"init"') + 6;
+process.stdout.write(line.slice(0, cut));
+setTimeout(() => { process.stdout.write(line.slice(cut) + '\\n' + JSON.stringify({ type: 'result', result: 'ok' }) + '\\n'); process.exit(0); }, 80);
+process.stdin.resume();
+`, { mode: 0o755 });
+    const b2 = createBridge({ token: 'TT', claudeDir: path.join(dir, 'claude'), bin: bin2 });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(b2.address() as AddressInfo).port}` });
+    const app2 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live, hub: new Hub(), now: () => NOW });
+    try {
+      await app2.inject({ method: 'POST', url: '/api/chat', payload: { sessionId: SID, message: 'hi', mode: 'ask' }, headers: { origin: 'http://localhost:7420' } });
+      expect(live.snapshot(Date.now()).sessions.find(x => x.id === SID)?.branches?.map(b => b.id)).toEqual(['44444444-2222-3333-4444-555555555555']);
+    } finally { await app2.close(); b2.close(); }
+  });
+
+  it('a closed session (not open anywhere) is continued directly, no copy', async () => {
+    live.applyRegistry([]);
+    const r = await chat({ sessionId: SID, message: 'hi', mode: 'ask' });
+    expect(JSON.parse(r.body.trim().split('\n').pop()!).args).not.toContain('--fork-session');
+  });
+
+  it('an old closed session that is only in History can be chatted too (continued directly)', async () => {
+    const OLD = '22222222-2222-3333-4444-555555555555';
+    const claudeDir = path.join(dir, 'claude');
+    fs.writeFileSync(path.join(claudeDir, 'projects', encodeCwd(cwd), `${OLD}.jsonl`), '');
+    repo.upsertSession({ id: OLD, name: 'old one', cwd, branch: '', source: 'cli', startedAt: NOW - 9e8, lastEventAt: NOW - 9e8 });
+    const r = await chat({ sessionId: OLD, message: 'hi again', mode: 'ask' });
+    expect(r.statusCode).toBe(200);
+    const line = JSON.parse(r.body.trim().split('\n').pop()!);
+    expect(line.result).toBe('echo: hi again');
+    expect(line.args).not.toContain('--fork-session');
+  });
+
+  it('refuses while the session is working or waiting for approval, and for unknown sessions', async () => {
+    live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'running', startedAt: NOW - 1e5, updatedAt: NOW - 1000 }]);
+    expect((await chat({ sessionId: SID, message: 'hi', mode: 'ask' })).statusCode).toBe(409);
+    expect((await chat({ sessionId: '99999999-2222-3333-4444-555555555555', message: 'hi', mode: 'ask' })).statusCode).toBe(404);
+  });
+
+  it('answers a permission question through the bridge', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/chat/answer', payload: { sessionId: SID, requestId: 'none', allow: true }, headers: { origin: 'http://localhost:7420' } });
+    expect(r.statusCode).toBe(404); // nothing pending — but the route reaches the bridge
+    expect((await app.inject({ method: 'POST', url: '/api/chat/answer', payload: { sessionId: SID, requestId: 'x', allow: true }, headers: { origin: 'https://evil.example' } })).statusCode).toBe(403);
+  });
+
+  it('a chat question (can_use_tool) makes the card Approval needed until it is answered, then Working again', async () => {
+    const bin3 = path.join(dir, 'asking-claude');
+    fs.writeFileSync(bin3, `#!/usr/bin/env node
+import readline from 'node:readline';
+const out = o => process.stdout.write(JSON.stringify(o) + '\\n');
+let step = 0;
+readline.createInterface({ input: process.stdin }).on('line', l => {
+  const m = JSON.parse(l);
+  if (step === 0) { step = 1; out({ type: 'system', subtype: 'init', session_id: process.argv[process.argv.indexOf('--resume') + 1] }); out({ type: 'control_request', request_id: 'R1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } }); }
+  else if (step === 1) { step = 2; setTimeout(() => out({ type: 'result', result: 'done ' + m.response.response.behavior }), 150); }
+});
+`, { mode: 0o755 });
+    const b3 = createBridge({ token: 'TT', claudeDir: path.join(dir, 'claude'), bin: bin3 });
+    await new Promise<void>(r => b3.listen(0, '127.0.0.1', r));
+    live.applyRegistry([]); // closed: continued in place
+    const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(b3.address() as AddressInfo).port}` });
+    const app3 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live, hub: new Hub(), now: () => Date.now() });
+    const card = () => live.snapshot(Date.now()).sessions.find(x => x.id === SID)!;
+    const until = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await new Promise(r => setTimeout(r, 20)); };
+    try {
+      const run = app3.inject({ method: 'POST', url: '/api/chat', payload: { sessionId: SID, message: 'hi', mode: 'ask' }, headers: { origin: 'http://localhost:7420' } });
+      await until(() => card().status === 'waiting');
+      expect(card()).toMatchObject({ status: 'waiting', waitingFor: 'permission prompt' });
+      expect(live.snapshot(Date.now()).kpis.needsYou).toBe(1);
+      const a = await app3.inject({ method: 'POST', url: '/api/chat/answer', payload: { sessionId: SID, requestId: 'R1', allow: true }, headers: { origin: 'http://localhost:7420' } });
+      expect(a.statusCode).toBe(200);
+      expect(card().status).toBe('running');
+      expect(JSON.parse((await run).body.trim().split('\n').pop()!).result).toBe('done allow');
+    } finally { await app3.close(); b3.close(); }
+  });
+
+  it('attach to a run that is not there → 404; status lists running sessions', async () => {
+    expect((await app.inject({ method: 'GET', url: `/api/chat/attach/${SID}` })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
+  });
+
+  it('cross-origin pages cannot chat', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/chat', payload: { sessionId: SID, message: 'hi', mode: 'ask' }, headers: { origin: 'https://evil.example' } });
+    expect(r.statusCode).toBe(403);
+  });
+
+  it('the bridge dying in the middle of a reply does not take the server down', async () => {
+    const net = await import('node:net');
+    // a fake bridge that starts a stream and then drops the connection
+    const evil = net.createServer(sock => { sock.on('data', () => { sock.write('HTTP/1.1 200 OK\r\ncontent-type: application/x-ndjson\r\ntransfer-encoding: chunked\r\n\r\n5\r\n{"a":\r\n'); setTimeout(() => sock.destroy(), 20); }); });
+    await new Promise<void>(r => evil.listen(0, '127.0.0.1', r));
+    const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(evil.address() as AddressInfo).port}` });
+    const app2 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live, hub: new Hub(), now: () => NOW });
+    const errors: unknown[] = []; const onErr = (e: unknown) => errors.push(e);
+    process.on('uncaughtException', onErr);
+    try {
+      // the reply is cut off (the chat reconnects in the browser) — what matters is that nothing is left unhandled
+      await app2.inject({ method: 'POST', url: '/api/chat', payload: { sessionId: SID, message: 'hi', mode: 'ask' }, headers: { origin: 'http://localhost:7420' } }).catch(() => undefined);
+      await new Promise(r => setTimeout(r, 200));
+      expect(errors).toEqual([]);
+    } finally { process.off('uncaughtException', onErr); await app2.close(); evil.close(); }
+  });
+
+  it('bridge down → status explains how to start it', async () => {
+    bridge.close(); await new Promise(r => setTimeout(r, 20));
+    const s = (await app.inject({ method: 'GET', url: '/api/chat/status' })).json();
+    expect(s).toMatchObject({ available: false, reason: 'not-running' });
+  });
+});

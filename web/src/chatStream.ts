@@ -1,0 +1,51 @@
+export type ChatPart = { kind: 'text' | 'tool' | 'denied'; text: string } | { kind: 'ask'; text: string; detail?: string; requestId: string; state: 'pending' | 'allowed' | 'denied' };
+export interface ChatState { model?: string; sessionId?: string; parts: ChatPart[]; done?: { ok: boolean; costUsd?: number; ms?: number }; error?: string }
+/** Claude Code's own plumbing — not worth a line in the chat */
+const HIDDEN = new Set(['ToolSearch', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet']);
+export const initialChat = (): ChatState => ({ parts: [] });
+
+const brief = (name: string, input: any): string => {
+  const v = input?.command ?? input?.file_path ?? input?.pattern ?? input?.url ?? input?.query ?? input?.description ?? '';
+  return `${name.startsWith('mcp__') ? name.split('__').slice(1).join(' · ') : name} ${String(v).split('\n')[0]}`.trim().slice(0, 140);
+};
+
+/** Fold one `claude -p --output-format stream-json` line into what the chat box shows. */
+export function chatReduce(s: ChatState, l: any): ChatState {
+  const parts = s.parts.slice();
+  const last = parts[parts.length - 1];
+  switch (l?.type) {
+    case 'system': return l.subtype === 'init' ? { ...s, ...(l.model ? { model: l.model } : {}), ...(l.session_id ? { sessionId: l.session_id } : {}) } : s;
+    case 'stream_event': {
+      const d = l.event?.delta;
+      if (l.event?.type === 'content_block_delta' && d?.type === 'text_delta') {
+        if (last?.kind === 'text' && !s.done) parts[parts.length - 1] = { kind: 'text', text: last.text + d.text };
+        else parts.push({ kind: 'text', text: d.text });
+        return { ...s, parts };
+      }
+      return s;
+    }
+    case 'assistant': // full message arrives after its deltas: keep the streamed text, add tool calls
+      for (const c of l.message?.content ?? []) if (c.type === 'tool_use' && !HIDDEN.has(c.name)) parts.push({ kind: 'tool', text: brief(c.name, c.input) });
+      return { ...s, parts };
+    case 'user':
+      for (const c of l.message?.content ?? []) if (c.type === 'tool_result' && c.is_error && /denied|permission/i.test(JSON.stringify(c.content))) parts.push({ kind: 'denied', text: String(typeof c.content === 'string' ? c.content : 'Permission denied').slice(0, 200) });
+      return { ...s, parts };
+    case 'control_request':
+      if (l.request?.subtype !== 'can_use_tool') return s;
+      { // the question replaces the tool line it is about — never both
+        const t = brief(l.request.tool_name ?? 'tool', l.request.input);
+        const i = parts.map(p => p.kind === 'tool' && p.text === t).lastIndexOf(true);
+        if (i >= 0) parts.splice(i, 1);
+      }
+      parts.push({ kind: 'ask', text: brief(l.request.tool_name ?? 'tool', l.request.input), ...(l.request.description ? { detail: String(l.request.description) } : {}), requestId: l.request_id, state: 'pending' });
+      return { ...s, parts };
+    case 'result': return { ...s, done: { ok: !l.is_error, costUsd: l.total_cost_usd, ms: l.duration_ms }, ...(l.is_error && l.result ? { error: String(l.result) } : {}) };
+    case 'bridge_error': return { ...s, error: (String(l.stderr || '').trim().split('\n').pop() || `claude exited with code ${l.code}`).slice(0, 400) };
+    default: return s;
+  }
+}
+
+/** Record the person's answer on a pending question (once). */
+export function answerAsk(s: ChatState, requestId: string, allow: boolean): ChatState {
+  return { ...s, parts: s.parts.map(p => (p.kind === 'ask' && p.requestId === requestId && p.state === 'pending' ? { ...p, state: allow ? 'allowed' : 'denied' } : p)) };
+}

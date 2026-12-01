@@ -1,0 +1,48 @@
+/* "Files changed": the session panel / History replay section listing what the agents edited, with diffs */
+.fchanges{padding:8px 20px 10px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:2px;min-width:0}
+.fchanges .fc-head{all:unset;box-sizing:border-box;display:flex;align-items:baseline;gap:8px;cursor:pointer;padding:4px 0;border-radius:6px}
+.fchanges .fc-head:focus-visible,.fchanges .fc-row:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+.fchanges .fc-title{font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color)}
+.fchanges .fc-n{margin-left:auto;font-size:var(--fs-2xs);color:var(--mut)}
+.fchanges .fc-caret{width:10px;color:var(--mut);font-size:var(--fs-2xs);flex:none}
+.fchanges .fc-plus{color:var(--ok);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
+.fchanges .fc-minus{color:var(--err);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
+.fchanges .fc-list{display:flex;flex-direction:column;gap:1px;margin-top:4px}
+.fchanges .fc-row{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;column-gap:8px;row-gap:1px;align-items:baseline;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:var(--fs-sm)}
+.fchanges .fc-row:hover{background:var(--panel2)}
+.fchanges .fc-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
+.fchanges .fc-dir{color:var(--mut);font-size:var(--fs-xs)}
+.fchanges .fc-base{color:var(--txt);font-size:var(--fs-xs);font-weight:600}
+.fchanges .fc-meta{grid-column:2 / -1;display:flex;flex-wrap:wrap;gap:0 10px;font-size:var(--fs-2xs);color:var(--mut)}
+.fchanges .fc-agents{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.fchanges .fc-bad{color:var(--err)}
+.fchanges .fc-more{align-self:flex-start;margin:4px 6px;font-size:var(--fs-xs)}
+.fchanges .fc-detail{margin:2px 0 8px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.fchanges .fc-actions{display:flex;align-items:center;gap:8px;min-width:0}
+.fchanges .fc-full{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2xs);color:var(--mut)}
+.fchanges .fc-loading{font-size:var(--fs-xs);color:var(--mut)}
+.fchanges .fc-change{display:flex;flex-direction:column;gap:4px;min-width:0}
+.fchanges .fc-change.muted .fd,.fchanges .fc-change.muted .fc-cmeta{opacity:.55}
+.fchanges .fc-cmeta{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;font-size:var(--fs-2xs);color:var(--mut)}
+.fchanges .fc-agent{color:var(--soft)}
+.fchanges .fc-kind{border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.fchanges .fc-status{font-weight:600}
+.fchanges .fc-status.failed,.fchanges .fc-status.denied{color:var(--err)}
+.fchanges .fc-status.pending{color:var(--wait)}
+.fchanges .fc-reason{font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-ui);border-left:2px solid var(--err);padding-left:8px}
+.fchanges .fc-trunc{font-size:var(--fs-2xs);color:var(--mut);font-style:italic}
+/* the diff: monospace rows, green / red from the theme's ok / err colours */
+.fchanges .fd{font-family:var(--mono);font-size:var(--fs-2xs);line-height:1.5;background:var(--inl);border:1px solid var(--line2);border-radius:6px;overflow:auto;max-height:420px}
+.fchanges .fd-row{display:grid;grid-template-columns:14px minmax(0,1fr);white-space:pre;min-width:max-content}
+.fchanges .fd.numbered .fd-row{grid-template-columns:36px 36px 14px minmax(0,1fr)}
+.fchanges .fd-o,.fchanges .fd-n{color:var(--dim);text-align:right;padding-right:6px;user-select:none;font-variant-numeric:tabular-nums}
+.fchanges .fd-s{text-align:center;user-select:none;color:var(--mut)}
+.fchanges .fd-t{padding-right:10px}
+.fchanges .fd-row.add{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.fchanges .fd-row.add .fd-s{color:var(--ok)}
+.fchanges .fd-row.del{background:color-mix(in srgb,var(--err) 12%,transparent)}
+.fchanges .fd-row.del .fd-s{color:var(--err)}
+.fchanges .fd-row.hunk{color:var(--run);background:var(--panel2);font-style:italic}
+.fchanges .fd-row.hunk .fd-t{padding-left:4px}
+/* in the History replay it sits in a card of its own */
+.hsess .fchanges.card{border-bottom:0;padding:8px 16px}

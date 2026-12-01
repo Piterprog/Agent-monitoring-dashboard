@@ -1,0 +1,104 @@
+import type { PlanId } from '@av/shared';
+import { CostVisibleContext, PerTokenContext, planDisplay } from './plan';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { BUCKETS, bucketOf } from './sessionStatus';
+import { useCallback, useMemo, useEffect, useState } from 'react';
+import type { Settings } from '@av/shared';
+import type { Tab } from './components/Header';
+import type { useLive } from './useLive';
+import { api } from './api';
+import { GraphView } from './views/GraphView';
+import { History } from './screens/History';
+import { Usage, usageUrl, type UsageReport } from './screens/Usage';
+import { Toolkit, type ToolkitData, type AccountData } from './screens/Toolkit';
+import { Analysis } from './screens/Analysis';
+import { HistorySession } from './screens/HistorySession';
+import { AgentDrawer } from './components/AgentDrawer';
+import { SessionFilter, SessionSearch, filterSessions, EmptyFilter } from './components/SessionFilter';
+import { REPLAY_EVENT, readReplayDetail, type ReplayFocus } from './components/CommandPalette';
+import { openChatWindow } from './chatDock';
+
+export interface ViewProps {
+  tab: Tab; live: ReturnType<typeof useLive>; settings: Settings; patch: (p: Partial<Settings>) => Promise<Settings>;
+  focusAgent: { sessionId: string; agentId: string; eventId?: string } | null; setFocusAgent: (f: { sessionId: string; agentId: string; eventId?: string } | null) => void;
+  onSettings?: () => void;
+  /** the plan detected from the account (the default when none is chosen); null while the account is unknown */
+  detected?: PlanId | null;
+  /** switch tabs (from App: closes the old tab's panels like a click) */
+  onTab?: (t: Tab) => void;
+}
+
+export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, onTab }: ViewProps) {
+  // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
+  const plan = planDisplay(settings, detected);
+  const all = live.snapshot?.sessions ?? [];
+  const [q, setQ] = useState('');
+  // filtered once per content change (not per socket message): the graph's layout memo keys on this array
+  const quarter = Math.floor(Date.now() / 15_000), allKey = JSON.stringify(all);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const sessions = useMemo(() => filterSessions(all, settings.sessionFilter, quarter * 15_000, q), [allKey, settings.sessionFilter, q, quarter]);
+  const [closing, setClosing] = useState(false);
+  const [historyId, setHistoryId] = useState<string | null>(null);
+  const close = useCallback(() => { setClosing(true); setTimeout(() => { setFocusAgent(null); setClosing(false); }, 200); }, [setFocusAgent]);
+  const loadToolkit = useCallback(() => api.get<ToolkitData>('/api/toolkit?days=30'), []);
+  const loadAccount = useCallback(() => api.get<AccountData>('/api/account'), []);
+  const loadEvents = useCallback((q: { sessionId: string; agentId: string; limit: number }) => api.events(q), []);
+  useEffect(() => { setClosing(false); }, [focusAgent?.agentId, focusAgent?.sessionId]);
+  // the command palette opens a History session's replay (App switches to the History tab)
+  // (a conversation search hit also says where to land: the agent journal at that event)
+  const [historyAt, setHistoryAt] = useState<{ key: number; at: ReplayFocus } | undefined>(undefined);
+  useEffect(() => { const h = (e: Event) => { const d = readReplayDetail((e as CustomEvent<unknown>).detail); if (d) { setHistoryId(d.id); setHistoryAt(d.at ? { key: e.timeStamp || Date.now(), at: d.at } : undefined); } }; window.addEventListener(REPLAY_EVENT, h); return () => window.removeEventListener(REPLAY_EVENT, h); }, []);
+  const fs = focusAgent ? all.find(s => s.id === focusAgent.sessionId) : undefined;
+  const fa = fs?.agents.find(a => a.id === focusAgent!.agentId);
+  const live3 = tab === 'graph';
+  // clicking empty space next to the panel closes it (clicks on nodes/controls switch or act instead)
+  const counts = { you: 0, work: 0, quiet: 0, all: all.length } as Record<Settings['sessionFilter'], number>;
+  for (const x of all) counts[bucketOf(x, Date.now())]++;
+  const closeOnEmpty = (e: React.MouseEvent) => {
+    if (!focusAgent) return;
+    if ((e.target as HTMLElement).closest('.node,button,input,select,a,label,.sfilt,[role=button],.collapse,.tchips,.donebadge')) return;
+    close();
+  };
+
+  return (
+    <PerTokenContext.Provider value={plan.perToken}><CostVisibleContext.Provider value={plan.showCost}>
+      <section className={`view ${tab === 'graph' ? 'on' : ''}`} id="vD" onClick={closeOnEmpty}>
+        {tab === 'graph' && <>
+          <div className="sbar"><SessionFilter sessions={all} query={q} value={settings.sessionFilter} onChange={v => void patch({ sessionFilter: v })} /><SessionSearch value={q} onChange={setQ} /></div>
+          {q && !sessions.length && <NoMatch q={q} filter={settings.sessionFilter} inAll={filterSessions(all, 'all', Date.now(), q).length} onAll={() => void patch({ sessionFilter: 'all' })} onClear={() => setQ('')} />}
+          {!q && !sessions.length && all.length > 0 && <EmptyFilter filter={settings.sessionFilter} counts={counts} onPick={f => void patch({ sessionFilter: f })} />}
+          {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
+            onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} onChat={openChatWindow} />}
+        </>}
+      </section>
+      <section className={`view ${tab === 'history' ? 'on' : ''}`} id="vH">
+        {tab === 'history' && (historyId ? <HistorySession key={historyAt ? `${historyId}@${historyAt.key}` : historyId} api={api} id={historyId} at={historyAt?.at} onBack={() => { setHistoryId(null); setHistoryAt(undefined); }} live={all.find(x => x.id === historyId)} retentionDays={settings.retentionDays} /> : <History api={api} retentionDays={settings.retentionDays} onOpen={setHistoryId} live={all} />)}
+      </section>
+      <section className={`view ${tab === 'usage' ? 'on' : ''}`} id="vU">
+        {tab === 'usage' && <Usage load={days => api.get<UsageReport>(usageUrl(days))} limits={live.snapshot?.limits} budget={settings.dailyBudgetUsd} onBudget={v => void patch({ dailyBudgetUsd: v })} retentionDays={settings.retentionDays} onSettings={onSettings} plan={plan} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+      </section>
+      <section className={`view ${tab === 'analysis' ? 'on' : ''}`} id="vA">
+        {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} onSettings={onSettings} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+      </section>
+      <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
+        {tab === 'toolkit' && <Toolkit loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+      </section>
+      {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })} onChat={openChatWindow} /></ErrorBoundary>}
+    </CostVisibleContext.Provider></PerTokenContext.Provider>
+  );
+}
+
+const GROUP_NAME: Record<string, string> = Object.fromEntries([...BUCKETS.map(b => [b.key, b.label]), ['all', 'All']]);
+/** Empty search result: say where we looked and offer the obvious next step. */
+function NoMatch({ q, filter, inAll, onAll, onClear }: { q: string; filter: string; inAll: number; onAll: () => void; onClear: () => void }) {
+  return (
+    <div className="nomatch">
+      <h3>No session matches “{q}”{filter !== 'all' ? <> in {GROUP_NAME[filter]}</> : null}</h3>
+      <p>Search looks at the name, folder, branch and id.</p>
+      <div className="nm-b">
+        {filter !== 'all' && inAll > 0 && <button className="btn pri" onClick={onAll}>Show {inAll} match{inAll === 1 ? '' : 'es'} in All</button>}
+        <button className="btn" onClick={onClear}>Clear search</button>
+      </div>
+    </div>
+  );
+}

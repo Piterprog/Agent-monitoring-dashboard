@@ -1,0 +1,249 @@
+import { copyText } from '../clipboard';
+import { Md } from './Markdown';
+import { useEscape } from '../escStack';
+import { agoShort, compactNote, contextHint, duration, fmtWhen, stateTime, tokTitle } from '../format';
+import { useSessionNames } from '../sessionName';
+import { BRANCH_EMPTY, ModelBadge, PermBadge, branchEmpty } from './ModelBadge';
+import { statuslineBits } from '../statusline';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+const clampW = (w: number) => Math.round(Math.max(340, Math.min(window.innerWidth - 240, w)));
+/** The panel always opens at this width; a drag only lasts until it is closed. */
+const DEFAULT_W = 400;
+const savedW = () => { try { localStorage.removeItem('av-drawer-w'); } catch { /* ignore */ } return clampW(DEFAULT_W); };
+import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
+import { StatusDot } from './StatusDot';
+import { ToolChips } from './ToolChips';
+import { dotFor, sessionState } from '../sessionStatus';
+import { ago, failureText, ktok, usd } from '../format';
+import { useCostVisible } from '../plan';
+import { AgentJournal, journalToMarkdown } from './AgentJournal';
+import { download } from '../download';
+import { useTick } from '../useTick';
+import { attachCommand, resumeCommand } from '../resume';
+import { useChatStatus } from './SessionChat';
+import { FileChanges } from './FileChanges';
+import { Icon } from './icons';
+import { api } from '../api';
+
+/** what a not-finished sub-agent is doing, in the panel's list */
+const SUB_STATE: Record<string, string> = { running: 'running', waiting: 'waiting', stale: 'no response', ended: 'unfinished', idle: 'idle' };
+
+interface Props {
+  session: LiveSession; agent: LiveAgent; liveEvents: AvEvent[];
+  loadEvents: (q: { sessionId: string; agentId: string; limit: number }) => Promise<AvEvent[]>;
+  onClose: () => void; closing?: boolean; onOpenAgent?: (agentId: string) => void; highlightId?: string;
+  /** open this session's chat in its own floating window (sessions only: a sub-agent cannot be chatted with) */
+  onChat?: (sessionId: string) => void;
+}
+
+export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat }: Props) {
+  const [hist, setHist] = useState<AvEvent[]>([]);
+  const [width, setWidth] = useState(savedW);
+  const now = useTick(1000);
+  const chat = useChatStatus(agent.id === 'main');
+  // docked: the page content shrinks so nothing hides behind the panel
+  useEffect(() => { document.body.classList.add('docked'); return () => document.body.classList.remove('docked'); }, []);
+  useEffect(() => { document.documentElement.style.setProperty('--drawerw', `${width}px`); }, [width]);
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  // a sub-agent that ran in a dashboard chat branch has its events under that branch's session id; the main journal includes the branches
+  const evSession = agent.sessionId ?? session.id;
+  useEffect(() => { let on = true; void loadEvents({ sessionId: evSession, agentId: agent.id, limit: 500 }).then(e => { if (on) setHist(e); }); return () => { on = false; }; }, [evSession, agent.id, loadEvents]);
+  // Esc steps back like the ← link: a sub-agent returns to its parent, the session closes the panel
+  useEscape(() => { if (agent.id !== 'main' && onOpenAgent) onOpenAgent(agent.parentId ?? 'main'); else onClose(); });
+  const branchIds = (session.branches ?? []).map(b => b.id).join(' ');
+  const events = useMemo(() => {
+    const ids = new Set(agent.sessionId ? [agent.sessionId] : [session.id, ...branchIds.split(' ').filter(Boolean)]);
+    const seen = new Set<string>(); const out: AvEvent[] = [];
+    for (const e of [...liveEvents.filter(e => ids.has(e.sessionId) && e.agentId === agent.id), ...hist]) if (!seen.has(e.id)) { seen.add(e.id); out.push(e); }
+    return out.sort((a, b) => b.ts - a.ts);
+  }, [liveEvents, hist, session.id, agent.id, agent.sessionId, branchIds]);
+  const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
+  const name = agent.id === 'main' ? session.name : agent.description || agent.id;
+  // the original of a copy / the conversation this one continues, by name (as the card shows it); the id only until it is known
+  const others = useSessionNames(agent.id === 'main' ? [session.forkOf, session.continuesFrom] : [], api.get);
+  const otherName = (id: string) => { const n = others.get(id); return n === null ? 'a removed session' : n ?? id.slice(0, 8); };
+  // every sub-agent under this one, at any depth — the same count as the session card
+  const descendants = (() => { const ids = new Set([agent.id]); let grew = true; while (grew) { grew = false; for (const a of session.agents) if (a.parentId && ids.has(a.parentId) && !ids.has(a.id)) { ids.add(a.id); grew = true; } } return ids.size - 1; })();
+  return (
+    <aside className={`drawer ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={{ width: width }}>
+      <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize · double-click to reset"
+        onPointerDown={e => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
+        onPointerMove={e => { if (drag.current) { const w = clampW(drag.current.w + drag.current.x - e.clientX); setWidth(w); } }}
+        onPointerUp={e => { if (!drag.current) return; const w = clampW(drag.current.w + drag.current.x - e.clientX); drag.current = null; setWidth(w); document.body.classList.remove('dragging-x'); }}
+        onDoubleClick={() => setWidth(clampW(DEFAULT_W))} />
+      <div className="dscroll">
+      <div className="hd">
+        <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>
+        {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
+          return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
+        <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}{name}{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
+        {agent.id === 'main' && <OpenInTerminal session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} onChat={onChat ? () => onChat(session.id) : undefined} />}
+        <div className="sub"><ModelBadge model={agent.model} fast={agent.fast} />{agent.id === 'main' && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
+          ? <a key={b.text} className="slbit" href={b.href} target="_blank" rel="noreferrer noopener" title={b.tip}>{b.text}</a>
+          : <span key={b.text} className="slbit" title={b.tip}>{b.text}</span>)}{agent.id === 'main' && session.forkOf ? <span className="forkbadge" title={`Fork made by the dashboard chat, of session ${session.forkOf}`}>⑂ fork of {otherName(session.forkOf)}</span> : null}{agent.id === 'main' && session.continuesFrom && !session.forkOf ? <span className="forkbadge" title={`Same conversation, continued under a new id (for example after it was moved to the background). The old entry (${session.continuesFrom}) is hidden.`}>↪ continues {otherName(session.continuesFrom)}</span> : null}{agent.id === 'main'
+          ? (session.branch ? <span className="mono"> ⎇ {session.branch}</span> : null)
+          : <> {agent.type} · in {session.name}{agent.sessionId && agent.sessionId !== session.id ? <> <span className="forkbadge" title={`Ran in a dashboard chat branch of this conversation (session ${agent.sessionId})`}>⑂ chat</span></> : null}{parent && parent.id !== 'main' ? ` · child of ${parent.description || parent.id}` : ''}</>}</div>
+      </div>
+      <div className="stats">
+        {(() => { // a woken sub-agent is running again; anything left in a closed session stopped when it closed
+          const end = agent.status === 'running' ? undefined : agent.endedAt ?? (session.status === 'ended' ? session.lastEventAt : undefined);
+          return <div><b className="mono">{ago(Math.max(0, (end ?? now) - agent.startedAt))}</b><i>{end ? (agent.id === 'main' || !agent.endedAt ? 'Duration' : 'Took') : 'Elapsed'}</i></div>; })()}
+        {agent.id === 'main'
+          ? <div title={tokTitle(session) + `\nmain conversation ${ktok(agent.tokens)} · sub-agents ${ktok(Math.max(0, session.tokens - agent.tokens))}`}><b className="mono">{ktok(session.tokens)}</b><i>Tokens</i></div>
+          : <div title="New tokens: input + output + cache writes"><b className="mono">{ktok(agent.tokens)}</b><i>Tokens</i></div>}
+        <div><b className="mono">{agent.toolCalls}</b><i>Tool calls</i></div>
+        <div title={`All levels (${agent.children} direct)`}><b className="mono">{descendants}</b><i>Sub-agents</i></div>
+      </div>
+      {agent.id === 'main' && (() => { // one small line: a full / low context (as Claude Code warns) and the latest compaction
+        const h = contextHint(session, now), note = compactNote(session, now);
+        if (!note && (!h || h.tone === 'compact')) return null;
+        const pending = h?.tone === 'compact';
+        return <div className="ctxline" title={h?.title}>
+          {h && !pending && <><span className={`ctxtag ${h.tone}`}>{h.text}</span><span className="mono">{Math.round(session.contextPct ?? 0)}% used</span></>}
+          {note && <span className="ctxnote">{note}{pending ? ' — the context size shows after the next request' : ''}</span>}
+        </div>;
+      })()}
+      {agent.id === 'main' && <CostSplit sessionId={session.id} />}
+      {agent.id === 'main' && session.branches?.length ? <ChatBranches session={session} now={now} /> : null}
+      {agent.id === 'main' && session.recap && session.status !== 'running' && <div className="recap"><i>Recap · {agoShort(now - session.recap.ts)}</i>{session.recap.text}</div>}
+      {(() => { // the main agent speaks for the whole session (its sub-agents' skills and servers too), as the card does
+        const sk = agent.id === 'main' ? session.skills ?? agent.skills : agent.skills, mc = agent.id === 'main' ? session.mcpServers ?? agent.mcpServers : agent.mcpServers;
+        return sk?.length || mc?.length ? <div className="jfiles" style={{ paddingTop: 8 }}><i>Working with</i><ToolChips skills={sk} mcp={mc} max={50} full /></div> : null; })()}
+      {agent.id === 'main'
+        ? <div className="task"><i title={session.lastPrompt ? fmtWhen(session.lastPrompt.ts, now, true) : undefined}>{session.lastPrompt ? `Last prompt · ${agoShort(now - session.lastPrompt.ts)}${session.lastTurn && session.lastTurn.ts >= session.lastPrompt.ts && session.status !== 'running' ? ` · took ${ago(session.lastTurn.ms)}` : ''}` : 'Task'}</i>{session.lastPrompt?.text || agent.task || 'Main conversation'}</div>
+        : <TaskBox text={agent.task || agent.description || ''} />}
+      {agent.id === 'main' && session.job?.inFlight && <div className="jobfl">{`${session.job.inFlight.tasks} task${session.job.inFlight.tasks === 1 ? '' : 's'} running${session.job.inFlight.queued ? ` · ${session.job.inFlight.queued} queued` : ''}`}</div>}
+      {agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
+        ? <div className="permbox"><b>Waiting for your answer</b>{session.job.needs ? <><br />“{session.job.needs}”</> : null}{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : <br />}Answer it in its terminal: <code>{attachCommand(session.id)}</code>.</div>
+        : <div className="permbox"><b>{agent.id === 'main' && session.permissionAsk ? `Claude needs your permission to use ${session.permissionAsk.tool}` : 'Waiting for your permission'}</b>{agent.id === 'main' && session.permissionAsk?.target ? <code className="askt">{session.permissionAsk.target}</code> : null}<br />{(() => { // a background session has no terminal of its own: it is reached with claude attach
+          let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }
+          return attach ? <>Approve or deny with <code>{attach}</code>.</> : 'Switch to the terminal to approve or deny.'; })()}</div>)}
+      {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
+      <FileChanges sessionId={agent.sessionId ?? session.id} {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />
+      {session.agents.some(a => a.parentId === agent.id) && (() => {
+        const kids = session.agents.filter(a => a.parentId === agent.id).sort((x, y) => y.startedAt - x.startedAt);
+        const liveK = kids.filter(k => k.status !== 'done'), doneK = kids.filter(k => k.status === 'done');
+        const item = (k: typeof kids[number]) => <button key={k.id} className="spawnrow" onClick={() => onOpenAgent?.(k.id)} title="Open this agent's journal">
+          <span className={`sd ${k.status}`} /><span className="sp-n">{k.description || k.id}</span><span className="sp-t">{k.type}</span><span className="sp-d mono">{k.status === 'done' ? (k.endedAt ? duration(k.endedAt - k.startedAt) : 'done') : SUB_STATE[k.status] ?? k.status}</span></button>;
+        return <div className="spawned">
+          {liveK.length > 0 && <><i>{session.status !== 'ended' && liveK.some(k => k.status === 'running' || k.status === 'waiting') ? 'Running' : 'Unfinished'} sub-agents ({liveK.length})</i>{liveK.map(item)}</>}
+          {doneK.length > 0 && <details className="donefold"><summary>Finished sub-agents ({doneK.length})</summary>{doneK.map(item)}</details>}
+        </div>;
+      })()}
+      <AgentJournal highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
+      </div>
+    </aside>
+  );
+}
+
+/** A sub-agent's brief: formatted (lists, code), folded when long, one click to copy. */
+function TaskBox({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  if (!text) return <div className="task"><i>Task</i>—</div>;
+  const long = text.length > 600 || text.split('\n').length > 10;
+  const shown = long && !open ? text.slice(0, 600).replace(/\s+\S*$/, '') + ' …' : text;
+  const copy = async () => {
+    if (!(await copyText(text))) return;
+    setCopied(true); setTimeout(() => setCopied(false), 2000);
+  };
+  return (
+    <div className={`task taskbox ${long && !open ? 'folded' : ''}`}>
+      <div className="taskhead"><i>Task</i>
+        <button type="button" className="btn tiny" onClick={() => void copy()} aria-label="Copy task">{copied ? '✓ Copied' : '⧉ Copy'}</button></div>
+      <Md text={shown} className="taskmd" />
+      {long && <button type="button" className="linkbtn more" onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show full task'}</button>}
+    </div>
+  );
+}
+
+const BRANCH_STATE: Record<string, string> = { running: 'Working', waiting: 'Needs you', idle: 'Completed', stale: 'No response', ended: 'Closed' };
+
+/** The dashboard chat branches folded into this conversation: copies Claude Code made when the chat continued it while it was open in a terminal. */
+function ChatBranches({ session, now }: { session: LiveSession; now: number }) {
+  const list = session.branches ?? [];
+  const showCost = useCostVisible();
+  return (
+    <div className="branches"><i>Chat branches ({list.length})</i>
+      {list.map(b => (
+        <div key={b.id} className="br-row" title={`Session ${b.id}${b.id === session.resumeId ? ' — the newest part: Open in terminal and the chat continue it' : ''}`}>
+          <span className="mono br-id">⑂ {b.id.slice(0, 8)}</span>
+          <span className="br-st">{b.status ? BRANCH_STATE[b.status] ?? b.status : 'Stored'}</span>
+          <span className="mono br-t" title={fmtWhen(b.startedAt, now, true)}>started {agoShort(now - b.startedAt)}</span>
+          {branchEmpty(b)
+            ? <span className="br-k br-empty" title="Every line in this copy repeats the conversation's history (counted once, in the original): nothing new was said in it">{BRANCH_EMPTY}</span>
+            : <><span className="mono br-k" title={tokTitle(b)}>{ktok(b.tokens)} tok</span>
+              {showCost && <span className="mono br-u">{usd(b.costUsd)}</span>}</>}
+        </div>))}
+      <small>The chat continued this conversation in {list.length === 1 ? 'a copy' : 'copies'} while it was open in a terminal: the terminal does not see the chat's messages. Its tokens{showCost ? ' and $' : ''} are already in the totals above.</small>
+    </div>
+  );
+}
+
+type Part = { tokens: number; usd: number };
+/**
+ * Where a session's cost goes, by token type — the dollars and the tokens read together.
+ * With $ hidden (a plan) the same cost-weighted shares are shown as the share of usage, without dollars.
+ */
+function CostSplit({ sessionId }: { sessionId: string }) {
+  const showCost = useCostVisible();
+  const [b, setB] = useState<Record<'input' | 'output' | 'cacheWrite' | 'cacheRead', Part> | null>(null);
+  useEffect(() => {
+    let on = true;
+    const load = () => void api.get<{ costBreakdown?: typeof b }>(`/api/sessions/${encodeURIComponent(sessionId)}`).then(r => on && r?.costBreakdown && setB(r.costBreakdown)).catch(() => {});
+    load(); const t = setInterval(load, 15_000);
+    return () => { on = false; clearInterval(t); };
+  }, [sessionId]);
+  if (!b) return null;
+  const total = Object.values(b).reduce((a, x) => a + x.usd, 0) || 1;
+  const rows: [string, Part, string][] = [['Cache reads', b.cacheRead, 'the conversation re-read on every turn'], ['Cache writes', b.cacheWrite, 'new context saved for reuse'], ['Output', b.output, 'what Claude wrote'], ['Input', b.input, 'uncached input']];
+  return (
+    <div className={`costsplit${showCost ? '' : ' nousd'}`}><i>{showCost ? 'Where the cost goes' : 'Where the usage goes — share of usage'}</i>
+      {rows.sort((x, y) => y[1].usd - x[1].usd).map(([label, p, tip]) => (
+        <div key={label} className="cs-row" title={tip}><span className="cs-l">{label}</span><span className="mono cs-t">{ktok(p.tokens)}</span>
+          <span className="cs-bar"><em style={{ width: `${(p.usd / total) * 100}%` }} /></span>{showCost && <span className="mono cs-u">{usd(p.usd)}</span>}<span className="mono cs-p">{Math.round((p.usd / total) * 100)}%</span></div>))}
+    </div>
+  );
+}
+
+/** The panel's Chat button: the chat opens in its own floating window (several can be open at once). */
+const ChatButton = ({ onChat }: { onChat: () => void }) => (
+  <button className="btn chatbtn" onClick={onChat} title="Chat with this session in its own window — the graph stays usable"><Icon name="chat" /> Chat</button>
+);
+
+function OpenInTerminal({ session, viaChat, onChat }: { session: LiveSession; viaChat?: boolean; onChat?: () => void }) {
+  const [copied, setCopied] = useState(false);
+  if (session.hasConversation === false) {
+    const find = session.pid ? `ps -o tty= -p ${session.pid}` : '';
+    return (
+      <div className="openterm noconv">
+        <b>No conversation yet — can't be resumed</b>
+        {onChat && <ChatButton onChat={onChat} />}
+        <small>This session is still on its first screen{session.waitingFor ? ` (${session.waitingFor})` : ''} in a terminal window that is open right now. Switch to that window to continue.</small>
+        {find && <><small>Which terminal tab? This prints its TTY (e.g. <code>ttys006</code>, shown in the tab title):</small><code className="cmd">{find}</code></>}
+      </div>
+    );
+  }
+  let cmd = '';
+  const bg = session.kind === 'bg' && !!session.pid;
+  // a conversation with chat branches is resumed from its newest part; a background session is attached by its own id
+  try { cmd = bg ? attachCommand(session.id) : resumeCommand(session.cwd, session.resumeId ?? session.id); } catch { return onChat ? <div className="openterm"><div className="ot-acts"><ChatButton onChat={onChat} /></div></div> : null; }
+  const live = session.status === 'running' || session.status === 'waiting';
+  const copy = async () => {
+    if (!(await copyText(cmd))) return;
+    setCopied(true); setTimeout(() => setCopied(false), 2500);
+  };
+  return (
+    <div className="openterm">
+      <div className="ot-acts">
+        <button className="btn pri" onClick={copy} title={cmd}>{copied ? '✓ Copied — paste it in your terminal' : '⧉ Open in terminal'}</button>
+        {onChat && <ChatButton onChat={onChat} />}
+      </div>
+      <code className="cmd" title="Resume this session">{cmd}</code>
+      {bg ? <small>Running in the background — this opens it (like Enter in <code>claude agents</code>).</small>
+        : viaChat ? <small>Running from this dashboard's chat — wait for the reply before opening it in a terminal.</small>
+        : live && <small>This session is open in another terminal right now — switch to that window; a second copy may conflict.</small>}
+    </div>
+  );
+}

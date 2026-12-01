@@ -1,0 +1,149 @@
+# Agent Monitor (repo: agents-view)
+
+A local dashboard for Claude Code. It shows every session, its agents and sub-agents live, who needs you, what each agent is doing, cost and limits, history, and the toolkit (MCP, skills, plugins, models). You can also chat with a session from the dashboard. It runs in Docker on **http://localhost:7420** and is localhost only.
+
+The product UI, code and comments are in **English**.
+
+## Layout
+
+```
+shared/   TypeScript types shared by server and web (build: npm -w shared run build — server/web import dist/)
+server/   Fastify 5 + node:sqlite. Reads ~/.claude read-only, keeps its own SQLite in /data
+web/      React 19 + Vite 6 (the UI; @types/react is still 18, so `inert` is passed via a cast)
+helper/   Runs on the user's Mac, outside Docker:
+          bridge.mjs + bridge.sh   chat bridge, 127.0.0.1:7421, token in ~/.agents-view/bridge.token
+          install.sh + av_install.py   adds the statusline helper + permission-mode hook to ~/.claude/settings.json (asks first)
+          agents-view-hook.sh       hook: writes ~/.agents-view/modes/<session>.json
+          agents-view-statusline.sh statusline: writes ~/.agents-view/limits.json
+docs/     research, spec, plan, build ledger, QA notes
+```
+
+## Commands
+
+```sh
+sh start.sh                                  # build + start Docker, start the chat bridge, offer the helpers once
+docker compose up -d --build                 # rebuild after code changes (UI and server are inside the image)
+sh helper/bridge.sh                          # (re)start the chat bridge (refuses while a chat runs; --force); `sh helper/bridge.sh stop`
+node --test helper/test/helpers.test.mjs     # helper scripts (temp HOME each)
+sh helper/install.sh [--uninstall] [--yes]   # limits + live permission mode helpers
+cd server && npx vitest run                  # ~224 tests
+cd web && npx vitest run                     # ~193 tests
+cd server && npx tsc --noEmit -p . ; cd web && npx tsc --noEmit -p .
+```
+
+After a change to `shared/src/types.ts`, run `npm -w shared run build` before type-checking server or web. Restart the bridge only when no chat is running: check with `curl -H "Authorization: Bearer $(cat ~/.agents-view/bridge.token)" localhost:7421/health`, where `running` must be `[]`.
+
+## Hard rules (do not break)
+
+- **Localhost only.** `http.ts` has a Host and Origin guard (DNS-rebinding and CSRF). Custom names go only through the `customHost` setting, and only local-only names are allowed: one word, or `.localhost`, `.test`, `.local`, `.internal`, `.lan`, `.home.arpa`.
+- **The container never writes to `~/.claude`.** It is mounted read-only. "Archive" (Claude Code's word; formerly "Remove from dashboard") only hides the session in the dashboard DB; transcripts stay and the cost stays in Usage.
+- **Redact secrets before storing** (`server/src/ingest/redact.ts`). Readable resource names, such as `gke_acme-prod_us-east1_…`, are kept.
+- **Never read or store** email, org ids, tokens, env or headers from Claude files. `jobs.ts` whitelists fields and never reads `providerEnv` or `output`. `~/.claude.json` is read through a sanitized extract.
+- **The chat never offers `bypassPermissions`.** Bridge modes are `ask→manual`, `edits→acceptEdits`, `auto`, `plan`. Approvals go through `--permission-prompt-tool stdio` (control_request `can_use_tool`), shown as Allow / Deny in the UI.
+- **The browser can never reach the bridge.** It refuses any request with an Origin header and requires a bearer token; the server proxies.
+- Never approve OS or browser permission prompts for the user. `install.sh` must show the diff and ask; `--yes` is for scripts and tests only.
+
+## Data sources (server/src/ingest)
+
+- `~/.claude/sessions/<pid>.json`, via `registry.ts`: live processes, with status busy, waiting, idle or shell; kind bg; pid; name.
+- `~/.claude/projects/<dir>/<sid>.jsonl`, via `transcript.ts` and `ingester.ts`. The ingester tails files with offsets committed in the same transaction. It extracts:
+  - events and usage (deduped by `message.id:requestId`); only newly inserted events are emitted to the live model;
+  - `custom-title` and `agent-name` (renames);
+  - `permission-mode`;
+  - `requestSessionId` (continuation detection).
+- `<sid>/subagents/agent-*.jsonl` and `.meta.json`: the sub-agent tree.
+- `~/.claude/jobs/<id>/state.json` (`jobs.ts`): background jobs from `claude agents`, with state, tempo, detail and needs. A job's state only counts while the session is in the registry; old closed jobs are history. `tempo: active` means working.
+- `~/.agents-view/modes/*.json` (`modes.ts`, from the hook): a live permission mode that is newer than the transcript wins.
+- `~/.agents-view/limits.json`: 5-hour and weekly limits from the statusline helper.
+- **DB schema:** `PRAGMA user_version` + `MIGRATIONS` in `server/src/db/db.ts`. Add a new migration at the end; never edit a released one. A backup (`.bak-v<from>-<ms>`, last 3) is written before upgrading; a DB from a newer build is refused.
+- **Re-index:** `PARSER_VERSION` in `ingester.ts`. Bump it when `transcript.ts` extracts something new: every transcript is read once more (inserts are idempotent; removed sessions' journals stay removed).
+- **Session start** = first real exchange (prompt or model reply). A start from housekeeping lines only (hooks, a `/resume` stub) is provisional (`started_provisional`) and gives way to the first real one.
+
+## Tokens
+
+"Tokens" everywhere (cards, panel, History, Usage totals, Tokens/min) = **input + output + cache writes**. Cache reads are the context re-read on every turn (97–99% of raw volume); they are kept apart as `cacheReadTokens`, shown in tooltips and in Usage → Token mix. Who spends = share of **cost**. Tool-call counts are seeded from the whole DB on startup (`hydrate`), not from the replayed event tail.
+
+## Plan and limits
+
+- Plan = `settings.plan` (null → `detectPlan(tier, seat)` from the account; a Team / Enterprise seat wins). Plans and prices: `shared/src/plan.ts` (Anthropic pricing, 2026-11-30; Team / Enterprise take a typed seat price). `plan === 'api'` → $ is real spend; otherwise $ is API-equivalent and the header shows plan limits instead of $.
+- **$ is hidden on a plan by default.** `settings.showCost` (default false, Settings → Plan & limits → "Show API-equivalent cost") turns it on; with `plan === 'api'` $ is always shown and the switch is not offered. One rule: `costVisible(plan, settings)` in `web/src/plan.ts` (`planDisplay().showCost`, `CostVisibleContext` / `useCostVisible()` for cards, panel, History, chat). An unknown account counts as a plan (hidden). When hidden: cards, tiles and the panel drop the $ stat (tokens stay, the row reflows); Usage shows tokens in the tiles and **share of usage** (the same cost-weighted share, as %, never $) in the day chart, rankings, By task and the planner; no value line, no "$ per 1%", no daily budget (in Usage and Settings); the day summary (card, copy text, evening headline via `/api/day` `showCost`) leaves $ out. CSV / JSON exports keep their $ columns (raw data).
+- Limits only from Claude Code via the statusline helper (`limits.json`, `resets_at` seconds → ms on read). Never estimated, never from tokens. The helper saves `fiveHour`, `sevenDay` and, when present, `sevenDaySonnet`, `sevenDayOpus` and `modelScoped: [{name, usedPct, resetsAt}]` (from `used_percentage` or `utilization`); the extra ones are shown only (no samples, forecast or warnings).
+- Limits read like Claude Code's `/usage` (`limitRows` in `LimitsBar.tsx`): "Current session", "Current week (all models)", "Current week (Sonnet only)", "Current week (<model>)"; only rows with data; `N% used` (floored); "Resets 13:30" for the session, "Resets Dec 4, 3:00" for week rows. Usage → Plan & limits shows a bar per row; the header chip stays `5h · wk` with every row in its tooltip.
+- Pipeline: `readLimits` → `trackLimits` (stores changed readings in `limit_samples`, forecast = least-squares over the last 30 min of the current window, ≥ 2 samples spanning ≥ 5 min) → `dueWarnings` (80%, 95%, "runs out before reset" from 50%; none on stale data) → `limit_warnings` (key `window:resetsAt:kind`) → snapshot `limits.warnings` with `shownAt` → the browser notifies once and POSTs `/api/limits/warnings/:key/shown`.
+- The install command shown in the UI comes from `/api/health` `installCmd` (docker-compose passes `AV_HOST_REPO=$PWD`).
+
+## Status model (web/src/sessionStatus.ts)
+
+Card states:
+- `Working`
+- `Needs you` (a job question; Claude Code's row word) or `Approval needed` (permission prompt). "Needs input" is only the group / tab name.
+- `Completed` (turn finished, open, less than 2 h)
+- `Idle` (open, 2 h or more)
+- `Closed` (no process; shows the closing time, not a ticking timer)
+
+Filter tabs: **Needs input → Working → Completed → All**, in `claude agents` order; tooltips and the you / work group hints are its own subtitles (`CC_HINT`).
+
+Graph groups (`GROUPS`): Needs input, Working, Completed · open, Idle · open 2h+, Closed.
+
+Live-state rules (`server/src/live/liveState.ts`):
+- Dashboard chats make a session Working, then Completed.
+- Forks made by the chat get `forkOf` and a "⑂ fork" badge.
+- A session continued under a new id is shown once: the old entry is hidden only when the continuation is a background move, never for a plain terminal copy.
+- Removed sessions come back only on real transcript activity, not on registry heartbeats.
+
+## What is built
+
+- **Onboarding:** an animated start page (PRESS START → name → retention 1/7/14/30 days). It can be replayed with `#/welcome` or Settings → Show intro again.
+- **Agents tab** (the live graph; route `#/graph`, an old `#/wall` opens it too):
+  - big session cards: title up to 65 chars on 2 lines, status with time, permission-mode badge, model badge, branch, current action, every skill and MCP used (human names), stats with a context bar;
+  - compact agentlets joined by thin orange arrows;
+  - idle and closed cards laid out in a grid;
+  - stable order when a session starts agents;
+  - search (`/`);
+  - groups with divider lines.
+- **Side panel:**
+  - fixed width (480);
+  - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;
+  - journal with full agent answers (up to 8000 chars, markdown and tables, Show full answer);
+  - a search hit or notification can open one exact event, scrolled to and highlighted;
+  - wrapped in an error boundary.
+- **Chat with a session:**
+  - uses the session's own mode by default;
+  - questions show as compact Allow / Deny, with Allow all;
+  - survives dropped connections (bridge buffers, `/attach`);
+  - a session open elsewhere is continued in a fork;
+  - closed sessions are continued directly, including old ones from History.
+- **Usage:** cost by day (full width, empty days shown), by project, session, agent type and model; plan and limits; the window follows retention.
+- **Extensions** (internal name toolkit, `#/extensions`): MCP servers with status, skills, plugins, models and access.
+- **Sessions** (internal name history, `#/sessions`):
+  - filters and search; a hint when short sessions are hidden;
+  - multi-select with a floating bottom bar to remove from the dashboard (confirm, errors shown);
+  - replay of a session.
+- **Settings:** name, retention and storage info, notifications, "Open it by name" (`agents.localhost` with a live check), helpers status, daily budget.
+- **Header:** tabs, theme button (moon / sun, also `T`), a "needs input / completed" chip with an attention panel, KPIs, name. A Reconnecting badge shows only when the connection drops.
+
+## Gotchas learned the hard way
+
+- Fastify rejects `content-type: application/json` with an empty body. The client sends that header only with a body, and the server parser accepts an empty body. Verify through the **browser**, not only curl.
+- `stream.pipe` does not forward errors. Use `pipeline` for proxied streams, or a bridge drop crashes the server.
+- Old CSS uses `!important` (for example `.view{display:block!important}`). Check computed styles in the browser when a rule "does not apply".
+- `.sfilt` and `.sbar` float over the canvas. Anything new near the top of a view must avoid them.
+- zsh globs `?` in URLs: quote curl URLs.
+- Claude Code writes the permission mode to the transcript only per turn. The hook makes it live within the next action; there is no instant source.
+- Esc goes through `web/src/escStack.ts` (`useEscape`): only the top layer closes (dialog → side panel → replay). Global shortcuts are off while an `aria-modal` dialog is open.
+- `body` has `overflow:clip`: otherwise focus or scrollIntoView scrolls the whole app up under the header. (There is no bottom Activity log any more: the side panel journal and ⌘K search cover it.)
+- Settings are shared by every open tab; a tab re-reads them on focus.
+- Whatever opens a session (attention panel, notification, ⌘K) switches the filter so its card is visible (`revealFilter`).
+- Toolkit hooks count only runs (records with an exit code or duration); `hook_additional_context` / `hook_system_message` are hook output.
+- Re-parsed events update the stored row (`insertEvents` returns only new ones), so a `PARSER_VERSION` bump also fixes old data.
+- Registry names with `nameSource: derived` (e.g. `qa-chat-1e`) only stand in until the transcript names a session; a user-picked name always wins.
+- A collapsed graph card keeps a `+N` button (`collapsedCount`) and its done count; a finished sub-agent leaves the graph at once (it is counted in DONE and listed in the session panel).
+- Usage $: there is no API-key switch — a plan account shows API-equivalent $, an API-key account shows spend. On a plan they are not a bill (real use = 5-hour / weekly limits via the statusline helper). Claude Code's `/cost` is ~5–15% higher (background calls are not in transcripts) and is inherited by forks/resumes, so it is not comparable per session.
+- Test UI changes in the real browser with the Chrome tools and check scroll reachability, not just overlaps. Restore the user's filter (`sessionFilter`) after QA.
+
+## Workflow
+
+- Write tests first (TDD). Watch the new test fail, then pass. Run both suites before committing.
+- Rebuild Docker after every change and verify in the browser. Close the tabs you open.
+- Small commits, one verified step each; open a pull request against `main` (see CONTRIBUTING.md).
+- When testing chat or deletion, use throwaway sessions (Haiku, in `~/.agents-view/<dir>`) never your real work sessions. Remove them afterwards.

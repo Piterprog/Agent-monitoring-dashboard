@@ -1,0 +1,20 @@
+/** each entry: the key caps (alternatives joined by "or") and what they do */
+const KEYS: [string[], string][] = [[['⌘K', 'Ctrl K'], 'Command palette: jump to a session, agent, past session, tab or action'], [['1 – 5'], 'Agents · Usage · Analysis · Extensions · Sessions'], [['F'], 'Kiosk mode (fullscreen, for a second monitor)'], [['T'], 'Light / Dim theme'], [['/'], 'Search sessions'], [['Esc'], 'Close panel / go back'], [['?'], 'This help']];
+import { useEscape } from '../escStack';
+
+export function ShortcutHelp({ onClose }: { onClose: () => void }) {
+  useEscape(onClose);
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()}>
+        <div className="modal-h"><h3>Keyboard shortcuts</h3><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
+        <ShortcutTable />
+      </div>
+    </div>
+  );
+}
+
+/** the shortcut list itself: in the ? dialog and in Settings → Keyboard shortcuts */
+export function ShortcutTable() {
+  return <table className="tbl keystbl"><tbody>{KEYS.map(([ks, d]) => <tr key={ks[0]}><td className="keys">{ks.map((k, i) => <span key={k}>{i > 0 && <span className="or">or</span>}<kbd className="kbd">{k}</kbd></span>)}</td><td>{d}</td></tr>)}</tbody></table>;
+}

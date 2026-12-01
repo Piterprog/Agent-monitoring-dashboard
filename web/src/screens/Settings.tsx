@@ -1,0 +1,334 @@
+import { CopyButton } from '../components/CopyButton';
+import { useInstallCmd } from '../installCmd';
+import { PlanPicker } from '../components/PlanPicker';
+import { costVisible, effectivePlan } from '../plan';
+import { perTokenPlan, planWarnsOnLimits, type PlanId } from '@av/shared';
+import { useEscape } from '../escStack';
+import { ShortcutTable } from '../components/ShortcutHelp';
+import { useEffect, useRef, useState } from 'react';
+import type { PlanValue } from '../components/PlanPicker';
+import { RETENTIONS, type Limits, type Profile, type Settings as S } from '@av/shared';
+import { agoShort, fmtDay } from '../format';
+import type { Api } from '../api';
+import { probeName, type ProbeResult } from '../hostProbe';
+
+const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts']];
+
+export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, focus }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; focus?: 'limits' }) {
+  const [name, setName] = useState(profile.name);
+  const [budget, setBudget] = useState(settings.dailyBudgetUsd?.toString() ?? '');
+  const [budgetErr, setBudgetErr] = useState('');
+  const [budgetSaved, setBudgetSaved] = useState(false);
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (savedTimer.current) clearTimeout(savedTimer.current); }, []);
+  const [err, setErr] = useState('');
+  // every control saves at once; a failure is shown, never swallowed
+  const save = async (p: Partial<S>): Promise<boolean> => {
+    try { onChange(await api.updateSettings(p)); setErr(''); return true; }
+    catch (e) { setErr(`Couldn't save — ${e instanceof Error ? e.message : 'the dashboard did not answer'}. Try again.`); return false; }
+  };
+  // the budget: empty = none; anything else must be a number ≥ 0 — a typo is explained, never silently cleared
+  const saveBudget = async () => {
+    const t = budget.trim().replace(/^\$/, '');
+    const n = Number(t);
+    if (t && (!Number.isFinite(n) || n < 0)) { setBudgetErr('Enter a number of dollars, e.g. 25 — or leave it empty for no budget.'); return; }
+    setBudgetErr('');
+    if (await save({ dailyBudgetUsd: t ? n || null : null })) {
+      setBudgetSaved(true);
+      if (savedTimer.current) clearTimeout(savedTimer.current);
+      savedTimer.current = setTimeout(() => setBudgetSaved(false), 2000);
+    }
+  };
+  // the name: Save or Enter; a failure is shown like any other save
+  const nameChanged = !!name.trim() && name.trim() !== profile.name;
+  const saveName = async () => {
+    if (!nameChanged) return;
+    try { onChange(settings, await api.setProfile(name.trim())); setErr(''); }
+    catch (e) { setErr(`Couldn't save — ${e instanceof Error ? e.message : 'the dashboard did not answer'}. Try again.`); }
+  };
+  // lowering retention deletes history now: ask first
+  const [lower, setLower] = useState<S['retentionDays'] | null>(null);
+  const pickRetention = (r: S['retentionDays']) => { if (r === settings.retentionDays) return; if (r < settings.retentionDays) setLower(r); else { setLower(null); void save({ retentionDays: r }); } };
+  // the plan: a card click saves at once; the seat price once typing stops (one save, not one per keystroke), and on close
+  // the plan in force as every screen reads it (an unknown account is a plan, never a bill): decides whether $ shows
+  const inForce: PlanId | null = settings.plan ?? detected;
+  const [planDraft, setPlanDraft] = useState<PlanValue>({ plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd });
+  const pendingPrice = useRef<{ v: PlanValue; t: ReturnType<typeof setTimeout> } | null>(null);
+  const savePlan = (v: PlanValue) => void save({ plan: v.plan, planPriceUsd: v.priceUsd, planConfirmed: true });
+  const flushPrice = () => { const p = pendingPrice.current; if (!p) return; clearTimeout(p.t); pendingPrice.current = null; savePlan(p.v); };
+  const onPlan = (v: PlanValue) => {
+    setPlanDraft(v);
+    if (pendingPrice.current) { clearTimeout(pendingPrice.current.t); pendingPrice.current = null; }
+    if (v.plan !== planDraft.plan) { savePlan(v); return; }
+    pendingPrice.current = { v, t: setTimeout(() => flushRef.current(), 600) };
+  };
+  const flushRef = useRef(flushPrice); flushRef.current = flushPrice;
+  useEffect(() => () => flushRef.current(), []);
+  // opened at Plan & limits: scroll the dialog (never the page) there once, not on every later change
+  const limitsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = limitsRef.current; if (!el || focus !== 'limits') return;
+    const m = el.closest<HTMLElement>('.modal'); if (m) m.scrollTop = Math.max(0, el.offsetTop - 80);
+  }, []);
+  useEscape(onClose);
+  // one section at a time (opened from "Enable limits": the plan)
+  const [tab, setTab] = useState(focus === 'limits' ? 'set-plan' : 'set-notify');
+  // focus moves into the dialog on open and back to where it was (the gear) on close
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { const prev = document.activeElement as HTMLElement | null; dialogRef.current?.focus(); return () => { prev?.focus?.(); }; }, []);
+  // the account answered after the dialog opened: show the detected plan (unless one was chosen)
+  useEffect(() => { if (!settings.plan && detected) setPlanDraft(d => ({ ...d, plan: effectivePlan(settings, detected) })); }, [detected]);
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal setwin" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={dialogRef} onClick={e => e.stopPropagation()}>
+        <div className="modal-h"><h3>Settings</h3><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
+        {err && <div className="save-err" role="alert">{err}</div>}
+        <div className="setlayout">
+        <nav className="setnav" aria-label="Settings sections">{SECTIONS.map(([id, label]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</nav>
+        <div className="setbody">
+          <div className={`setpane ${tab === 'set-notify' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-notify-h">Notifications</h4>
+          <section className="setcard" id="set-notify" aria-labelledby="set-notify-h">
+        <div className="fld setsec">
+          <SRow title="Needs approval" hint="A session waits for Allow / Deny, or for your answer" aria="When a session needs my approval or answer"><input type="checkbox" className="switch" aria-label="When a session needs my approval or answer" checked={settings.notifyApproval} onChange={e => save({ notifyApproval: e.target.checked })} /></SRow>
+          <SRow title="Turn finished" hint="A session finished and waits for your reply" aria="When a session finishes and waits for my reply"><input type="checkbox" className="switch" aria-label="When a session finishes and waits for my reply" checked={settings.notifyFinished} onChange={e => save({ notifyFinished: e.target.checked })} /></SRow>
+          <div className="srow sub"><span className="srow-t"><b>Repeat while still waiting</b><small>for the two above</small></span>
+            <span className="seg" role="radiogroup" aria-label="Repeat while still waiting">{[0, 2, 5, 10, 15].map(m => <button key={m} role="radio" aria-checked={settings.remindEveryMin === m} className={settings.remindEveryMin === m ? 'on' : ''} onClick={() => save({ remindEveryMin: m })}>{m ? `${m} min` : 'off'}</button>)}</span></div>
+          {/* plan limits (and their warnings) belong to a subscription: an API key has none */}
+          {planWarnsOnLimits(planDraft.plan) && <SRow title="Limit warnings" hint="Current session or Current week at 80%, 95%, or on pace to run out before the reset" aria="Warn me before Current session or Current week runs out"><input type="checkbox" className="switch" aria-label="Warn me before Current session or Current week runs out" checked={settings.notifyLimits} onChange={e => save({ notifyLimits: e.target.checked })} /></SRow>}
+          <AlertMinutes title="Stuck agent" before="Working, but nothing new for" label="When an agent seems stuck" name="Stuck after, minutes" value={settings.alertStuckMin} def={10} save={m => save({ alertStuckMin: m })} />
+          <AlertMinutes title="Waiting too long" before="Waiting for you for" label="When a session has waited for me too long" name="Waiting too long after, minutes" value={settings.alertWaitMin} def={5} save={m => save({ alertWaitMin: m })} />
+          <DaySummaryTime on={!!settings.notifyDaySummary} at={settings.daySummaryAt ?? '18:00'} save={save} />
+          <SRow title="Sound" hint="Play a short sound with each notification" aria="Play a sound"><input type="checkbox" className="switch" aria-label="Play a sound" checked={settings.notifySound} onChange={e => save({ notifySound: e.target.checked })} /></SRow>
+          <NotifyPermission />
+          <NotifierHint /></div>
+          </section>
+          </div>
+          <div className={`setpane ${tab === 'set-plan' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-plan-h">Plan</h4>
+          <section className="setcard" id="set-plan" aria-labelledby="set-plan-h">
+        <div id="plan-limits" className={`fld setsec ${focus === 'limits' ? 'spot' : ''}`} ref={limitsRef}>
+          <PlanPicker detected={detected} value={planDraft} onChange={onPlan} />
+          {/* $ on a plan is only what the work would cost through the API: hidden unless asked for; an API key always shows its spend */}
+          {!(inForce && perTokenPlan(inForce)) && <label className="fld chk"><input type="checkbox" className="switch" checked={!!settings.showCost} onChange={e => save({ showCost: e.target.checked })} /><span>Show API-equivalent cost
+            <small style={{ display: 'block' }}>What the same work would cost through the API — not a bill. Off: limits and shares of usage instead.</small></span></label>}
+          {costVisible(inForce, settings) && <label className="fld"><span>My daily budget (USD)</span>
+            <span className="row2"><input inputMode="decimal" placeholder="none" value={budget} aria-invalid={!!budgetErr} onChange={e => { setBudget(e.target.value); setBudgetErr(''); setBudgetSaved(false); }} onKeyDown={e => { if (e.key === 'Enter') void saveBudget(); }} /><button className="btn" aria-label="Save budget" onClick={() => void saveBudget()}>Save</button>{budgetSaved && <small className="good" role="status">Saved</small>}</span>
+            {budgetErr && <small className="bad" role="alert">{budgetErr}</small>}</label>}
+        </div>
+          </section>
+          </div>
+          <div className={`setpane ${tab === 'set-helpers' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-helpers-h">Claude Code helpers</h4>
+          <section className="setcard" id="set-helpers" aria-labelledby="set-helpers-h">
+        <ClaudeHelpers limits={limits} />
+          </section>
+          </div>
+          <div className={`setpane ${tab === 'set-history' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-history-h">History &amp; storage</h4>
+          <section className="setcard" id="set-history" aria-labelledby="set-history-h">
+        <div className="fld setsec"><span>Keep history for</span>
+          <div className="seg" role="radiogroup" aria-label="Retention">{RETENTIONS.map(r => <button key={r} role="radio" aria-checked={settings.retentionDays === r} className={settings.retentionDays === r ? 'on' : ''} onClick={() => pickRetention(r)}>{r}d</button>)}</div>
+          {lower !== null && (
+            <div className="confirm-row" role="alertdialog" aria-label="Keep less history">
+              <span>Delete history older than {lower} day{lower === 1 ? '' : 's'} now? This cannot be undone.</span>
+              <button className="btn danger" onClick={() => { const r = lower; setLower(null); void save({ retentionDays: r }); }}>Delete older history</button>
+              <button className="btn" onClick={() => setLower(null)}>Cancel</button>
+            </div>)}
+          <small>Up to 30 days — Claude Code itself keeps transcripts about 30 days by default (cleanupPeriodDays). Lowering this deletes older history now.</small></div>
+        <StorageInfo api={api} />
+          </section>
+          </div>
+          <div className={`setpane ${tab === 'set-address' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-address-h">Open it by name</h4>
+          <section className="setcard" id="set-address" aria-labelledby="set-address-h">
+        <AddressSetting current={settings.customHost} onSave={async v => onChange(await api.updateSettings({ customHost: v }))} /* throws: the field explains a refused name */ />
+          </section>
+          </div>
+          <div className={`setpane ${tab === 'set-profile' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-profile-h">Profile</h4>
+          <section className="setcard" id="set-profile" aria-labelledby="set-profile-h">
+        <label className="fld"><span>Your name</span>
+          <span className="row2"><input value={name} maxLength={40} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void saveName(); }} /><button className="btn" aria-label="Save name" disabled={!nameChanged} onClick={() => void saveName()}>Save</button></span></label>
+        <button className="linkbtn" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => { onClose(); location.hash = '#/welcome'; }}>▸ Show intro again</button>
+          </section>
+          </div>
+          <div className={`setpane ${tab === 'set-keys' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-keys-h">Keyboard shortcuts</h4>
+          <section className="setcard" id="set-keys" aria-labelledby="set-keys-h">
+            <ShortcutTable />
+            <p className="sub">Press <kbd className="kbd">?</kbd> anywhere to see this list.</p>
+          </section>
+          </div>
+        </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** One alert kind: a switch (off = 0 minutes) and, while on, its minutes inline. The server checks the number; a refusal is explained here. */
+function AlertMinutes({ title, before, label, name, value, def, save }: { title: string; before: string; label: string; name: string; value: number; def: number; save: (m: number) => Promise<boolean> }) {
+  const [draft, setDraft] = useState(String(value || def));
+  const [bad, setBad] = useState(false);
+  useEffect(() => { if (value) setDraft(String(value)); }, [value]);
+  const commit = async () => {
+    const t = draft.trim();
+    if (t === String(value)) return;
+    setBad(!(await save(t === '' ? NaN : Number(t))));
+  };
+  const on = value > 0;
+  return (
+    <div className="srow">
+      <span className="srow-t"><b>{title}</b>
+        <small>{before}{on ? <> <input type="number" className="nmin" min={1} max={240} step={1} aria-label={name} aria-invalid={bad} value={draft}
+          onChange={e => { setDraft(e.target.value); setBad(false); }} onBlur={() => void commit()} onKeyDown={e => { if (e.key === 'Enter') void commit(); }} /> min</> : ' a while (off)'}</small>
+        {bad && <small className="bad" role="alert">Use a whole number of minutes, 1 to 240.</small>}</span>
+      <input type="checkbox" className="switch" aria-label={label} checked={on} onChange={e => { setBad(false); void save(e.target.checked ? def : 0); }} />
+    </div>
+  );
+}
+
+/** A settings row: a short title, one muted line, the control on the right. */
+function SRow({ title, hint, children }: { title: string; hint: string; aria?: string; children: React.ReactNode }) {
+  return <label className="srow"><span className="srow-t"><b>{title}</b><small>{hint}</small></span>{children}</label>;
+}
+
+/** The evening day summary: a switch and a local time (HH:MM). Shown by an open tab, or by the host notifier when none is. */
+function DaySummaryTime({ on, at, save }: { on: boolean; at: string; save: (p: Partial<S>) => Promise<boolean> }) {
+  const [draft, setDraft] = useState(at);
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setDraft(at); }, [at]);
+  const commit = async () => { if (draft === at) return; setBad(!/^([01]\d|2[0-3]):[0-5]\d$/.test(draft) || !(await save({ daySummaryAt: draft }))); };
+  return (
+    <div className="srow">
+      <span className="srow-t"><b>Day summary</b>
+        <small>Once a day at <input type="time" className="ntime" aria-label="Day summary time" aria-invalid={bad} value={draft} disabled={!on}
+          onChange={e => { setDraft(e.target.value); setBad(false); }} onBlur={() => void commit()} onKeyDown={e => { if (e.key === 'Enter') void commit(); }} />: sessions, time worked, what is unfinished</small>
+        {bad && <small className="bad" role="alert">Pick a time, e.g. 18:00.</small>}</span>
+      <input type="checkbox" className="switch" aria-label="Day summary at" checked={on} onChange={e => void save({ notifyDaySummary: e.target.checked })} />
+    </div>
+  );
+}
+
+/** Alerts with no dashboard tab open: the optional host notifier (native macOS / Linux notifications, nothing leaves the computer). */
+function NotifierHint() {
+  const cmd = useInstallCmd().replace('install.sh', 'notify.sh') + ' start';
+  return (
+    <>
+      <details className="setmore"><summary>Alerts with the tab closed</summary>
+        <small>An optional helper shows the stuck / waiting alerts as native notifications on your Mac (or Linux). It only reads this dashboard on 127.0.0.1 and stays quiet while a dashboard tab is open.</small>
+        <div className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy notifier command" /></div></details>
+    </>
+  );
+}
+
+function NotifyPermission() {
+  const supported = typeof Notification !== 'undefined';
+  const [perm, setPerm] = useState(supported ? Notification.permission : 'denied');
+  if (!supported) return <small>This browser does not support desktop notifications.</small>;
+  if (perm === 'granted') return <small>Desktop notifications: allowed ✓</small>;
+  if (perm === 'denied') return <small>Desktop notifications are blocked for this page — allow them in the browser's site settings for localhost:7420.</small>;
+  return <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => void Notification.requestPermission().then(setPerm)}>Allow desktop notifications</button>;
+}
+
+interface Storage { dbFile: string; dbBytes: number; location: string; events: number; oldestEventAt: number | null; sessions: number; usageRows: number; retentionDays: number; claudeDir: string }
+function StorageInfo({ api }: { api: Api }) {
+  const [st, setSt] = useState<Storage | null>(null);
+  useEffect(() => { void api.get<Storage>('/api/storage').then(setSt).catch(() => {}); }, [api]);
+  if (!st || typeof st.sessions !== 'number') return null;
+  const mb = (b: number) => (b / 1048576).toFixed(1) + ' MB';
+  return (
+    <div className="fld setsec"><span>Where it is stored</span>
+      <div className="store">
+        <div><i>Contains</i><b>{st.sessions.toLocaleString()} sessions · {mb(st.dbBytes)}</b></div>
+      </div>
+      <details className="setmore"><summary>Details</summary>
+      <div className="store">
+        <div><i>History database</i><b>{st.location}</b><small className="mono">{st.dbFile} · {mb(st.dbBytes)}</small></div>
+        <div><i>Contains</i><b>{st.sessions.toLocaleString()} sessions · {st.events.toLocaleString()} events · {st.usageRows.toLocaleString()} usage records</b><small>{st.oldestEventAt ? `oldest ${fmtDay(st.oldestEventAt)} · ` : ''}kept {st.retentionDays} days, older is deleted automatically every hour</small></div>
+        <div><i>Reads Claude Code data from</i><b>{st.claudeDir}</b><small>never modified by Agent Monitor</small></div>
+        <div><i>Delete everything</i><code className="cmd">docker compose down -v</code></div>
+      </div></details>
+    </div>
+  );
+}
+
+const LOCAL_HINT = 'one word, or ending in .localhost · .test · .local · .internal · .lan · .home.arpa';
+
+/** Open the dashboard by a friendly local name instead of localhost:7420 — with a live check that it really works. */
+function AddressSetting({ current, onSave }: { current: string | null; onSave: (v: string | null) => Promise<void> }) {
+  const [name, setName] = useState(current ?? 'agents.localhost');
+  const [err, setErr] = useState('');
+  const [res, setRes] = useState<ProbeResult | 'checking' | null>(null);
+  const port = location.port;
+  const n = name.trim().toLowerCase();
+  const zeroSetup = n.endsWith('.localhost');
+  const hostsLine = `echo "127.0.0.1 ${n || 'agents.test'}" | sudo tee -a /etc/hosts`;
+  const check = async (h: string) => { setRes('checking'); setRes(await probeName(h, port)); };
+  useEffect(() => { if (current) void check(current); }, [current]);
+  const saveAndCheck = async () => {
+    setErr('');
+    try { await onSave(n || null); if (n) await check(n); else setRes(null); }
+    catch (e) {
+      // only a refusal by the server (400) means the name is not allowed; anything else is a failed save
+      const msg = e instanceof Error ? e.message : '';
+      setErr(msg.startsWith('400') ? `Not allowed — use a local-only name (${LOCAL_HINT}). Public domains are refused so a website can't pose as your dashboard.`
+        : `Couldn't save the name — ${msg || 'the dashboard did not answer'}. Try again.`);
+    }
+  };
+  const remove = async () => {
+    setErr('');
+    try { await onSave(null); setRes(null); }
+    catch (e) { setErr(`Couldn't remove the name — ${e instanceof Error ? e.message : 'the dashboard did not answer'}. Try again.`); }
+  };
+  return (
+    <div className="fld setsec">
+      <small>Instead of <code>localhost:{port}</code> you can use your own local name, e.g. <code>agents.localhost</code>. It stays on this computer only.</small>
+      <span className="row2"><input aria-label="Local name" value={name} placeholder="agents.localhost" onChange={e => { setName(e.target.value); setRes(null); }} />
+        <button className="btn" onClick={() => void saveAndCheck()}>{current === n ? 'Check' : 'Save & check'}</button>
+        {current && <button className="btn" onClick={() => void remove()} title="Stop accepting this name">Remove</button>}</span>
+      {err && <small className="bad">{err}</small>}
+      <details className="setmore"><summary>How to point the name to this computer</summary>
+      {zeroSetup
+        ? <small>✓ No setup needed in Chrome, Edge and Firefox — every <code>*.localhost</code> name already points to this computer. Safari needs the hosts line below.</small>
+        : <small>Point the name to this computer once (asks for your Mac password):</small>}
+      <code className="cmd">{hostsLine}</code>
+      <small>Many names at once (a wildcard like <code>*.test</code>)? Use a local DNS resolver: <code>brew install dnsmasq</code>, add <code>address=/.test/127.0.0.1</code>, then <code>sudo mkdir -p /etc/resolver && echo "nameserver 127.0.0.1" | sudo tee /etc/resolver/test</code>.</small>
+      </details>
+      {res === 'checking' && <small>Checking <code>http://{n}:{port}</code>…</small>}
+      {res && res !== 'checking' && (res.state === 'ok'
+        ? <small className="good">✓ Works — <a href={res.url} target="_blank" rel="noreferrer">{res.url}</a> opens this dashboard. Bookmark it.</small>
+        : res.state === 'other'
+          ? <small className="bad">✗ <code>{res.url}</code> answers, but it is a different program — pick another name or port.</small>
+          : <small className="bad">✗ <code>{res.url}</code> doesn't reach this dashboard yet. {zeroSetup ? 'Try Chrome/Firefox, or add the hosts line above (Safari).' : 'Run the hosts line above, then Check again.'} {current !== n ? 'Also press Save & check so the dashboard accepts the name.' : ''}</small>)}
+    </div>
+  );
+}
+
+/** A helper that has written nothing for this long has stopped reporting. */
+const HELPER_SILENT_MS = 30 * 60_000;
+
+/** Optional Claude Code helpers: subscription limits (statusline) + live permission mode (hook). One installer for both. */
+function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
+  const installCmd = useInstallCmd();
+  const [h, setH] = useState<{ limits: number | null; modes: number | null } | null>(null);
+  useEffect(() => { void fetch('/api/health').then(r => r.json()).then(d => setH(d.helpers ?? null)).catch(() => {}); }, []);
+  const on = !!(h?.modes || h?.limits || limits);
+  // the newest thing a helper wrote: the statusline (limits) or the hook (permission modes)
+  const last = Math.max(h?.limits ?? 0, h?.modes ?? 0, limits?.ts ?? 0) || null;
+  const silent = last !== null && Date.now() - last > HELPER_SILENT_MS;
+  return (
+    <div className="fld setsec"><small><b>Limits and live permission mode</b> from Claude Code, through its statusline and a hook.</small>
+      <small className={on && silent ? 'warnc' : undefined}>{on
+        ? silent
+          ? `Stopped reporting · last report ${agoShort(Date.now() - last!)} — is Claude Code running? If it is, run the install command again.`
+          : `Enabled · last report ${last ? agoShort(Date.now() - last) : 'not yet'}${h?.modes ? ' · receiving permission modes' : ''}`
+        : 'Not enabled. One command on your Mac adds both: your Current session / Current week limits and each session\'s permission mode (auto mode, accept edits, plan …) the moment it changes. It shows the exact settings.json change and asks first; your own statusline and hooks keep working.'}</small>
+      {!on && <><div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div>
+        <small>Run it once in a terminal on your Mac. Limits then appear here within a minute of your next Claude Code message — the same numbers as <code>/usage</code>.</small></>}
+      <details className="setmore" open={!on && undefined}><summary>{on ? 'Reinstall or uninstall' : 'Undo'}</summary>
+        {on && <div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div>}
+        <small>Undo any time: <code>{installCmd} --uninstall</code> · a backup of settings.json is made · the dashboard itself never writes to ~/.claude.</small></details></div>
+  );
+}

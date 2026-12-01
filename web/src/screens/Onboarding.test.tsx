@@ -1,0 +1,120 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { Onboarding } from './Onboarding';
+
+describe('Onboarding', () => {
+  const start = async (detected = 'team' as const) => {
+    const onDone = vi.fn();
+    const api = { setProfile: vi.fn().mockResolvedValue({ name: 'Alex', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };
+    render(<Onboarding api={api} onDone={onDone} detected={detected} />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    const input = await screen.findByLabelText(/what should i call you/i);
+    const next = screen.getByRole('button', { name: /next/i });
+    expect(next).toBeDisabled();
+    fireEvent.change(input, { target: { value: 'Alex' } });
+    fireEvent.click(screen.getByRole('radio', { name: '7d' }));
+    fireEvent.click(next);
+    return { onDone, api };
+  };
+  it('PRESS START → name + retention → your plan → saves everything', async () => {
+    const { onDone, api } = await start();
+    expect(await screen.findByText(/Your plan/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Seat price per month (USD)'), { target: { value: '200' } });
+    fireEvent.click(screen.getByRole('button', { name: /let's go/i }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(api.setProfile).toHaveBeenCalledWith('Alex');
+    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 7, plan: 'team', planPriceUsd: 200, planConfirmed: true });
+  });
+  it('Skip on the plan step keeps the detected plan and does not ask again', async () => {
+    const { onDone, api } = await start();
+    fireEvent.click(await screen.findByRole('button', { name: /skip/i }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 7, planConfirmed: true });
+  });
+  it('the plan detected after the form opened is the one saved (never "API key" by accident)', async () => {
+    const onDone = vi.fn();
+    const api = { setProfile: vi.fn().mockResolvedValue({ name: 'P', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };
+    const { rerender } = render(<Onboarding api={api} onDone={onDone} detected={null} />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.change(await screen.findByLabelText(/what should i call you/i), { target: { value: 'P' } });
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    rerender(<Onboarding api={api} onDone={onDone} detected="max" />);
+    fireEvent.click(await screen.findByRole('button', { name: /let's go/i }));
+    await vi.waitFor(() => expect(api.updateSettings).toHaveBeenCalled());
+    expect(api.updateSettings.mock.calls[0][0]).toMatchObject({ plan: 'max' });
+  });
+
+  it('replaying the intro starts from your current name, history and plan — finishing it changes nothing you did not touch', async () => {
+    const onDone = vi.fn();
+    const api = { setProfile: vi.fn().mockResolvedValue({ name: 'Alex', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };
+    render(<Onboarding api={api} onDone={onDone} onCancel={() => {}} detected="team" initial={{ name: 'Alex', retentionDays: 30, plan: { plan: 'team', priceUsd: 200 } }} />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(await screen.findByLabelText(/what should i call you/i)).toHaveValue('Alex');
+    expect(screen.getByRole('radio', { name: '30d' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(await screen.findByLabelText('Seat price per month (USD)')).toHaveValue(200);
+    fireEvent.click(screen.getByRole('button', { name: /let's go/i }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 30, plan: 'team', planPriceUsd: 200, planConfirmed: true });
+  });
+  it('a failed save is shown and can be retried (no silent dead end)', async () => {
+    const onDone = vi.fn();
+    const api = { setProfile: vi.fn().mockRejectedValueOnce(new Error('502')).mockResolvedValue({ name: 'P', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };
+    render(<Onboarding api={api} onDone={onDone} detected="pro" />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.change(await screen.findByLabelText(/what should i call you/i), { target: { value: 'P' } });
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /let's go/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't save/);
+    fireEvent.click(screen.getByRole('button', { name: /let's go/i }));
+    await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
+  });
+  it('a replayed intro can be left with Esc from any step, saving nothing; the first run cannot (there is no dashboard yet)', async () => {
+    const api = { setProfile: vi.fn(), updateSettings: vi.fn() };
+    const onCancel = vi.fn();
+    const { unmount } = render(<Onboarding api={api} onDone={vi.fn()} onCancel={onCancel} detected="team" initial={{ name: 'Alex', retentionDays: 30, plan: { plan: 'team', priceUsd: 200 } }} />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await screen.findByLabelText(/what should i call you/i);
+    fireEvent.keyDown(screen.getByLabelText(/what should i call you/i), { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    await screen.findByText('Your plan');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(2);
+    expect(api.setProfile).not.toHaveBeenCalled();
+    unmount();
+    render(<Onboarding api={api} onDone={vi.fn()} detected="team" />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await screen.findByLabelText(/what should i call you/i);
+    expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow();
+    expect(screen.getByLabelText(/what should i call you/i)).toBeInTheDocument();
+  });
+
+  it('the plan step has a way back to the name', async () => {
+    const api = { setProfile: vi.fn(), updateSettings: vi.fn() };
+    render(<Onboarding api={api} onDone={() => {}} detected="pro" />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.change(await screen.findByLabelText(/what should i call you/i), { target: { value: 'P' } });
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /back/i }));
+    expect(await screen.findByLabelText(/what should i call you/i)).toHaveValue('P');
+  });
+  it('the account still unknown: no plan is marked "detected" (not API key by default)', async () => {
+    const api = { setProfile: vi.fn().mockResolvedValue({ name: 'P', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };
+    render(<Onboarding api={api} onDone={() => {}} detected={null} />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.change(await screen.findByLabelText(/what should i call you/i), { target: { value: 'P' } });
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    await screen.findByText(/Your plan/);
+    expect(screen.getAllByRole('radio').filter(r => r.textContent!.includes('detected'))).toHaveLength(0);
+  });
+});
+
+describe('Onboarding promise', () => {
+  it('the third pill speaks of usage and limits (no $ — on a plan dollars are hidden by default)', async () => {
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const src = fs.readFileSync(path.join(__dirname, 'Onboarding.tsx'), 'utf8');
+    expect(src).toContain('Usage &amp; limits');
+    expect(src).not.toContain('Cost &amp; limits');
+  });
+});
