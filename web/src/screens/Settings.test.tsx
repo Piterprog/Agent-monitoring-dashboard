@@ -325,7 +325,7 @@ describe('Settings: keyboard shortcuts', () => {
     fireEvent.click(within(screen.getByRole('navigation', { name: 'Settings sections' })).getByRole('button', { name: 'Keyboard shortcuts' }));
     const pane = document.querySelector('#set-keys')!;
     expect(pane.textContent).toContain('Command palette');
-    expect([...pane.querySelectorAll('kbd')].map(k => k.textContent)).toContain('⌘K');
+    expect([...pane.querySelectorAll('kbd')].map(k => k.textContent)).toContain('Ctrl K');
   });
 
 });

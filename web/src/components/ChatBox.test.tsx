@@ -23,14 +23,14 @@ describe('ChatBox', () => {
     expect(await screen.findByText(/\$0\.01/)).toBeInTheDocument();
     expect(screen.getByText('hello')).toBeInTheDocument(); // my message stays visible
   });
-  it('a tidy composer: field, model and mode pickers and Send with its ⌘↩ hint in one box; each message has a quiet time', async () => {
+  it('a tidy composer: field, model and mode pickers and Send with its Ctrl ↩ hint in one box; each message has a quiet time', async () => {
     const send = vi.fn().mockResolvedValue(streamOf([{ type: 'result', is_error: false, total_cost_usd: 0.01 }]));
     const { container } = render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} empty={<p>Say hi</p>} />);
     expect(screen.getByText('Say hi')).toBeInTheDocument();
     const box = container.querySelector('.chat-compose')!;
     expect(box.querySelector('textarea')).not.toBeNull();
     expect(box.querySelectorAll('.chat-sel select').length).toBe(2);
-    expect(within(box as HTMLElement).getByRole('button', { name: /Send/ }).querySelector('kbd')!.textContent).toBe('⌘↩');
+    expect(within(box as HTMLElement).getByRole('button', { name: /Send/ }).querySelector('kbd')!.textContent).toBe('Ctrl ↩');
     fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'hello' } });
     fireEvent.click(screen.getByRole('button', { name: /Send/ }));
     await screen.findByText('hello');

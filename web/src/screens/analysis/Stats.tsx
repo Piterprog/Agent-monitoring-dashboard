@@ -124,7 +124,7 @@ export function StatsCard({ r, period, onPeriod, today, busy }: { r: CcStats | n
   const tools = <Seg<StatsPeriod> label="Stats period" value={period} onChange={onPeriod} options={[{ v: 'all', label: 'All time' }, { v: 30, label: '30 days' }, { v: 7, label: '7 days' }]} />;
   return (
     <ChartCard id="ccstats" question="Your Claude Code stats" busy={busy} tools={tools}
-      how={<>The same numbers as <code>/stats</code> in Claude Code, read from its own stats file{r?.asOf ? ` (last updated ${dayName(r.asOf, false)})` : ''}. Every session on this Mac counts, not only the ones this dashboard keeps.</>}>
+      how={<>The same numbers as <code>/stats</code> in Claude Code, read from its own stats file{r?.asOf ? ` (last updated ${dayName(r.asOf, false)})` : ''}. Every session on this computer counts, not only the ones this dashboard keeps.</>}>
       {!r ? <Empty>Claude Code has not written its stats yet — run <code>/stats</code> once in Claude Code.</Empty> : <>
         <Calendar s={r} today={today} />
         <dl className="ccs-tiles">{statTiles(r).map(t => <div key={t.label} title={t.title}><dt>{t.label}</dt><dd>{t.value}</dd></div>)}</dl>

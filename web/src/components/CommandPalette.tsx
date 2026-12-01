@@ -195,7 +195,7 @@ function pushRecent(id: string) {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify([id, ...readRecent().filter(x => x !== id)].slice(0, 8))); } catch { /* private mode: no recents */ }
 }
 
-/** ⌘K / Ctrl+K: jump to any session, agent, History replay, tab or action. */
+/** Ctrl+K: jump to any session, agent, History replay, tab or action. */
 /** a conversation search hit → the replay it opens */
 export const focusOf = (h: SearchHit): ReplayFocus => ({ ...(h.eventId ? { eventId: h.eventId } : {}), agentId: h.agentId, ts: h.ts, eventSessionId: h.eventSessionId });
 
@@ -352,7 +352,7 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
 
         </div>
         <div className="cmdk-f" aria-live="polite">
-          {status ?? loadingNote ?? <><span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> move</span><span><kbd className="kbd">Enter</kbd> open</span><span><kbd className="kbd">{isMac() ? '⌘' : 'Ctrl'}</kbd><kbd className="kbd">Enter</kbd> copy resume command</span><span><kbd className="kbd">Esc</kbd> close</span></>}
+          {status ?? loadingNote ?? <><span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> move</span><span><kbd className="kbd">Enter</kbd> open</span><span><kbd className="kbd">Ctrl</kbd><kbd className="kbd">Enter</kbd> copy resume command</span><span><kbd className="kbd">Esc</kbd> close</span></>}
         </div>
       </div>
     </div></>
@@ -360,4 +360,3 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
 }
 
 const optId = (id: string) => `cmdk-o-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);

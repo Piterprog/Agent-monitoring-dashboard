@@ -159,7 +159,7 @@ export default function App() {
   // keyboard shortcuts
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      // ⌘K / Ctrl+K: the command palette — also from a text field, never over another dialog (pressed again, it closes)
+      // Ctrl+K (or Cmd+K): the command palette — also from a text field, never over another dialog (pressed again, it closes)
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => (p ? false : !modalOpen())); return; }
       if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return;
       const sc = shortcutFor(e.key);

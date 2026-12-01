@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 let cached: string | null = null;
 const FALLBACK = 'sh helper/install.sh';
 
-/** The helper install command with this project's full path on the Mac (from /api/health). */
+/** The helper install command with this project's full path on the host (from /api/health). */
 export function useInstallCmd(): string {
   const [cmd, setCmd] = useState(cached ?? FALLBACK);
   useEffect(() => {
