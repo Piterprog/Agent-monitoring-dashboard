@@ -113,6 +113,12 @@ describe('Analysis tab', () => {
     expect(vals('au-med')).toEqual(['3', '6.5']);
     expect(vals('au-max')).toEqual(['40', '120']);
   });
+  it('the week split is three separate blocks, each saying what it splits and in what unit', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await waitFor(() => expect(container.querySelectorAll('[data-chart=week] .split').length).toBe(3));
+    const heads = [...container.querySelectorAll('[data-chart=week] .split .split-h')].map(h => h.textContent);
+    expect(heads).toEqual(['By projectwhich folder the work ran in% of limit', 'By modelwhich model did it% of limit', 'Top sessionswhich conversations% of limit']);
+  });
   it('the burn chart starts at the first day with a limit reading', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await waitFor(() => expect(container.querySelector('[data-chart=models] .burnchart')).not.toBeNull());

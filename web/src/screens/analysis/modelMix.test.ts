@@ -20,3 +20,13 @@ describe('mixVerdict', () => {
     expect(mixVerdict({ days: [], total: fam(0.3, 0.7), burnKnown: false, opusWork: [] })).toBe('Sonnet did the most (70%); Opus 30%.');
   });
 });
+
+describe('projectName', () => {
+  it('names the home folder instead of a bare ~', async () => {
+    const { projectName } = await import('./WeekSplit');
+    expect(projectName('~')).toBe('Home folder (~)');
+    expect(projectName('/Users/someone')).toBe('Home folder (~)');
+    expect(projectName('/Users/someone/repo')).toBe('~/repo');
+    expect(projectName('Temporary folders')).toBe('Temporary folders');
+  });
+});
