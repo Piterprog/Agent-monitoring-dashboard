@@ -103,5 +103,22 @@ describe('update routes', () => {
     expect(none.statusCode).toBe(503);
     expect(none.json().error).toMatch(/bridge/i);
   });
+  it('the update routes are rate-limited (run: 10 a minute; status and console: 300 a minute)', async () => {
+    const { app } = await setup();
+    const codes: number[] = [];
+    for (let i = 0; i < 11; i++) codes.push((await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN })).statusCode);
+    expect(codes.slice(0, 10).every(c => c !== 429)).toBe(true);
+    expect(codes[10]).toBe(429);
+    let last = 0;
+    for (let i = 0; i < 301; i++) last = (await app.inject({ method: 'GET', url: '/api/update/log' })).statusCode;
+    expect(last).toBe(429);
+    // other routes are not limited
+    expect((await app.inject({ method: 'GET', url: '/api/settings' })).statusCode).toBe(200);
+  });
+  it('updateCommand stays fast on a path of many slashes (no regular expression backtracking)', () => {
+    const t = performance.now();
+    expect(updateCommand('/a' + '/'.repeat(20000))).toBe('cd /a && git pull && sh start.sh');
+    expect(performance.now() - t).toBeLessThan(50);
+  });
 });
 

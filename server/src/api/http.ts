@@ -23,6 +23,7 @@ import { currentIngestStatus } from '../ingest/ingestStats.js';
 import { isSyntheticPrompt } from '../ingest/transcript.js';
 import { DayError, dayReport } from './day.js';
 import { swrCache } from './swrCache.js';
+import rateLimit from '@fastify/rate-limit';
 import { appVersion, createUpdateChecker, type UpdateChecker } from '../update/updateCheck.js';
 
 export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void;
@@ -196,7 +197,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const seen = (p: string) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } };
     const helpers = { limits: seen(cfg.limitsFile), modes: seen(cfg.modesDir) };
     // a command that works from any folder: the project's full path on the Mac, quoted when it has spaces
-    const repo = cfg.hostRepo.replace(/\/+$/, '');
+    const repo = trimSlashes(cfg.hostRepo);
     const installCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/install.sh` : 'helper/install.sh')}`;
     // what the ingester could not read (a newer transcript format?) and the first-index progress bar
     const { ingest, index } = currentIngestStatus();
@@ -204,11 +205,14 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   });
 
   // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on
-  app.get('/api/update', async () => ({ ...update.status(), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
+  // the update routes read host files and can start a rebuild: limit them (a page polls status and console once a second)
+  await app.register(rateLimit, { global: false });
+  const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
+  app.get('/api/update', perMinute(300), async () => ({ ...update.status(), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
   // the console of the running / last update: the last 300 lines of update.log, without terminal colour codes
-  app.get('/api/update/log', async () => ({ lines: tailLines(path.join(path.dirname(cfg.limitsFile), 'update.log'), 300) }));
+  app.get('/api/update/log', perMinute(300), async () => ({ lines: tailLines(path.join(path.dirname(cfg.limitsFile), 'update.log'), 300) }));
   // "Update now": the host bridge runs helper/update.sh (clean main only); the browser never reaches the bridge itself
-  app.post('/api/update/run', async (_req, reply) => {
+  app.post('/api/update/run', perMinute(10), async (_req, reply) => {
     let token = '';
     try { token = fs.readFileSync(cfg.bridgeTokenFile, 'utf8').trim(); } catch { /* no bridge set up */ }
     const noBridge = 'The chat bridge is not running — start it with sh helper/bridge.sh, or run the command below in a terminal';
@@ -220,7 +224,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
       return reply.code(r.status).send(r.ok ? { started: true } : { error: body.error ?? `bridge answered ${r.status}` });
     } catch { return reply.code(503).send({ error: noBridge }); }
   });
-  app.post('/api/update/check', async (_req, reply) => {
+  app.post('/api/update/check', perMinute(10), async (_req, reply) => {
     if (!repo.getSettings().checkUpdates) return reply.code(409).send({ error: 'update check is off' });
     return update.check();
   });
@@ -357,7 +361,7 @@ export function shellQuotePath(p: string): string {
 
 /** the command that updates an install made with git clone + start.sh, run from any folder */
 export function updateCommand(hostRepo: string): string {
-  const repo = hostRepo.replace(/\/+$/, '');
+  const repo = trimSlashes(hostRepo);
   return repo ? `cd ${shellQuotePath(repo)} && git pull && sh start.sh` : 'git pull && sh start.sh';
 }
 
@@ -383,4 +387,11 @@ export function tailLines(file: string, n: number): string[] {
       return lines.slice(-n).map(l => l.slice(0, 400));
     } finally { fs.closeSync(fd); }
   } catch { return []; }
+}
+
+/** a path without its trailing slashes (a loop, not a regular expression: no backtracking on long inputs) */
+export function trimSlashes(p: string): string {
+  let end = p.length;
+  while (end > 0 && p[end - 1] === '/') end--;
+  return p.slice(0, end);
 }
