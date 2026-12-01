@@ -1,5 +1,5 @@
 import type { FrictionReport, Outcome, OutcomesReport } from '@av/shared';
-import { ChartCard, Empty, dur, useTips } from './kit';
+import { ChartCard, Empty, dur, useTips, pctShare } from './kit';
 import { actionLabel } from '../../format';
 
 const KINDS: { k: Outcome; label: string; hint: string }[] = [
@@ -47,7 +47,7 @@ export function FrictionCard({ r, busy }: { r: FrictionReport | null; busy?: boo
       {!r ? <Empty>Loading…</Empty> : <>
         <p className="verdict"><b>{r.denied} denied</b> <span className="sub">permission prompts</span> · <b>{r.interrupted} interrupted</b> <span className="sub">by you</span></p>
         {!r.errorsByTool.length ? <Empty>No failed tool calls in this period.</Empty>
-          : r.errorsByTool.map(t => <div key={t.tool} className="abar"><span className="t" title={t.tool}>{t.tool.startsWith('mcp__') ? actionLabel({ tool: t.tool }) : t.tool}</span><div className="b"><div className="ferr" style={{ width: `${(t.errors / max) * 100}%` }} /></div><span className="v mono">{t.errors} of {t.calls}</span></div>)}
+          : <><h4 className="subq">Failed tool calls, by tool</h4>{r.errorsByTool.map(t => <div key={t.tool} className="abar"><span className="t" title={t.tool}>{t.tool.startsWith('mcp__') ? actionLabel({ tool: t.tool }) : t.tool}</span><div className="b"><div className="ferr" style={{ width: `${(t.errors / max) * 100}%` }} /></div><span className="v mono" title={`${t.errors} of ${t.calls} ${t.tool} calls failed`}>{t.errors.toLocaleString('en-US')} failed of {t.calls.toLocaleString('en-US')} · {pctShare(t.calls ? t.errors / t.calls : 0)}</span></div>)}</>}
       </>}
     </ChartCard>
   );

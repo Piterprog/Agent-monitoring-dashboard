@@ -201,7 +201,9 @@ describe('Analysis tab', () => {
     expect(out.textContent).toMatch(/3 of 11/);
     const fr = container.querySelector('[data-chart=friction]') as HTMLElement;
     expect(fr.textContent).toMatch(/Bash/);
-    expect(fr.textContent).toMatch(/7 of 120/);
+    expect(fr.textContent).toMatch(/Failed tool calls, by tool/);
+    expect(fr.textContent).toMatch(/7 failed of 120 · 5\.8%/);
+    expect(fr.textContent).toMatch(/1 failed of 9 · 11%/);
     expect(fr.textContent).toMatch(/2 denied/);
     expect(fr.textContent).not.toContain('mcp__');
   });
