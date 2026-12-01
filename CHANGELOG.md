@@ -4,6 +4,14 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.1.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.1.1...v0.1.2) (2026-12-01)
+
+
+### Fixed
+
+* limit warnings and the plan's change link look like part of the app ([#18](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/18)) ([1523689](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/15236890fd8a3b4e841e012918da2a4c7c24e10a))
+* the side panel's resize no longer gets stuck with a resize cursor on the page ([#17](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/17)) ([f87cd7d](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/f87cd7d54c900cc73cb6cd0155fda74df34a1ac2))
+
 ## [0.1.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.1.0...v0.1.1) (2026-12-01)
 
 
