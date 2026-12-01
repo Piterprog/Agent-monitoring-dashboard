@@ -5,7 +5,7 @@ import { agoShort, compactNote, contextHint, duration, fmtWhen, stateTime, tokTi
 import { useSessionNames } from '../sessionName';
 import { BRANCH_EMPTY, ModelBadge, PermBadge, branchEmpty } from './ModelBadge';
 import { statuslineBits } from '../statusline';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const clampW = (w: number) => Math.round(Math.max(340, Math.min(window.innerWidth - 240, w)));
 /** The panel always opens at this width; a drag only lasts until it is closed. */
@@ -46,6 +46,11 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   useEffect(() => { document.body.classList.add('docked'); return () => document.body.classList.remove('docked'); }, []);
   useEffect(() => { document.documentElement.style.setProperty('--drawerw', `${width}px`); }, [width]);
   const drag = useRef<{ x: number; w: number } | null>(null);
+  // a drag ends on release, and also when the browser cancels it (screenshot shortcut, window switch, OS gesture),
+  // the capture is lost, the window loses focus or the panel closes: otherwise the resize cursor stays on the page
+  // and the panel keeps following the mouse
+  const endDrag = useCallback(() => { drag.current = null; document.body.classList.remove('dragging-x'); }, []);
+  useEffect(() => { window.addEventListener('blur', endDrag); return () => { window.removeEventListener('blur', endDrag); endDrag(); }; }, [endDrag]);
   // a sub-agent that ran in a dashboard chat branch has its events under that branch's session id; the main journal includes the branches
   const evSession = agent.sessionId ?? session.id;
   useEffect(() => { let on = true; void loadEvents({ sessionId: evSession, agentId: agent.id, limit: 500 }).then(e => { if (on) setHist(e); }); return () => { on = false; }; }, [evSession, agent.id, loadEvents]);
@@ -68,9 +73,11 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   return (
     <aside className={`drawer ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={{ width: width }}>
       <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize · double-click to reset"
-        onPointerDown={e => { (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
+        onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
         onPointerMove={e => { if (drag.current) { const w = clampW(drag.current.w + drag.current.x - e.clientX); setWidth(w); } }}
-        onPointerUp={e => { if (!drag.current) return; const w = clampW(drag.current.w + drag.current.x - e.clientX); drag.current = null; setWidth(w); document.body.classList.remove('dragging-x'); }}
+        onPointerUp={e => { if (!drag.current) return; const w = clampW(drag.current.w + drag.current.x - e.clientX); endDrag(); setWidth(w); }}
+        onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
         onDoubleClick={() => setWidth(clampW(DEFAULT_W))} />
       <div className="dscroll">
       <div className="hd">

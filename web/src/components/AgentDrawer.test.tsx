@@ -222,3 +222,61 @@ describe('finished sub-agents list', () => {
     expect(container.querySelector('.spawned > .spawnrow')).not.toBeNull(); // the running one is outside the fold
   });
 });
+
+describe('AgentDrawer resize grip', () => {
+  // jsdom has no pointer capture; browsers do
+  const proto = HTMLElement.prototype as unknown as Record<string, unknown>;
+  for (const k of ['setPointerCapture', 'releasePointerCapture']) if (!proto[k]) proto[k] = () => {};
+  // jsdom has no PointerEvent either: without it fireEvent drops clientX
+  if (!('PointerEvent' in window)) (window as unknown as Record<string, unknown>).PointerEvent = class extends MouseEvent {
+    pointerId: number;
+    constructor(type: string, init: PointerEventInit = {}) { super(type, init); this.pointerId = init.pointerId ?? 0; }
+  };
+  const open = () => render(<AgentDrawer session={session} agent={agent} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+  const grip = () => screen.getByRole('separator', { name: 'Resize panel' });
+  const width = (c: HTMLElement) => (c.querySelector('aside.drawer') as HTMLElement).style.width;
+  const press = (x: number) => fireEvent.pointerDown(grip(), { pointerId: 1, clientX: x });
+
+  it('a normal drag resizes the panel and ends on release', () => {
+    const { container } = open();
+    const before = parseInt(width(container), 10);
+    press(1000);
+    expect(document.body.classList.contains('dragging-x')).toBe(true);
+    fireEvent.pointerMove(grip(), { pointerId: 1, clientX: 900 });
+    fireEvent.pointerUp(grip(), { pointerId: 1, clientX: 900 });
+    expect(parseInt(width(container), 10)).toBe(before + 100);
+    expect(document.body.classList.contains('dragging-x')).toBe(false);
+  });
+
+  it('a cancelled drag (screenshot shortcut, window switch, OS gesture) ends: no stuck resize cursor, the panel stops following the mouse', () => {
+    const { container } = open();
+    press(1000);
+    fireEvent.pointerMove(grip(), { pointerId: 1, clientX: 950 });
+    fireEvent.pointerCancel(grip(), { pointerId: 1 });
+    expect(document.body.classList.contains('dragging-x')).toBe(false);
+    const w = width(container);
+    fireEvent.pointerMove(grip(), { pointerId: 1, clientX: 100 });
+    expect(width(container)).toBe(w);
+  });
+
+  it('losing the pointer capture ends the drag too', () => {
+    open();
+    press(1000);
+    fireEvent(grip(), new Event('lostpointercapture', { bubbles: true }));
+    expect(document.body.classList.contains('dragging-x')).toBe(false);
+  });
+
+  it('the window losing focus mid-drag ends it', () => {
+    open();
+    press(1000);
+    fireEvent.blur(window);
+    expect(document.body.classList.contains('dragging-x')).toBe(false);
+  });
+
+  it('closing the panel mid-drag does not leave the resize cursor on the page', () => {
+    const { unmount } = open();
+    press(1000);
+    unmount();
+    expect(document.body.classList.contains('dragging-x')).toBe(false);
+  });
+});
