@@ -1,4 +1,4 @@
-import type { AvEvent, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent } from '@av/shared';
+import type { AvEvent, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   // content-type only with a body: Fastify rejects an empty JSON body (DELETE without body)
@@ -32,6 +32,14 @@ export const api = {
     if (r.status === 404) return null;
     if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}`);
     return r.body;
+  },
+  updateStatus: () => j<UpdateStatus>('/api/update'),
+  checkUpdate: () => j<UpdateStatus>('/api/update/check', { method: 'POST' }),
+  updateLog: () => j<{ lines: string[] }>('/api/update/log'),
+  /** "Update now": resolves when the bridge started helper/update.sh, rejects with the reason it cannot */
+  runUpdate: async (): Promise<void> => {
+    const r = await fetch('/api/update/run', { method: 'POST' });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
   },
   get: <T,>(url: string) => j<T>(url),
 };

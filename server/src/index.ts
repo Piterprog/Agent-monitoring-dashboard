@@ -10,7 +10,8 @@ import { Repo } from './db/repo.js';
 import { Ingester } from './ingest/ingester.js';
 import { LiveState } from './live/liveState.js';
 import { Hub } from './api/ws.js';
-import { buildHttp } from './api/http.js';
+import { buildHttp, updateCommand } from './api/http.js';
+import { appVersion, createUpdateChecker } from './update/updateCheck.js';
 import { startRetention } from './retention.js';
 import type { AvEvent, UsageRec } from '@av/shared';
 import { readLimits } from './ingest/limits.js';
@@ -98,7 +99,10 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   let lastRegistry = '';
   ingester.on('registry', r => { const sig = JSON.stringify(r.map((x: any) => [x.sessionId, x.status])); if (sig !== lastRegistry) { lastRegistry = sig; dirty = true; } });
 
-  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true });
+  // the opt-in GitHub release check: no request while settings.checkUpdates is off
+  const update = createUpdateChecker({ fetch, now: Date.now, installed: appVersion(), command: updateCommand(cfg.hostRepo), enabled: () => repo.getSettings().checkUpdates });
+  update.start();
+  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true, update });
   await app.listen({ port: cfg.port, host: cfg.host });
   await ingester.start();
   ready = true;

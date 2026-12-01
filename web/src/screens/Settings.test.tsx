@@ -277,7 +277,7 @@ describe('Settings: evening day summary', () => {
   it('sections in order of use: Notifications, Plan, Claude Code helpers, History & storage, Open it by name, Profile', () => {
     const { container } = render(<Settings api={api} profile={P} settings={base} detected="team" onChange={() => {}} onClose={() => {}} />);
     const heads = [...container.querySelectorAll('.modal > .fld > span:first-child, .modal > div > .fld > span:first-child, .sethead')].map(h => h.textContent);
-    expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts']);
+    expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     void heads;
     expect(container.textContent).not.toMatch(/don't miss anything/);
     expect(screen.getByText(/Current session or Current week/)).toBeInTheDocument();
@@ -304,7 +304,7 @@ describe('Settings: evening day summary', () => {
     Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id); } as never;
     const { container } = render(<Settings api={api} profile={P} settings={base} detected="team" onChange={() => {}} onClose={() => {}} />);
     const nav = container.querySelector('nav.setnav')!;
-    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts']);
+    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     // tabs: one section on screen at a time, the chosen one marked in the list
     const pane = (id: string) => container.querySelector(`#${id}`)!.closest('.setpane')!;
     expect(pane('set-notify').classList.contains('on')).toBe(true);
@@ -313,7 +313,7 @@ describe('Settings: evening day summary', () => {
     expect(pane('set-notify').classList.contains('on')).toBe(false);
     expect(within(nav as HTMLElement).getByText('Plan').getAttribute('aria-current')).toBe('page');
     void scrolled;
-    expect(container.querySelectorAll('.setcard').length).toBe(7);
+    expect(container.querySelectorAll('.setcard').length).toBe(8);
     expect(container.querySelector('.setcard input[type=checkbox].switch')).not.toBeNull();
     expect([...container.querySelectorAll('details.setmore > summary')].length).toBeGreaterThanOrEqual(2);
   });
@@ -326,5 +326,44 @@ describe('Settings: keyboard shortcuts', () => {
     const pane = document.querySelector('#set-keys')!;
     expect(pane.textContent).toContain('Command palette');
     expect([...pane.querySelectorAll('kbd')].map(k => k.textContent)).toContain('⌘K');
+  });
+
+});
+
+describe('Settings → About', () => {
+  const status = (over: Record<string, unknown> = {}) => ({ installed: '0.1.2', enabled: false, checkedAt: null, error: null, latest: null, available: false, command: 'git pull && sh start.sh', ...over });
+  const open = (settings: Record<string, unknown>, upd: Record<string, unknown>, save = vi.fn().mockResolvedValue({}), checkNow = vi.fn().mockResolvedValue(undefined)) => {
+    const { container } = render(<Settings api={{ ...(api as object), updateSettings: save } as never} profile={{ name: 'P', createdAt: 0 }} settings={settings as never} onChange={() => {}} onClose={() => {}} update={{ status: status(upd) as never, checkNow }} />);
+    fireEvent.click(within(container.querySelector('nav.setnav') as HTMLElement).getByText('About'));
+    return { save, checkNow };
+  };
+  it('shows the installed version and a link to the changelog', () => {
+    open({ ...(base as object), checkUpdates: false }, {});
+    expect(screen.getByText('Agent Monitor v0.1.2')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Changelog/ }).getAttribute('href')).toBe('https://github.com/Piterprog/Agent-monitoring-dashboard/blob/main/CHANGELOG.md');
+  });
+  it('the update check is off by default, says what it sends, and turns on with the switch', () => {
+    const { save } = open({ ...(base as object), checkUpdates: false }, {});
+    const sw = screen.getByRole('checkbox', { name: /Check GitHub for new versions/ });
+    expect(sw).not.toBeChecked();
+    expect(screen.getByText(/one request a day to api\.github\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/nothing about you or your sessions/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
+    fireEvent.click(sw);
+    expect(save).toHaveBeenCalledWith({ checkUpdates: true });
+  });
+  it('with the check on: Check now, the last check time, or that it failed', () => {
+    const { checkNow } = open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now() - 60_000 });
+    expect(screen.getByText(/Last checked/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Check now' }));
+    expect(checkNow).toHaveBeenCalled();
+  });
+  it('a failed check says so', () => {
+    open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), error: 'GitHub answered 403' });
+    expect(screen.getByText(/Last check failed/)).toBeInTheDocument();
+  });
+  it('an available update is named, with its version', () => {
+    open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), available: true, latest: { version: '0.2.0', notes: '', url: 'u', publishedAt: '' } });
+    expect(screen.getByText(/v0\.2\.0 is available/)).toBeInTheDocument();
   });
 });

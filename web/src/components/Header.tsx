@@ -18,11 +18,15 @@ interface Props {
   attention: AttItem[]; attnOpen: boolean;
   /** attention items already seen in the bell's panel */
   attnSeen?: Set<string>;
+  /** the Agents button in the rail: open Agents on the Working filter */
+  onAgents?: () => void;
+  /** a newer release found by the opt-in update check: the header shows an Update button */
+  update?: { version: string; onOpen: () => void };
   /** the bell's panel, shown under it */
   attnPanel?: React.ReactNode; greeting?: string; userName?: string;
 }
 
-export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName }: Props) {
+export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents }: Props) {
   const k = snap?.kpis;
   return (
     <header>
@@ -31,7 +35,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
         {(() => {
           const working = (snap?.sessions ?? []).filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
           return TABS.map(([id, label, ic]) => (
-            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => onTab(id)} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : label}><Icon name={ic} />{label}
+            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : label}><Icon name={ic} />{label}
               {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}</button>
           ));
         })()}
@@ -69,6 +73,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
             return <div className="kpi kpi-lim"><button className={`limchip ${top >= 95 ? 'hot' : top >= 80 ? 'warn' : ''} ${l.stale ? 'stale' : ''}`} onClick={() => onTab('usage')} aria-label={`Plan limits: ${txt}`} title={`${full}\n— the same numbers as /usage${l.stale ? ' (not updated for a while)' : ''}`}>{rows.map((r, i) => <Fragment key={i}>{i > 0 && <span className="lsep"> · </span>}{r}</Fragment>)}</button></div>;
           })()}
       </div>
+      {update && <button className="updbtn" onClick={update.onOpen} title="A newer Agent Monitor release is out — see what changed"><span aria-hidden="true">⬆ </span>Update to v{update.version}</button>}
       {(() => { const dim = settings.theme === 'dim'; const next = dim ? 'light' : 'dim';
         return <button className="iconbtn" onClick={() => onTheme(next)} aria-label={`Switch to ${next} theme`} title={`${dim ? 'Light' : 'Dim'} theme (T)`}><Icon name={dim ? 'sun' : 'moon'} /></button>; })()}
       <span className="bellwrap"><AttentionChip items={attention} seen={attnSeen} open={attnOpen} onToggle={onNeedsYou} />{attnPanel}</span>
