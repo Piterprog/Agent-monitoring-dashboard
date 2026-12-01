@@ -1,17 +1,27 @@
 name: CI
 
+# One pipeline for everything:
+#   pull request         → type-check + tests, and the Docker image must build
+#   push to main         → tests once, then release-please, then publish the image
+#                          (:edge and :sha-<short>; on a release also :X.Y.Z, :X.Y and :latest, amd64 + arm64)
+#   workflow_dispatch    → tests only (release-please starts it on its own release PR, see below)
+#
+# Releases: release-please keeps an open "chore: release X.Y.Z" pull request built from the conventional commits
+# (feat: → minor, fix: → patch while we are below 1.0). Merging it tags vX.Y.Z, creates the GitHub Release with the
+# CHANGELOG section, and this same run publishes the versioned image. Do not push v* tags by hand.
 on:
   push:
     branches: [main]
   pull_request:
-  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # never cancel a run on main half-way through a release; a newer push to a PR replaces the old run
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -38,12 +48,14 @@ jobs:
       - name: Helper script tests
         run: node --test helper/test/*.mjs
 
+  # on main the publish job below builds the image anyway; here it only has to build
   docker:
     name: Docker image builds
+    if: github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
       - uses: docker/build-push-action@v7
         with:
           context: .
@@ -51,3 +63,108 @@ jobs:
           tags: agents-view:ci
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  release-please:
+    name: Release PR / release
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write # labels on the release PR
+      actions: write # start CI on the release PR (see below)
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+      # A pull request pushed with GITHUB_TOKEN starts no workflows, so the release PR would never get its
+      # required "Type-check and test" check. workflow_dispatch is the one event GITHUB_TOKEN may start:
+      # run CI on the release branch, and the check lands on the PR's head commit.
+      - name: Run CI on the release PR
+        if: steps.rp.outputs.pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ fromJSON(steps.rp.outputs.pr).headBranchName }}
+        run: gh workflow run ci.yml --repo "$GITHUB_REPOSITORY" --ref "$BRANCH"
+
+  image:
+    name: Publish image
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: release-please
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      RELEASED: ${{ needs.release-please.outputs.release_created == 'true' }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      # checked before anything is pushed: a version image must match package.json
+      - name: Release version matches package.json
+        if: env.RELEASED == 'true'
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "$v" = "$VERSION" ] || { echo "release $VERSION does not match package.json version $v"; exit 1; }
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=edge,branch=main
+            type=sha,format=short
+            type=semver,pattern={{version}},value=${{ env.VERSION }},enable=${{ env.RELEASED }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ env.VERSION }},enable=${{ env.RELEASED }}
+            type=raw,value=latest,enable=${{ env.RELEASED }}
+          labels: |
+            org.opencontainers.image.title=Agent Monitor
+            org.opencontainers.image.description=Local live dashboard for Claude Code sessions and agents
+            org.opencontainers.image.licenses=Apache-2.0
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # the release notes come from the CHANGELOG section; add how to run exactly this version
+  release-notes:
+    name: Release notes
+    if: needs.release-please.outputs.release_created == 'true'
+    needs: [release-please, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - name: Add "run this version"
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$VERSION"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          cat >> notes.md <<NOTES
+
+          ---
+          **Run this version:** in \`docker-compose.yml\` use \`image: $image\` instead of \`build: .\`, then \`docker compose up -d\`
+          — or \`git checkout $TAG && sh start.sh\`.
+          NOTES
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Agent Monitor $TAG" --notes-file notes.md
