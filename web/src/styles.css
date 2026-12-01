@@ -370,7 +370,7 @@ button.chip:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
 .dgrip{position:absolute;left:-5px;top:0;bottom:0;width:10px;cursor:ew-resize;z-index:3}
 .dgrip::after{content:"";position:absolute;left:4px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:2px;background:var(--line);transition:background .15s}
 .dgrip:hover::after,body.dragging-x .dgrip::after{background:var(--run)}
-body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transition:none;animation:none}
+body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transition:none}
 /* drawer: the whole panel scrolls; nothing may spill over the activity log */
 .drawer{overflow-y:auto!important;overflow-x:hidden;overscroll-behavior:contain}
 .drawer .journal{flex:none;min-height:auto}
