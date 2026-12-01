@@ -974,7 +974,7 @@ h1,h2,h3,h4{text-wrap:balance}
 .setwin .setpane{display:none}.setwin .setpane.on{display:block}
 .setwin .setpane .sethead{margin-top:18px}
 .setnav button.on{background:var(--panel2);color:var(--txt);font-weight:600;box-shadow:inset 3px 0 0 var(--brand)}
-.modal.setwin{height:min(640px,calc(100vh - 64px));display:flex;flex-direction:column;overflow:hidden}
+.modal.setwin{height:min(900px,calc(100vh - 64px));display:flex;flex-direction:column;overflow:hidden}
 .setwin .setlayout{flex:1;min-height:0}
 .setwin .setbody{overflow-y:auto;max-height:100%}
 .setwin .setnav{position:static;min-height:100%}
