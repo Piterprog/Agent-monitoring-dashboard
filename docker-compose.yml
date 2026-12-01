@@ -38,4 +38,6 @@ services:
       AV_HOST_REPO: "${PWD}"
     restart: unless-stopped
 volumes:
-  agents-view-data: {}
+  # a fixed name, so the history survives renaming or moving this folder
+  agents-view-data:
+    name: agents-view-data

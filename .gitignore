@@ -9,3 +9,6 @@ __pycache__/
 # agent worktrees (Claude Code isolation)
 .claude/worktrees/
 .env
+
+# personal Claude Code instructions (not shared)
+CLAUDE.local.md
