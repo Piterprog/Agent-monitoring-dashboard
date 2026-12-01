@@ -1,6 +1,6 @@
 #!/bin/sh
 # Start Agent Monitor: checks what it needs, builds and runs the Docker container on http://localhost:7420,
-# offers the optional Claude Code helpers once and starts the chat bridge. POSIX sh — macOS and Linux.
+# offers the optional Claude Code helpers once and starts the chat bridge. POSIX sh (Linux).
 # Options: sh start.sh --help
 set -e
 cd "$(dirname "$0")"
@@ -70,9 +70,10 @@ if [ ! -f "$HOME/.claude.json" ]; then
 fi
 
 # --- Docker
-command -v docker >/dev/null 2>&1 || die "Docker is not installed." \
-  "macOS / Windows: install Docker Desktop (https://www.docker.com/products/docker-desktop/)." \
-  "Linux: install Docker Engine and the compose plugin (https://docs.docker.com/engine/install/)."
+if ! command -v docker >/dev/null 2>&1; then
+  [ "$OS" = Darwin ] && die "Docker is not installed." "Install Docker Desktop (https://www.docker.com/products/docker-desktop/)."
+  die "Docker is not installed." "Install Docker Engine and the compose plugin (https://docs.docker.com/engine/install/)."
+fi
 if ! err=$(docker info 2>&1 >/dev/null); then
   case "$err" in
     *"permission denied"*|*"Permission denied"*)
@@ -119,8 +120,10 @@ fi
 export AV_PORT=$PORT
 
 echo "Building and starting Agent Monitor on $URL (the first build takes a few minutes)…"
-docker compose up -d --build || die "docker compose failed — see the messages above." \
-  "Docker Desktop on macOS: make sure your home folder is shared (Settings → Resources → File sharing)."
+if ! docker compose up -d --build; then
+  [ "$OS" = Darwin ] && die "docker compose failed — see the messages above." "Docker Desktop: make sure your home folder is shared (Settings → Resources → File sharing)."
+  die "docker compose failed — see the messages above."
+fi
 
 # Claude Code helpers (limits + live permission mode): offered once, only in an interactive terminal
 SETTINGS="$CLAUDE_DIR/settings.json"

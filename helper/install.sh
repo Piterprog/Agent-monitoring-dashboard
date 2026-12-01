@@ -6,10 +6,10 @@
 #   sh helper/install.sh               enable (shows the exact settings.json change and asks first)
 #   sh helper/install.sh --uninstall   remove both and restore what you had
 #   add --yes to skip the question (for scripts)
-# Works on macOS and Linux, honours CLAUDE_CONFIG_DIR, keeps your own hooks and statusline.
-# `command -v` is not enough: on macOS /usr/bin/python3 exists even when it is only the "install the developer tools" stub
+# POSIX sh; honours CLAUDE_CONFIG_DIR, keeps your own hooks and statusline.
+# `command -v` is not enough: on some systems /usr/bin/python3 is only an "install the developer tools" stub
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1 || {
-  echo "python3 (3.6 or newer) is required — macOS: xcode-select --install · Debian/Ubuntu: sudo apt install python3 · Fedora: sudo dnf install python3"
+  echo "python3 (3.6 or newer) is required — Debian/Ubuntu: sudo apt install python3 · Fedora: sudo dnf install python3 · Arch: sudo pacman -S python"
   exit 1
 }
 exec python3 "$(cd "$(dirname "$0")" && pwd)/av_install.py" "$@"

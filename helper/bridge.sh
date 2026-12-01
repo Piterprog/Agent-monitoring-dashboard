@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start (or restart) the Agent Monitor chat bridge in the background. POSIX sh — macOS and Linux.
+# Start (or restart) the Agent Monitor chat bridge in the background. POSIX sh.
 #   sh helper/bridge.sh            start, or restart if it is already running
 #   sh helper/bridge.sh stop       stop it
 #   add --force to restart / stop even while a chat is running (that chat is cut off)

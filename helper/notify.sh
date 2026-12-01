@@ -1,6 +1,6 @@
 #!/bin/sh
 # Agent Monitor host notifier: native notifications for stuck / waiting-too-long agents, also when no dashboard tab is open.
-# Optional; nothing leaves this computer (it only reads http://127.0.0.1:7420). POSIX sh — macOS and Linux.
+# Optional; nothing leaves this computer (it only reads http://127.0.0.1:7420). POSIX sh.
 #   sh helper/notify.sh start     start it in the background (restarts it if it already runs)
 #   sh helper/notify.sh stop      stop it
 #   sh helper/notify.sh status    running or not (exit 0 / 1)
@@ -57,4 +57,5 @@ if ! kill -0 "$pid" 2>/dev/null; then
   tail -n 3 "$LOG" 2>/dev/null | sed 's/^/  /'
   exit 1
 fi
-echo "notifier running (pid $pid, log: $LOG) — macOS asks once whether Script Editor / osascript may show notifications"
+echo "notifier running (pid $pid, log: $LOG)"
+[ "$(uname -s 2>/dev/null)" = Darwin ] && echo "  the system asks once whether Script Editor may show notifications"

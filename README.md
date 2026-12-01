@@ -35,8 +35,8 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - 🧠 **Analysis** — where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, and your `/stats`.
 - 🗂 **Sessions** — history with filters and search, replay of a session, CSV export, archive from the dashboard.
 - 🧩 **Extensions** — MCP servers with status and errors, skills, plugins, hooks, agent types and models.
-- 🔎 **Search everything** — `⌘K` / `Ctrl K` jumps to any session, agent or line of any conversation.
-- 🖥 **Installable app** — its own window with a Dock icon, light and dim themes, kiosk mode, keyboard shortcuts.
+- 🔎 **Search everything** — `Ctrl K` jumps to any session, agent or line of any conversation.
+- 🖥 **Installable app** — its own window with a launcher icon, light and dim themes, kiosk mode, keyboard shortcuts.
 - 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only, secrets redacted before anything is stored.
 - ⬆️ **Updates in one click** — opt-in check for new releases, release notes, and **Update now** with live progress (Settings → About shows your version).
 - 🐳 **One command** — `sh start.sh` builds and starts it; prebuilt images for amd64 and arm64 on ghcr.io.
@@ -46,7 +46,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 ```sh
 git clone https://github.com/Piterprog/Agent-monitoring-dashboard.git && cd Agent-monitoring-dashboard
 sh start.sh                     # checks what it needs, builds and starts (the first build takes a few minutes)
-open http://localhost:7420      # Linux: xdg-open http://localhost:7420
+xdg-open http://localhost:7420  # or just open it in your browser
 ```
 
 > [!NOTE]
@@ -92,7 +92,7 @@ ago) · **Idle** (open, 2 h or more) · **Closed** (the Claude Code process has 
 output for a while shows **No output · 12m**; one that is compacting shows **Compacting…** with a running bar.
 
 The **bell** counts what is new since you last opened it — green for finished turns, amber when someone needs you —
-and the browser can notify you. Keyboard: `1`–`5` views, `/` search, `⌘K` / `Ctrl K` jump anywhere, `T` theme,
+and the browser can notify you. Keyboard: `1`–`5` views, `/` search, `Ctrl K` jump anywhere, `T` theme,
 `F` kiosk mode, `Esc` close; the full list is in ⚙ Settings → Keyboard shortcuts (or press `?`).
 
 ## Privacy
@@ -240,13 +240,13 @@ Settings, or archive single sessions in Sessions (they are only hidden in the da
 ## Requirements
 
 - **Claude Code**, run at least once (so `~/.claude` and `~/.claude.json` exist).
-- **Docker** with Compose v2 (`docker compose …`): Docker Desktop on macOS / Windows, or Docker Engine + the
-  compose plugin on Linux. See [Linux](#linux) and [Windows (WSL)](#windows-wsl) for the differences.
+- **Docker** Engine with the Compose v2 plugin (`docker compose …`). See [Linux](#linux) and
+  [Windows (WSL)](#windows-wsl) for the details.
 - Optional, on your computer (not in Docker):
-  - **python3** — for the limits / permission-mode helpers (`install.sh`); macOS: `xcode-select --install`.
+  - **python3** — for the limits / permission-mode helpers (`install.sh`); Debian/Ubuntu: `sudo apt install python3`.
   - **Node.js 18+** and the `claude` CLI in your `PATH` — for chatting with sessions from the dashboard.
 
-macOS is the main, tested platform. Linux works for the dashboard; see the notes below for the chat.
+Built for Linux: any distribution with Docker. See [Linux](#linux) for user ids, SELinux and the chat bridge address.
 
 ## Install options
 
@@ -336,7 +336,7 @@ depends on Docker Desktop's networking; if the chat says the bridge is not runni
 **Storage.** The dashboard keeps its own data in **SQLite** — the database built into Node.js (`node:sqlite`), one
 file, no server to install or run. It uses WAL mode (fast writes while the UI reads), versioned schema migrations
 (a backup copy `agents-view.db.bak-v<from>-<time>` is written before every upgrade, the last 3 are kept), and a
-full-text index for search (⌘K). It holds sessions, events, token usage, limit readings, your settings and name —
+full-text index for search (Ctrl K). It holds sessions, events, token usage, limit readings, your settings and name —
 only for the retention you chose (1–30 days; older rows are deleted every hour). Your Claude Code files stay where
 they are and are only read. To start from scratch: `docker compose down -v` (deletes the volume).
 
@@ -345,11 +345,10 @@ they are and are only read. To start from scratch: `docker compose down -v` (del
 <details>
 <summary><b>Open it as an app (no browser tab)</b></summary>
 
-Agent Monitor can be installed as its own app window with a Dock icon:
+Agent Monitor can be installed as its own app window with a launcher icon:
 
 - **Chrome / Edge:** open http://localhost:7420, then the install icon at the right of the address bar
   (or ⋮ → *Cast, save and share* → *Install page as app…*; Edge: ⋯ → *Apps* → *Install this site as an app*).
-- **Safari (macOS 14+):** open http://localhost:7420, then *File* → *Add to Dock…*.
 
 The app opens on the Agents tab. Its title bar follows the app theme (light / dim).
 

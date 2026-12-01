@@ -196,7 +196,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     // optional helpers installed with `sh helper/install.sh`: seen when they have written something
     const seen = (p: string) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } };
     const helpers = { limits: seen(cfg.limitsFile), modes: seen(cfg.modesDir) };
-    // a command that works from any folder: the project's full path on the Mac, quoted when it has spaces
+    // a command that works from any folder: the project's full path on the host, quoted when it has spaces
     const repo = trimSlashes(cfg.hostRepo);
     const installCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/install.sh` : 'helper/install.sh')}`;
     // what the ingester could not read (a newer transcript format?) and the first-index progress bar
