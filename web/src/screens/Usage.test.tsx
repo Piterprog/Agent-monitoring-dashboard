@@ -143,6 +143,17 @@ describe('Usage plan & limits card', () => {
 });
 
 describe('Usage limit warnings', () => {
+  it('a warning leads with an icon and its close button is a styled icon button; "Change plan" opens Settings', async () => {
+    const l = { ts: Date.now(), stale: false, fiveHour: { usedPct: 96, resetsAt: Date.now() + 3_600_000 }, warnings: [{ key: 'fiveHour:7:p95', window: 'fiveHour', kind: 'p95', usedPct: 96, resetsAt: Date.now() + 3_600_000 }] };
+    const onSettings = vi.fn();
+    const { container } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={l as never} budget={null} onBudget={() => {}} plan={pd('ultra')} onSettings={onSettings} />);
+    await screen.findByText(/Ultra/);
+    const warn = container.querySelector('.limwarn')!;
+    expect(warn.querySelector('.limwarn-i[aria-hidden="true"]')).not.toBeNull();
+    expect(warn.querySelector('button.limwarn-x')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
+    expect(onSettings).toHaveBeenCalled();
+  });
   it('a pending warning shows a line; × hides it until the reset', async () => {
     const l = { ts: Date.now(), stale: false, fiveHour: { usedPct: 82, resetsAt: Date.now() + 3_600_000 }, warnings: [{ key: 'fiveHour:9:p80', window: 'fiveHour', kind: 'p80', usedPct: 82, resetsAt: Date.now() + 3_600_000 }] };
     const { unmount } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={l as never} budget={null} onBudget={() => {}} plan={pd('ultra')} />);
