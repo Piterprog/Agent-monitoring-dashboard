@@ -4,6 +4,20 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.5.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.4.0...v0.5.0) (2026-12-02)
+
+
+### Added
+
+* Analysis Period gets Custom… — pick a from–to range; every chart names it ([a4f248b](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a4f248bf9661d88a3cbb3de9c5be810cdf7b4936))
+* each agent shows its reasoning effort next to its model when it is not medium ([a4f248b](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a4f248bf9661d88a3cbb3de9c5be810cdf7b4936))
+* every sub-agent shows its own model on its tile and in the session panel ([a4f248b](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a4f248bf9661d88a3cbb3de9c5be810cdf7b4936))
+
+
+### Fixed
+
+* session cards read better — status never cut, Tokens label back, 12px text, AA contrast ([#32](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/32)) ([23330d2](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/23330d2fad2943aabef96126ac82a2bf54d24e1c))
+
 ## [0.4.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.3.0...v0.4.0) (2026-12-02)
 
 
