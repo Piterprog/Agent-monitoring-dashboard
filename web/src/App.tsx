@@ -26,6 +26,7 @@ import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
 import { UpdateDialog } from './components/UpdateDialog';
+import { UpdateNudge } from './components/UpdateNudge';
 import { clearUpdateStarted, markAnnounced, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, updateToAnnounce, useUpdate, useUpdateProgress } from './update';
 
 export function applyTheme(t: 'light' | 'dim') {
@@ -244,6 +245,7 @@ export default function App() {
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
       <div className="nudges">
         <IndexProgress />
+        <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />
         <NotifyNudge />
         {/* names the plan in force: a plan picked by hand (not yet confirmed) is not called "detected" */}
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
