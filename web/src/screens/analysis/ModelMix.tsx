@@ -67,7 +67,8 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
           <div ref={ref} className="ablock achart" role="region" aria-label="Weekly limit burned per day">
             <div className="ablock-h"><h4 className="subq">Weekly limit burned per day</h4><span className="sub">from your limit readings</span><span className="sub unit">% of limit</span></div>
             {r.beforeHistory && <p className="burnnote sub">+{pctPts(r.beforeHistory.pct)} of this week was used before limit history began ({when(r.beforeHistory.since)}) — it cannot be placed on a day.</p>}
-            {!r.burnKnown ? <div className="sub">No weekly limit readings in this period (they start when the statusline helper is installed).</div> : (
+            {!r.burnKnown ? <div className="sub">No weekly limit readings in this period (they start when the statusline helper is installed).</div>
+              : n < 2 ? <div className="sub">One day of readings so far — the chart starts with the second day.</div> : (
               <div ref={tipsBot.box} className="tipbox burnchart" onKeyDown={tipsBot.onKeyDown}>
                 <svg width={CW} height={H2} viewBox={`0 0 ${CW} ${H2}`} className="uchart" role="img" aria-label="Weekly limit % burned per day" aria-describedby="mb-d">
                   <desc id="mb-d">Percentage points of the weekly limit used each day, from the first day with a limit reading.</desc>

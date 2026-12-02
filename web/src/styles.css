@@ -5,7 +5,7 @@
  --txt:#161A21;--mut:#4B5361;--dim:#575E6B;--soft:#283039;
  --run:#2563EB;--run2:#1D4ED8;--wait:#966C1E;--waitbg:#F6EDD9;--done:#A7AEBA;--ok:#2C7A39;--live:#D77757;
  --brand:#D77757;--brand2:#F59575;--onbrand:#FFFFFF;--err:#AB2B3F;--errbg:#F9E1E5;
- --c-out:#2563EB;--c-cw:#7C3AED;--c-cr:#94A3B8;--c-inp:#0D9488;
+ --c-out:#2563EB;--c-cw:#7FA6F2;--c-cr:#94A3B8;--c-inp:#1E3A8A;--c-skill:#7C3AED;--c-mcp:#0D9488;
  --drawer:#DADDE3;--inl:#D3D7DE;--hover:#98A1AF;--edge:#A2AAB7;--scrim:rgba(201,206,214,.86);--shadow:rgba(15,23,42,.10);
  /* small coloured text needs a darker ink than the fill it names (WCAG AA 4.5:1 on the light panels) */
  --ink-mix:55%;--live-ink:#9A4A2E;--wait-ink:#7A5612;
@@ -16,7 +16,7 @@
  --txt:#EEF1F5;--mut:#AAB2BF;--dim:#8F98A7;--soft:#D4D9E1;
  --run:#5B9BFF;--run2:#8AB8FF;--wait:#FFC107;--waitbg:#3A321A;--done:#566070;--ok:#4EBA65;--live:#D77757;
  --brand:#D77757;--brand2:#F59575;--onbrand:#1B1F26;--err:#FF6B80;--errbg:#3A2027;
- --c-out:#5B9BFF;--c-cw:#A78BFA;--c-cr:#64748B;--c-inp:#2DD4BF;
+ --c-out:#5B9BFF;--c-cw:#A9C5FF;--c-cr:#64748B;--c-inp:#2F5FD0;--c-skill:#A78BFA;--c-mcp:#2DD4BF;
  --drawer:#21252C;--inl:#1C1F25;--hover:#4F5868;--edge:#56606F;--scrim:rgba(12,14,17,.86);--shadow:rgba(0,0,0,.5);
  --ink-mix:80%;--live-ink:#EE9A78;--wait-ink:var(--wait);
  --pri:var(--brand);--press-ink:var(--brand);--rootbg:#2F3540;--tile:#272C35}
@@ -327,8 +327,8 @@ main>.drawer{top:0}
 .drawer .feed{padding:4px 10px 10px}
 .tchips{display:inline-flex;flex-wrap:wrap;gap:4px;min-width:0}
 .tchip{font:500 var(--fs-2xs)/14px var(--sans);padding:1px 6px;border-radius:9px;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis;border:1px solid transparent}
-.tchip.skill{background:color-mix(in srgb,var(--c-cw) 14%,var(--panel));color:color-mix(in srgb,var(--c-cw) var(--ink-mix,85%),var(--txt))}
-.tchip.mcp{background:color-mix(in srgb,var(--c-inp) 14%,var(--panel));color:color-mix(in srgb,var(--c-inp) var(--ink-mix,80%),var(--txt))}
+.tchip.skill{background:color-mix(in srgb,var(--c-skill) 14%,var(--panel));color:color-mix(in srgb,var(--c-skill) var(--ink-mix,85%),var(--txt))}
+.tchip.mcp{background:color-mix(in srgb,var(--c-mcp) 14%,var(--panel));color:color-mix(in srgb,var(--c-mcp) var(--ink-mix,80%),var(--txt))}
 .tchip.more{background:var(--panel2);color:var(--mut)}
 .node .s{display:flex;align-items:center;gap:5px}.node .s .tico{width:12px;height:12px}
 .node .s>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

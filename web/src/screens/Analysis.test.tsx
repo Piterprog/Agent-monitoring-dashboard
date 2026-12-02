@@ -23,7 +23,7 @@ const FULL: Record<string, unknown> = {
     byModel: [{ key: 'claude-opus-5-5', label: 'claude-opus-5-5', share: 1, pts: 42 }],
     bySession: [{ key: 'S1', label: 'Fix the login', share: 1, pts: 42 }],
   } satisfies WeekSplitReport,
-  models: { days: [{ day: '2026-11-29', byFamily: fam(0.4), burnPct: null }, { day: '2026-11-30', byFamily: fam(0.5, 0.1), burnPct: 12 }], total: fam(0.9, 0.1), opusWork: [{ type: 'main', share: 0.6, runs: 3, light: false }, { type: 'Explore', share: 0.25, runs: 12, light: true }, { type: 'general-purpose', share: 0.05, runs: 2, light: false }], burnKnown: true } satisfies ModelMixReport,
+  models: { days: [{ day: '2026-11-29', byFamily: fam(0.4), burnPct: null }, { day: '2026-11-30', byFamily: fam(0.5, 0.1), burnPct: 12 }, { day: '2026-12-01', byFamily: fam(0.2), burnPct: 5 }], total: fam(0.9, 0.1), opusWork: [{ type: 'main', share: 0.6, runs: 3, light: false }, { type: 'Explore', share: 0.25, runs: 12, light: true }, { type: 'general-purpose', share: 0.05, runs: 2, light: false }], burnKnown: true } satisfies ModelMixReport,
   rhythm: { days: [{ day: '2026-11-29', activeMin: 0 }, { day: '2026-11-30', activeMin: 95 }], prompts: Array.from({ length: 7 }, (_, d) => Array.from({ length: 24 }, (_, h) => (d === 0 && h === 10 ? 4 : 0))), hot: [[0, 10]], totalPrompts: 4 } satisfies RhythmReport,
   autonomy: { weeks: [{ week: '2026-11-23', prompts: 10, medianTools: 3, maxRun: 40 }, { week: '2026-11-30', prompts: 5, medianTools: 6.5, maxRun: 120 }] } satisfies AutonomyReport,
   delegation: { agents: [{ name: 'Explore', runs: 3, activeMs: 5 * 60_000, share: 0.1 }], skills: [{ name: 'dataviz', runs: 2, activeMs: 60_000, share: 0.2 }], mcp: [{ name: 'claude-in-chrome', runs: 9, activeMs: 30_000, share: 0.05 }] } satisfies DelegationReport,
@@ -154,7 +154,7 @@ describe('Analysis tab', () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await waitFor(() => expect(container.querySelector('[data-chart=models] .burnchart')).not.toBeNull());
     const labels = [...container.querySelectorAll('[data-chart=models] .burnchart text.dlabel')].map(t => t.textContent);
-    expect(labels).toEqual(['11-30']);
+    expect(labels).toEqual(['11-30', '12-01']);
   });
   it('a tooltip with the exact value on hover and on keyboard focus', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
