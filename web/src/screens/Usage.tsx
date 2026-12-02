@@ -44,7 +44,8 @@ const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 export function sharePct(v: number, of: number): string {
   if (v <= 0 || of <= 0) return '0%';
   const x = (v / of) * 100;
-  return x < 1 ? '<1%' : x >= 99.5 && v < of ? '>99%' : `${Math.round(x)}%`;
+  // "the rest" must be more than float error (several model ids added up in another order)
+  return x < 1 ? '<1%' : x >= 99.5 && v < of * (1 - 1e-9) ? '>99%' : `${Math.round(x)}%`;
 }
 const newTokens = (d: Day) => d.input + d.output + d.cacheWrite;
 
@@ -113,6 +114,7 @@ export function fillDays(days: UsageReport['byDay'], span: number, today = new D
 }
 
 const TYPES = ['cacheRead', 'cacheWrite', 'output', 'input'] as const;
+const LEGEND_TYPES = ['output', 'cacheWrite', 'cacheRead', 'input'] as const;
 const typeName = (k: typeof TYPES[number]) => (k === 'cacheRead' ? 'cache read' : k === 'cacheWrite' ? 'cache write' : k);
 
 /** Usage by day: coloured by model (default) or by token type; a whole-height hover area per day; today labelled with its tokens.
@@ -121,8 +123,9 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
   // measure the real width so the chart fills the card instead of letterboxing
   const ref = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(860);
-  const [by, setBy] = useState<'model' | 'type'>('model');
-  useEffect(() => { const el = ref.current; if (!el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(([e]) => setW(Math.max(320, Math.round(e.contentRect.width)))); ro.observe(el); return () => ro.disconnect(); }, []);
+  // a report without per-day models (an older server) can only stack by token type
+  const [by, setBy] = useState<'model' | 'type'>(() => (raw.some(d => d.byModel) ? 'model' : 'type'));
+  useEffect(() => { const el = ref.current; if (!el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(([e]) => setW(Math.max(160, Math.round(e.contentRect.width)))); ro.observe(el); return () => ro.disconnect(); }, []);
   const days = fillDays(raw, span);
   const H = 190, top = 20, pad = 52, bw = (W - pad) / Math.max(days.length, 1);
   const base = H - 18, ih = base - top;
@@ -137,11 +140,12 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
   // the period's models, in family order (the legend and the stacking order)
   const legendModels = groupModels(days.flatMap(d => Object.entries(d.byModel ?? {}))).sort((a, b) => famRank(a.family) - famRank(b.family) || b.costUsd - a.costUsd);
   const tip = (d: Day) => {
-    const head = `${d.day === todayKey ? 'Today' : dayName(d.day)} · ${ktok(newTokens(d))} tokens · ${share ? `${pctOf(d.costUsd)} of the period` : usd(d.costUsd)}`;
-    if (d.costUsd <= 0) return `${head}\nno usage`;
+    const head = `${d.day === todayKey ? 'Today' : dayName(d.day)} · ${ktok(newTokens(d))} tokens · ${share ? `${pctOf(d.costUsd)} of the period's usage` : usd(d.costUsd)}`;
+    if (d.costUsd <= 0 && newTokens(d) <= 0) return `${head}\nno usage`;
     const lines = by === 'model'
-      ? dayModels(d).map(m => `${m.name} · ${pctOf(m.costUsd, d.costUsd)}${share ? '' : ` · ${usd(m.costUsd)}`} · ${m.requests.toLocaleString()} req`)
-      : TYPES.filter(k => d.costByType[k] > 0).map(k => `${typeName(k)} · ${pctOf(d.costByType[k], d.costUsd)}${share ? '' : ` · ${usd(d.costByType[k])}`}`);
+      // in the legend's order; a share is of the day's usage (weighted by API prices), not of its tokens
+      ? [...dayModels(d)].sort((a, b) => famRank(a.family) - famRank(b.family) || b.costUsd - a.costUsd).map(m => `${m.name} · ${pctOf(m.costUsd, d.costUsd)} of the day${share ? '' : ` · ${usd(m.costUsd)}`} · ${m.requests.toLocaleString()} req`)
+      : LEGEND_TYPES.filter(k => d.costByType[k] > 0).map(k => `${typeName(k)} · ${pctOf(d.costByType[k], d.costUsd)} of the day${share ? '' : ` · ${usd(d.costByType[k])}`}`);
     return [head, ...lines].join('\n');
   };
   const today = days[days.length - 1];
@@ -165,7 +169,9 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
           const parts = by === 'model'
             ? [...dayModels(d)].sort((a, b) => famRank(a.family) - famRank(b.family)).map(m => seg(m.name, m.costUsd, FAMILY_COLOR[m.family], m.family))
             : TYPES.map(k => seg(k, d.costByType[k], COL[k]));
-          return <g key={d.day}>{parts}{((days.length - 1 - i) % every === 0) && <text x={pad + i * bw + bw / 2} y={H - 3} textAnchor="middle">{d.day.slice(5)}</text>}</g>;
+          const last = i === days.length - 1;
+          // the last label ends at the edge instead of being cut by it
+          return <g key={d.day}>{parts}{((days.length - 1 - i) % every === 0) && <text className="dlab" x={last ? W - 2 : pad + i * bw + bw / 2} y={H - 3} textAnchor={last ? 'end' : 'middle'}>{d.day.slice(5)}</text>}</g>;
         })}
         {today && newTokens(today) > 0 && (() => {
           // above the grid, right-aligned over today's column: never on top of another day's bar
@@ -176,7 +182,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
       </svg></div>
       <div className="legend">{by === 'model'
         ? legendModels.map(m => <span key={m.name}><i style={{ background: FAMILY_COLOR[m.family] }} />{m.name}</span>)
-        : (['output', 'cacheWrite', 'cacheRead', 'input'] as const).map(k => <span key={k}><i style={{ background: COL[k] }} />{typeName(k)}</span>)}</div>
+        : LEGEND_TYPES.map(k => <span key={k}><i style={{ background: COL[k] }} />{typeName(k)}</span>)}</div>
     </>
   );
 }
@@ -309,7 +315,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Who spends <small>share of usage by agent type</small></h4>
           <HBars rows={(() => { const t = r.byAgentType.reduce((a, x) => a + x[1], 0) || 1; return r.byAgentType.map(([k, v]) => agentTypeRow([k, (v / t) * 100])); })()} fmt={v => v.toFixed(1) + '%'} />
           {r.byDay.some(d => d.byModel)
-            ? <ByModel days={r.byDay} span={span} showCost={showCost} />
+            ? <ByModel key={span} days={r.byDay} span={span} showCost={showCost} />
             : <><h4 style={{ marginTop: 16 }}>By model{showCost ? null : <> <small>share of usage</small></>}</h4><HBars {...money(r.byModel.map(m => [`${modelLabel(m.model).name} · ${m.requests.toLocaleString()} req`, m.costUsd] as Row))} /></>}</div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Most used tools <small>calls</small></h4><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Token mix ({span}d)</h4>

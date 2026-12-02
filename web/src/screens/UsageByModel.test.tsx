@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { Usage, dayModels, modelsInWindow, sharePct } from './Usage';
 import { planDisplay } from '../plan';
 
@@ -39,6 +39,35 @@ describe('Usage by day: which model worked, and today at a glance', () => {
     expect(sharePct(75, 100)).toBe('75%');
   });
 
+  it('sharePct: a part equal to the whole up to float error is 100%, not >99%', () => {
+    expect(sharePct(0.1315 + (0.4587 + 0.219), 0.1315 + 0.4587 + 0.219)).toBe('100%');
+  });
+
+  it('a day with tokens but no price (unknown model) still lists its model, not "no usage"', async () => {
+    const free = { ...report, byDay: [day(0, { 'claude-mystery-1': m(3, 12_000, 0) }, 12_000)] };
+    const { container } = render(<Usage plan={PLAN} load={vi.fn().mockResolvedValue(free)} limits={null} budget={null} onBudget={() => {}} />);
+    await screen.findByText('Usage by day');
+    const tip = [...container.querySelectorAll('.uchart rect.dayhit')].at(-1)!.querySelector('title')!.textContent!;
+    expect(tip).not.toContain('no usage');
+    expect(tip).toContain('Mystery 1 · ');
+  });
+
+  it('a report without per-day models (older server) opens the chart by token type', async () => {
+    const old = { ...report, byDay: byDay.map(({ byModel: _m, ...d }) => d) };
+    render(<Usage plan={PLAN} load={vi.fn().mockResolvedValue(old)} limits={null} budget={null} onBudget={() => {}} />);
+    const card = (await screen.findByText('Usage by day')).closest('.card') as HTMLElement;
+    expect(within(card).getByRole('button', { name: 'Token types' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('By model follows a retention change: one window is always selected', async () => {
+    const load = vi.fn().mockResolvedValue(report);
+    const { rerender } = render(<Usage plan={PLAN} load={load} limits={null} budget={null} onBudget={() => {}} retentionDays={30} />);
+    await screen.findByRole('heading', { name: /By model/ });
+    rerender(<Usage plan={PLAN} load={load} limits={null} budget={null} onBudget={() => {}} retentionDays={7} />);
+    const card = (await screen.findByRole('heading', { name: /By model/ })).closest('.bymodel') as HTMLElement;
+    await waitFor(() => expect(card.querySelectorAll('button[aria-pressed=true]')).toHaveLength(1));
+  });
+
   it('modelsInWindow adds the days of a window: today only, or every day', () => {
     expect(modelsInWindow(byDay, 1).map(r => [r.name, r.requests])).toEqual([['Haiku 5.5', 30], ['Opus 5.5', 2]]);
     expect(modelsInWindow(byDay, 30).map(r => [r.name, r.costUsd])).toEqual([['Opus 5.5', 91], ['Sonnet 5.5', 10], ['Haiku 5.5', 3]]);
@@ -72,8 +101,19 @@ describe('Usage by day: which model worked, and today at a glance', () => {
     expect(tip).toMatch(/^Today · /);
     expect(tip).toContain('362.5k tokens');
     expect(tip).toContain('4% of the period');
-    expect(tip).toContain('Haiku 5.5 · 75%');
-    expect(tip).toContain('Opus 5.5 · 25%');
+    expect(tip).toContain('Haiku 5.5 · 75% of the day');
+    expect(tip).toContain('Opus 5.5 · 25% of the day');
+  });
+
+  it('the tooltip lists models in the legend order and says what the shares are of; the last axis label stays inside', async () => {
+    const { container } = show();
+    await screen.findByText('Usage by day');
+    const tip = [...container.querySelectorAll('.uchart rect.dayhit')].at(-1)!.querySelector('title')!.textContent!;
+    expect(tip.split('\n')[0]).toMatch(/· 4% of the period's usage$/);
+    // Opus before Haiku, as in the legend (family order), each "of the day"
+    expect(tip.split('\n').slice(1)).toEqual(['Opus 5.5 · 25% of the day · 2 req', 'Haiku 5.5 · 75% of the day · 30 req']);
+    const labels = [...container.querySelectorAll('.uchart text.dlab')];
+    expect(labels.at(-1)!.getAttribute('text-anchor')).toBe('end');
   });
 
   it('By model has its own Today / 7 days / 30 days switch', async () => {

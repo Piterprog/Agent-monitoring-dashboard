@@ -159,10 +159,9 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 /* Usage cost-by-day axis: aligned numbers, never below 11px */
 .uchart text{font-family:var(--mono);font-size:var(--fs-2xs);fill:var(--mut);font-variant-numeric:tabular-nums}
 /* Usage by day: title + Models / Token types switch on one row; today tinted and labelled; a full-height hover area per day */
-.ud-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.ud-h h4{margin:0}
-.ud-h .seg button,.bm-h .seg button{font-size:var(--fs-xs);padding:4px 10px}
+.ud-h{display:flex;align-items:center;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;margin-bottom:10px}.ud-h h4{margin:0}
 .uchart .todaybg{fill:var(--txt);opacity:.05}
-.uchart text.todaylab{font-family:var(--sans);font-size:var(--fs-xs);font-weight:600;fill:var(--txt)}
+.uchart text.todaylab{font-family:var(--sans);font-size:var(--fs-xs);font-weight:600;fill:var(--txt);pointer-events:none}
 .uchart .dayhit{cursor:default}.uchart .dayhit:hover{fill:var(--txt);fill-opacity:.04}
 .bymodel{margin-top:16px}.bm-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}.bm-h h4{margin:0}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 12px;cursor:pointer;font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:var(--lh-tight)}
@@ -927,7 +926,7 @@ h1,h2,h3,h4{text-wrap:balance}
 .lplan .lp-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--line2)}
 .lplan .lp-h{font-size:var(--fs-xs);color:var(--mut);margin-bottom:4px}
 .lplan .lp-users{margin:0;padding:0;list-style:none}.lplan .lp-users li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0}
-.lplan .lp-nm{display:flex;align-items:baseline;gap:8px;min-width:0}
+.lplan .lp-nm{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1 1 auto}
 .lplan .lp-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;max-width:100%}
 .lplan .lp-tag{flex:none;font-size:var(--fs-2xs);color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px}
 .lplan .lp-v{flex:none;color:var(--soft);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1171,3 +1170,6 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 @keyframes updshine{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 @media (prefers-reduced-motion:reduce){.updbar.busy::after{animation:none}}
 .updlog{margin:0;height:170px;overflow:auto;padding:10px 12px;border-radius:10px;background:#0f1216;color:#d6dde6;border:1px solid var(--line);font:var(--fs-2xs)/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* phone width: the Usage cards stack instead of squeezing into 12 narrow columns */
+@media (max-width:700px){.ugrid>.card{grid-column:span 12!important;min-width:0}.plangrid{grid-template-columns:minmax(0,1fr)!important}}
