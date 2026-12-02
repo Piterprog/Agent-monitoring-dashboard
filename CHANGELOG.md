@@ -4,6 +4,15 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.7.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.7.0...v0.7.1) (2026-12-02)
+
+
+### Fixed
+
+* an update switches to main by itself and says when Docker needs sudo ([#60](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/60)) ([8bb4dda](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/8bb4ddabfca22ef2a551d2c4793ed354915125bb))
+* the journal chat reads like a messenger ([#59](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/59)) ([1f6a28a](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1f6a28ad8f81fa2bd740a2da33f9fdc96d7836ba))
+* the side panel opens wider, with room for the chat ([#61](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/61)) ([ae357bc](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ae357bc045ee75e6cc036389902834abe433b342))
+
 ## [0.7.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.6.1...v0.7.0) (2026-12-02)
 
 
