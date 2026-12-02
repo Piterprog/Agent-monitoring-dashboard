@@ -35,7 +35,9 @@ export interface GNode {
   x: number; y: number; w: number; h: number;
 }
 /** `via`: a grid row's connector bends at this x, then runs straight into the row's first card */
-export interface GEdge { id: string; from: string; to: string; d: string; status: string; via?: number }
+export interface GEdge { id: string; from: string; to: string; d: string; status: string; via?: number;
+  /** the children stack under a card that has no room beside it: an elbow from the card's bottom */
+  down?: boolean }
 export interface GLabel { sessionId: string; x: number; y: number; text: string }
 /** a section header: a status group (key = GroupKey) or a project (key = `p:<path>`) */
 export interface GGroup { key: string; label: string; icon: string; hint: string; cls: string; count: number; y: number }
@@ -98,6 +100,8 @@ export const MAX_PARENT_DROP = 2 * (NH + GY);
 export const COL_GAP = 48;
 /** sub-agent tiles: small cards (agent mark + task + what it does now) used when a card has TILE_MIN+ leaf sub-agents */
 export const TW = 250, TH = 58, TGY = 8;
+/** how far stacked sub-agents sit in from their card's left edge (narrow windows) */
+export const STACK_IN = 24;
 export const TILE_MIN = 1;
 /** every skill / MCP the session used is shown inside the card; they wrap onto as many lines as needed */
 export const CHIP_LINE = 24; // an 18px chip + the 6px gap above the first row (4px between wrapped rows)
@@ -142,10 +146,14 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
       else {
         const ys = y, mark = nodes.length;
         const small = tiles(t);
-        const kids = t.children.map(c => place(c, x + w + GX, node, small));
+        // a narrow window: the sub-agents go under the card (indented) instead of off the right edge
+        const stack = root && x + treeW(t) > width - 20;
+        if (stack) y = ys + h + GY;
+        const kids = t.children.map(c => place(c, stack ? x + STACK_IN : x + w + GX, node, small));
         if (small) y += GY - TGY; // the block ends with the normal gap
         const span = y - GY - ys;
-        if (root) {
+        if (stack) node.y = ys;
+        else if (root) {
           // the session card stays put: top-aligned with its first sub-agent, never moving as agents come and go
           node.y = ys;
           if (span < h) y = ys + h + GY;
@@ -158,7 +166,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
           const first = kids[0], last = kids[kids.length - 1];
           node.y = Math.min((first.y + first.h / 2 + last.y + last.h / 2) / 2 - h / 2, first.y + MAX_PARENT_DROP);
         }
-        for (const k of kids) edges.push({ id: `${node.id}->${k.id}`, from: node.id, to: k.id, status: k.agent?.status ?? 'done', d: '' });
+        for (const k of kids) edges.push({ id: `${node.id}->${k.id}`, from: node.id, to: k.id, status: k.agent?.status ?? 'done', d: '', ...(stack ? { down: true } : {}) });
       }
       return node;
     };
@@ -214,7 +222,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   }
   // paths last: children may have been shifted after their edges were recorded
   const at = new Map(nodes.map(n => [n.id, n]));
-  for (const e of edges) { const a = at.get(e.from)!, b = at.get(e.to)!; e.d = e.via !== undefined ? `${edgePath(a.x + a.w, a.y + a.h / 2, e.via, b.y + b.h / 2)} L${b.x},${b.y + b.h / 2}` : edgePath(a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2); }
+  for (const e of edges) { const a = at.get(e.from)!, b = at.get(e.to)!; e.d = e.down ? `M${a.x + STACK_IN / 2},${a.y + a.h} V${b.y + b.h / 2 - 6} Q${a.x + STACK_IN / 2},${b.y + b.h / 2} ${a.x + STACK_IN / 2 + 6},${b.y + b.h / 2} L${b.x},${b.y + b.h / 2}` : e.via !== undefined ? `${edgePath(a.x + a.w, a.y + a.h / 2, e.via, b.y + b.h / 2)} L${b.x},${b.y + b.h / 2}` : edgePath(a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2); }
   const W = nodes.reduce((m, n) => Math.max(m, n.x + n.w + 60), 0);
   const bottom = nodes.reduce((m, n) => Math.max(m, n.y + n.h), 0);
   // room under the last card so the floating Activity log tab never covers it

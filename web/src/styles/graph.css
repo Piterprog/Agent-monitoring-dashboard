@@ -47,6 +47,8 @@
 .node.root .rctx .cload.run::after{content:"";position:absolute;top:0;bottom:0;left:0;width:40%;border-radius:2px;background:var(--live);animation:cbarrun 1.2s cubic-bezier(.4,0,.2,1) infinite}
 @media (prefers-reduced-motion:reduce){.node.root .rctx .cload.run::after{animation:none;width:100%;opacity:.6}}
 .node.root .rctx .cload{align-self:stretch;width:100%;background:var(--line)}
+/* a finished compaction is said in words ("22h ago · Compacted"); an empty grey bar under it would read as an empty meter */
+.node.root .rctx .cload:not(.run){display:none}
 .node.root .rctx .cload.run{background:color-mix(in srgb,var(--live) 20%,transparent)}
 
 /* sub-agent tiles (4+ parallel sub-agents): small, but clearly an agent — its mark, its task, its type and what it does now */
@@ -56,9 +58,10 @@
 .canvas .node.agtile .tmark .ti{position:static!important;width:12px;height:12px;opacity:1}
 .canvas .node.agtile .tnm{flex:1;min-width:0;font-size:var(--fs-sm);font-weight:600;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .canvas .node.agtile .ago{flex:none;font:500 var(--fs-2xs)/1 var(--mono);color:var(--dim)}
-.canvas .node.agtile .tl2{display:flex;align-items:center;gap:6px;min-width:0;padding-left:26px;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap}
-.canvas .node.agtile .tl2 .tg{flex:none!important;margin:0;max-width:none;font:500 var(--fs-2xs)/16px var(--mono);padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--soft)}
-.canvas .node.agtile .tl2 .prose{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.agtile .tl2{display:flex;align-items:center;gap:6px;min-width:0;padding-left:0;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap}
+/* the type tag gives way first (full type in its tooltip); the action always keeps room for a few words */
+.canvas .node.agtile .tl2 .tg{flex:0 1 auto!important;min-width:0;max-width:84px;overflow:hidden;text-overflow:ellipsis;margin:0;font:500 var(--fs-2xs)/16px var(--mono);padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--soft)}
+.canvas .node.agtile .tl2 .prose{flex:1 1 0;min-width:48px;overflow:hidden;text-overflow:ellipsis}
 .canvas .node.agtile .tl2 .toolico{flex:none}
 .canvas .node.agtile.done .tmark,.canvas .node.agtile.ended .tmark{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .canvas .node.agtile.waiting .tmark{color:var(--wait);background:color-mix(in srgb,var(--wait) 16%,transparent)}

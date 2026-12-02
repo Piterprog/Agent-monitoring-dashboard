@@ -298,3 +298,18 @@ describe('card heights', () => {
     expect(roots[0].h).toBeGreaterThan(RH);
   });
 });
+
+describe('narrow windows', () => {
+  it('when the sub-agents do not fit beside the card they stack under it, joined by an elbow from its bottom', () => {
+    const s = ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('B', 'main'), ag('C', 'main')]);
+    const L = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), 700);
+    const root = L.nodes.find(n => n.root)!, kids = L.nodes.filter(n => !n.root);
+    for (const k of kids) { expect(k.x).toBe(root.x + 24); expect(k.y).toBeGreaterThan(root.y + root.h); }
+    expect(L.W).toBeLessThanOrEqual(700);
+    const e = L.edges[0];
+    expect(e.d.startsWith(`M${root.x + 12},${root.y + root.h}`)).toBe(true);
+    // wide enough: beside the card, as before
+    const W = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), 1400);
+    expect(W.nodes.filter(n => !n.root).every(n => n.x > W.nodes.find(r => r.root)!.x + RW)).toBe(true);
+  });
+});

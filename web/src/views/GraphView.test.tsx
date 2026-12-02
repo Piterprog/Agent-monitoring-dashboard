@@ -23,7 +23,9 @@ describe('GraphView sub-agent card', () => {
     const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
     const tile = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!;
     const b = tile('Scout').querySelector('.tl2 .mbadge')!;
-    expect(b.textContent).toBe('Haiku 5.5');
+    // short on a tile (the version is in its tooltip), full in the panel
+    expect(b.textContent).toBe('Haiku');
+    expect(b.getAttribute('title')).toMatch(/claude-haiku-5-5/);
     expect(b.classList.contains('m-haiku')).toBe(true);
     // before its first request a sub-agent has no model yet: no badge, not a guess
     expect(tile('NoModelYet').querySelector('.mbadge')).toBeNull();
@@ -32,9 +34,9 @@ describe('GraphView sub-agent card', () => {
     const mixed: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Quick', { model: 'claude-haiku-5-5', effort: 'low' }), ag('Usual', { model: 'claude-opus-5-5', effort: 'medium' })] };
     const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
     const badge = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!.querySelector('.tl2 .mbadge')!;
-    expect(badge('Quick').textContent).toBe('Haiku 5.5 · low');
+    expect(badge('Quick').textContent).toBe('Haiku · low');
     expect(badge('Quick').getAttribute('title')).toMatch(/effort low/);
-    expect(badge('Usual').textContent).toBe('Opus 5.5');
+    expect(badge('Usual').textContent).toBe('Opus');
   });
   it('collapsing a session hides its running sub-agent but leaves a +1 button that brings it back', async () => {
     const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
@@ -84,6 +86,17 @@ describe('GraphView closed session counts', () => {
     expect(labels).not.toContain('Running');
     const open = [...container.querySelectorAll('.node.root .rk span')].find(x => x.querySelector('i')?.textContent === 'Unfinished')!;
     expect(open.querySelector('b')!.textContent).toBe('1');
+  });
+});
+
+describe('GraphView tile action', () => {
+  it("a tile's current action has a tooltip with the whole line, and the type tag can shrink", () => {
+    const t: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Long', { model: 'claude-haiku-5-5', effort: 'high', last: { tool: 'Read', target: '/w/src/components/AgentDrawer.tsx', ts: NOW } })] };
+    const { container } = render(<GraphView sessions={[t]} selected={null} onSelect={() => {}} events={[]} />);
+    const tile = [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes('Long'))!;
+    const prose = tile.querySelector('.tl2 .prose')!;
+    expect(prose.getAttribute('title')).toBe(prose.textContent);
+    expect(tile.querySelector('.tl2 .tg')!.getAttribute('title')).toBe('Agent type: general-purpose');
   });
 });
 

@@ -126,3 +126,4 @@ header .kpis>.kpi.kpi-lim{align-items:center}
 header .kpis .kpi.kpi-sess i::before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:var(--dim);vertical-align:1px}
 header .kpis .kpi.kpi-sess.on i::before{background:var(--live)}
 header .kpis .kpi .kpi-of{color:var(--dim)}
+@media (max-width:520px){header .kpis{min-width:0;overflow-x:auto;scrollbar-width:none}}
