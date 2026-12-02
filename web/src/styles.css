@@ -690,7 +690,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .sfilt button{font-size:var(--fs-sm);line-height:var(--lh-tight)}
 /* the status row never spills out of the card: the status pill shrinks with an ellipsis */
 .node.root .rmeta{overflow:hidden}
-.node.root .rmeta .spill{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node.root .rmeta .spill{overflow:hidden;white-space:nowrap}
 .node.root .rmeta .permbadge,.node.root .rmeta .tsrc{flex:none}
 /* links follow the theme (the browser's default purple is unreadable on the dim theme) */
 a{color:var(--brand);text-underline-offset:2px}a:visited{color:var(--brand)}a:hover{color:var(--brand2)}
@@ -716,9 +716,9 @@ a{color:var(--brand);text-underline-offset:2px}a:visited{color:var(--brand)}a:ho
 .sbar{position:absolute;top:12px;left:16px;z-index:4}
 .sbar .sfilt{position:static}
 
-/* status pill on graph cards: the time is never cut — the label shrinks first, then the branch */
-.node.root .rmeta .spill{flex:0 1 auto;max-width:64%;overflow:hidden;white-space:nowrap;text-overflow:clip}
-.node.root .rmeta .spill .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* status pill on graph cards: never cut ("Closed" must not become "C.") — the branch and the cache bits give way */
+.node.root .rmeta .spill{flex:none;overflow:hidden;white-space:nowrap;text-overflow:clip}
+.node.root .rmeta .spill .lbl{white-space:nowrap}
 .node.root .rmeta .spill .tm{flex:none;margin-left:-2px}
 .node.root .rmeta .rbr{flex:1 1 0}
 

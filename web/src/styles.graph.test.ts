@@ -18,6 +18,27 @@ describe('graph styles', () => {
   });
 });
 
+describe('card status row', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+  // the value a property ends up with across every rule for that exact selector (later rules win)
+  const last = (src: string, sel: string, prop: string) => {
+    const vals = [...src.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .filter(m => m[1].split(',').some(s => s.trim() === sel))
+      .flatMap(m => [...m[2].matchAll(new RegExp(`(?:^|;)${prop}:([^;]+)`, 'g'))].map(x => x[1].trim()));
+    return vals[vals.length - 1];
+  };
+  it('the status word is never cut ("Closed" must not become "C.")', () => {
+    expect(last(css, '.node.root .rmeta .spill', 'flex')).toBe('none');
+    expect(last(css, '.node.root .rmeta .spill', 'max-width')).toBeUndefined();
+    expect(rules(/^\s*\.node\.root \.rmeta \.spill \.lbl\s*$/)).not.toMatch(/text-overflow:ellipsis/);
+  });
+  it('the cache bits ("cache cold") give way instead, cut with an ellipsis', () => {
+    const slb = last(g, '.canvas .node.root .rmeta .slb', 'flex');
+    expect(slb).toBe('0 1 auto');
+    expect(g).toMatch(/\.canvas \.node\.root \.rmeta \.slb\{[^}]*min-width:0[^}]*overflow:hidden[^}]*text-overflow:ellipsis/);
+  });
+});
+
 describe('sub-agent footer chips', () => {
   const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
   it('an MCP / skill chip that does not fit is hidden whole (the row wraps into a clipped second line), never squeezed into a dot', () => {

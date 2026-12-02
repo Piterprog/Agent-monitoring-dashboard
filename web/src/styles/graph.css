@@ -29,7 +29,7 @@
 /* the fold button: always there, quiet, above the arrow's start (not on it) */
 .canvas .collapse{opacity:1;top:10px;transform:none;font-family:var(--sans);gap:4px}
 .spill.stuck{--stc:var(--wait)}.canvas .node .stuckt{color:var(--wait)}
-.canvas .node.root .rmeta .slb{flex:none;font:500 var(--fs-2xs)/16px var(--sans);color:var(--mut);white-space:nowrap}
+.canvas .node.root .rmeta .slb{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 var(--fs-2xs)/16px var(--sans);color:var(--mut);white-space:nowrap}
 .canvas .node.root .rnow.ask .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--wait)}.canvas .node.root .rnow.fail{color:var(--err)}.canvas .node.root .rnow.fail .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .canvas .node.root .rmeta .conflict{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 var(--fs-2xs)/16px var(--sans);color:var(--wait)}
 /* crisp edges and traces at any zoom */
