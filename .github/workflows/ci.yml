@@ -111,7 +111,11 @@ jobs:
       RELEASED: ${{ needs.release-please.outputs.release_created == 'true' }}
       VERSION: ${{ needs.release-please.outputs.version }}
     steps:
+      # a release builds from its tag: the push that ran release-please may be an older commit (a release PR merged
+      # while this run waited for its tests) — v0.5.3 was missed that way
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.release_created == 'true' && needs.release-please.outputs.tag_name || github.sha }}
       # checked before anything is pushed: a version image must match package.json
       - name: Release version matches package.json
         if: env.RELEASED == 'true'
