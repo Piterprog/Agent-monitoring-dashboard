@@ -136,7 +136,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
     y += 32; // room for the skill/MCP chips and the done badge above the node
     const place = (t: TreeItem, x: number, parent: GNode | null, tile = false): GNode => {
       const root = parent === null;
-      const w = root ? RW : tile ? TW : NW, h = root ? cardH : tile ? TH : NH, gy = tile ? TGY : GY;
+      const w = root ? RW : tile ? TW : NW, h = root ? rootH(s) : tile ? TH : NH, gy = tile ? TGY : GY;
       const node: GNode = t.kind === 'summary'
         ? { id: `${s.id}/${t.parentId}:done`, kind: 'summary', sessionId: s.id, root: false, count: t.count, expanded: t.expanded, parentKey: `${s.id}/${t.parentId}`, x, y: 0, w, h }
         : { id: `${s.id}/${t.agent!.id}`, kind: 'agent', sessionId: s.id, agent: t.agent, root, x, y: 0, w, h, ...(tile ? { compact: true } : {}), ...(t.doneCount ? { doneCount: t.doneCount } : {}), ...(t.hidden ? { collapsedCount: t.hidden } : {}) };
@@ -179,9 +179,11 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   const placeGrid = (list: { s: LiveSession; tree: TreeItem }[]) => {
     for (let i = 0; i < list.length; i += cols) {
       const row = list.slice(i, i + cols);
+      // cards side by side share the row's height (their stats line up); each row is as tall as its tallest card
+      const h = Math.max(RH, ...row.map(({ s }) => rootH(s)));
       let rowH = 0;
       row.forEach(({ s, tree }, c) => {
-        const x = PAD_X + c * (RW + COL_GAP), h = cardH;
+        const x = PAD_X + c * (RW + COL_GAP);
         labels.push({ sessionId: s.id, x, y, text: s.cwd });
         nodes.push({ id: `${s.id}/${tree.agent!.id}`, kind: 'agent', sessionId: s.id, agent: tree.agent, root: true, x, y: y + 32, w: RW, h, visibleChildren: 0, ...(tree.doneCount ? { doneCount: tree.doneCount } : {}), ...(tree.hidden ? { collapsedCount: tree.hidden } : {}) });
         rowH = Math.max(rowH, 32 + h);
@@ -190,9 +192,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
     }
   };
 
-  // one height for every session card on the graph (with sub-agents or not, any row or group): the tallest content
-  // decides; stats stay pinned to the bottom
-  const cardH = Math.max(RH, ...sessions.map(rootH));
+  // a session card is as tall as its own content (a grid row matches its tallest card); stats stay pinned to the bottom
   for (const { sessions: list, ...b } of sections(sessions, now)) {
     const items = list.map(s => ({ s, tree: buildTree(s, collapsed, showDone, now) })).filter((x): x is { s: LiveSession; tree: TreeItem } => !!x.tree);
     if (!items.length) continue;
