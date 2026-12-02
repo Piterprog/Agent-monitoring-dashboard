@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
-import { appVersion, newerThan, createUpdateChecker } from '../src/update/updateCheck.js';
+import { appVersion, newerThan, createUpdateChecker, CHECK_EVERY_MS } from '../src/update/updateCheck.js';
 
 const URL_LATEST = 'https://api.github.com/repos/Piterprog/Agent-monitoring-dashboard/releases/latest';
 const NOW = 1_800_000_000_000;
@@ -108,5 +108,27 @@ describe('createUpdateChecker', () => {
     expect(c.status().available).toBe(true);
     on = false;
     expect(c.status()).toMatchObject({ enabled: false, available: false });
+  });
+});
+
+describe('how often GitHub is asked', () => {
+  it('refreshIfStale asks again only when the last check is older than the limit; never while off', async () => {
+    let t = NOW;
+    const s = stub(json(release()));
+    const c = createUpdateChecker({ fetch: s.f, now: () => t, installed: '0.1.2', command: 'x', enabled: () => true });
+    await c.refreshIfStale(3_600_000);
+    expect(s.calls).toHaveLength(1);
+    t += 30 * 60_000;
+    await c.refreshIfStale(3_600_000);
+    expect(s.calls).toHaveLength(1);
+    t += 31 * 60_000;
+    await c.refreshIfStale(3_600_000);
+    expect(s.calls).toHaveLength(2);
+    const off = stub(json(release()));
+    await createUpdateChecker({ fetch: off.f, now: () => t, installed: '0.1.2', command: 'x', enabled: () => false }).refreshIfStale(0);
+    expect(off.calls).toHaveLength(0);
+  });
+  it('the background check runs every 6 hours', () => {
+    expect(CHECK_EVERY_MS).toBe(6 * 3_600_000);
   });
 });

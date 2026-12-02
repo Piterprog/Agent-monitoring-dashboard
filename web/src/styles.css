@@ -1182,3 +1182,4 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
   #vD .sbar::-webkit-scrollbar{display:none}
   #vD .sbar .sfilt button{white-space:nowrap}
 }
+.upd-avail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}

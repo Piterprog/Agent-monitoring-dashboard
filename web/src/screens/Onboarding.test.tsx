@@ -125,7 +125,7 @@ describe('Onboarding promise', () => {
     fireEvent.change(screen.getByLabelText('What should I call you?'), { target: { value: 'Alex' } });
     const box = screen.getByRole('checkbox', { name: /Check GitHub for new versions/ });
     expect(box).not.toBeChecked();
-    expect(screen.getByText(/one request a day to GitHub/)).toBeInTheDocument();
+    expect(screen.getByText(/a request to GitHub every few hours/)).toBeInTheDocument();
     fireEvent.click(box);
     fireEvent.click(screen.getByText(/^Next/));
     fireEvent.click(screen.getByRole('button', { name: /let's go/i }));

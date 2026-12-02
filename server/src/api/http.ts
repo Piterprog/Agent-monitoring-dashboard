@@ -209,7 +209,8 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
 
   // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on
   // the update routes read host files and can start a rebuild: limit them (a page polls status and console once a second)
-  app.get('/api/update', perMinute(300), async () => ({ ...update.status(), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
+  // an open page polls this: GitHub is asked again only when its last answer is over an hour old
+  app.get('/api/update', perMinute(300), async () => ({ ...(await update.refreshIfStale(3_600_000)), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
   // the console of the running / last update: the last 300 lines of update.log, without terminal colour codes
   app.get('/api/update/log', perMinute(300), async () => ({ lines: tailLines(path.join(path.dirname(cfg.limitsFile), 'update.log'), 300) }));
   // "Update now": the host bridge runs helper/update.sh (clean main only); the browser never reaches the bridge itself

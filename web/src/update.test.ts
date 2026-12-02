@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import type { UpdateStatus } from '@av/shared';
-import { cleanNotes, showUpdateButton, skippedVersion, skipVersion, updateOutcome, useUpdateProgress } from './update';
+import { cleanNotes, showUpdateButton, skippedVersion, skipVersion, updateOutcome, useUpdateProgress, updateToAnnounce, markAnnounced } from './update';
 
 const st = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({ installed: '0.1.2', enabled: true, checkedAt: 1, error: null, available: true, command: 'git pull && sh start.sh',
   latest: { version: '0.2.0', notes: '* x', url: 'https://github.com/x/releases/tag/v0.2.0', publishedAt: '2026-12-02T10:00:00Z' }, ...over });
@@ -109,5 +109,18 @@ describe('useUpdateProgress gives up waiting', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
     expect(api.updateStatus.mock.calls.length).toBe(n);
     vi.useRealTimers();
+  });
+});
+
+describe('a desktop notice once per new version', () => {
+  beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } });
+  const st = (over: Partial<UpdateStatus> = {}) => ({ installed: '0.5.4', enabled: true, checkedAt: 1, error: null, available: true, command: 'x', latest: { version: '0.5.5', notes: '', url: 'u', publishedAt: '' }, ...over }) as UpdateStatus;
+  it('announces a newer version once; not again after it was announced, not when nothing is available', () => {
+    expect(updateToAnnounce(st())).toBe('0.5.5');
+    markAnnounced('0.5.5');
+    expect(updateToAnnounce(st())).toBeNull();
+    expect(updateToAnnounce(st({ latest: { version: '0.5.6', notes: '', url: 'u', publishedAt: '' } }))).toBe('0.5.6');
+    expect(updateToAnnounce(st({ available: false }))).toBeNull();
+    expect(updateToAnnounce(null)).toBeNull();
   });
 });

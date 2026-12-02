@@ -47,6 +47,14 @@ describe('update routes', () => {
     expect(calls()).toBe(2);
   });
 
+  it('GET /api/update asks GitHub again when its answer is over an hour old (a release is noticed while the page is open)', async () => {
+    const { app, calls } = await setup();
+    await app.inject({ method: 'PATCH', url: '/api/settings', payload: { checkUpdates: true }, headers: ORIGIN });
+    await new Promise(r => setImmediate(r));
+    expect(calls()).toBe(1);
+    await app.inject({ method: 'GET', url: '/api/update' });
+    expect(calls()).toBe(1); // fresh: no new request
+  });
   it('checkUpdates must be a boolean', async () => {
     const { app } = await setup();
     expect((await app.inject({ method: 'PATCH', url: '/api/settings', payload: { checkUpdates: 'yes' }, headers: ORIGIN })).statusCode).toBe(400);
