@@ -47,13 +47,13 @@ export function hydrate(repo: Repo, live: LiveState, now: number, retentionDays 
     live.seedSessionTotals(s.id, s.tokens, s.costUsd, s.cacheReadTokens ?? 0);
   }
   const rows = repo.raw.prepare('SELECT * FROM usage WHERE ts >= ? ORDER BY ts').all(now - DAY) as Record<string, any>[];
-  const us: UsageRec[] = rows.map(r => ({ key: r.key, ts: r.ts, sessionId: r.session_id, agentId: r.agent_id, model: r.model, input: r.input, output: r.output, cacheWrite: r.cache_write, cacheWrite1h: r.cache_write_1h, cacheRead: r.cache_read, costUsd: r.cost_usd, ...(r.speed ? { speed: r.speed } : {}) }));
+  const us: UsageRec[] = rows.map(r => ({ key: r.key, ts: r.ts, sessionId: r.session_id, agentId: r.agent_id, model: r.model, input: r.input, output: r.output, cacheWrite: r.cache_write, cacheWrite1h: r.cache_write_1h, cacheRead: r.cache_read, costUsd: r.cost_usd, ...(r.speed ? { speed: r.speed } : {}), ...(r.effort ? { effort: r.effort } : {}) }));
   live.applyUsage(us, { totals: false });
   // latest model per session/agent, also for sessions idle longer than the replay window (still open in a terminal)
-  const models = repo.raw.prepare(`SELECT u.session_id AS s, u.agent_id AS a, u.model AS m, u.ts AS ts, u.speed AS sp FROM usage u
+  const models = repo.raw.prepare(`SELECT u.session_id AS s, u.agent_id AS a, u.model AS m, u.ts AS ts, u.speed AS sp, u.effort AS ef FROM usage u
     JOIN (SELECT session_id, agent_id, MAX(ts) AS mt FROM usage GROUP BY session_id, agent_id) x
-    ON x.session_id = u.session_id AND x.agent_id = u.agent_id AND x.mt = u.ts`).all() as { s: string; a: string; m: string; ts: number; sp: string | null }[];
-  for (const m of models) live.seedModel(m.s, m.a, m.m, m.ts, m.sp === 'fast');
+    ON x.session_id = u.session_id AND x.agent_id = u.agent_id AND x.mt = u.ts`).all() as { s: string; a: string; m: string; ts: number; sp: string | null; ef: string | null }[];
+  for (const m of models) live.seedModel(m.s, m.a, m.m, m.ts, m.sp === 'fast', m.ef ?? undefined);
   // context % of each session from its latest main request, whatever its age
   // plus the largest main context the session ever used (over 200k means a 1M window)
   const ctx = repo.raw.prepare(`SELECT u.session_id AS s, u.ts AS ts, u.model AS m, (u.input + u.cache_read + u.cache_write + u.cache_write_1h) AS c, x.mc AS mc FROM usage u

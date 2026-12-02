@@ -2,13 +2,14 @@ import type { SessionBranch } from '@av/shared';
 import { fmtWhen, ktok, modelLabel, permLabel, usd } from '../format';
 import { useCostVisible } from '../plan';
 
-/** Which model a session / agent is currently talking to (latest request). */
-export function ModelBadge({ model, fast }: { model?: string; fast?: boolean }) {
+/** Which model a session / agent is currently talking to (latest request), with its reasoning effort when it is not the usual medium. */
+export function ModelBadge({ model, fast, effort }: { model?: string; fast?: boolean; effort?: string }) {
   if (!model) return null;
   const { name, family } = modelLabel(model);
+  const eff = effort && effort !== 'medium' ? effort : '';
   return (
-    <span className={`mbadge m-${family}`} title={`Model of the latest request: ${model}${fast ? ' · fast mode' : ''}`}>
-      {name}{fast && <b>⚡</b>}
+    <span className={`mbadge m-${family}`} title={`Model of the latest request: ${model}${effort ? ` · effort ${effort}` : ''}${fast ? ' · fast mode' : ''}`}>
+      {name}{eff && <i className="meff"> · {eff}</i>}{fast && <b>⚡</b>}
     </span>
   );
 }

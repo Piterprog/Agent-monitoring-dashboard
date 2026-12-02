@@ -211,6 +211,12 @@ describe('AgentDrawer — sub-agent list heading', () => {
 });
 
 describe('finished sub-agents list', () => {
+  it("each row names the sub-agent's model", () => {
+    const main = { ...agent, id: 'main', parentId: null, model: 'claude-opus-5-5' } as LiveAgent;
+    const kid = { ...agent, id: 'K1', parentId: 'main', model: 'claude-haiku-5-5', effort: 'high' } as LiveAgent;
+    const { container } = render(<AgentDrawer session={{ ...session, agents: [main, kid] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.spawnrow .mbadge')!.textContent).toBe('Haiku 5.5 · high');
+  });
   it('is folded by default under "Finished sub-agents (N)"; running ones stay in view', () => {
     const main = { ...agent, id: 'main', parentId: null } as LiveAgent;
     const done = [1, 2, 3].map(i => ({ ...agent, id: `D${i}`, parentId: 'main', status: 'done', endedAt: Date.now() } as LiveAgent));

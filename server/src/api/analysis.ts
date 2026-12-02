@@ -343,7 +343,7 @@ export function delegation(repo: Repo, o: PeriodOpts): DelegationReport {
   // sub-agents by type: their own requests, from start to end (or their last event while still running)
   const byAgent = new Map<string, number>();
   for (const u of usage) if (u.agent_id !== 'main') { const k = `${u.session_id}\u0000${u.agent_id}`; byAgent.set(k, (byAgent.get(k) ?? 0) + Number(u.cost_usd || 0)); }
-  const lastEv = new Map((repo.raw.prepare("SELECT session_id, agent_id, MAX(ts) AS t FROM events WHERE ts >= ? AND agent_id <> 'main' GROUP BY session_id, agent_id").all(p.from) as Row[])
+  const lastEv = new Map((repo.raw.prepare("SELECT session_id, agent_id, MAX(ts) AS t FROM events WHERE ts >= ? AND ts <= ? AND agent_id <> 'main' GROUP BY session_id, agent_id").all(p.from, o.now) as Row[])
     .map(r => [`${r.session_id}\u0000${r.agent_id}`, Number(r.t)]));
   const types = new Map<string, DelegationRow & { cost: number }>();
   for (const a of repo.raw.prepare("SELECT session_id, agent_id, type, started_at, ended_at FROM agents WHERE agent_id <> 'main' AND started_at >= ? AND started_at <= ?").all(p.from, o.now) as Row[]) {
@@ -395,6 +395,24 @@ function callIdOf(extra: unknown): string | undefined {
 
 // ---------- routes ----------
 
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const isDay = (d: unknown): d is string => { if (typeof d !== 'string' || !ISO_DAY.test(d)) return false; const t = Date.parse(d + 'T00:00:00Z'); return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === d; };
+const dayDiff = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY);
+
+/** A custom from–to period (local days, both included) as the charts take it: the last moment of its "to" day (or now,
+ *  when it reaches today) and its length in days. Cut to the kept history and 90 days; null when it makes no sense. */
+export function rangePeriod(o: { from: unknown; to: unknown; now: number; retention: number } & Clock): { now: number; days: number; from: string; to: string } | null {
+  if (!isDay(o.from) || !isDay(o.to)) return null;
+  const c = clock(o);
+  const today = c.dayOf(o.now), oldest = c.addDays(today, -(Math.max(1, o.retention) - 1));
+  let from = o.from < oldest ? oldest : o.from;
+  const to = o.to > today ? today : o.to;
+  if (from > to) return null;
+  if (dayDiff(from, to) + 1 > 90) from = c.addDays(to, -89);
+  const back = dayDiff(to, today);
+  return { now: back === 0 ? o.now : c.midnight(o.now, back - 1) - 1, days: dayDiff(from, to) + 1, from, to };
+}
+
 export function registerAnalysis(app: FastifyInstance, deps: { repo: Repo; live: LiveState; now: () => number }) {
   const { repo, live, now } = deps;
   const q = (req: { query: unknown }) => {
@@ -404,7 +422,10 @@ export function registerAnalysis(app: FastifyInstance, deps: { repo: Repo; live:
     // the period never claims more days than the dashboard keeps
     const days = Math.min(Math.max(Math.round(n(x.days) ?? 30), 1), 90, retention);
     const tz = typeof x.tzName === 'string' && x.tzName && x.tzName.length <= 64 ? x.tzName : undefined;
-    return { now: now(), days, tz, tzOffsetMin: n(x.tz) ?? 0, retention, resetsAt: n(x.window) };
+    const tzOffsetMin = n(x.tz) ?? 0, t = now();
+    // a custom from–to range (local days) wins over days when it makes sense
+    const range = x.from !== undefined || x.to !== undefined ? rangePeriod({ from: x.from, to: x.to, now: t, retention, tz, tzOffsetMin }) : null;
+    return { now: range?.now ?? t, days: range?.days ?? days, tz, tzOffsetMin, retention, resetsAt: n(x.window) };
   };
   app.get('/api/analysis/pace', async req => { const o = q(req); return limitPace(repo, { now: o.now, limits: live.limits, tz: o.tz, tzOffsetMin: o.tzOffsetMin }); });
   app.get('/api/analysis/week', async req => { const o = q(req); return weekSplit(repo, { now: o.now, limits: live.limits, retentionDays: o.retention, ...(o.resetsAt !== undefined ? { resetsAt: o.resetsAt } : {}) }); });

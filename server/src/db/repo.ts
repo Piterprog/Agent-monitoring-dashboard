@@ -115,13 +115,16 @@ export class Repo {
   }
 
   insertUsage(recs: UsageRec[]): UsageRec[] {
-    const st = this.db.prepare(`INSERT OR IGNORE INTO usage (key, ts, session_id, agent_id, model, input, output, cache_write, cache_write_1h, cache_read, speed, service_tier, cost_usd)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    const st = this.db.prepare(`INSERT OR IGNORE INTO usage (key, ts, session_id, agent_id, model, input, output, cache_write, cache_write_1h, cache_read, speed, service_tier, cost_usd, effort)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    // a request read again (a newer parser) may now know its effort: filled in, but it is not a new request
+    const fill = this.db.prepare('UPDATE usage SET effort = ? WHERE key = ? AND effort IS NULL');
     const out: UsageRec[] = [];
     this.tx(() => {
       for (const u of recs) {
-        const r = st.run(u.key, u.ts, u.sessionId, u.agentId, u.model, u.input, u.output, u.cacheWrite, u.cacheWrite1h, u.cacheRead, u.speed ?? null, u.serviceTier ?? null, u.costUsd ?? 0);
+        const r = st.run(u.key, u.ts, u.sessionId, u.agentId, u.model, u.input, u.output, u.cacheWrite, u.cacheWrite1h, u.cacheRead, u.speed ?? null, u.serviceTier ?? null, u.costUsd ?? 0, u.effort ?? null);
         if (Number(r.changes)) out.push(u);
+        else if (u.effort) fill.run(u.effort, u.key);
       }
     });
     return out;
