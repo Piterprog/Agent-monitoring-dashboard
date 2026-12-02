@@ -30,11 +30,11 @@ describe('GraphView sub-agent card', () => {
     // before its first request a sub-agent has no model yet: no badge, not a guess
     expect(tile('NoModelYet').querySelector('.mbadge')).toBeNull();
   });
-  it("a tile on the session's own model shows no badge, so its current action keeps the room", () => {
+  it("a tile names its model even when it is the session's own (every level, every tile)", () => {
     const same: LiveSession = { ...s, model: 'claude-opus-5-5', agents: [ag('main', { type: 'main', model: 'claude-opus-5-5' }), ag('Twin', { model: 'claude-opus-5-5', last: { tool: 'Bash', target: 'npm test', ts: NOW } }), ag('Deep', { model: 'claude-opus-5-5', effort: 'high' })] };
     const { container } = render(<GraphView sessions={[same]} selected={null} onSelect={() => {}} events={[]} />);
     const tile = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!;
-    expect(tile('Twin').querySelector('.mbadge')).toBeNull();
+    expect(tile('Twin').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus 5.5');
     expect(tile('Twin').querySelector('.tl2 .prose')!.textContent).toMatch(/npm test/);
     // the same model with a different effort still says so
     expect(tile('Deep').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus 5.5 · high');
