@@ -163,3 +163,11 @@ describe('a sub-agent tile keeps room for what it is doing', () => {
     expect(px('.canvas .node.agtile .tl2 .tg', 'max-width')).toBeLessThanOrEqual(64);
   });
 });
+
+describe('a tile with its own sub-agents keeps its Hide button', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('the button sits outside the tile, so such a tile does not clip; its lines clip themselves', () => {
+    expect(g).toMatch(/\.canvas \.node\.agtile\.haskids\{overflow:visible\}/);
+    expect(g).toMatch(/\.canvas \.node\.agtile :is\(\.tl1,\.tl2\)\{[^}]*overflow:hidden/);
+  });
+});

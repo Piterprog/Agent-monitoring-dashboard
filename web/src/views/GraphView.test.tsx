@@ -575,6 +575,16 @@ describe('GraphView card noise', () => {
   });
 });
 
+describe('GraphView nested tiles', () => {
+  it('a tile with its own sub-agent is marked so its Hide button can show', () => {
+    const n: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Parent'), ag('Kid', { parentId: 'Parent' })] };
+    const { container } = render(<GraphView sessions={[n]} selected={null} onSelect={() => {}} events={[]} />);
+    const tile = [...container.querySelectorAll('.node.agtile')].find(e => e.textContent!.includes('Parent'))!;
+    expect(tile.classList.contains('haskids')).toBe(true);
+    expect(tile.querySelector('.collapse')).not.toBeNull();
+  });
+});
+
 describe('GraphView branch chip', () => {
   it("hovering the card's branch names the whole branch, not the folder", () => {
     const b: LiveSession = { ...s, branch: 'feat/per-tenant-rate-limits' };

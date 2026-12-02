@@ -52,6 +52,8 @@
 
 /* sub-agent tiles (4+ parallel sub-agents): small, but clearly an agent — its mark, its task, its type and what it does now */
 .canvas .node.agtile{padding:9px 12px 8px;border-radius:10px;display:flex;flex-direction:column;justify-content:center;gap:5px;overflow:hidden}
+/* a tile with its own sub-agents: its Hide / +N button sits outside its right edge, so it does not clip; its lines do */
+.canvas .node.agtile.haskids{overflow:visible}.canvas .node.agtile :is(.tl1,.tl2){overflow:hidden}
 .canvas .node.agtile .tl1{display:flex;align-items:center;gap:8px;min-width:0}
 .canvas .node.agtile .tmark{flex:none;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:var(--live);background:color-mix(in srgb,var(--live) 14%,transparent)}
 .canvas .node.agtile .tmark .ti{position:static!important;width:12px;height:12px;opacity:1}

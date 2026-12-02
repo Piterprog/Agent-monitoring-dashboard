@@ -250,12 +250,15 @@ describe('many parallel sub-agents', () => {
     expect(span).toBeLessThan(10 * (NH + 12) * 0.7); // much shorter than full cards
     for (const a of kids) for (const b of kids) if (a !== b) expect(a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
   });
-  it('every leaf sub-agent is a tile (even one alone); a sub-agent with its own sub-agents keeps the full card', () => {
+  // design review: a sibling with its own sub-agents turned every sibling into a big card — two looks for one thing
+  it('every sub-agent is a tile, at every level, also one with its own sub-agents', () => {
     const one = layoutSessions([ses([ag('main', null), ag('A', 'main')])], new Set());
     expect(one.nodes.filter(n => !n.root).every(n => n.compact && n.h === TH)).toBe(true);
     const nested = layoutSessions([ses([ag('main', null), ag('A', 'main'), ag('B', 'main'), ag('E', 'A')])], new Set());
-    expect(nested.nodes.find(n => n.id === 'S/A')!.compact).toBeFalsy();
-    expect(nested.nodes.find(n => n.id === 'S/E')!.compact).toBe(true);
+    for (const id of ['A', 'B', 'E']) expect(nested.nodes.find(n => n.id === `S/${id}`)!.compact, id).toBe(true);
+    // E sits to the right of its parent tile A
+    const a = nested.nodes.find(n => n.id === 'S/A')!, e = nested.nodes.find(n => n.id === 'S/E')!;
+    expect(e.x).toBeGreaterThanOrEqual(a.x + a.w);
   });
 });
 

@@ -122,7 +122,8 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   const cols = Math.max(1, Math.floor((width - PAD_X) / (RW + COL_GAP)));
 
   /** 4+ parallel sub-agents that have none of their own are drawn as small tiles, each with its own cord */
-  const tiles = (t: TreeItem) => t.children.length + (t.doneCount ?? 0) >= TILE_MIN && t.children.every(c => c.kind === 'agent' && !c.children.length && !c.hidden);
+  // every sub-agent is a tile (one look at every level); a "show finished" summary row keeps its own card
+  const tiles = (t: TreeItem) => t.children.length + (t.doneCount ?? 0) >= TILE_MIN && t.children.every(c => c.kind === 'agent');
   /** how wide a session's block is: its card, then each level of sub-agents (tiles are narrower) */
   const treeW = (t: TreeItem, root = true, tile = false): number => {
     const w = root ? RW : tile ? TW : NW;
