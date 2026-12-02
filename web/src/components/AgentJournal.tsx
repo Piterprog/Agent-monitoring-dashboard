@@ -10,6 +10,8 @@ const toolLabel = (t: string) => (t.startsWith('mcp__') ? `${prettyMcp(t.split('
 /** `chat`: the row comes from a dashboard chat branch of the conversation (another session id) */
 export type JRow = (
   | { type: 'narration'; id: string; ts: number; text: string }
+  /** what you typed: the whole text when the server kept it (snippet), else the first 200 characters */
+  | { type: 'prompt'; id: string; ts: number; text: string }
   | { type: 'tool'; id: string; resultId?: string; ts: number; tool: string; target?: string; spawn: boolean; ok?: boolean; exitCode?: number; durationMs?: number; added?: number; removed?: number; error?: string; interrupted?: boolean; timedOut?: boolean }
   | { type: 'denied'; id: string; ts: number; text?: string }
   | { type: 'done'; id: string; ts: number }) & { chat?: true };
@@ -20,7 +22,8 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
   for (const e of sorted) if (e.kind === 'tool_result' && e.callId) results.set(e.callId, e);
   const rows: JRow[] = [];
   for (const e of sorted) {
-    if (e.kind === 'narration') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '' });
+    if (e.kind === 'prompt') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? e.target ?? '' });
+    else if (e.kind === 'narration') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '' });
     else if (e.kind === 'tool_call' || e.kind === 'agent_spawn') {
       const r = e.callId ? results.get(e.callId) : undefined;
       rows.push({ type: 'tool', id: e.id, ts: e.ts, tool: e.tool ?? '', ...(e.target ? { target: e.target } : {}), spawn: e.kind === 'agent_spawn',
@@ -41,6 +44,7 @@ export function journalToMarkdown(name: string, task: string, rows: JRow[]): str
   for (const r of rows) {
     const t = fmtTime(r.ts);
     if (r.type === 'narration') out.push(`- ${t} 💬 ${r.text}`);
+    else if (r.type === 'prompt') out.push(`- ${t} 👤 ${r.text}`);
     else if (r.type === 'denied') out.push(`- ${t} ⛔ permission denied${r.text ? ' — ' + r.text : ''}`);
     else if (r.type === 'done') out.push(`- ${t} ✓ finished`);
     else out.push(`- ${t} ${r.ok === false ? '✗' : r.ok ? '✓' : '…'} \`${r.tool}\` ${r.target ?? ''}${r.exitCode !== undefined ? ` — exit ${r.exitCode}` : ''}${r.added !== undefined ? ` (+${r.added} −${r.removed})` : ''}${r.durationMs !== undefined ? ` · ${dur(r.durationMs)}` : ''}${r.error && r.ok === false ? `\n  - ${r.error}` : ''}`);
@@ -48,16 +52,19 @@ export function journalToMarkdown(name: string, task: string, rows: JRow[]): str
   return out.join('\n') + '\n';
 }
 
-type Filter = 'all' | 'errors' | 'files' | 'narration';
+type Filter = 'chat' | 'all' | 'errors' | 'files' | 'narration';
 
 const ChatMark = ({ r }: { r: JRow }) => r.chat ? <span className="jchat" title="Done in a dashboard chat branch of this conversation (a copy Claude Code made) — a terminal resuming the original does not see it">⑂ chat</span> : null;
 
 /** homeSessionId: rows from any other session id (a dashboard chat branch folded into this conversation) get a "⑂ chat" mark */
 export function AgentJournal({ events, done, onExport, highlightId, homeSessionId }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string }) {
-  const [f, setF] = useState<Filter>('all');
-  const [limit, setLimit] = useState(150);
   const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
-  const allShown = rows.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
+  // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
+  const hasChat = rows.some(r => r.type === 'prompt');
+  const [f, setF] = useState<Filter>(() => (hasChat ? 'chat' : 'all'));
+  const [limit, setLimit] = useState(150);
+  const chat = rows.filter(r => r.type === 'prompt' || r.type === 'narration');
+  const allShown = f === 'chat' ? [] : rows.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
   // opened from the activity log: jump to that event (also past the first page) and flash it
   const hlRow = highlightId ? rows.find(r => r.id === highlightId || (r.type === 'tool' && r.resultId === highlightId))?.id : undefined;
   const hlIndex = hlRow ? rows.slice().reverse().findIndex(r => r.id === hlRow) : -1;
@@ -82,14 +89,16 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
       {result && result.type === 'narration' && <div className="jresult" data-testid="journal-result"><i>Result</i><Answer text={result.text} /></div>}
       <div className="jbar">
         <div className="seg" role="radiogroup" aria-label="Journal filter">
-          {([['all', 'All', rows.length], ['errors', 'Errors', errors], ['files', 'File changes', rows.filter(r => r.type === 'tool' && FILE_TOOLS.has(r.tool)).length], ['narration', 'Narration', rows.filter(r => r.type === 'narration').length]] as [Filter, string, number][]).map(([k, l, n]) =>
+          {([...(hasChat ? [['chat', 'Chat', chat.length]] : []), ['all', 'All', rows.length], ['errors', 'Errors', errors], ['files', 'Files', rows.filter(r => r.type === 'tool' && FILE_TOOLS.has(r.tool)).length], ['narration', 'Narration', rows.filter(r => r.type === 'narration').length]] as [Filter, string, number][]).map(([k, l, n]) =>
             <button key={k} role="radio" aria-checked={f === k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l} <span className="mono" style={{ color: 'var(--dim)' }}>{n}</span></button>)}
         </div>
         {onExport && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => onExport(rows)} title="Download this agent's journal as Markdown">⬇ .md</button>}
       </div>
       {files.size > 0 && <div className="jfiles"><i>Files</i>{[...files.entries()].slice(0, 6).map(([p, x]) => <span key={p} className="chip" title={p}>{p.split('/').pop()}{x.add || x.rem ? ` +${x.add} −${x.rem}` : x.writes ? ' (written)' : ' (read)'}</span>)}{files.size > 6 && <span className="sub">+{files.size - 6} more</span>}</div>}
-      <div className="feed">
-        {shown.map(r => r.type === 'narration'
+      {f === 'chat' ? <ChatLog rows={chat} /> : <div className="feed">
+        {shown.map(r => r.type === 'prompt'
+          ? <div key={r.id} data-row={r.id} className={`jr prompt${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">👤 {r.text.length > 220 ? r.text.replace(/\s+/g, ' ').slice(0, 220) + '…' : r.text}</span></div>
+          : r.type === 'narration'
           ? <div key={r.id} data-row={r.id} className={`jr narr${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><Answer text={r.text} /></div>
           : r.type === 'denied'
             ? <div key={r.id} data-row={r.id} className={`jr denied${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">⛔ Permission denied{r.text ? ` — ${r.text}` : ''}</span></div>
@@ -106,7 +115,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
                 </div>)}
         {!shown.length && <div className="sub" style={{ padding: 12 }}>Nothing here yet.</div>}
         {allShown.length > shown.length && <button className="btn" style={{ margin: '8px auto' }} onClick={() => setLimit(l => l + 150)}>Show {Math.min(150, allShown.length - shown.length)} older</button>}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -122,4 +131,44 @@ function Answer({ text }: { text: string }) {
       <button type="button" className="linkbtn more" onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show full answer'}</button>
     </div>
   );
+}
+
+/**
+ * The conversation as a chat: your prompts on the right, Claude's answers on the left, oldest first and the newest
+ * scrolled into view — no tool calls. Long messages start folded; a prompt keeps its line breaks, an answer is markdown.
+ */
+function ChatLog({ rows }: { rows: JRow[] }) {
+  const [limit, setLimit] = useState(150);
+  const shown = rows.slice(-limit);
+  // scrolled inside itself to the newest message (scrollIntoView would move the whole panel)
+  const box = useRef<HTMLDivElement>(null);
+  const lastId = rows.at(-1)?.id;
+  useEffect(() => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; }, [lastId]);
+  return (
+    <div className="chatlog" role="log" aria-label="Conversation" ref={box} tabIndex={0}>
+      {rows.length > shown.length && <button className="btn" style={{ margin: '4px auto 8px' }} onClick={() => setLimit(l => l + 150)}>Show {Math.min(150, rows.length - shown.length)} older</button>}
+      {shown.map(r => {
+        const me = r.type === 'prompt';
+        return <div key={r.id} data-row={r.id} className={`cb ${me ? 'me' : 'ai'}`}>
+          <Bubble text={r.type === 'prompt' || r.type === 'narration' ? r.text : ''} me={me} />
+          <span className="cb-t mono">{fmtTime(r.ts)}<ChatMark r={r} /></span>
+        </div>;
+      })}
+      {!shown.length && <div className="sub" style={{ padding: 12 }}>No messages yet.</div>}
+    </div>
+  );
+}
+
+/** A folded answer's preview: the words without markdown marks (bold, code, headings, list bullets, table pipes). */
+const plain = (md: string) => md.replace(/```[^\n]*\n?/g, '').replace(/\*\*|__|`/g, '').replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.|>)\s+/gm, '').replace(/\|/g, ' ');
+
+function Bubble({ text, me }: { text: string; me: boolean }) {
+  const [open, setOpen] = useState(false);
+  const cut = me ? 220 : 600;
+  const long = text.length > cut || text.split('\n').length > (me ? 4 : 12);
+  const body = !long || open ? (me ? text : <Md text={text} />) : `${(me ? text : plain(text)).replace(/\s+/g, ' ').trim().slice(0, cut)}…`;
+  return <>
+    <div className="cb-b">{body}</div>
+    {long && <button type="button" className="linkbtn more" onClick={() => setOpen(o => !o)}>{open ? 'Show less' : me ? 'Show all' : 'Show full answer'}</button>}
+  </>;
 }

@@ -61,6 +61,17 @@ describe('parseLine', () => {
     expect(r.events[0].target!.length).toBeLessThanOrEqual(201);
   });
 
+  it('a long prompt keeps its whole text (up to 8000, redacted, line breaks kept) for the journal chat; a short one needs none', () => {
+    const text = 'Please deploy.\n\ncurl -H "Authorization: Bearer SECRET" x\n' + 'y'.repeat(9000);
+    const r = parseLine(JSON.stringify({ type: 'user', uuid: 'p2', timestamp: ts, message: { role: 'user', content: text } }), ctx);
+    const full = r.events[0].snippet!;
+    expect(full.startsWith('Please deploy.\n\ncurl')).toBe(true);
+    expect(full).not.toContain('SECRET');
+    expect(full.length).toBeLessThanOrEqual(8001);
+    const short = parseLine(JSON.stringify({ type: 'user', uuid: 'p3', timestamp: ts, message: { role: 'user', content: 'hi there' } }), ctx);
+    expect(short.events[0].snippet).toBeUndefined();
+  });
+
   it('user prompt inside a sub-agent is not a prompt event', () => {
     const line = JSON.stringify({ type: 'user', uuid: 'p1', timestamp: ts, message: { role: 'user', content: 'do the task' } });
     expect(parseLine(line, { sessionId: 'S1', agentId: 'A1' }).events).toEqual([]);
