@@ -10,6 +10,22 @@ const NOW = Date.parse('2026-11-30T12:00:00Z');
 const u = (key: string, ts: number, p: Partial<UsageRec> = {}): UsageRec => ({ key, ts, sessionId: 'S1', agentId: 'main', model: 'claude-opus-5-5', input: 0, output: 1_000_000, cacheWrite: 0, cacheWrite1h: 0, cacheRead: 1_000_000, costUsd: 20.2, ...p });
 
 describe('usageReport', () => {
+  it('each day says which models did the work: requests, new tokens, $ and the last request per model', () => {
+    const repo = new Repo(openDb(':memory:'));
+    repo.upsertSession({ id: 'S1', name: 'One', cwd: '/w/alpha', branch: 'm', source: 'cli', startedAt: NOW - 2 * DAY, lastEventAt: NOW });
+    repo.insertUsage([
+      u('k1', NOW - 5000, { costUsd: 3 }),
+      u('k2', NOW - 1000, { costUsd: 2, output: 500 }),
+      u('k3', NOW - 2000, { model: 'claude-haiku-5-5', costUsd: 0.5, output: 10, input: 5, cacheWrite: 7, cacheWrite1h: 1 }),
+      u('k4', NOW - DAY, { model: 'claude-haiku-5-5', costUsd: 1 }),
+    ]);
+    const r = usageReport(repo, { days: 30, now: NOW, tzOffsetMin: 0, prices: FALLBACK_PRICES });
+    const today = r.byDay.find(d => d.day === '2026-11-30')!, before = r.byDay.find(d => d.day === '2026-11-29')!;
+    expect(today.byModel['claude-opus-5-5']).toEqual({ requests: 2, tokens: 1_000_500, costUsd: 5, last: NOW - 1000 });
+    // new tokens = input + output + cache writes (never cache reads)
+    expect(today.byModel['claude-haiku-5-5']).toEqual({ requests: 1, tokens: 23, costUsd: 0.5, last: NOW - 2000 });
+    expect(Object.keys(before.byModel)).toEqual(['claude-haiku-5-5']);
+  });
   it('aggregates by day, project, session, agent type, model; cache savings', () => {
     const repo = new Repo(openDb(':memory:'));
     repo.upsertSession({ id: 'S1', name: 'One', cwd: '/w/alpha', branch: 'm', source: 'cli', startedAt: NOW - 2 * DAY, lastEventAt: NOW });

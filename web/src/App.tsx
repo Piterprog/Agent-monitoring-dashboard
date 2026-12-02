@@ -142,7 +142,7 @@ export default function App() {
   useEffect(() => { document.title = titleFor(needsN); setFavicon(needsN > 0); }, [needsN]);
   // settings live on the server and are shared by every open tab: pick up changes made elsewhere when this tab comes back
   useEffect(() => {
-    const sync = () => { if (document.visibilityState === 'visible') void api.getSettings().then(setSettings).catch(() => {}); };
+    const sync = () => { if (document.visibilityState === 'visible') void api.getSettings().then(s => { setSettings(s); applyTheme(s.theme); }).catch(() => {}); };
     window.addEventListener('focus', sync); document.addEventListener('visibilitychange', sync);
     return () => { window.removeEventListener('focus', sync); document.removeEventListener('visibilitychange', sync); };
   }, []);

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { UpdateStatus } from '@av/shared';
 import { UpdateDialog } from './UpdateDialog';
 
@@ -71,6 +71,23 @@ describe('UpdateDialog', () => {
     render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} progress={{ lastRun: run({ state: 'failed', step: 2, message: 'git pull failed - run it in a terminal to see why' }), log: ['✗ git pull failed'], offline: false }} />);
     expect(screen.getByText(/git pull failed - run it in a terminal/)).toBeInTheDocument();
     expect(screen.getByLabelText('Update console').textContent).toContain('✗ git pull failed');
+  });
+  it('after Update now: the run it started shows Installed when done, not "Starting…" for ever; an older result stays hidden', async () => {
+    const onUpdateNow = vi.fn(async () => {});
+    const t0 = Date.now();
+    const p = (lastRun: ReturnType<typeof run> | null) => ({ lastRun, log: ['✓ Installed v0.2.0'], offline: false });
+    const { rerender } = render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} onReload={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    await act(async () => {});
+    // the first poll can still return an earlier run's result: that is not this one
+    rerender(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} onReload={() => {}} progress={p(run({ state: 'ok', at: t0 - 3_600_000, step: 4, version: '0.1.2' }))} />);
+    expect(screen.getByText('Starting…')).toBeInTheDocument();
+    rerender(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} onReload={() => {}} progress={p(run({ at: t0, step: 2, message: 'Downloading the new version' }))} />);
+    expect(screen.getByText('Downloading the new version')).toBeInTheDocument();
+    rerender(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} onReload={() => {}} progress={p(run({ state: 'ok', at: t0 + 1000, step: 4, message: 'Installed', version: '0.2.0' }))} />);
+    expect(screen.getByText(/Installed v0\.2\.0/, { selector: '.upd-done' })).toBeInTheDocument();
+    expect(screen.queryByText('Starting…')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeInTheDocument();
   });
   it('takes keyboard focus on open: Update now when it is offered', () => {
     render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={async () => {}} />);

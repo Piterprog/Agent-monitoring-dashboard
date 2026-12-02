@@ -72,6 +72,18 @@ describe('App: the tab in the address', () => {
   });
 });
 
+describe('App: settings changed in another tab', () => {
+  it('a theme changed elsewhere is applied when this tab comes back, not only the header button', async () => {
+    const { api } = await import('./api');
+    document.documentElement.dataset.theme = 'light';
+    render(<App />);
+    await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
+    (api.getSettings as ReturnType<typeof vi.fn>).mockResolvedValueOnce({ ...settings, theme: 'dim' });
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dim'));
+  });
+});
+
 describe('App: the intro replay', () => {
   it('leaving the replayed intro puts the open tab back in the address', async () => {
     setHash('#/welcome');

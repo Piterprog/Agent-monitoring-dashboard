@@ -115,6 +115,16 @@ describe('update routes', () => {
     // other routes are not limited
     expect((await app.inject({ method: 'GET', url: '/api/settings' })).statusCode).toBe(200);
   });
+  it('health and storage (they read the disk) are rate-limited too, with room for many tabs polling', async () => {
+    const { app } = await setup();
+    let last = 0;
+    for (let i = 0; i < 121; i++) last = (await app.inject({ method: 'GET', url: '/api/storage' })).statusCode;
+    expect(last).toBe(429);
+    const codes: number[] = [];
+    for (let i = 0; i < 601; i++) codes.push((await app.inject({ method: 'GET', url: '/api/health' })).statusCode);
+    expect(codes.slice(0, 600).every(c => c === 200)).toBe(true);
+    expect(codes[600]).toBe(429);
+  });
   it('updateCommand stays fast on a path of many slashes (no regular expression backtracking)', () => {
     const t = performance.now();
     expect(updateCommand('/a' + '/'.repeat(20000))).toBe('cd /a && git pull && sh start.sh');

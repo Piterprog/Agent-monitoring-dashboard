@@ -28,7 +28,8 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
   progress?: UpdateProgress | null;
 }) {
   useEscape(onClose);
-  const [start, setStart] = useState<{ state: 'idle' | 'starting' | 'error'; error?: string }>({ state: 'idle' });
+  // at: when this page started the run (ms) — an older run's result in update.json is not this one
+  const [start, setStart] = useState<{ state: 'idle' | 'starting' | 'error'; at?: number; error?: string }>({ state: 'idle' });
   // focus moves into the dialog on open (Update now when offered) and back to where it was (the header button) on close
   const dialogRef = useRef<HTMLDivElement>(null);
   const updateNowRef = useRef<HTMLButtonElement>(null);
@@ -42,10 +43,12 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
   const notes = cleanNotes(l.notes);
   const updateNow = async () => {
     if (!onUpdateNow) return;
-    setStart({ state: 'starting' });
+    setStart({ state: 'starting', at: Date.now() });
     try { await onUpdateNow(); } catch (e) { setStart({ state: 'error', error: e instanceof Error ? e.message : String(e) }); }
   };
   const run = progress?.lastRun ?? null;
+  // update.json stamps whole seconds: a run started here is at most a second "older" than the click
+  const ours = !run || start.state !== 'starting' || run.state === 'running' || run.at >= (start.at ?? 0) - 1000;
   // a new start (Try again) replaces the old progress until the new run reports
   const installing = start.state === 'starting' || (!!progress && start.state !== 'error');
   const url = githubUrl(l.url);
@@ -56,7 +59,7 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
         <p className="sub">You have v{status.installed}.{l.publishedAt ? ` Released ${new Date(l.publishedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.` : ''}</p>
         {notes ? <div className="updnotes"><Md text={notes} /></div> : <p className="sub">No release notes.</p>}
         {installing
-          ? <Installing run={start.state === 'starting' && run?.state !== 'running' ? null : run} log={progress?.log ?? []} offline={!!progress?.offline} stalled={!!progress?.stalled} onReload={onReload}
+          ? <Installing run={ours ? run : null} log={progress?.log ?? []} offline={!!progress?.offline} stalled={!!progress?.stalled} onReload={onReload}
               onRetry={onUpdateNow ? () => void updateNow() : undefined} />
           : onUpdateNow && <div className="updnow">
             <button className="btn primary" ref={updateNowRef} onClick={() => void updateNow()}>Update now</button>

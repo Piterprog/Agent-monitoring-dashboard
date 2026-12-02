@@ -174,7 +174,10 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     return { ok: true };
   });
 
-  app.get('/api/storage', async () => {
+  // routes that read the disk are rate-limited (only these: global stays off); a page polls health every 2 s while indexing
+  await app.register(rateLimit, { global: false });
+  const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
+  app.get('/api/storage', perMinute(120), async () => {
     const dbFile = path.join(cfg.dataDir, 'agents-view.db');
     const size = (f: string) => { try { return fs.statSync(f).size; } catch { return 0; } };
     const q = (sql: string) => repo.raw.prepare(sql).get() as Record<string, number | null>;
@@ -187,7 +190,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     };
   });
 
-  app.get('/api/health', async (req, reply) => {
+  app.get('/api/health', perMinute(600), async (req, reply) => {
     const ok = fs.existsSync(path.join(cfg.claudeDir, 'projects'));
     // the Settings "check my name" probe calls this from another local origin: allow reading the answer
     const origin = req.headers.origin;
@@ -206,8 +209,6 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
 
   // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on
   // the update routes read host files and can start a rebuild: limit them (a page polls status and console once a second)
-  await app.register(rateLimit, { global: false });
-  const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
   app.get('/api/update', perMinute(300), async () => ({ ...update.status(), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
   // the console of the running / last update: the last 300 lines of update.log, without terminal colour codes
   app.get('/api/update/log', perMinute(300), async () => ({ lines: tailLines(path.join(path.dirname(cfg.limitsFile), 'update.log'), 300) }));

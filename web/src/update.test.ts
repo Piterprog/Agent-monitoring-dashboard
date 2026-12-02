@@ -42,6 +42,10 @@ describe('cleanNotes: release-please notes read cleanly in the dialog', () => {
   it('drops the version heading, the PR / commit links and the run-this-version footer; keeps the sections and items', () => {
     expect(cleanNotes(raw)).toBe('### Fixed\n\n* limit warnings look right (#18)\n* the side panel\'s resize no longer gets stuck (#17)');
   });
+  it('decodes the HTML entities GitHub leaves in release notes (&gt;99% reads >99%)', () => {
+    expect(cleanNotes('* never shows 100% while another has some (&gt;99%) &lt;b&gt; &amp; &quot;x&quot; &#39;y&#39;')).toBe(`* never shows 100% while another has some (>99%) <b> & "x" 'y'`);
+    expect(cleanNotes('&amp;gt;')).toBe('&gt;');
+  });
   it('keeps the text of any other link and leaves plain notes alone', () => {
     expect(cleanNotes('* see [the docs](https://x.y/z) now')).toBe('* see the docs now');
     expect(cleanNotes('* plain')).toBe('* plain');
