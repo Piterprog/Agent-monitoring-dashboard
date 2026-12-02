@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveSession, SessionSummary } from '@av/shared';
 import type { Tab } from './Header';
 import { useEscape } from '../escStack';
-import { agoShort, shortPath } from '../format';
+import { agoShort, duration, shortPath } from '../format';
 import { sessionState, STATE_ORDER } from '../sessionStatus';
 import { attachCommand, resumeCommand } from '../resume';
 import { copyText } from '../clipboard';
@@ -123,7 +123,7 @@ export function buildIndex({ sessions, history, theme, now }: { sessions: LiveSe
     const st = sessionState(s, now);
     items.push({
       id: `s:${s.id}`, group: 'sessions', label: s.name || s.id.slice(0, 8), sub: [shortPath(s.cwd), s.branch].filter(Boolean).join(' · '),
-      dot: st.dot, meta: `${st.label.split(' · ')[0]} · ${agoShort(now - st.since)}`,
+      dot: st.dot, meta: `${st.label.split(' · ')[0]} · ${duration(Math.max(0, now - st.since)) /* how long, like the card */}`,
       fields: [{ t: lc(s.name), w: 1, fuzzy: true }, { t: lc(shortPath(s.cwd)), w: 0.85, fuzzy: true }, { t: lc(s.branch), w: 0.85, fuzzy: true }, { t: lc(s.id), w: 0.8, fuzzy: false }],
       rank: STATE_ORDER[st.key] * 1e13 - s.lastEventAt, run: { kind: 'open', sid: s.id, aid: 'main' },
       resume: s.hasConversation === false ? undefined : resumeFor(s.cwd, s.id, s.resumeId, s.kind === 'bg'),
@@ -132,7 +132,7 @@ export function buildIndex({ sessions, history, theme, now }: { sessions: LiveSe
       if (a.id === 'main') continue;
       items.push({
         id: `a:${s.id}/${a.id}`, group: 'agents', label: a.description || a.type, sub: `${a.type} · in ${s.name || s.id.slice(0, 8)}`,
-        dot: a.status, meta: `${a.status === 'running' ? 'Working' : a.status} · ${agoShort(now - (a.endedAt ?? a.last?.ts ?? a.startedAt))}`,
+        dot: a.status, meta: a.status === 'running' ? `Working · ${duration(Math.max(0, now - a.startedAt))}` : `${a.status} · ${agoShort(now - (a.endedAt ?? a.last?.ts ?? a.startedAt))}`,
         fields: [{ t: lc(a.description), w: 1, fuzzy: true }, { t: lc(a.type), w: 0.9, fuzzy: true }, { t: lc(s.name), w: 0.6, fuzzy: false }],
         rank: (a.status === 'running' ? 0 : 1) * 1e13 - a.startedAt, run: { kind: 'open', sid: s.id, aid: a.id },
       });

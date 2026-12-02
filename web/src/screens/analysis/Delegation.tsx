@@ -21,7 +21,8 @@ export function DelegationCard({ r, busy, span = 6 }: { r: DelegationReport | nu
   const [measure, setMeasure] = useState<Measure>('share');
   const { box, mark, onKeyDown, layer } = useTips();
   const rows = [...(r?.[group] ?? [])].sort((a, b) => b[measure] - a[measure] || a.name.localeCompare(b.name)).slice(0, 12);
-  const max = Math.max(1e-9, ...rows.map(x => x[measure]));
+  // a share is drawn against the whole (100%); runs and time against the largest row
+  const max = measure === 'share' ? 1 : Math.max(1e-9, ...rows.map(x => x[measure]));
   const fmt = fmtOf(measure);
   return (
     <ChartCard id="delegation" periodBound span={span} busy={busy} question="Which agents, skills and MCP servers actually do the work?" how={HOW[group]}

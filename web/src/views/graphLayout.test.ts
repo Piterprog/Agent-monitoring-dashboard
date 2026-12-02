@@ -169,14 +169,12 @@ describe('layoutSessions', () => {
     expect(pos(after, 'S2')[1]).toBeGreaterThan(pos(after, 'S1')[1]);
     expect(pos(after, 'S3')[1]).toBeGreaterThan(pos(after, 'S2')[1]);
   });
-  it('cards in a group grid all have the same size', () => {
+  it('cards in one grid row all have the same size', () => {
     const now = Date.now();
     const mk = (id: string, extra: object) => ({ ...ses([ag('main', null)]), id, name: id, status: 'idle' as const, statusSince: now - 5 * 3_600_000, lastEventAt: now - 5 * 3_600_000, ...extra });
     const L = layoutSessions([mk('A', {}), mk('B', { name: 'a much longer session name that wraps onto two lines' }), mk('C', { mcpServers: ['jenkins', 'plugin_atlassian_atlassian', 'claude_ai_Atlassian', 'plugin_design_atlassian'] })], new Set(), new Set(), undefined, now, 1300);
     expect(new Set(L.nodes.filter(n => n.root).map(n => n.h)).size).toBe(1);
-    // ...also across groups
-    const L2 = layoutSessions([mk('A', {}), { ...mk('Z', { mcpServers: ['jenkins', 'plugin_atlassian_atlassian', 'claude_ai_Atlassian', 'plugin_design_atlassian'] }), status: 'ended' as const }], new Set(), new Set(), undefined, now, 1300);
-    expect(new Set(L2.nodes.filter(n => n.root).map(n => n.h)).size).toBe(1);
+    // (across groups each card keeps its own height — see 'card heights')
   });
 });
 
@@ -252,12 +250,15 @@ describe('many parallel sub-agents', () => {
     expect(span).toBeLessThan(10 * (NH + 12) * 0.7); // much shorter than full cards
     for (const a of kids) for (const b of kids) if (a !== b) expect(a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true);
   });
-  it('every leaf sub-agent is a tile (even one alone); a sub-agent with its own sub-agents keeps the full card', () => {
+  // design review: a sibling with its own sub-agents turned every sibling into a big card — two looks for one thing
+  it('every sub-agent is a tile, at every level, also one with its own sub-agents', () => {
     const one = layoutSessions([ses([ag('main', null), ag('A', 'main')])], new Set());
     expect(one.nodes.filter(n => !n.root).every(n => n.compact && n.h === TH)).toBe(true);
     const nested = layoutSessions([ses([ag('main', null), ag('A', 'main'), ag('B', 'main'), ag('E', 'A')])], new Set());
-    expect(nested.nodes.find(n => n.id === 'S/A')!.compact).toBeFalsy();
-    expect(nested.nodes.find(n => n.id === 'S/E')!.compact).toBe(true);
+    for (const id of ['A', 'B', 'E']) expect(nested.nodes.find(n => n.id === `S/${id}`)!.compact, id).toBe(true);
+    // E sits to the right of its parent tile A
+    const a = nested.nodes.find(n => n.id === 'S/A')!, e = nested.nodes.find(n => n.id === 'S/E')!;
+    expect(e.x).toBeGreaterThanOrEqual(a.x + a.w);
   });
 });
 
@@ -287,19 +288,35 @@ describe('several sessions with agents', () => {
 });
 
 describe('card heights', () => {
-  it('every session card on the graph has one height — with sub-agents or not, in any row or group (the tallest content decides)', () => {
+  // design review: one height for every card left a dead band on short cards (the approval card) and changed a card's
+  // height when the filter changed; now a card is as tall as its own content, and cards side by side in a grid row match
+  it('a session card is as tall as its own content; cards in one grid row share the row\'s height', () => {
     const plain = (id: string, p: Partial<LiveSession> = {}) => ({ ...ses([ag('main', null)]), id, ...p });
     const long = 'A very long session title that certainly wraps onto a second line of the card for sure';
     const withKids = { ...ses([ag('main', null), ag('k1', 'main'), ag('k2', 'main')]), id: 'T' };
-    const L = layoutSessions([plain('A'), withKids, plain('B', { status: 'ended', name: long, mcpServers: ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'] } as never)], new Set(), new Set(), undefined, Date.now(), 900);
-    const roots = L.nodes.filter(n => n.root);
-    expect(roots).toHaveLength(3);
-    expect(new Set(roots.map(n => n.h)).size).toBe(1);
-    expect(roots[0].h).toBeGreaterThan(RH);
+    const tall = plain('B', { status: 'ended', name: long, mcpServers: ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'] } as never);
+    const L = layoutSessions([withKids, tall], new Set(), new Set(), undefined, Date.now(), 900);
+    const h = (id: string) => L.nodes.find(n => n.root && n.sessionId === id)!.h;
+    expect(h('T')).toBe(RH);
+    expect(h('B')).toBeGreaterThan(RH);
+    // two closed cards side by side: one row, one height
+    const G = layoutSessions([plain('C', { status: 'ended' } as never), tall], new Set(), new Set(), undefined, Date.now(), 1400);
+    const c = G.nodes.find(n => n.sessionId === 'C')!, b = G.nodes.find(n => n.sessionId === 'B')!;
+    expect(c.y).toBe(b.y);
+    expect(c.h).toBe(b.h);
   });
 });
 
 describe('narrow windows', () => {
+  it('one direction for the whole view: if one session has to stack its sub-agents under the card, every session does', () => {
+    const deep = { ...ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('B', 'A'), ag('C', 'B')]), id: 'D' };
+    const flat = { ...ses([ag('main', null, { type: 'main' }), ag('X', 'main')]), id: 'F' };
+    // wide enough for the flat tree beside its card, not for the deep one
+    const L = layoutSessions([deep, flat], new Set(), new Set(), undefined, Date.now(), 1000);
+    const down = (sid: string) => L.edges.filter(e => e.from === `${sid}/main`).every(e => e.down);
+    expect(down('D')).toBe(true);
+    expect(down('F')).toBe(true);
+  });
   it('when the sub-agents do not fit beside the card they stack under it, joined by an elbow from its bottom', () => {
     const s = ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('B', 'main'), ag('C', 'main')]);
     const L = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), 700);

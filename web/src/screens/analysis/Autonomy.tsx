@@ -59,7 +59,7 @@ export function AutonomyCard({ r, busy, span = 6 }: { r: AutonomyReport | null; 
           {active.length < 2 && <div className="sub anote">Only one week with prompts so far: a trend needs at least two. Pick a longer period if history allows.</div>}
           <div className="lines">
             <WeekBars id="au-med" title="Tool calls per prompt (median)" weeks={r.weeks} val={w => w.medianTools} fmt={num} />
-            <WeekBars id="au-max" title="Longest run without you" weeks={r.weeks} val={w => w.maxRun} fmt={v => `${num(v)} calls`} />
+            <WeekBars id="au-max" title="Longest run without you (tool calls)" weeks={r.weeks} val={w => w.maxRun} fmt={v => `${num(v)} calls`} />
           </div>
         </>
       )}

@@ -62,6 +62,8 @@ function WindowChart({ w, now }: { w: PaceWindow; now: number }) {
             {...mark({ value: `${Math.round(p.usedPct)}% used`, label: i === w.points.length - 1 ? `now (${when(p.ts)})` : when(p.ts), extra: [`even pace: ${Math.round(even(p.ts))}%`] })} />)}
           {tail && <circle cx={tail.x2} cy={tail.y2} r={10} className="phit" {...mark({ value: `≈ ${Math.round(tail.pct)}%`, label: `forecast for ${when(tail.at)}`, extra: [w.forecast?.beforeReset ? 'runs out before the reset' : 'at the reset'] })} />}
         </svg>
+        {/* the two dashed lines, named on the chart (they were only in the hidden description) */}
+        <div className="plegend sub" aria-hidden="true"><span><svg width="18" height="6"><line x1="0" y1="3" x2="18" y2="3" className="even" /></svg>Even pace</span>{tail && <span><svg width="18" height="6"><line x1="0" y1="3" x2="18" y2="3" className="ftail" /></svg>Forecast</span>}</div>
         {layer}
       </div></div>
     </div>

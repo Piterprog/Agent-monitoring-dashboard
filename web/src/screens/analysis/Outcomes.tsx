@@ -19,7 +19,8 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
     <ChartCard id="outcomes" periodBound span={6} busy={busy} question="Where did my sessions get to?"
       how="Each session of the period, by how far it got: a pull request (gh pr create) or a commit (git commit) in its commands, file edits without a commit, reading only, or abandoned (under 10 minutes and nothing changed).">
       {!r ? <Empty>Loading…</Empty> : !total ? <Empty>No sessions in this period.</Empty> : <>
-        <p className="verdict"><b>Shipped {shipped} of {total}</b> <span className="sub">sessions ended in a commit or a pull request</span></p>
+        {shipped ? <p className="verdict"><b>Shipped {shipped} of {total}</b> <span className="sub">sessions ended in a commit or a pull request</span></p>
+          : <p className="verdict"><b>No commits or pull requests seen</b> <span className="sub">in {total} session{total === 1 ? '' : 's'} — commits made outside Claude Code are not counted</span></p>}
         <div ref={box} className="tipbox" onKeyDown={onKeyDown}>
           <div className="obar" role="group" aria-label="Sessions by outcome">
             {KINDS.filter(x => r.counts[x.k]).map(x => <div key={x.k} className={`oseg o-${x.k}`} style={{ flexGrow: r.counts[x.k] }} {...mark({ value: `${r.counts[x.k]} session${r.counts[x.k] === 1 ? '' : 's'}`, label: x.label, extra: [x.hint] })} />)}

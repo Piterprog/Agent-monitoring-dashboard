@@ -33,9 +33,10 @@ describe('Toolkit', () => {
     await screen.findByText('Team', { selector: '.big' });
     const kpi = (label: string) => screen.getByRole('heading', { name: label }).nextElementSibling as HTMLElement;
     expect(screen.queryByRole('heading', { name: 'Needs auth' })).toBeNull();
-    expect(kpi('Needs authentication').textContent).toBe('1');
-    expect(kpi('Available').textContent).toBe('2');
-    expect(kpi('Available').style.color).toBe('');
+    // every MCP tile says MCP ("Available" alone was ambiguous next to skills and models)
+    expect(kpi('MCP needs sign-in').textContent).toBe('1');
+    expect(kpi('MCP available').textContent).toBe('2');
+    expect(kpi('MCP available').style.color).toBe('');
     expect(screen.getByRole('radio', { name: /Problems/ }).textContent).toMatch(/Problems\s*2$/);
     fireEvent.click(screen.getByRole('radio', { name: /Problems/ }));
     expect(screen.queryByText(/Gmail/)).toBeNull();
@@ -276,6 +277,14 @@ describe('Toolkit QA round 4', () => {
     expect(await screen.findByText('No effort or fast-mode settings recorded in 30 days')).toBeInTheDocument();
     expect(screen.queryByText(/No requests recorded/)).toBeNull();
   });
+  it('an unknown MCP source is a muted dash, not a pill that looks like a value', async () => {
+    const { container } = show({ mcp: [{ name: 'x', source: 'unknown', type: null, status: 'connected', calls: 0, errors: 0, denied: 0, p50ms: null, sessions: 0, lastUsed: null, statusAt: Date.now(), tools: [] }] });
+    await screen.findByText('x');
+    void container;
+    const cell = screen.getByRole('button', { name: /^x — / }).querySelectorAll('td')[2];
+    expect(cell.querySelector('.src')).toBeNull();
+    expect(cell.textContent).toBe('—');
+  });
   it('an empty skill list and no plugins say so instead of a blank card', async () => {
     show({ skillsAvailable: [], plugins: [] });
     expect(await screen.findByText(/No skills found in ~\/\.claude\/skills or in plugins/)).toBeInTheDocument();
@@ -319,14 +328,14 @@ describe('Toolkit QA round 4', () => {
     expect(screen.queryByRole('button', { name: /Open session/ })).toBeNull();
   });
 
-  it('what each status means: one legend line at the top of the MCP card (each pill explains itself on hover), and a tooltip on each row pill', async () => {
+  // design review: a row of status pills beside the filter looked like a second set of filters that did nothing
+  it('what each status means: on each filter button and each row pill (no look-alike legend row)', async () => {
     const { container } = show({});
     await screen.findByText('jenkins');
     expect(screen.getByRole('button', { name: /jenkins/ }).querySelector('.pill')!.getAttribute('title')).toMatch(/started and offered its tools/);
-    const legend = container.querySelector('.tk-legend-row')!;
-    expect(legend.compareDocumentPosition(legend.closest('.card')!.querySelector('.tbl')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // above the table
-    expect([...legend.querySelectorAll('.pill')].map(p => p.getAttribute('title'))).toContainEqual(expect.stringMatching(/never been connected/));
-    expect(screen.queryByText('What each status means')).toBeNull();
+    expect(container.querySelector('.tk-legend-row')).toBeNull();
+    expect(screen.getByRole('radio', { name: /Available/ }).getAttribute('title')).toMatch(/never been connected/);
+    expect(screen.getByRole('radio', { name: /Problems/ }).getAttribute('title')).toMatch(/failed to start/);
   });
   it('all available skills fill their card (no small scroll box with empty space under it)', async () => {
     const { container } = show({});

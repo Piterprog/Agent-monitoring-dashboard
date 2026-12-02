@@ -4,7 +4,7 @@ import { ChartCard, Empty, Seg, pctExact, pctPts, pctShare, useTips, when } from
 
 function Bars({ title, hint, rows, usedPct, name, onOpen }: { title: string; /** what this block splits by, in a few words */ hint: string; rows: (ShareRow & { startedAt?: number })[]; usedPct: number | null; name: (r: ShareRow) => string; onOpen?: (key: string) => void }) {
   const { box, mark, onKeyDown, layer } = useTips();
-  const max = Math.max(1e-9, ...rows.map(r => r.share));
+  const max = 1; // shares are drawn against the whole window, so 4% never looks like 40%
   // a name that repeats gets its start day (and time when that repeats too), as in Usage
   const tag = (r: ShareRow & { startedAt?: number }) => {
     const same = rows.filter(x => name(x) === name(r));
