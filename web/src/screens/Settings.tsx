@@ -12,6 +12,7 @@ import { agoShort, fmtDay } from '../format';
 import type { Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
+import { webUrl } from '../statusline';
 
 const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
@@ -303,11 +304,11 @@ function AddressSetting({ current, onSave }: { current: string | null; onSave: (
         ? <small>✓ No setup needed in Chrome, Edge and Firefox — every <code>*.localhost</code> name already points to this computer. If your browser does not open it, add the hosts line below.</small>
         : <small>Point the name to this computer once (asks for your password: it uses sudo):</small>}
       <code className="cmd">{hostsLine}</code>
-      <small>Many names at once (a wildcard like <code>*.test</code>)? Use a local DNS resolver: <code>brew install dnsmasq</code>, add <code>address=/.test/127.0.0.1</code>, then <code>sudo mkdir -p /etc/resolver && echo "nameserver 127.0.0.1" | sudo tee /etc/resolver/test</code>.</small>
+      <small>Many names at once (a wildcard like <code>*.test</code>)? Use a local DNS resolver such as dnsmasq: <code>echo "address=/.test/127.0.0.1" | sudo tee /etc/dnsmasq.d/test.conf</code>, then <code>sudo systemctl restart dnsmasq</code> (with NetworkManager, put the line in <code>/etc/NetworkManager/dnsmasq.d/</code> instead).</small>
       </details>
       {res === 'checking' && <small>Checking <code>http://{n}:{port}</code>…</small>}
       {res && res !== 'checking' && (res.state === 'ok'
-        ? <small className="good">✓ Works — <a href={res.url} target="_blank" rel="noreferrer">{res.url}</a> opens this dashboard. Bookmark it.</small>
+        ? <small className="good">✓ Works — {webUrl(res.url) ? <a href={webUrl(res.url)!} target="_blank" rel="noreferrer">{res.url}</a> : <code>{res.url}</code>} opens this dashboard. Bookmark it.</small>
         : res.state === 'other'
           ? <small className="bad">✗ <code>{res.url}</code> answers, but it is a different program — pick another name or port.</small>
           : <small className="bad">✗ <code>{res.url}</code> doesn't reach this dashboard yet. {zeroSetup ? 'Try Chrome or Firefox, or add the hosts line above.' : 'Run the hosts line above, then Check again.'} {current !== n ? 'Also press Save & check so the dashboard accepts the name.' : ''}</small>)}

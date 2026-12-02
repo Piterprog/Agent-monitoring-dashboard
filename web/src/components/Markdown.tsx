@@ -16,7 +16,7 @@ export function Md({ text, className = '' }: { text: string; className?: string 
 function block(para: string, key: string): ReactNode {
   const lines = para.split('\n');
   if (lines.length >= 2 && lines.every(l => l.trim().startsWith('|'))) {
-    const rows = lines.filter(l => !/^\s*\|?\s*:?-{2,}/.test(l.replace(/\|/g, '|').trim().replace(/^\|/, ''))).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
+    const rows = lines.filter(l => !/^\s*\|?\s*:?-{2,}/.test(l.trim().replace(/^\|/, ''))).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
     const [head, ...body] = rows;
     if (head) return <table key={key}><thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead><tbody>{body.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}>{inline(c)}</td>)}</tr>)}</tbody></table>;
     // lines that only look like a table (e.g. a file tree "|-- src"): plain text
