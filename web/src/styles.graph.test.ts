@@ -154,3 +154,12 @@ describe('one colour per meaning on the Agents tab (design review)', () => {
     expect(flatGraph).not.toMatch(/\.mbadge[^{]*\{[^}]*color:var\(--mut\)/);
   });
 });
+
+describe('a sub-agent tile keeps room for what it is doing', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const px = (sel: string, prop: string) => Number(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*${prop}:(\\d+)px`).exec(g)?.[1]);
+  it('the action keeps at least 72px; the type gives way first at 64px', () => {
+    expect(px('.canvas .node.agtile .tl2 .prose', 'min-width')).toBeGreaterThanOrEqual(72);
+    expect(px('.canvas .node.agtile .tl2 .tg', 'max-width')).toBeLessThanOrEqual(64);
+  });
+});
