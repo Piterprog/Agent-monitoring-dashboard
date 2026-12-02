@@ -46,7 +46,10 @@ export function cleanNotes(md: string): string {
     .replace(/\s*\(\[[0-9a-f]{7,40}\]\([^)]*\)\)/g, '')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/\n{3,}/g, '\n\n')
-    .trim();
+    .trim()
+    // GitHub keeps HTML entities in the body (">99%" arrives as "&gt;99%"); the notes render as text, so decode them (&amp; last)
+    .replace(/&(gt|lt|quot|#39);/g, (_, e: string) => ({ gt: '>', lt: '<', quot: '"', '#39': "'" } as Record<string, string>)[e])
+    .replace(/&amp;/g, '&');
 }
 
 /** "Update now" started in this browser (sessionStorage survives the reload after the restart) */
