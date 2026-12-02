@@ -57,7 +57,7 @@
 .canvas .node.agtile .tnm{flex:1;min-width:0;font-size:var(--fs-sm);font-weight:600;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .canvas .node.agtile .ago{flex:none;font:500 var(--fs-2xs)/1 var(--mono);color:var(--dim)}
 .canvas .node.agtile .tl2{display:flex;align-items:center;gap:6px;min-width:0;padding-left:26px;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap}
-.canvas .node.agtile .tl2 .tg{flex:none!important;margin:0;max-width:none;font:500 var(--fs-2xs)/16px var(--mono);padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--soft)}
+.canvas .node.agtile .tl2 .tg{flex:none!important;margin:0;max-width:none;font:500 var(--fs-2xs)/16px var(--sans);padding:0;border:0;color:var(--mut)}
 .canvas .node.agtile .tl2 .prose{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .canvas .node.agtile .tl2 .toolico{flex:none}
 .canvas .node.agtile.done .tmark,.canvas .node.agtile.ended .tmark{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
@@ -97,3 +97,5 @@
 
 /* session cards: small text at 12px (the rows keep their 16px line height, so the card height is unchanged) */
 .canvas .node.root{--fs-2xs:12px;--label-size:12px}
+/* the permission mode on a session card reads like the terminal's "⏵⏵ auto mode on": coloured text, no box */
+.canvas .node.root .rmeta .permbadge{border-color:transparent;background:none;padding:0}
