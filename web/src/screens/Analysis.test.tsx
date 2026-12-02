@@ -303,3 +303,23 @@ describe('Analysis tab', () => {
     expect(fr.textContent).not.toContain('mcp__');
   });
 });
+
+import { planDisplay } from '../plan';
+describe('Analysis → Plan & limits', () => {
+  const lim = { ts: NOW, stale: false, fiveHour: { usedPct: 40, resetsAt: NOW + H }, sevenDay: { usedPct: 20, resetsAt: NOW + 3 * DAY } };
+  it('the first card is the plan with every limit row, as /usage lists them', async () => {
+    const onSettings = vi.fn();
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} limits={lim} plan={planDisplay({ plan: 'max', planPriceUsd: null }, null)} onSettings={onSettings} />);
+    const first = container.querySelector('.agrid > .card')!;
+    expect(first.classList.contains('limcard')).toBe(true);
+    expect(within(first as HTMLElement).getByText('Current session')).toBeInTheDocument();
+    expect(within(first as HTMLElement).getByText('★ Max · $100 / month')).toBeInTheDocument();
+    fireEvent.click(within(first as HTMLElement).getByRole('button', { name: 'Change plan' }));
+    expect(onSettings).toHaveBeenCalled();
+  });
+  it('no plan given (an older caller): no card, the charts still render', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await waitFor(() => expect(container.querySelector('.agrid > .card')).not.toBeNull());
+    expect(container.querySelector('.limcard')).toBeNull();
+  });
+});

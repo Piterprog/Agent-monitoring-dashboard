@@ -169,7 +169,6 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 .uchart .todaybg{fill:var(--txt);opacity:.05}
 .uchart text.todaylab{font-family:var(--sans);font-size:var(--fs-xs);font-weight:600;fill:var(--txt);pointer-events:none}
 .uchart .dayhit{cursor:default}.uchart .dayhit:hover{fill:var(--txt);fill-opacity:.04}
-.bymodel{margin-top:16px}.bm-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}.bm-h h4{margin:0}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 12px;cursor:pointer;font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:var(--lh-tight)}
 .btn:hover{border-color:var(--hover)}.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--onbrand)}
 .tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
@@ -897,17 +896,21 @@ h1,h2,h3,h4{text-wrap:balance}
 @media (max-width:900px){.ugrid>.ktiles,.ugrid>.ktiles.n3{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:520px){.ugrid>.ktiles,.ugrid>.ktiles.n3,.ugrid>.ktiles.n2{grid-template-columns:1fr}}
 /* Usage row 2: Plan & limits — bars and budget left, the weekly planner right (stacked under 1100px) */
-.plancard>.plangrid{align-self:stretch;width:100%}
-.plangrid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px 32px;align-items:start}
-.plangrid .pl-main{min-width:0}
-.plangrid.two>.lplan{border-top:1px solid var(--line2);padding-top:14px}
-@media (min-width:1100px){.plangrid.two{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}.plangrid.two>.lplan{border-top:0;padding-top:0;border-left:1px solid var(--line2);padding-left:32px;align-self:stretch}}
 .limbar .lb-lw{display:inline-flex;align-items:baseline;gap:6px;min-width:0}
 .lb-info{color:var(--mut);font-size:var(--fs-xs);cursor:help;border-radius:50%;line-height:1}.lb-info:hover{color:var(--txt)}
 .limbar .lb-tip{cursor:help}
 .lb-tip:focus-visible,.lb-info:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:4px}
 
-/* Usage → By task (TaskCost) and the weekly limit planner (LimitPlanner) */
+/* Usage → the plan line (limits in one line, the rest in Analysis); Analysis → Plan & limits */
+.plansum .planrow{flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0}
+.plansum .planchg{margin-left:auto}
+.ps-lims{display:inline-flex;gap:14px;font-size:var(--fs-sm);color:var(--mut)}.ps-lim b{color:var(--txt);font-weight:600}
+.ps-lim[title]{cursor:help}.ps-lim:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:4px}
+.ps-link{font-size:var(--fs-sm);color:var(--run);text-decoration:none}.ps-link:hover{text-decoration:underline}
+.plansum .valueline{margin:8px 0 0}.plansum .lim{margin:8px 0 0}
+.limcard .limrows{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 32px}
+
+/* Usage → By task (TaskCost) */
 .taskcost .tk-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}.taskcost .tk-csv{margin-left:auto}
 .taskcost .tk-empty{padding:8px 0}
 .tk{width:100%;border-collapse:collapse;font-size:var(--fs-sm);font-variant-numeric:tabular-nums;table-layout:fixed}
@@ -924,17 +927,6 @@ h1,h2,h3,h4{text-wrap:balance}
 .tk .tk-sess td{background:var(--panel2);border-bottom-color:var(--line)}.tk .tk-sess .tk-name{padding-left:24px;padding-bottom:6px}.tk .tk-sess .tk-sn{text-align:left;overflow-wrap:anywhere;font-weight:500}
 .taskcost .tk-more{margin-top:8px}
 @media (max-width:700px){.tk th.num,.tk th.num:last-child{width:64px}.tk th:nth-child(3),.tk td:nth-child(3),.tk th:nth-child(4),.tk td:nth-child(4){display:none}}
-.lplan{min-width:0;font-size:var(--fs-sm);line-height:var(--lh-ui);font-variant-numeric:tabular-nums}
-.lplan h5{font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color);line-height:var(--lh-tight);margin:2px 0 6px}
-.lplan .lp-head{font-size:var(--fs-md);font-weight:600;color:var(--txt);text-wrap:pretty}
-.lplan .lp-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--line2)}
-.lplan .lp-h{font-size:var(--fs-xs);color:var(--mut);margin-bottom:4px}
-.lplan .lp-users{margin:0;padding:0;list-style:none}.lplan .lp-users li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:3px 0}
-.lplan .lp-nm{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1 1 auto}
-.lplan .lp-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;max-width:100%}
-.lplan .lp-tag{flex:none;font-size:var(--fs-2xs);color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px}
-.lplan .lp-v{flex:none;color:var(--soft);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.lplan .lp-5h{margin-top:12px;padding-top:10px;border-top:1px solid var(--line2);font-size:var(--fs-xs);color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 
 .rjob .rsug{margin-left:8px;color:var(--mut);font-weight:400}
@@ -1181,7 +1173,7 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .updlog{margin:0;height:170px;overflow:auto;padding:10px 12px;border-radius:10px;background:#0f1216;color:#d6dde6;border:1px solid var(--line);font:var(--fs-2xs)/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* phone width: the Usage cards stack instead of squeezing into 12 narrow columns */
-@media (max-width:700px){.ugrid>.card{grid-column:span 12!important;min-width:0}.plangrid{grid-template-columns:minmax(0,1fr)!important}}
+@media (max-width:700px){.ugrid>.card{grid-column:span 12!important;min-width:0}}
 .mbadge .meff{font-style:normal;font-weight:500}
 
 /* phone width: the filter and search stay one row (scrolls sideways) instead of wrapping over the first group */

@@ -48,6 +48,12 @@ export function limitRows(l: Limits): LimitRow[] {
 
 const usd = (n: number) => '$' + (n >= 999.995 ? Math.round(n).toLocaleString('en-US') : n.toFixed(2));
 
+/** The tooltip of a limit's %: what 1% of it cost at API prices this window (costUsd = the window's API-equivalent $); none under 1% or without $. */
+export function pctCostTip(costUsd: number | undefined, usedPct: number): string | undefined {
+  const perPct = costUsd && costUsd > 0 && usedPct >= 1 ? costUsd / usedPct : null;
+  return perPct !== null ? `${usd(costUsd!)} at API prices in Claude Code this window ≈ ${usd(perPct)} per 1%.\nAPI-equivalent dollars of the Claude Code work this dashboard sees since the window started. The % also counts claude.ai and Desktop, so this is an upper bound per 1%.` : undefined;
+}
+
 /**
  * One limit window as Claude Code reports it: used %, reset time, and when it runs out at the current pace — one meta line.
  * lengthMs: the window's length (5 h / 7 days) — adds a marker for how much of it has passed; the detail (and what is
@@ -79,9 +85,8 @@ export function LimitsBar({ label, info, window: w, forecast, now = Date.now(), 
   const daysLeft = (w.resetsAt - now) / 86_400_000;
   const left = Math.max(0, 100 - w.usedPct);
   const perDay = lengthMs && lengthMs > 86_400_000 && daysLeft >= 1 && !full ? ` · ${Math.round(left)}% left ≈ ${Math.round(left / daysLeft)}% a day` : '';
-  const perPct = costUsd && costUsd > 0 && w.usedPct >= 1 ? costUsd / w.usedPct : null;
   const barTip = gone !== null ? `${gone}% of the window gone, ${pct}% used${perDay}.\nThe marker is how much of the window has passed: a fill past it uses the limit faster than an even pace.` : undefined;
-  const pctTip = perPct !== null ? `${usd(costUsd!)} at API prices in Claude Code this window ≈ ${usd(perPct)} per 1%.\nAPI-equivalent dollars of the Claude Code work this dashboard sees since the window started. The % also counts claude.ai and Desktop, so this is an upper bound per 1%.` : undefined;
+  const pctTip = pctCostTip(costUsd, w.usedPct);
   return (
     <div className={`limbar ${tone}`}>
       <div className="lb-top">{head}<b className={`lb-pct${pctTip ? ' lb-tip' : ''}`} {...(pctTip ? { tabIndex: 0, title: pctTip } : {})}>{pct}% used</b></div>

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
-import { Usage, dayModels, modelsInWindow, sharePct } from './Usage';
+import { Usage, dayModels, sharePct } from './Usage';
 import { planDisplay } from '../plan';
 
 const key = (back: number) => { const d = new Date(); d.setDate(d.getDate() - back); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -59,20 +59,6 @@ describe('Usage by day: which model worked, and today at a glance', () => {
     expect(within(card).getByRole('button', { name: 'Token types' }).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('By model follows a retention change: one window is always selected', async () => {
-    const load = vi.fn().mockResolvedValue(report);
-    const { rerender } = render(<Usage plan={PLAN} load={load} limits={null} budget={null} onBudget={() => {}} retentionDays={30} />);
-    await screen.findByRole('heading', { name: /By model/ });
-    rerender(<Usage plan={PLAN} load={load} limits={null} budget={null} onBudget={() => {}} retentionDays={7} />);
-    const card = (await screen.findByRole('heading', { name: /By model/ })).closest('.bymodel') as HTMLElement;
-    await waitFor(() => expect(card.querySelectorAll('button[aria-pressed=true]')).toHaveLength(1));
-  });
-
-  it('modelsInWindow adds the days of a window: today only, or every day', () => {
-    expect(modelsInWindow(byDay, 1).map(r => [r.name, r.requests])).toEqual([['Haiku 5.5', 30], ['Opus 5.5', 2]]);
-    expect(modelsInWindow(byDay, 30).map(r => [r.name, r.costUsd])).toEqual([['Opus 5.5', 91], ['Sonnet 5.5', 10], ['Haiku 5.5', 3]]);
-  });
-
   it('the chart is coloured by model by default, with a model legend; Token types brings the old view back', async () => {
     const { container } = show();
     const card = (await screen.findByText('Usage by day')).closest('.card') as HTMLElement;
@@ -114,16 +100,5 @@ describe('Usage by day: which model worked, and today at a glance', () => {
     expect(tip.split('\n').slice(1)).toEqual(['Opus 5.5 · 25% of the day · 2 req', 'Haiku 5.5 · 75% of the day · 30 req']);
     const labels = [...container.querySelectorAll('.uchart text.dlab')];
     expect(labels.at(-1)!.getAttribute('text-anchor')).toBe('end');
-  });
-
-  it('By model has its own Today / 7 days / 30 days switch', async () => {
-    show();
-    const card = (await screen.findByRole('heading', { name: /By model/ })).closest('.bymodel') as HTMLElement;
-    expect(within(card).getByRole('button', { name: '30 days' }).getAttribute('aria-pressed')).toBe('true');
-    expect(card.textContent).toContain('Sonnet 5.5');
-    fireEvent.click(within(card).getByRole('button', { name: 'Today' }));
-    expect(card.textContent).not.toContain('Sonnet 5.5');
-    expect(card.textContent).toContain('Haiku 5.5 · 30 req');
-    expect(card.textContent).toContain('75%');
   });
 });

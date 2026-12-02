@@ -78,7 +78,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         {tab === 'usage' && <Usage load={days => api.get<UsageReport>(usageUrl(days))} limits={live.snapshot?.limits} budget={settings.dailyBudgetUsd} onBudget={v => void patch({ dailyBudgetUsd: v })} retentionDays={settings.retentionDays} onSettings={onSettings} plan={plan} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
       <section className={`view ${tab === 'analysis' ? 'on' : ''}`} id="vA">
-        {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} onSettings={onSettings} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+        {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={onSettings} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
         {tab === 'toolkit' && <Toolkit loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
