@@ -4,6 +4,21 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.5.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.0...v0.5.1) (2026-12-02)
+
+
+### Fixed
+
+* "Running" counts only sub-agents that really run; quiet ones are named apart ([a42bc58](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a42bc58b49f56790b6d529e04541ac09810c260f))
+* a card folded with its chat branch shows the newest model ([a42bc58](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a42bc58b49f56790b6d529e04541ac09810c260f))
+* a closed session continued by a dashboard chat is Closed again after 2 hours ([a42bc58](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a42bc58b49f56790b6d529e04541ac09810c260f))
+* light theme text on cards meets WCAG AA contrast ([a42bc58](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a42bc58b49f56790b6d529e04541ac09810c260f))
+* sub-agent cards — status while a child runs, current action, fewer boxes, model only when different ([#38](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/38)) ([cbca97a](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/cbca97affb4caee732b4902c5a205b5cdb2ba983))
+* sub-agent tiles always show the current action (short model badge, a type tag that gives way, a tooltip with the whole line) ([a42bc58](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a42bc58b49f56790b6d529e04541ac09810c260f))
+* sub-agents stack under their card in narrow windows; the filter bar stays one row on phones ([a42bc58](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a42bc58b49f56790b6d529e04541ac09810c260f))
+* the 1M context window does not carry over to another model ([a42bc58](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a42bc58b49f56790b6d529e04541ac09810c260f))
+* titles never end in half an emoji; Bedrock and Vertex model ids read as names; Closed cards drop live statusline chips ([a42bc58](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a42bc58b49f56790b6d529e04541ac09810c260f))
+
 ## [0.5.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.4.0...v0.5.0) (2026-12-02)
 
 
