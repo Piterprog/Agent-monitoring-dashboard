@@ -57,6 +57,7 @@
 .canvas .node.agtile .tmark{flex:none;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;color:var(--live);background:color-mix(in srgb,var(--live) 14%,transparent)}
 .canvas .node.agtile .tmark .ti{position:static!important;width:12px;height:12px;opacity:1}
 .canvas .node.agtile .tnm{flex:1;min-width:0;font-size:var(--fs-sm);font-weight:600;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.agtile .tdone{flex:none;font:500 var(--fs-2xs)/1 var(--sans);font-variant-numeric:tabular-nums;color:var(--mut)}
 .canvas .node.agtile .ago{flex:none;font:500 var(--fs-2xs)/1 var(--mono);color:var(--dim)}
 .canvas .node.agtile .tl2{display:flex;align-items:center;gap:6px;min-width:0;padding-left:0;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap}
 /* the type (plain grey text) gives way first (full type in its tooltip); the action always keeps room for a few words */
