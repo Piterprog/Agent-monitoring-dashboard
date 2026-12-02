@@ -213,7 +213,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   app.get('/api/update', perMinute(300), async () => ({ ...(await update.refreshIfStale(3_600_000)), lastRun: readLastRun(path.join(path.dirname(cfg.limitsFile), 'update.json')) }));
   // the console of the running / last update: the last 300 lines of update.log, without terminal colour codes
   app.get('/api/update/log', perMinute(300), async () => ({ lines: tailLines(path.join(path.dirname(cfg.limitsFile), 'update.log'), 300) }));
-  // "Update now": the host bridge runs helper/update.sh (clean main only); the browser never reaches the bridge itself
+  // "Update now": the host bridge runs helper/update.sh (no local changes; it switches to main itself); the browser never reaches the bridge itself
   app.post('/api/update/run', perMinute(10), async (_req, reply) => {
     let token = '';
     try { token = fs.readFileSync(cfg.bridgeTokenFile, 'utf8').trim(); } catch { /* no bridge set up */ }

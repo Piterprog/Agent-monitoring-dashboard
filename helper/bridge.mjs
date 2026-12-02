@@ -64,10 +64,8 @@ const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 /** "Update now": why it cannot run here, or null. update.sh checks the same again before it touches anything. */
 export function updateBlocker(repo) {
   const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
-  const b = git('rev-parse', '--abbrev-ref', 'HEAD');
-  if (b.status !== 0) return 'this folder is not a git checkout';
-  const branch = b.stdout.trim();
-  if (branch !== 'main') return `you are on branch ${branch} - switch to main first`;
+  if (git('rev-parse', '--git-dir').status !== 0) return 'this folder is not a git checkout';
+  // another branch is fine: update.sh switches to main by itself
   if (git('status', '--porcelain', '--untracked-files=no').stdout.trim()) return 'you have local changes - commit or stash them first';
   if (!fs.existsSync(path.join(repo, 'helper', 'update.sh'))) return 'helper/update.sh is missing';
   return null;
@@ -135,7 +133,7 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
       r.p.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: b.requestId, response } }) + '\n');
       return send(res, 200, { ok: true });
     }
-    // "Update now" in the dashboard: only this fixed script, only on a clean main, never while a chat runs
+    // "Update now" in the dashboard: only this fixed script, only with no local changes, never while a chat runs
     if (req.method === 'POST' && req.url === '/update') {
       const why = updateRunning(stateDir) ? 'an update is already running' : runs.size ? 'a chat is running - wait for it to finish' : updateBlocker(repo);
       if (why) return send(res, 409, { error: why });

@@ -88,10 +88,10 @@ describe('update routes', () => {
       expect(ok.statusCode).toBe(202);
       expect(ok.json()).toEqual({ started: true });
       expect(seen).toEqual(['POST /update Bearer tok']);
-      answer = [409, { error: 'you are on branch feat/x - switch to main first' }];
+      answer = [409, { error: 'you have local changes - commit or stash them first' }];
       const no = await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN });
       expect(no.statusCode).toBe(409);
-      expect(no.json().error).toMatch(/branch feat\/x/);
+      expect(no.json().error).toMatch(/local changes/);
       // the result update.sh left behind shows in GET /api/update
       fs.writeFileSync(path.join(dir, 'update.json'), JSON.stringify({ state: 'ok', at: NOW, message: 'Updated', version: '0.2.0' }));
       expect((await app.inject({ method: 'GET', url: '/api/update' })).json().lastRun).toEqual({ state: 'ok', at: NOW, message: 'Updated', version: '0.2.0', step: 0, total: 0 });
