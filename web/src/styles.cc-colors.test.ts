@@ -58,7 +58,7 @@ describe('badge text is readable on a card (WCAG AA 4.5:1, light theme)', () => 
   const lum = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
   const ratio = (a: number[], b: number[]) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   const panel2 = hex(/--panel2:(#[0-9A-Fa-f]{6})/.exec(light)![1]);
-  const color = (sel: string) => { const m = new RegExp(`(?:^|[}\\n])${sel.replace(/\./g, '\\.')}\\{color:(#[0-9A-Fa-f]{6})\\}`).exec(css); expect(m, sel).not.toBeNull(); return hex(m![1]); };
+  const color = (sel: string) => { const m = new RegExp(`(?:^|[}\\n])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{color:(#[0-9A-Fa-f]{6})\\}`).exec(css); expect(m, sel).not.toBeNull(); return hex(m![1]); };
   // the badge's own 9–10% tint of its colour over the card
   const onTint = (c: number[], t: number) => ratio(c, c.map((v, i) => v * t + panel2[i] * (1 - t)));
   // accept edits / plan mode keep Claude Code's exact terminal colours (pinned above), so they are not listed here
