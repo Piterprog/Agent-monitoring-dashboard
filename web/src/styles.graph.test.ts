@@ -142,3 +142,15 @@ describe('the badge row of a session card stays inside the card', () => {
     expect(g).toMatch(/\.canvas \.node\.root \.rmeta \.permbadge\{[^}]*flex:0 1 auto[^}]*min-width:0[^}]*overflow:hidden[^}]*text-overflow:ellipsis/);
   });
 });
+
+describe('one colour per meaning on the Agents tab (design review)', () => {
+  const flatCss = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const flatGraph = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('"Needs input" is amber everywhere, like the cards that wait for you (the filter tab and group header were blue)', () => {
+    expect(flatCss).toMatch(/\.sfilt \.f-you \.fi\{color:var\(--wait-ink\)\}/);
+    expect(flatCss).toMatch(/\.ggroup\.g-you\{color:var\(--wait-ink\)\}/);
+  });
+  it('a model badge has its family colour on every card and tile (no muted override on the graph)', () => {
+    expect(flatGraph).not.toMatch(/\.mbadge[^{]*\{[^}]*color:var\(--mut\)/);
+  });
+});

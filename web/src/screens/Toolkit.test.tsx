@@ -264,6 +264,24 @@ describe('Toolkit QA round 4', () => {
     expect(screen.getByText(/No skills used in 30 days/)).toBeInTheDocument();
     expect(screen.getByText(/No agent types recorded/)).toBeInTheDocument();
   });
+  it('no skill list found: the tile counts the skills used (no "0 / 0"), and no "0 available skills not used" line', async () => {
+    show({ skillsAvailable: [], skillsUsed: [{ name: 'a', n: 1, sessions: 1, last: 1 }, { name: 'b', n: 2, sessions: 1, last: 1 }] });
+    await screen.findByText('jenkins');
+    const kpi = screen.getByRole('heading', { name: 'Skills used' }).parentElement as HTMLElement;
+    expect(kpi.textContent).toBe('Skills used2');
+    expect(screen.queryByText(/available skills? not used/)).toBeNull();
+  });
+  it('no effort or speed settings: says that, not "no requests" next to a table of requests', async () => {
+    show({ effort: [], speed: [] });
+    expect(await screen.findByText('No effort or fast-mode settings recorded in 30 days')).toBeInTheDocument();
+    expect(screen.queryByText(/No requests recorded/)).toBeNull();
+  });
+  it('an empty skill list and no plugins say so instead of a blank card', async () => {
+    show({ skillsAvailable: [], plugins: [] });
+    expect(await screen.findByText(/No skills found in ~\/\.claude\/skills or in plugins/)).toBeInTheDocument();
+    expect(screen.queryByText('highlighted = used')).toBeNull();
+    expect(screen.getByText(/No plugins installed/)).toBeInTheDocument();
+  });
   it('a filter with nothing in it says so', async () => {
     show({ mcp: [row('jenkins', 'connected')] });
     await screen.findByText('jenkins');

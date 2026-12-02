@@ -18,6 +18,8 @@ describe('mixVerdict', () => {
   it('otherwise says how much ran on Opus', () => {
     expect(mixVerdict({ days: [], total: fam(0.9, 0.1), burnKnown: false, opusWork: [{ type: 'main', share: 0.9, runs: 1, light: false }] })).toMatch(/^Opus did 90% of the usage/);
     expect(mixVerdict({ days: [], total: fam(0.3, 0.7), burnKnown: false, opusWork: [] })).toBe('Sonnet did the most (70%); Opus 30%.');
+    // Opus on top: name the runner-up instead of repeating Opus
+    expect(mixVerdict({ days: [], total: fam(0.72, 0.28), burnKnown: false, opusWork: [] })).toBe('Opus did the most (72%); Sonnet 28%.');
   });
 });
 

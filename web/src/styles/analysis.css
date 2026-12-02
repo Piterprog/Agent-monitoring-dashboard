@@ -173,8 +173,8 @@
 .acard[data-chart=ccstats] .ccs-cal svg{display:block;margin-inline:auto}
 /* model mix: one bar for the period, then Opus work by agent */
 .mixbar{display:flex;gap:2px;height:14px;border-radius:999px;overflow:hidden;margin:8px 0 6px;background:var(--panel2)}.mixbar i{display:block;min-width:3px}
-.opuswork{margin:0}.opuswork .fopus{height:100%;border-radius:3px;background:var(--m-opus)}
-.opuswork .abar.light .fopus{background:repeating-linear-gradient(135deg,var(--m-opus) 0 6px,color-mix(in srgb,var(--m-opus) 55%,transparent) 6px 10px)}
+.opuswork{margin:0}.opuswork .abar .b>.fopus{height:100%;border-radius:3px;background:var(--m-opus)}
+.opuswork .abar.light .b>.fopus{background:repeating-linear-gradient(135deg,var(--m-opus) 0 6px,color-mix(in srgb,var(--m-opus) 55%,transparent) 6px 10px)}
 .cheaper{flex:none;margin-left:0;padding:1px 7px;line-height:15px;border-radius:999px;font-style:normal;font-size:var(--fs-2xs);font-weight:600;color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);white-space:nowrap}
 .wbars .wbar{fill:color-mix(in srgb,var(--run) 45%,var(--panel2))}.wbars .wbar.now{fill:var(--run)}
 .wbars text.bval{font-size:var(--fs-xs);font-weight:600;font-family:var(--mono);fill:var(--txt)}

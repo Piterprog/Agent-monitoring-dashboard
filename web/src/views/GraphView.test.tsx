@@ -183,7 +183,7 @@ describe('GraphView context', () => {
   });
   it('a low context is amber', () => {
     const { container } = render(<GraphView sessions={[{ ...s, contextPct: 88, contextLevel: 'low', contextLeftPct: 8 }]} selected={null} onSelect={() => {}} events={[]} />);
-    expect(ctxCell(container).textContent).toBe('8%Left'); // Claude Code's own number: % until auto-compact
+    expect(ctxCell(container).textContent).toBe('8%Context left'); // Claude Code's own number: % until auto-compact
     expect(ctxCell(container).classList.contains('low')).toBe(true);
   });
   it('right after a compaction: "compacted · 2m ago" instead of the old %', () => {
@@ -405,7 +405,7 @@ describe('context on the card', () => {
     const a = { ...s, contextPct: 70, contextLeftPct: 27 };
     const { container, rerender } = render(<GraphView sessions={[a as never]} selected={null} onSelect={() => {}} events={[]} />);
     const ctx = () => container.querySelector('.node.root .rctx')!;
-    expect(ctx().textContent).toBe('27%Left');
+    expect(ctx().textContent).toBe('27%Context left');
     expect(ctx().getAttribute('title')).toMatch(/27% until auto-compact/);
     expect(ctx().className).not.toMatch(/low/);
     rerender(<GraphView sessions={[{ ...a, contextLeftPct: 15 } as never]} selected={null} onSelect={() => {}} events={[]} />);
@@ -471,8 +471,10 @@ describe('hook signals on the card', () => {
     const w = { ...s, status: 'waiting' as const, permissionAsk: { tool: 'Bash', target: 'git push origin main' } };
     const { container } = render(<GraphView sessions={[w as never]} selected={null} onSelect={() => {}} events={[]} />);
     const line = container.querySelector('.node.root .rnow.ask')!;
-    expect(line.textContent).toContain('Claude needs your permission to use Bash');
-    expect(line.textContent).toContain('git push origin main');
+    // the command first: the sentence around it left the command two characters (the pill already says "Approval needed")
+    expect(line.querySelector('.lastact')!.textContent).toBe('Bash: git push origin main');
+    expect(line.querySelector('.lastact .mono')!.textContent).toBe('git push origin main');
+    expect(line.getAttribute('title')).toBe('Claude needs your permission to use Bash — git push origin main');
   });
   it('a failed turn reads as the reason, in words; compacting shows on the pill', () => {
     const f = { ...s, status: 'idle' as const, failure: { error: 'rate_limit', details: 'You hit your limit', ts: NOW } };
@@ -539,12 +541,45 @@ describe('GraphView approval card', () => {
     const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
     expect(container.querySelector('.node.root .spill .lbl')!.textContent).toBe('Approval needed');
     expect(container.querySelector('.node.root .spill')!.getAttribute('title')).toMatch(/^Approval needed · approve Bash · /);
-    expect(container.querySelector('.node.root .rnow.ask')!.textContent).toMatch(/Claude needs your permission to use Bash/);
+    expect(container.querySelector('.node.root .rnow.ask .lastact')!.textContent).toBe('Bash: git push');
+  });
+  it('a permission prompt without a target asks in words', () => {
+    const ask: LiveSession = { ...s, status: 'waiting', permissionAsk: { tool: 'WebFetch' }, agents: [ag('main', { type: 'main', status: 'waiting' })] };
+    const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .rnow.ask .lastact')!.textContent).toBe('Allow WebFetch?');
   });
   it('without a permission line under it, the pill still says what it waits for', () => {
     const ask: LiveSession = { ...s, status: 'waiting', waitingFor: 'approve Bash', agents: [ag('main', { type: 'main', status: 'waiting' })] };
     const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
     expect(container.querySelector('.node.root .spill .lbl')!.textContent).toBe('Approval needed · approve Bash');
+  });
+});
+
+describe('GraphView card noise', () => {
+  it('the source badge shows only when it is not the usual CLI', () => {
+    const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .tsrc')).toBeNull();
+    const { container: c2 } = render(<GraphView sessions={[{ ...s, source: 'vscode' } as never]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(c2.querySelector('.node.root .tsrc')!.textContent).toBe('VSCODE');
+  });
+  it('a session that never started a sub-agent has no "0 Running / 0 Done" stats', () => {
+    const solo: LiveSession = { ...s, agents: [ag('main', { type: 'main' })] };
+    const { container } = render(<GraphView sessions={[solo]} selected={null} onSelect={() => {}} events={[]} />);
+    const labels = [...container.querySelectorAll('.node.root .rk i')].map(e => e.textContent);
+    expect(labels).not.toContain('Running');
+    expect(labels).not.toContain('Done');
+    expect(labels).toContain('Tokens');
+    // with a sub-agent the counts are back
+    const { container: c2 } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect([...c2.querySelectorAll('.node.root .rk i')].map(e => e.textContent)).toContain('Done');
+  });
+});
+
+describe('GraphView branch chip', () => {
+  it("hovering the card's branch names the whole branch, not the folder", () => {
+    const b: LiveSession = { ...s, branch: 'feat/per-tenant-rate-limits' };
+    const { container } = render(<GraphView sessions={[b]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .rbr')!.getAttribute('title')).toBe('feat/per-tenant-rate-limits');
   });
 });
 
