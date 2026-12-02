@@ -538,3 +538,16 @@ describe('GraphView approval card', () => {
     expect(container.querySelector('.node.root .spill .lbl')!.textContent).toBe('Approval needed · approve Bash');
   });
 });
+
+describe('GraphView tile done count', () => {
+  // seen 2026-12-02: the floating "✓ 1 done" badge was cut by the tile's edge (tiles clip, and sit 8px apart)
+  it("a tile says its finished sub-agents inside its first line, next to the time — no floating badge", () => {
+    const four: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Middle'), ag('B'), ag('C'), ag('D'), ag('Leaf', { parentId: 'Middle', status: 'done', endedAt: NOW - 1000 })] };
+    const { container } = render(<GraphView sessions={[four]} selected={null} onSelect={() => {}} events={[]} />);
+    const tile = [...container.querySelectorAll('.node.agtile')].find(n => n.textContent!.includes('Middle'))!;
+    expect(tile.querySelector('.donebadge')).toBeNull();
+    const d = tile.querySelector('.tl1 .tdone')!;
+    expect(d.textContent).toBe('✓ 1');
+    expect(d.getAttribute('title')).toMatch(/1 finished sub-agent/);
+  });
+});

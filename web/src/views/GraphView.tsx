@@ -187,7 +187,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
             onKeyDown={e => { if (e.target !== e.currentTarget) return; /* keys on the fold button are its own */ if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(s.id, a.id); } }}>
             {doneExit && !n.compact && <span className="doneok" aria-hidden="true">✓</span>}
             {n.root && <Trace values={traces.get(s.id) ?? []} max={traceMax} mode={traceMode(rs!.key)} t={now} />}
-            {!n.root && n.doneCount ? <span className="donebadge" title={`${n.doneCount} finished sub-agent${n.doneCount === 1 ? '' : 's'} — open the session to see them`}>✓ {n.doneCount} done</span> : null}
+            {!n.root && !n.compact && n.doneCount ? <span className="donebadge" title={`${n.doneCount} finished sub-agent${n.doneCount === 1 ? '' : 's'} — open the session to see them`}>✓ {n.doneCount} done</span> : null}
             {n.root ? (() => {
               const ss = sessionState(s, now);
               const ctx = s.contextPct !== undefined ? Math.round(s.contextPct) : null;
@@ -242,7 +242,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
               </>;
             })() : n.compact ? <>
               {/* a small tile: the agent mark, its task, how long; then its type and what it does right now */}
-              <div className="tl1" title={`${a.task || a.description || a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tmark" aria-hidden="true"><span className="cspin" /></span><span className="tnm">{a.description || a.type || a.id}</span>{(a.status === 'running' || a.status === 'waiting') && <span className="ago" title="Running for">{ago(now - a.startedAt)}</span>}</div>
+              <div className="tl1" title={`${a.task || a.description || a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tmark" aria-hidden="true"><span className="cspin" /></span><span className="tnm">{a.description || a.type || a.id}</span>{n.doneCount ? <span className="tdone" title={`${n.doneCount} finished sub-agent${n.doneCount === 1 ? '' : 's'} — open the session to see them`}>✓ {n.doneCount}</span> : null /* a tile clips and sits 8px from the next: no floating badge */}{(a.status === 'running' || a.status === 'waiting') && <span className="ago" title="Running for">{ago(now - a.startedAt)}</span>}</div>
               <div className="tl2"><span className="tg" title={`Agent type: ${a.type}`}>{a.type}</span>{tileModelShown(a, s) && <ModelBadge model={a.model} fast={a.fast} effort={a.effort} />}{a.status !== 'done' && a.last && <ToolIcon tool={a.last.tool} target={a.last.target} ts={a.last.ts} live={a.status === 'running'} />}{(() => { const st = alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && x.agentId === a.id); return st ? <span className="prose stuckt" title="Working, but nothing new — it may be stuck">No output · {duration(now - st.since)}</span> : (() => { const line = statusLine(s, n, now); return <span className="prose" title={line}>{line}</span>; })(); })()}</div>
             </> : <>
               <div className="t" title={`${a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tnm">{a.description || a.type || a.id}</span><ModelBadge model={a.model} fast={a.fast} effort={a.effort} /></div>
