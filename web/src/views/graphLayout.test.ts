@@ -305,6 +305,15 @@ describe('card heights', () => {
 });
 
 describe('narrow windows', () => {
+  it('one direction for the whole view: if one session has to stack its sub-agents under the card, every session does', () => {
+    const deep = { ...ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('B', 'A'), ag('C', 'B')]), id: 'D' };
+    const flat = { ...ses([ag('main', null, { type: 'main' }), ag('X', 'main')]), id: 'F' };
+    // wide enough for the flat tree beside its card, not for the deep one
+    const L = layoutSessions([deep, flat], new Set(), new Set(), undefined, Date.now(), 1000);
+    const down = (sid: string) => L.edges.filter(e => e.from === `${sid}/main`).every(e => e.down);
+    expect(down('D')).toBe(true);
+    expect(down('F')).toBe(true);
+  });
   it('when the sub-agents do not fit beside the card they stack under it, joined by an elbow from its bottom', () => {
     const s = ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('B', 'main'), ag('C', 'main')]);
     const L = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), 700);

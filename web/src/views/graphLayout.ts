@@ -147,7 +147,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
         const ys = y, mark = nodes.length;
         const small = tiles(t);
         // a narrow window: the sub-agents go under the card (indented) instead of off the right edge
-        const stack = root && x + treeW(t) > width - 20;
+        const stack = root && stackAll;
         if (stack) y = ys + h + GY;
         const kids = t.children.map(c => place(c, stack ? x + STACK_IN : x + w + GX, node, small));
         if (small) y += GY - TGY; // the block ends with the normal gap
@@ -193,6 +193,9 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   };
 
   // a session card is as tall as its own content (a grid row matches its tallest card); stats stay pinned to the bottom
+  // one direction for the whole view: if any session's sub-agents do not fit beside its card, every session stacks them
+  // under its card (one beside, one under on the same screen read as a glitch)
+  const stackAll = sessions.some(s => { const t = buildTree(s, collapsed, showDone, now); return !!t && t.children.length > 0 && PAD_X + treeW(t) > width - 20; });
   for (const { sessions: list, ...b } of sections(sessions, now)) {
     const items = list.map(s => ({ s, tree: buildTree(s, collapsed, showDone, now) })).filter((x): x is { s: LiveSession; tree: TreeItem } => !!x.tree);
     if (!items.length) continue;
