@@ -39,6 +39,22 @@ describe('card status row', () => {
   });
 });
 
+describe('session card text', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+  it('small text on a session card is 12px (11px was hard to read on a dashboard left open all day)', () => {
+    expect(g).toMatch(/\.canvas \.node\.root\{[^}]*--fs-2xs:12px/);
+    expect(g).toMatch(/\.canvas \.node\.root\{[^}]*--label-size:12px/);
+  });
+  it('idle and closed cards are not faded with opacity (it took their text under 4.5:1); closed is a dashed outline', () => {
+    const all = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)];
+    for (const st of ['st-inactive', 'st-closed']) {
+      const op = all.filter(m => m[1].split(',').some(x => x.trim() === `.node.root.${st}`)).flatMap(m => [...m[2].matchAll(/opacity:([^;]+)/g)].map(x => x[1]));
+      expect(op.at(-1) ?? '1', st).toBe('1');
+    }
+    expect(css).toMatch(/\.node\.root\.st-closed\{[^}]*border-style:dashed[^}]*background:transparent/);
+  });
+});
+
 describe('sub-agent footer chips', () => {
   const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
   it('an MCP / skill chip that does not fit is hidden whole (the row wraps into a clipped second line), never squeezed into a dot', () => {

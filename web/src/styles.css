@@ -386,7 +386,6 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 /* state colour from --tc (motion.css), so a state change cross-fades the border */
 .node.root.st-turn,.node.root.st-working{border-color:color-mix(in srgb,var(--tc) 55%,var(--line))}
 .node.root.st-approval{border-color:var(--tc);background:var(--waitbg)}
-.node.root.st-inactive,.node.root.st-closed{opacity:.6}
 .node .lastact{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--soft)}
 
 
@@ -765,9 +764,8 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 .ggroup.g-idle{color:var(--mut)}
 .ggroup.g-closed{color:var(--dim)}
 .ggroup{pointer-events:auto}
-.node.root.st-inactive{opacity:.85}
-.node.root.st-closed{opacity:.6;border-style:dashed}
-.node.root.st-closed:hover{opacity:1}
+/* quiet cards stay readable: no opacity on the text — idle has no live border or trace, closed is a dashed outline */
+.node.root.st-closed{border-style:dashed;background:transparent}
 
 /* all skills / MCP of a session, inside the card, wrapping — nothing hidden behind +N */
 .node.root .ruses{order:3}

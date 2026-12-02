@@ -94,3 +94,6 @@
 .canvas .node.root .rnow .lastact .tico{display:inline-block;vertical-align:-2px;margin-right:5px}
 /* the branch badge gives way, but never below "⎇ main" */
 .node.root .rmeta .rbr{min-width:58px}
+
+/* session cards: small text at 12px (the rows keep their 16px line height, so the card height is unchanged) */
+.canvas .node.root{--fs-2xs:12px;--label-size:12px}
