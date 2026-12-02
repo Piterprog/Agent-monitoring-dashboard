@@ -2,6 +2,12 @@ import type { SessionStatusline } from '@av/shared';
 
 export interface SlBit { text: string; tip?: string; href?: string }
 
+/** an http(s) address as the browser parses it, else null: a statusline value never becomes a javascript: or data: link */
+export function webUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || !/^https?:\/\//i.test(raw.trim())) return null;
+  try { const u = new URL(raw.trim()); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : null; } catch { return null; }
+}
+
 /** What Claude Code's statusline says about a session, as short chips in its own words. Unknown or "off" is left out. */
 export function statuslineBits(st: SessionStatusline | undefined, now: number): SlBit[] {
   if (!st) return [];
@@ -17,7 +23,10 @@ export function statuslineBits(st: SessionStatusline | undefined, now: number): 
     } else out.push({ text: 'cache cold', tip: 'Prompt cache: the next reply re-reads the whole context at full price' });
   }
   if (st.worktree) out.push({ text: `⎇ worktree ${st.worktree.name}` });
-  if (st.pr) out.push({ text: `PR #${st.pr.number}${st.pr.reviewState ? ` · ${st.pr.reviewState.replace(/_/g, ' ').toLowerCase()}` : ''}`, href: st.pr.url });
+  if (st.pr) {
+    const href = webUrl(st.pr.url);
+    out.push({ text: `PR #${st.pr.number}${st.pr.reviewState ? ` · ${st.pr.reviewState.replace(/_/g, ' ').toLowerCase()}` : ''}`, ...(href ? { href } : {}) });
+  }
   return out;
 }
 
