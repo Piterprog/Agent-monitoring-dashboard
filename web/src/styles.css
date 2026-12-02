@@ -675,7 +675,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 
 /* permission mode of a session */
 .permbadge{flex:none;font:600 var(--fs-2xs)/16px var(--sans);padding:0 6px;border-radius:4px;white-space:nowrap;border:1px solid currentColor;background:color-mix(in srgb,currentColor 10%,transparent)}
-.permbadge.p-auto{color:#1B1F26;background:#FFC107;border-color:#FFC107}.permbadge.p-edits{color:#8700FF}.permbadge.p-plan{color:#006666}.permbadge.p-danger{color:var(--err)}.permbadge.p-quiet{color:var(--mut)}
+.permbadge.p-auto{color:var(--wait)}.permbadge.p-edits{color:#8700FF}.permbadge.p-plan{color:#006666}.permbadge.p-danger{color:var(--err)}.permbadge.p-quiet{color:var(--mut)}
 :root[data-theme=dim] .permbadge.p-edits{color:#AF87FF}:root[data-theme=dim] .permbadge.p-plan{color:#48968C}
 
 /* agents tab: three status groups separated by a line */

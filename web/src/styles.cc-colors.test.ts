@@ -18,7 +18,10 @@ describe('colours follow Claude Code', () => {
     }
   });
   it('permission modes: auto = warning, accept edits = autoAccept purple, plan = planMode teal, bypass = error', () => {
-    expect(css).toMatch(/\.permbadge\.p-auto\{color:#1B1F26;background:#FFC107;border-color:#FFC107\}/); // gold, as the terminal's "⏵⏵ auto mode on"
+    // Claude Code's warning amber, as the terminal's "⏵⏵ auto mode on" — outlined like the other modes, not a solid
+    // gold plate: it sits on every card and must not outshout the session's status
+    expect(css).toMatch(/\.permbadge\.p-auto\{color:var\(--wait\)\}/);
+    expect(css).not.toMatch(/\.permbadge\.p-auto\{[^}]*background:#FFC107/);
     expect(css).toMatch(/\.permbadge\.p-edits\{color:#8700FF\}/);
     expect(css).toMatch(/\.permbadge\.p-plan\{color:#006666\}/);
     expect(css).toMatch(/:root\[data-theme=dim\] \.permbadge\.p-edits\{color:#AF87FF\}/);
