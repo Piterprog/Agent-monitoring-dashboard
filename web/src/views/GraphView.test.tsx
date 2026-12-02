@@ -548,6 +548,14 @@ describe('GraphView approval card', () => {
   });
 });
 
+describe('GraphView branch chip', () => {
+  it("hovering the card's branch names the whole branch, not the folder", () => {
+    const b: LiveSession = { ...s, branch: 'feat/per-tenant-rate-limits' };
+    const { container } = render(<GraphView sessions={[b]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .rbr')!.getAttribute('title')).toBe('feat/per-tenant-rate-limits');
+  });
+});
+
 describe('GraphView tile done count', () => {
   // seen 2026-12-02: the floating "✓ 1 done" badge was cut by the tile's edge (tiles clip, and sit 8px apart)
   it("a tile says its finished sub-agents inside its first line, next to the time — no floating badge", () => {

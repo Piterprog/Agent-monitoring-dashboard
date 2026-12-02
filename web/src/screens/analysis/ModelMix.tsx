@@ -12,7 +12,10 @@ export function mixVerdict(r: ModelMixReport): string {
   if (light >= 0.01) return `${pctShare(light)} of the period's usage was Opus doing read-only work (searching, fetching) — a cheaper model usually does it as well.`;
   const top = [...MODEL_FAMILIES].sort((a, b) => r.total[b] - r.total[a])[0];
   if (opus >= 0.9) return `Opus did ${pctShare(opus)} of the usage in this period — nearly everything ran on the most expensive model.`;
-  return `${FAMILY_LABEL[top]} did the most (${pctShare(r.total[top])}); Opus ${pctShare(opus)}.`;
+  if (top !== 'opus') return `${FAMILY_LABEL[top]} did the most (${pctShare(r.total[top])}); Opus ${pctShare(opus)}.`;
+  // Opus on top: the runner-up, not Opus twice
+  const next = [...MODEL_FAMILIES].filter(f => f !== 'opus').sort((a, b) => r.total[b] - r.total[a])[0];
+  return `Opus did the most (${pctShare(opus)}); ${FAMILY_LABEL[next]} ${pctShare(r.total[next])}.`;
 }
 
 const workName = (t: string) => (t === 'main' ? 'Main conversation' : t);

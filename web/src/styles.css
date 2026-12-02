@@ -945,6 +945,8 @@ h1,h2,h3,h4{text-wrap:balance}
 .modal .tbl td{white-space:normal}
 /* dim: raised surfaces get a hairline top highlight (crisp edges on a near-black canvas) */
 [data-theme=dim] .card,[data-theme=dim] .node,[data-theme=dim] .drawer,[data-theme=dim] .chatwin,[data-theme=dim] .modal{box-shadow:inset 0 1px 0 rgba(255,255,255,.05)}
+/* the selected card keeps its ring in dim: the hairline above would replace it (same specificity, later) */
+[data-theme=dim] .node.sel{box-shadow:0 0 0 3px color-mix(in srgb,var(--run) 30%,transparent),inset 0 1px 0 rgba(255,255,255,.05)}
 .fld input[type=number],.fld input[type=time]{flex:none}
 .modal .sethead{margin:22px 0 8px;padding-top:14px;border-top:1px solid var(--line2);font:600 var(--fs-md)/var(--lh-tight) var(--sans);color:var(--txt)}
 .modal .modal-h+.sethead,.modal .save-err+.sethead{margin-top:4px;padding-top:0;border-top:0}
