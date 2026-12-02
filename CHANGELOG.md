@@ -17,7 +17,7 @@ conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
 * /api/health and /api/storage are rate-limited ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
 * a theme changed in another tab is applied when you come back ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
-* release notes in the update dialog show &gt; instead of &gt; ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+* release notes in the update dialog decode HTML entities (no more raw entity codes in the text) ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
 * statusline PR links and the Settings name check accept http(s) addresses only ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
 * the many-names hint in Settings is for Linux (dnsmasq) ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
 * the update dialog shows Installed when the update finishes ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
