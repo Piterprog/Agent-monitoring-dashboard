@@ -21,7 +21,7 @@ import { useFlip } from '../motion/useFlip';
 import { trackSeen, trackState } from '../motion/track';
 import { firstReveal, staggerDelay } from '../motion/intro';
 import { useDocumentVisible } from '../motion/env';
-import { mainNow, shortAction } from './cardText';
+import { agentWaitText, mainNow, shortAction } from './cardText';
 import '../styles/graph.css';
 
 /** What a card shows when there is no tool call to show. */
@@ -49,7 +49,7 @@ export function statusLine(s: LiveSession, n: GNode, now: number): string {
   if (a.status === 'ended') return `unfinished · session closed ${ago(now - s.lastEventAt)} ago`;
   if (a.status === 'stale') return `no response · no events for ${ago(now - (a.last?.ts ?? s.lastEventAt))}`;
   if (a.status === 'done') return `✓ done in ${duration((a.endedAt ?? now) - a.startedAt)}`;
-  return a.last ? shortAction(a.last) : 'starting…';
+  return agentWaitText(s, a) ?? (a.last ? shortAction(a.last) : 'starting…');
 }
 
 /** Real text width of a card title (same font as .node.root .t), so cards only grow when the name really wraps. */
