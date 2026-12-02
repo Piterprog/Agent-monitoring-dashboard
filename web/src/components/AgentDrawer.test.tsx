@@ -274,6 +274,26 @@ describe('AgentDrawer resize grip', () => {
   const width = (c: HTMLElement) => (c.querySelector('aside.drawer') as HTMLElement).style.width;
   const press = (x: number) => fireEvent.pointerDown(grip(), { pointerId: 1, clientX: x });
 
+  it('opens wide enough to read the chat: about 42% of the window, between 520 and 760 px, never past the limit', () => {
+    const at = (w: number) => { Object.defineProperty(window, 'innerWidth', { configurable: true, value: w }); const { container, unmount } = open(); const v = parseInt(width(container), 10); unmount(); return v; };
+    const orig = window.innerWidth;
+    try {
+      expect(at(1440)).toBe(605);
+      expect(at(1024)).toBe(520);
+      expect(at(2560)).toBe(760);
+      expect(at(700)).toBe(460); // the window minus room for the page
+    } finally { Object.defineProperty(window, 'innerWidth', { configurable: true, value: orig }); }
+  });
+
+  it('double-click on the edge returns to that default', () => {
+    const { container } = open();
+    const first = width(container);
+    press(1000); fireEvent.pointerUp(grip(), { pointerId: 1, clientX: 900 });
+    expect(width(container)).not.toBe(first);
+    fireEvent.doubleClick(grip());
+    expect(width(container)).toBe(first);
+  });
+
   it('a normal drag resizes the panel and ends on release', () => {
     const { container } = open();
     const before = parseInt(width(container), 10);

@@ -8,9 +8,9 @@ import { statuslineBits } from '../statusline';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const clampW = (w: number) => Math.round(Math.max(340, Math.min(window.innerWidth - 240, w)));
-/** The panel always opens at this width; a drag only lasts until it is closed. */
-const DEFAULT_W = 400;
-const savedW = () => { try { localStorage.removeItem('av-drawer-w'); } catch { /* ignore */ } return clampW(DEFAULT_W); };
+/** The panel always opens at this width (about 42% of the window, 520–760 px: room for the chat); a drag only lasts until it is closed. */
+const defaultW = () => clampW(Math.max(520, Math.min(760, window.innerWidth * 0.42)));
+const savedW = () => { try { localStorage.removeItem('av-drawer-w'); } catch { /* ignore */ } return defaultW(); };
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { StatusDot } from './StatusDot';
 import { ToolChips } from './ToolChips';
@@ -78,7 +78,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         onPointerUp={e => { if (!drag.current) return; const w = clampW(drag.current.w + drag.current.x - e.clientX); endDrag(); setWidth(w); }}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
-        onDoubleClick={() => setWidth(clampW(DEFAULT_W))} />
+        onDoubleClick={() => setWidth(defaultW())} />
       <div className="dscroll">
       <div className="hd">
         <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>
