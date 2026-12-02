@@ -30,7 +30,8 @@ export function statuslineBits(st: SessionStatusline | undefined, now: number): 
   return out;
 }
 
-/** The card's short version: only what differs from the usual (medium effort, warm cache) — the rest is in the side panel. */
+/** The card's short version: only what differs from the usual (warm cache) — the rest is in the side panel.
+ *  The effort is not a chip here: the card's model badge says it ("Opus 5.5 · high"), as on a tile. */
 export function cardBits(st: SessionStatusline | undefined, now: number): SlBit[] {
-  return statuslineBits(st, now).filter(b => !/^medium effort$|^thinking$|^fast$|^cache warm/.test(b.text));
+  return statuslineBits(st, now).filter(b => !/ effort$|^thinking$|^fast$|^cache warm/.test(b.text));
 }

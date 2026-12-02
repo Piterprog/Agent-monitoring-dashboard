@@ -22,10 +22,10 @@ describe("statuslineBits (what Claude Code's statusline knows, in its own words)
 });
 
 describe('cardBits: only what is unusual goes on the card', () => {
-  it('effort other than medium, a cold cache, a worktree and a PR; warm cache, thinking and fast stay in the panel', async () => {
+  it('a cold cache, a worktree and a PR; the effort (in the model badge), warm cache, thinking and fast stay off the chips', async () => {
     const { cardBits } = await import('./statusline');
     expect(cardBits({ ts: 1, effort: 'medium', thinking: true, fast: false, cache: { warm: true, expiresAt: NOW + 60_000, hitRatio: 1 } }, NOW)).toEqual([]);
     expect(cardBits({ ts: 1, effort: 'max', cache: { warm: false, expiresAt: null, hitRatio: null }, worktree: { name: 'fix', branch: 'b', originalBranch: 'main' }, pr: { number: 7, url: 'https://x/7' } }, NOW).map(b => b.text))
-      .toEqual(['max effort', 'cache cold', '⎇ worktree fix', 'PR #7']);
+      .toEqual(['cache cold', '⎇ worktree fix', 'PR #7']);
   });
 });

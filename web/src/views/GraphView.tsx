@@ -191,7 +191,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
               const busy = s.status !== 'ended' && s.agents.some(x => x.id !== 'main' && (x.status === 'running' || x.status === 'waiting'));
               const openWord = busy || !running ? 'running' : 'unfinished';
               return <>
-                <div className="t"><span className="tnm" title={s.name}>{cardTitle(s.name)}</span>{s.kind === 'bg' && <span className="bgbadge" title="Background session (claude agents)">BG</span>}<BranchChip branches={s.branches} />{s.forkOf && !s.branches?.length && <ForkBadge of={sessions.find(x => x.id === s.forkOf)?.name ?? s.forkOf.slice(0, 8)} />}<ModelBadge model={a.model ?? s.model} fast={a.fast ?? s.fast} /></div>
+                <div className="t"><span className="tnm" title={s.name}>{cardTitle(s.name)}</span>{s.kind === 'bg' && <span className="bgbadge" title="Background session (claude agents)">BG</span>}<BranchChip branches={s.branches} />{s.forkOf && !s.branches?.length && <ForkBadge of={sessions.find(x => x.id === s.forkOf)?.name ?? s.forkOf.slice(0, 8)} />}<ModelBadge model={a.model ?? s.model} fast={a.fast ?? s.fast} effort={(s.status !== 'ended' && s.statusline?.effort) || a.effort /* the live /effort first; a Closed card keeps the one it ran with */} /></div>
                 <div className="rmeta">{(() => { const stuck = ss.key === 'working' ? alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && !x.agentId) : undefined;
                   if (s.compacting) return <span className="spill working compacting" title="Claude Code is compacting the conversation (summarising it to free the context)"><span className="lbl">Compacting…</span></span>;
                   return stuck
