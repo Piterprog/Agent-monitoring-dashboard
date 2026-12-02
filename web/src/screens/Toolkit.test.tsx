@@ -276,6 +276,12 @@ describe('Toolkit QA round 4', () => {
     expect(await screen.findByText('No effort or fast-mode settings recorded in 30 days')).toBeInTheDocument();
     expect(screen.queryByText(/No requests recorded/)).toBeNull();
   });
+  it('an empty skill list and no plugins say so instead of a blank card', async () => {
+    show({ skillsAvailable: [], plugins: [] });
+    expect(await screen.findByText(/No skills found in ~\/\.claude\/skills or in plugins/)).toBeInTheDocument();
+    expect(screen.queryByText('highlighted = used')).toBeNull();
+    expect(screen.getByText(/No plugins installed/)).toBeInTheDocument();
+  });
   it('a filter with nothing in it says so', async () => {
     show({ mcp: [row('jenkins', 'connected')] });
     await screen.findByText('jenkins');

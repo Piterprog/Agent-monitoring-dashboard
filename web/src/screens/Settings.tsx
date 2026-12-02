@@ -99,7 +99,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <div className="srow sub"><span className="srow-t"><b>Repeat while still waiting</b><small>for the two above</small></span>
             <span className="seg" role="radiogroup" aria-label="Repeat while still waiting">{[0, 2, 5, 10, 15].map(m => <button key={m} role="radio" aria-checked={settings.remindEveryMin === m} className={settings.remindEveryMin === m ? 'on' : ''} onClick={() => save({ remindEveryMin: m })}>{m ? `${m} min` : 'off'}</button>)}</span></div>
           {/* plan limits (and their warnings) belong to a subscription: an API key has none */}
-          {planWarnsOnLimits(planDraft.plan) && <SRow title="Limit warnings" hint="Current session or Current week at 80%, 95%, or on pace to run out before the reset" aria="Warn me before Current session or Current week runs out"><input type="checkbox" className="switch" aria-label="Warn me before Current session or Current week runs out" checked={settings.notifyLimits} onChange={e => save({ notifyLimits: e.target.checked })} /></SRow>}
+          {planWarnsOnLimits(planDraft.plan) && <SRow title="Limit warnings" hint="Session or weekly limit at 80%, 95%, or on pace to run out before the reset" aria="Warn me before Current session or Current week runs out"><input type="checkbox" className="switch" aria-label="Warn me before Current session or Current week runs out" checked={settings.notifyLimits} onChange={e => save({ notifyLimits: e.target.checked })} /></SRow>}
           <AlertMinutes title="Stuck agent" before="Working, but nothing new for" label="When an agent seems stuck" name="Stuck after, minutes" value={settings.alertStuckMin} def={10} save={m => save({ alertStuckMin: m })} />
           <AlertMinutes title="Waiting too long" before="Waiting for you for" label="When a session has waited for me too long" name="Waiting too long after, minutes" value={settings.alertWaitMin} def={5} save={m => save({ alertWaitMin: m })} />
           <DaySummaryTime on={!!settings.notifyDaySummary} at={settings.daySummaryAt ?? '18:00'} save={save} />
@@ -214,7 +214,7 @@ function DaySummaryTime({ on, at, save }: { on: boolean; at: string; save: (p: P
     <div className="srow">
       <span className="srow-t"><b>Day summary</b>
         <small>Once a day at <input type="time" className="ntime" aria-label="Day summary time" aria-invalid={bad} value={draft} disabled={!on}
-          onChange={e => { setDraft(e.target.value); setBad(false); }} onBlur={() => void commit()} onKeyDown={e => { if (e.key === 'Enter') void commit(); }} />: sessions, time worked, what is unfinished</small>
+          onChange={e => { setDraft(e.target.value); setBad(false); }} onBlur={() => void commit()} onKeyDown={e => { if (e.key === 'Enter') void commit(); }} /> — sessions, time worked and open work</small>
         {bad && <small className="bad" role="alert">Pick a time, e.g. 18:00.</small>}</span>
       <input type="checkbox" className="switch" aria-label="Day summary at" checked={on} onChange={e => void save({ notifyDaySummary: e.target.checked })} />
     </div>

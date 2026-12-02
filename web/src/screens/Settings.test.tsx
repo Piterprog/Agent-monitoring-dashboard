@@ -107,6 +107,8 @@ describe('Settings follows the plan', () => {
   it.each(['free', 'pro', 'proAnnual', 'max', 'ultra', 'team', 'enterprise'])('%s: offers limit warnings; seat price only for Team / Enterprise', plan => {
     render(<Settings api={api} profile={{ name: 'P', createdAt: 0 }} settings={{ ...(base as object), plan } as never} detected="max" onChange={() => {}} onClose={() => {}} />);
     expect(screen.getByText("Limit warnings")).toBeInTheDocument();
+    // plain words, no mid-sentence Capitals that read like a typo
+    expect(screen.getByText(/^Session or weekly limit at 80%, 95%, or on pace to run out before the reset$/)).toBeInTheDocument();
     const label = { free: 'Free', pro: 'Pro', proAnnual: 'Pro (annual)', max: 'Max', ultra: 'Ultra', team: 'Team', enterprise: 'Enterprise' }[plan];
     expect(screen.getAllByRole('radio').find(r => r.querySelector('b')?.textContent === label)).toHaveAttribute('aria-checked', 'true');
     expect(!!screen.queryByLabelText('Seat price per month (USD)')).toBe(plan === 'team' || plan === 'enterprise');
@@ -280,7 +282,7 @@ describe('Settings: evening day summary', () => {
     expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     void heads;
     expect(container.textContent).not.toMatch(/don't miss anything/);
-    expect(screen.getByText(/Current session or Current week/)).toBeInTheDocument();
+    expect(screen.getByText(/Session or weekly limit at 80%/)).toBeInTheDocument();
   });
   it('focus moves into the dialog when it opens and back to where it was when it closes', () => {
     const gear = document.createElement('button'); document.body.appendChild(gear); gear.focus();
