@@ -20,7 +20,7 @@ describe('colours follow Claude Code', () => {
   it('permission modes: auto = warning, accept edits = autoAccept purple, plan = planMode teal, bypass = error', () => {
     // Claude Code's warning amber, as the terminal's "⏵⏵ auto mode on" — outlined like the other modes, not a solid
     // gold plate: it sits on every card and must not outshout the session's status
-    expect(css).toMatch(/\.permbadge\.p-auto\{color:var\(--wait\)\}/);
+    expect(css).toMatch(/:root\[data-theme=dim\] \.permbadge\.p-auto\{color:var\(--wait\)\}/);
     expect(css).not.toMatch(/\.permbadge\.p-auto\{[^}]*background:#FFC107/);
     expect(css).toMatch(/\.permbadge\.p-edits\{color:#8700FF\}/);
     expect(css).toMatch(/\.permbadge\.p-plan\{color:#006666\}/);
@@ -50,4 +50,18 @@ describe('Completed (your turn) is Claude Code success green everywhere', () => 
     expect(css).toMatch(/\.attn-row\.turn\{box-shadow:inset 3px 0 0 var\(--ok\)\}/);
     expect(motion).toMatch(/\[data-state=turn\]\{--tc:var\(--ok\)\}/);
   });
+});
+
+describe('badge text is readable on a card (WCAG AA 4.5:1, light theme)', () => {
+  const hex = (x: string) => [0, 2, 4].map(i => parseInt(x.replace('#', '').slice(i, i + 2), 16));
+  const lin = (v: number) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+  const lum = (c: number[]) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const ratio = (a: number[], b: number[]) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const panel2 = hex(/--panel2:(#[0-9A-Fa-f]{6})/.exec(light)![1]);
+  const color = (sel: string) => { const m = new RegExp(`(?:^|[}\\n])${sel.replace(/\./g, '\\.')}\\{color:(#[0-9A-Fa-f]{6})\\}`).exec(css); expect(m, sel).not.toBeNull(); return hex(m![1]); };
+  // the badge's own 9–10% tint of its colour over the card
+  const onTint = (c: number[], t: number) => ratio(c, c.map((v, i) => v * t + panel2[i] * (1 - t)));
+  // accept edits / plan mode keep Claude Code's exact terminal colours (pinned above), so they are not listed here
+  it.each(['.permbadge.p-auto'])('%s', sel => expect(onTint(color(sel), 0.1)).toBeGreaterThanOrEqual(4.5));
+  it.each(['.mbadge.m-opus', '.mbadge.m-sonnet', '.mbadge.m-haiku'])('%s', sel => expect(onTint(color(sel), 0.09)).toBeGreaterThanOrEqual(4.5));
 });
