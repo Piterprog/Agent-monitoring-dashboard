@@ -96,7 +96,6 @@ body.docked .chatwin{width:min(360px,calc(100vw - var(--drawerw,480px) - 32px))}
 .cw-menu .cw-mn{font-size:var(--fs-sm);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* the badge row of a session card: the branch name gives way first */
-.node.root .rmeta{overflow:visible}
 .node.root .rmeta .rbr{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* the side panel's Chat button sits next to Open in terminal */

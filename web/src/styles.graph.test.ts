@@ -127,3 +127,18 @@ describe('side panel over the Agents graph', () => {
     expect(d).toMatch(/const DEFAULT_W = 400;/);
   });
 });
+
+describe('the badge row of a session card stays inside the card', () => {
+  const strip = (f: string) => fs.readFileSync(path.join(__dirname, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const g = strip('styles/graph.css'), chat = strip('styles/chat.css');
+  // seen 2026-12-02: "Approval needed · approve Bash · 53s" pushed "manual mode ⎇ fix/… CLI" past the right edge
+  it('the row clips instead of spilling out', () => {
+    expect(chat).not.toMatch(/\.rmeta\{overflow:visible\}/);
+    expect(g).toMatch(/\.canvas \.node\.root \.rmeta\{[^}]*overflow:hidden/);
+  });
+  it('the branch gives way first (down to nothing), then the mode with an ellipsis; status and source stay whole', () => {
+    expect(g).not.toMatch(/\.rbr\{min-width:58px\}/);
+    expect(g).toMatch(/\.canvas \.node\.root \.rmeta \.rbr\{[^}]*min-width:0/);
+    expect(g).toMatch(/\.canvas \.node\.root \.rmeta \.permbadge\{[^}]*flex:0 1 auto[^}]*min-width:0[^}]*overflow:hidden[^}]*text-overflow:ellipsis/);
+  });
+});
