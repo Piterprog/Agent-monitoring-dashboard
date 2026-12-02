@@ -126,7 +126,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
               </button>
             ))}
           </div>
-          <label className="onb-chk"><input type="checkbox" checked={checkUpd} onChange={e => setCheckUpd(e.target.checked)} /><span>Check GitHub for new versions <small>one request a day to GitHub, nothing about you — off unless you tick it</small></span></label>
+          <label className="onb-chk"><input type="checkbox" checked={checkUpd} onChange={e => setCheckUpd(e.target.checked)} /><span>Check GitHub for new versions <small>a request to GitHub every few hours, nothing about you — off unless you tick it</small></span></label>
           <div className="onb-note">🔒 Runs only on this computer. Reads <code>~/.claude</code> read-only. Change anything later in ⚙ Settings.</div>
           <button type="submit" className="onb-go" disabled={!name.trim() || busy}>Next <span>▸</span></button>
           {onCancel && <button type="button" className="linkbtn" onClick={onCancel} style={{ alignSelf: 'center' }}>back to the dashboard</button>}

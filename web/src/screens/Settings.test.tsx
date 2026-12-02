@@ -332,10 +332,10 @@ describe('Settings: keyboard shortcuts', () => {
 
 describe('Settings → About', () => {
   const status = (over: Record<string, unknown> = {}) => ({ installed: '0.1.2', enabled: false, checkedAt: null, error: null, latest: null, available: false, command: 'git pull && sh start.sh', ...over });
-  const open = (settings: Record<string, unknown>, upd: Record<string, unknown>, save = vi.fn().mockResolvedValue({}), checkNow = vi.fn().mockResolvedValue(undefined)) => {
-    const { container } = render(<Settings api={{ ...(api as object), updateSettings: save } as never} profile={{ name: 'P', createdAt: 0 }} settings={settings as never} onChange={() => {}} onClose={() => {}} update={{ status: status(upd) as never, checkNow }} />);
+  const open = (settings: Record<string, unknown>, upd: Record<string, unknown>, save = vi.fn().mockResolvedValue({}), checkNow = vi.fn().mockResolvedValue(undefined), openUpdate = vi.fn()) => {
+    const { container } = render(<Settings api={{ ...(api as object), updateSettings: save } as never} profile={{ name: 'P', createdAt: 0 }} settings={settings as never} onChange={() => {}} onClose={() => {}} update={{ status: status(upd) as never, checkNow, open: openUpdate }} />);
     fireEvent.click(within(container.querySelector('nav.setnav') as HTMLElement).getByText('About'));
-    return { save, checkNow };
+    return { save, checkNow, openUpdate };
   };
   it('shows the installed version and a link to the changelog', () => {
     open({ ...(base as object), checkUpdates: false }, {});
@@ -346,7 +346,8 @@ describe('Settings → About', () => {
     const { save } = open({ ...(base as object), checkUpdates: false }, {});
     const sw = screen.getByRole('checkbox', { name: /Check GitHub for new versions/ });
     expect(sw).not.toBeChecked();
-    expect(screen.getByText(/one request a day to api\.github\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/to api\.github\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/every 6 hours/)).toBeInTheDocument();
     expect(screen.getByText(/nothing about you or your sessions/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
     fireEvent.click(sw);
@@ -369,5 +370,10 @@ describe('Settings → About', () => {
   it('an available update is named, with its version', () => {
     open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), available: true, latest: { version: '0.2.0', notes: '', url: 'u', publishedAt: '' } });
     expect(screen.getByText(/v0\.2\.0 is available/)).toBeInTheDocument();
+  });
+  it('an available update has its own Update button here, which opens the update window', () => {
+    const { openUpdate } = open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), available: true, latest: { version: '0.2.0', notes: '', url: 'u', publishedAt: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Update to v0.2.0' }));
+    expect(openUpdate).toHaveBeenCalled();
   });
 });

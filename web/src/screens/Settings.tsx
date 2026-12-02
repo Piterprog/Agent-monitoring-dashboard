@@ -353,12 +353,13 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
   return (<>
     <div className="aboutver"><b>{st ? `Agent Monitor v${st.installed}` : 'Agent Monitor'}</b> <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">Changelog ↗</a></div>
     <label className="fld chk"><input type="checkbox" className="switch" checked={on} onChange={e => void save({ checkUpdates: e.target.checked })} /><span>Check GitHub for new versions</span></label>
-    <p className="sub">Off by default. When on: one request a day to api.github.com for the latest release — nothing about you or your sessions is sent.</p>
+    <p className="sub">Off by default. When on: a request to api.github.com for the latest release every 6 hours (at most once an hour while the dashboard is open) — nothing about you or your sessions is sent.</p>
     <div className="aboutact">
       <button className="btn" disabled={!on || busy || !update} onClick={() => void checkNow()}>{busy ? 'Checking…' : 'Check now'}</button>
       {on && st?.checkedAt != null && <span className="sub">{st.error ? `Last check failed (${st.error}) · ${agoShort(Date.now() - st.checkedAt)}` : `Last checked ${agoShort(Date.now() - st.checkedAt)}`}</span>}
     </div>
-    {on && st?.available && st.latest && <p className="sub upd-avail">Agent Monitor v{st.latest.version} is available — use the Update button at the top.</p>}
+    {on && st?.available && st.latest && <div className="upd-avail-row"><p className="sub upd-avail">Agent Monitor v{st.latest.version} is available.</p>
+      {update?.open && <button className="btn primary" onClick={update.open}>Update to v{st.latest.version}</button>}</div>}
     {on && st?.checkedAt != null && !st.error && !st.available && <p className="sub upd-ok">✓ You're on the latest version.</p>}
   </>);
 }

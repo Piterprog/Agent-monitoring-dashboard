@@ -41,7 +41,7 @@ After a change to `shared/src/types.ts`, run `npm -w shared run build` before ty
 - **Redact secrets before storing** (`server/src/ingest/redact.ts`). Readable resource names, such as `gke_acme-prod_us-east1_…`, are kept.
 - **Never read or store** email, org ids, tokens, env or headers from Claude files. `jobs.ts` whitelists fields and never reads `providerEnv` or `output`. `~/.claude.json` is read through a sanitized extract.
 - **The chat never offers `bypassPermissions`.** Bridge modes are `ask→manual`, `edits→acceptEdits`, `auto`, `plan`. Approvals go through `--permission-prompt-tool stdio` (control_request `can_use_tool`), shown as Allow / Deny in the UI.
-- **No outbound requests, except one the user opts into.** The only request that leaves the machine is the update check (`server/src/update/updateCheck.ts`): `settings.checkUpdates`, off by default, one GET a day to GitHub's `releases/latest`, generic User-Agent, no user data. Do not add others.
+- **No outbound requests, except one the user opts into.** The only request that leaves the machine is the update check (`server/src/update/updateCheck.ts`): `settings.checkUpdates`, off by default, one GET to GitHub's `releases/latest` every 6 hours (an open page may ask again when the last answer is over an hour old), generic User-Agent, no user data. Do not add others.
 - **The browser can never reach the bridge.** It refuses any request with an Origin header and requires a bearer token; the server proxies.
 - Never approve OS or browser permission prompts for the user. `install.sh` must show the diff and ask; `--yes` is for scripts and tests only.
 
