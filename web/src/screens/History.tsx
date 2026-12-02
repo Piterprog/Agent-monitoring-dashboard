@@ -49,8 +49,9 @@ const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'bas
 const cmp = (a: number | string, b: number | string) => typeof a === 'string' ? collator.compare(a, b as string) : a - (b as number);
 
 /** One table row. Memoized: a live snapshot (several a second while agents work) re-renders only the rows whose status changed. */
-const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contName, contTitle, onOpen, onToggle, showCost = true }: {
+const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contName, contTitle, onOpen, onToggle, showCost = true, showSource = true }: {
   /** the $ column (hidden on a plan unless Settings → Show API-equivalent cost) */ showCost?: boolean;
+  /** the Source column (only when the list mixes sources) */ showSource?: boolean;
   s: SessionSummary; stKey?: SessionState['key']; stLabel?: string; picked: boolean; last: string; forkName?: string; contName?: string; contTitle?: string;
   onOpen: (id: string) => void; onToggle: (id: string) => void;
 }) {
@@ -65,7 +66,7 @@ const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contN
       <td className="sname" title={s.name}><bdi>{s.name}</bdi>{br.length > 0 && <> <button type="button" className="forkbadge brchip hbrchip" aria-expanded={showBranches} title={branchesTitle(br, showCost)}
         onClick={e => { e.stopPropagation(); setShowBranches(v => !v); }} onKeyDown={e => e.stopPropagation()}>⑂ {br.length}</button></>}{forkName !== undefined && <> <ForkBadge of={forkName} /></>}{contName !== undefined && <> <span className="forkbadge" title={contTitle}>↪ continues {contName}</span></>}
         {showBranches && <div className="hbranches mono" title="">{br.map(b => <div key={b.id}>⑂ {branchLine(b, showCost)}</div>)}</div>}</td>
-      <td title={folderOf(s)}><bdi>{project(s)}</bdi></td><td className="mono"><bdi>{s.branch || '—'}</bdi></td><td><span className="src">{s.source}</span></td>
+      <td title={folderOf(s)}><bdi>{project(s)}</bdi></td><td className="mono"><bdi>{s.branch || '—'}</bdi></td>{showSource && <td><span className="src">{s.source}</span></td>}
       <td className="tnum">{dur(s)}</td><td className="num">{s.agents}</td><td className="num" title={tokTitle(s)}>{ktok(s.tokens)}</td>{showCost && <td className="num" title={`${usd(periodCost(s))} in this period · ${usd(s.costUsd)} over the whole session`}>{usd(periodCost(s))}</td>}
     </tr>);
 });
@@ -118,6 +119,8 @@ export function History({ api, retentionDays, onOpen, live = [] }: { api: Pick<A
     const k = SORTS[sort.key];
     return f.sort((a, b) => cmp(k(a), k(b)) * sort.dir || b.lastEventAt - a.lastEventAt);
   }, [rows, proj, status, q, hideTiny, live, gone, sort]);
+  // every listed session from the same source (usually the CLI): the column would repeat one word on every row
+  const showSource = new Set(list.map(s => s.source)).size > 1;
   // how many would show without the "hide sessions under 1 min" switch (so an empty result can explain itself)
   const tinyHidden = useMemo(() => !hideTiny ? 0 : (rows ?? []).filter(s => matches(s) && tiny(s)).length, [rows, hideTiny, proj, q, gone, status, live]);
   // one entry per folder; two folders with the same name say which parent they are in
@@ -201,11 +204,11 @@ export function History({ api, retentionDays, onOpen, live = [] }: { api: Pick<A
             : <><h3>No sessions {period}</h3>{range < Math.max(1, ...ranges) ? 'Try a longer range.' : 'Sessions show up here once Claude Code has run.'}</>}
       </div></div> : (
         <div className="card" style={{ padding: 0, overflow: 'auto' }}>
-          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th>Branch</th><th>Source</th>{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
+          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th>Branch</th>{showSource && <th>Source</th>}{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
             <tbody>{list.map(s => {
               const st = stateOf(s), c = s.continuesFrom;
               return <Row key={s.id} s={s} stKey={st?.key} stLabel={st?.label} picked={sel.has(s.id)} last={lastActive(s.lastEventAt, now)} forkName={s.forkOf ? nameOf(s.forkOf) : undefined}
-                contName={c ? nameOf(c) : undefined} contTitle={c ? `Same conversation, continued under a new id (it continues ${linked.get(c) === null ? `session ${c}, no longer in the dashboard` : nameOf(c)})` : undefined} onOpen={onOpen} onToggle={toggleSel} showCost={showCost} />;
+                contName={c ? nameOf(c) : undefined} contTitle={c ? `Same conversation, continued under a new id (it continues ${linked.get(c) === null ? `session ${c}, no longer in the dashboard` : nameOf(c)})` : undefined} onOpen={onOpen} onToggle={toggleSel} showCost={showCost} showSource={showSource} />;
             })}</tbody></table>
         </div>)}
       {!rows && <div className="sub" style={{ padding: 20 }}>Loading…</div>}

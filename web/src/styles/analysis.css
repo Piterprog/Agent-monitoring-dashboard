@@ -36,12 +36,13 @@
 
 /* marks */
 .uchart .grid{stroke:var(--line2);stroke-width:1;shape-rendering:crispEdges}
-.uchart .even{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:4 4;fill:none}
+.uchart .even,.plegend .even{stroke:var(--dim);stroke-width:1.5;stroke-dasharray:4 4;fill:none}
+.plegend{display:flex;gap:14px;margin:2px 0 0;font-size:var(--fs-2xs)}.plegend span{display:inline-flex;align-items:center;gap:6px}
 .uchart .nowline{stroke:var(--line);stroke-width:1}
 .uchart .pline{stroke:var(--a-line);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .uchart .pline.thin,svg .pline.thin{stroke-width:1.5}
 .uchart .wash{fill:var(--a-line);opacity:.1}
-.uchart .ftail{stroke:var(--a-line);stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
+.uchart .ftail,.plegend .ftail{stroke:var(--a-line);stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
 .uchart .pend,.uchart .pdot{fill:var(--a-line);stroke:var(--panel);stroke-width:2}
 .uchart .phit{fill:transparent;stroke:none}
 .uchart [data-mark]{outline:none;cursor:default}
@@ -129,8 +130,8 @@
 .abar .atag{margin-left:6px;font-size:var(--fs-2xs);color:var(--mut)}
 .burnnote{margin:0 0 6px}
 /* 7. outcomes */
-:root,[data-theme=light]{--o-pr:#2C7A39;--o-commit:#4EBA65;--o-edited:#D77757;--o-explored:#5769F7;--o-abandoned:#A7AEBA}
-[data-theme=dim]{--o-pr:#4EBA65;--o-commit:#8FD49E;--o-edited:#D77757;--o-explored:#8593FF;--o-abandoned:#566070}
+:root,[data-theme=light]{--o-pr:#2C7A39;--o-commit:#4EBA65;--o-edited:#8C95A6;--o-explored:#5769F7;--o-abandoned:#A7AEBA}
+[data-theme=dim]{--o-pr:#4EBA65;--o-commit:#8FD49E;--o-edited:#7D8799;--o-explored:#8593FF;--o-abandoned:#566070}
 .obar{display:flex;gap:2px;height:14px;border-radius:7px;overflow:hidden;margin:10px 0 12px}
 .oseg{min-width:6px;outline:none}.oseg:hover,.oseg:focus-visible{filter:brightness(1.15)}
 .o-pr{background:var(--o-pr)}.o-commit{background:var(--o-commit)}.o-edited{background:var(--o-edited)}.o-explored{background:var(--o-explored)}.o-abandoned{background:var(--o-abandoned)}

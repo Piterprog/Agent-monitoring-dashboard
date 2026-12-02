@@ -122,7 +122,8 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   const cols = Math.max(1, Math.floor((width - PAD_X) / (RW + COL_GAP)));
 
   /** 4+ parallel sub-agents that have none of their own are drawn as small tiles, each with its own cord */
-  const tiles = (t: TreeItem) => t.children.length + (t.doneCount ?? 0) >= TILE_MIN && t.children.every(c => c.kind === 'agent' && !c.children.length && !c.hidden);
+  // every sub-agent is a tile (one look at every level); a "show finished" summary row keeps its own card
+  const tiles = (t: TreeItem) => t.children.length + (t.doneCount ?? 0) >= TILE_MIN && t.children.every(c => c.kind === 'agent');
   /** how wide a session's block is: its card, then each level of sub-agents (tiles are narrower) */
   const treeW = (t: TreeItem, root = true, tile = false): number => {
     const w = root ? RW : tile ? TW : NW;
@@ -136,7 +137,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
     y += 32; // room for the skill/MCP chips and the done badge above the node
     const place = (t: TreeItem, x: number, parent: GNode | null, tile = false): GNode => {
       const root = parent === null;
-      const w = root ? RW : tile ? TW : NW, h = root ? cardH : tile ? TH : NH, gy = tile ? TGY : GY;
+      const w = root ? RW : tile ? TW : NW, h = root ? rootH(s) : tile ? TH : NH, gy = tile ? TGY : GY;
       const node: GNode = t.kind === 'summary'
         ? { id: `${s.id}/${t.parentId}:done`, kind: 'summary', sessionId: s.id, root: false, count: t.count, expanded: t.expanded, parentKey: `${s.id}/${t.parentId}`, x, y: 0, w, h }
         : { id: `${s.id}/${t.agent!.id}`, kind: 'agent', sessionId: s.id, agent: t.agent, root, x, y: 0, w, h, ...(tile ? { compact: true } : {}), ...(t.doneCount ? { doneCount: t.doneCount } : {}), ...(t.hidden ? { collapsedCount: t.hidden } : {}) };
@@ -147,7 +148,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
         const ys = y, mark = nodes.length;
         const small = tiles(t);
         // a narrow window: the sub-agents go under the card (indented) instead of off the right edge
-        const stack = root && x + treeW(t) > width - 20;
+        const stack = root && stackAll;
         if (stack) y = ys + h + GY;
         const kids = t.children.map(c => place(c, stack ? x + STACK_IN : x + w + GX, node, small));
         if (small) y += GY - TGY; // the block ends with the normal gap
@@ -179,9 +180,11 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   const placeGrid = (list: { s: LiveSession; tree: TreeItem }[]) => {
     for (let i = 0; i < list.length; i += cols) {
       const row = list.slice(i, i + cols);
+      // cards side by side share the row's height (their stats line up); each row is as tall as its tallest card
+      const h = Math.max(RH, ...row.map(({ s }) => rootH(s)));
       let rowH = 0;
       row.forEach(({ s, tree }, c) => {
-        const x = PAD_X + c * (RW + COL_GAP), h = cardH;
+        const x = PAD_X + c * (RW + COL_GAP);
         labels.push({ sessionId: s.id, x, y, text: s.cwd });
         nodes.push({ id: `${s.id}/${tree.agent!.id}`, kind: 'agent', sessionId: s.id, agent: tree.agent, root: true, x, y: y + 32, w: RW, h, visibleChildren: 0, ...(tree.doneCount ? { doneCount: tree.doneCount } : {}), ...(tree.hidden ? { collapsedCount: tree.hidden } : {}) });
         rowH = Math.max(rowH, 32 + h);
@@ -190,9 +193,10 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
     }
   };
 
-  // one height for every session card on the graph (with sub-agents or not, any row or group): the tallest content
-  // decides; stats stay pinned to the bottom
-  const cardH = Math.max(RH, ...sessions.map(rootH));
+  // a session card is as tall as its own content (a grid row matches its tallest card); stats stay pinned to the bottom
+  // one direction for the whole view: if any session's sub-agents do not fit beside its card, every session stacks them
+  // under its card (one beside, one under on the same screen read as a glitch)
+  const stackAll = sessions.some(s => { const t = buildTree(s, collapsed, showDone, now); return !!t && t.children.length > 0 && PAD_X + treeW(t) > width - 20; });
   for (const { sessions: list, ...b } of sections(sessions, now)) {
     const items = list.map(s => ({ s, tree: buildTree(s, collapsed, showDone, now) })).filter((x): x is { s: LiveSession; tree: TreeItem } => !!x.tree);
     if (!items.length) continue;

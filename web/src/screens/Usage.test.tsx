@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, cleanup } from '@testing-library/react';
 import { Usage } from './Usage';
 import { fillDays } from './Usage';
 import { planDisplay } from '../plan';
@@ -401,6 +401,28 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     expect(screen.getAllByText(/share of usage/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Show API-equivalent cost/)).toBeInTheDocument();
     expect(screen.queryByText(/\$ = API-equivalent/)).toBeNull();
+  });
+  it('on a plan the last tile is the week\'s limit — the number that matters — not the cache-read share', async () => {
+    const { container } = show();
+    await screen.findByText('Current week (Sonnet only)');
+    const tile = [...container.querySelectorAll('.ktiles > div')].pop()!;
+    expect(tile.querySelector('h4')!.textContent).toBe('Weekly limit');
+    expect(tile.querySelector('.big')!.textContent).toBe('20% used');
+    // without limit readings it stays the cache-read share
+    cleanup();
+    const { container: c2 } = show(undefined, null);
+    await waitFor(() => expect(c2.querySelector('.ktiles')).not.toBeNull());
+    expect([...c2.querySelectorAll('.ktiles > div')].pop()!.querySelector('h4')!.textContent).toBe('Cache reads');
+  });
+  it('the day chart says what its % is: each day\'s share of the whole period', async () => {
+    show();
+    await screen.findByText('Current week (Sonnet only)');
+    expect(screen.getByRole('heading', { name: /^Usage by day/ }).textContent).toBe("Usage by day each day's share of the period's usage");
+  });
+  it('the plan note under the title is one short sentence, not a paragraph', async () => {
+    const { container } = show();
+    await screen.findByText('Current session');
+    expect(container.querySelector('.usage-note')!.textContent!.length).toBeLessThan(170);
   });
 
   it('an unknown account hides $ too; an API key always shows its real spend', async () => {

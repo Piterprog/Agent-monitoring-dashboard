@@ -1,7 +1,7 @@
 import { CopyButton } from '../components/CopyButton';
 import { useInstallCmd } from '../installCmd';
 import { dismiss, isDismissed, warningText } from '../limitAlerts';
-import { LimitsBar, limitRows, limitsAge } from '../components/LimitsBar';
+import { LimitsBar, limitRows, limitsAge, pctShown, resetLabel } from '../components/LimitsBar';
 import { planDisplay, valueLine, type PlanDisplay } from '../plan';
 import { modelLabel, shortPath } from '../format';
 import { prettyMcp } from '../components/ToolChips';
@@ -68,8 +68,10 @@ const COL = { output: 'var(--c-out)', cacheWrite: 'var(--c-cw)', cacheRead: 'var
 
 /** A bar row: label, value, an optional tag (shown after the label) and an optional tooltip. */
 type Row = [string, number, string?, string?];
-function HBars({ rows, fmt, colors, stacked }: { rows: Row[]; fmt: (v: number) => string; colors?: Record<string, string>; stacked?: boolean }) {
-  const mx = Math.max(1e-9, ...rows.map(r => r[1]));
+/** `full`: the value a full bar stands for (100 for a % share, the period total for $) — a share is drawn against the whole;
+ *  without it (counts) the largest row fills the bar. */
+export function HBars({ rows, fmt, colors, stacked, full }: { rows: Row[]; fmt: (v: number) => string; colors?: Record<string, string>; stacked?: boolean; full?: number }) {
+  const mx = full && full > 0 ? full : Math.max(1e-9, ...rows.map(r => r[1]));
   // stacked: the full name on its own line, the bar and the value under it (long session names are never cut)
   return <>{rows.map(([t, v, tag, tip]) => <div key={t + (tag ?? '')} className={`hb ${stacked ? 'stacked' : ''}`}><span className="t" title={tip ?? (tag ? `${t} · started ${tag}` : t)}><span className="tn">{t}</span>{tag && <span className="tag mono">{tag}</span>}</span><div className="b"><div style={{ width: `${(v / mx) * 100}%`, ...(colors?.[t] ? { background: colors[t] } : {}) }} /></div><span className="v mono">{fmt(v)}</span></div>)}</>;
 }
@@ -200,8 +202,8 @@ function ByModel({ days, span, showCost }: { days: UsageReport['byDay']; span: n
       const t = rows.reduce((a, m) => a + m.costUsd, 0) || 1;
       const label = (m: ModelRow) => `${m.name} · ${m.requests.toLocaleString()} req`;
       return showCost
-        ? <HBars rows={rows.map(m => [label(m), m.costUsd] as Row)} fmt={usd} />
-        : <HBars rows={rows.map(m => [label(m), (m.costUsd / t) * 100] as Row)} fmt={v => sharePct(v, 100)} />;
+        ? <HBars rows={rows.map(m => [label(m), m.costUsd] as Row)} fmt={usd} full={t} />
+        : <HBars rows={rows.map(m => [label(m), (m.costUsd / t) * 100] as Row)} fmt={v => sharePct(v, 100)} full={100} />;
     })() : <div className="sub">No usage in this window.</div>}
   </div>;
 }
@@ -265,13 +267,13 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
   const periodTotal = r.totals.d30.costUsd;
   const shareRows = (rows: Row[]): Row[] => { const t = periodTotal > 0 ? periodTotal : rows.reduce((a, x) => a + x[1], 0) || 1; return rows.map(([a, v, tag, tip]) => [a, (v / t) * 100, tag, tip] as Row); };
   const pct1 = (v: number) => (v > 0 && v < 1 ? '<1%' : `${Math.round(v)}%`);
-  const money = (rows: Row[]) => (showCost ? { rows, fmt: usd } : { rows: shareRows(rows), fmt: pct1 });
+  const money = (rows: Row[]) => (showCost ? { rows, fmt: usd, full: periodTotal > 0 ? periodTotal : undefined } : { rows: shareRows(rows), fmt: pct1, full: 100 });
   const exportCsv = () => download('agents-view-usage.csv', 'day,input,output,cache_write,cache_read,cost_usd\n' + r.byDay.map(d => [d.day, d.input, d.output, d.cacheWrite, d.cacheRead, d.costUsd.toFixed(4)].map(csvCell).join(',')).join('\n'), 'text/csv');
   return (
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Usage</h2><div className="psub">{span === 1 ? 'today' : `last ${span} days`}{span < 30 ? ` (history is kept ${span === 1 ? '1 day' : `${span} days`} — change in ⚙ Settings)` : ''}{showCost ? <> · $ = {label}, priced per model from Claude Code's own price table (incl. 1-hour cache writes)</> : <> · % = share of usage: each part of the work weighted by API prices</>}</div>
           <div className="psub usage-note">{!showCost
-            ? <>You pay for your plan, not per token: what you use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown under Plan & limits.' : <>{onSettings ? <button className="linkbtn" onClick={onSettings}>enable limits</button> : 'enable limits in Settings'} to see them here.</>} The lists below show each part's share of usage. Dollars at API prices are hidden: turn on <i>Show API-equivalent cost</i> in ⚙ Settings to see them.</>
+            ? <>What you use is your plan's limits{limits?.fiveHour || limits?.sevenDay ? '' : <> ({onSettings ? <button className="linkbtn" onClick={onSettings}>enable them</button> : 'enable them in Settings'})</>}; lists show shares of usage; for dollars at API prices, turn on <i>Show API-equivalent cost</i> in ⚙ Settings.</>
             : perToken
             ? <>With an API key these dollars are charged. The exact bill is in the Anthropic Console (Usage / Cost); Claude Code's <code>/cost</code> runs about 5–15% higher than here, because background calls (titles, summaries, auto-mode checks) are not written to transcripts.</>
             : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown under Plan & limits.' : <>{onSettings ? <button className="linkbtn" onClick={onSettings}>enable limits</button> : 'enable limits in Settings'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
@@ -281,7 +283,8 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
           {tiles.map(([h, t]) => <div key={h}><h4>{h}</h4>{showCost
             ? <><div className="big mono">{usd(t.costUsd)}</div><div className="sub tokline" title="New tokens: input + output + cache writes. Cache reads are the conversation re-read on every turn — usually most of the cost."><span className="qn">{ktok(t.tokens)}</span> new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>
             : <><div className="big mono" title="New tokens: input + output + cache writes">{ktok(t.tokens)}</div><div className="sub tokline" title="Cache reads are the conversation re-read on every turn — usually most of the usage.">new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>}</div>)}
-          {!showCost ? <div title="Cache reads: the conversation re-read on every turn. Cheap per token, but most of the volume."><h4>Cache reads</h4><div className="big mono">{((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}%</div><div className="sub">of all tokens ({span === 1 ? 'today' : `${span} days`})</div></div>
+          {!showCost && limits?.sevenDay ? <div title="Your plan's weekly limit, from Claude Code — Plan & limits below has every limit and the forecast"><h4>Weekly limit</h4><div className="big mono">{pctShown(limits.sevenDay.usedPct)}% used</div><div className="sub">{resetLabel(limits.sevenDay.resetsAt, true)}</div></div>
+          : !showCost ? <div title="Cache reads: the conversation re-read on every turn. Cheap per token, but most of the volume."><h4>Cache reads</h4><div className="big mono">{((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}%</div><div className="sub">of all tokens ({span === 1 ? 'today' : `${span} days`})</div></div>
           : <div title={`What the cache reads would have cost as fresh input at API prices, minus the extra paid to write the cache.${perToken ? ' With an API key this is money you did not pay.' : ' Not money you saved on a plan.'}`}><h4>Caching avoided</h4>{r.cacheSavedUsd > 0
             ? <><div className="big mono" style={{ color: 'var(--ok)' }}>{usd(r.cacheSavedUsd)}</div><div className="sub">at API prices · {((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}% of all tokens were cache reads</div></>
             : <><div className="big mono">{r.cacheSavedUsd < 0 ? `−${usd(-r.cacheSavedUsd)}` : usd(0)}</div><div className="sub">caching cost more than it saved at API prices</div></>}</div>}
@@ -308,12 +311,12 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
           {withPlanner && <LimitPlanner limits={limits!} windowTop={r.windowTop} windowCost={r.windowCost} onOpenSession={onOpenSession} showCost={showCost} />}
           </div>
         </div>
-        <div className="card" style={{ gridColumn: 'span 12' }}><Stacked days={r.byDay} span={span} share={!showCost} title={showCost ? <h4>Cost by day</h4> : <h4>Usage by day <small>share of usage</small></h4>} /></div>
+        <div className="card" style={{ gridColumn: 'span 12' }}><Stacked days={r.byDay} span={span} share={!showCost} title={showCost ? <h4>Cost by day</h4> : <h4>Usage by day <small>each day's share of the period's usage</small></h4>} /></div>
         {r.byTask && <div className="card" style={{ gridColumn: 'span 12' }}><h4>By task <small>{showCost ? '$' : 'share of usage'} by ticket id in the session name or branch, else the git branch, else the project folder</small></h4><TaskCost byTask={r.byTask} span={span} onOpenSession={onOpenSession} showCost={showCost} /></div>}
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Who spends <small>share of usage by agent type</small></h4>
-          <HBars rows={(() => { const t = r.byAgentType.reduce((a, x) => a + x[1], 0) || 1; return r.byAgentType.map(([k, v]) => agentTypeRow([k, (v / t) * 100])); })()} fmt={v => v.toFixed(1) + '%'} />
+          <HBars rows={(() => { const t = r.byAgentType.reduce((a, x) => a + x[1], 0) || 1; return r.byAgentType.map(([k, v]) => agentTypeRow([k, (v / t) * 100])); })()} fmt={v => v.toFixed(1) + '%'} full={100} />
           {r.byDay.some(d => d.byModel)
             ? <ByModel key={span} days={r.byDay} span={span} showCost={showCost} />
             : <><h4 style={{ marginTop: 16 }}>By model{showCost ? null : <> <small>share of usage</small></>}</h4><HBars {...money(r.byModel.map(m => [`${modelLabel(m.model).name} · ${m.requests.toLocaleString()} req`, m.costUsd] as Row))} /></>}</div>

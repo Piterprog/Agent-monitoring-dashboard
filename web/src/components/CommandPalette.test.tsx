@@ -96,6 +96,16 @@ describe('searchPalette', () => {
   });
 });
 
+describe('palette times read like the cards', () => {
+  it('a state shows how long it has lasted ("Working · 8m"), not an ambiguous "8m ago"', () => {
+    const s = sess({ id: 'x', status: 'running', statusSince: NOW - 8 * 60_000, agents: [agent({ id: 'main', status: 'running' }), agent({ id: 'k', description: 'Probe', status: 'running', startedAt: NOW - 3 * 60_000, last: { tool: 'Bash', target: 'x', ts: NOW - 5_000 } })] });
+    const ix = buildIndex({ sessions: [s], history: [], theme: 'light', now: NOW });
+    expect(ix.find(i => i.id === 's:x')!.meta).toMatch(/^Working · 8m$/);
+    // a running sub-agent: for how long it has run (the list is newest first, so the times read in order)
+    expect(ix.find(i => i.id === 'a:x/k')!.meta).toBe('Working · 3m');
+  });
+});
+
 describe('CommandPalette', () => {
   it('is an aria-modal dialog with a combobox controlling a listbox of grouped options', async () => {
     setup();
@@ -124,7 +134,7 @@ describe('CommandPalette', () => {
     const opt = activeOption();
     expect(opt.querySelector('.sd.running')).not.toBeNull();
     expect(opt.textContent).toMatch(/Working/);
-    expect(opt.textContent).toMatch(/ago|just now/);
+    expect(opt.textContent).toMatch(/Working · \d+[smh]/);
   });
 
   it('↑ / ↓ move the highlight (wrapping), Enter opens the highlighted session', () => {
