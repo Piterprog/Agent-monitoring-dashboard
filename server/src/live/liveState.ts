@@ -360,18 +360,31 @@ export class LiveState {
     return s.status;
   }
 
-  private agentStatus(s: SessState, a: AgentState, now: number): AgentStatus {
+  private agentStatus(s: SessState, a: AgentState, now: number, seen: Set<string> = new Set()): AgentStatus {
     const ss = this.effective(s, now);
     if (a.id === MAIN) return ss;
     if (a.finished || a.endedAt) {
       // finished, but writing again (woken by its own background shell / monitor): running while it stays active, as Claude Code shows it
       const woke = a.endedAt !== undefined && a.lastEventAt > a.endedAt + 2000;
-      return woke && now - a.lastEventAt < this.staleAfterMs && ss !== 'ended' ? 'running' : 'done';
+      if (woke && now - a.lastEventAt < this.staleAfterMs && ss !== 'ended') return 'running';
+      // its turn ended, but a sub-agent it launched still runs and will wake it with its result: still at work
+      return ss !== 'ended' && this.hasOpenChild(s, a.id, now, seen.add(a.id)) ? 'running' : 'done';
     }
     if (ss === 'stale' || ss === 'ended') return ss;
     // a session waiting for your answer holds its quiet sub-agents (one of them is usually the one asking): not "no response"
     if (now - a.lastEventAt > this.staleAfterMs) return ss === 'waiting' ? 'waiting' : 'stale';
     return 'running';
+  }
+
+  /** A sub-agent of `id` (at any depth) that is still running or waiting. */
+  private hasOpenChild(s: SessState, id: string, now: number, seen: Set<string>): boolean {
+    for (const c of s.agents.values()) {
+      if (c.parentId !== id || seen.has(c.id)) continue;
+      seen.add(c.id);
+      const cs = this.agentStatus(s, c, now, seen);
+      if (cs === 'running' || cs === 'waiting') return true;
+    }
+    return false;
   }
 
   /** When the shown status began. */
