@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { AvEvent } from '@av/shared';
 import { AgentJournal, buildJournal, journalToMarkdown } from './AgentJournal';
 
@@ -157,21 +157,61 @@ describe('AgentJournal chat view', () => {
     expect(container.querySelector('.jfiles')).not.toBeNull();
   });
 
-  it('the chat scrolls inside itself to the newest message; the panel itself never jumps', () => {
-    const into = vi.fn();
-    Element.prototype.scrollIntoView = into;
-    const set = vi.fn();
-    const orig = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
-    Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get: () => 0, set });
-    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get: () => 640 });
-    try {
-      render(<AgentJournal events={talk} />);
-      expect(set).toHaveBeenCalledWith(640);
+  // one scroll: the chat has none of its own (a scroll inside the panel's scroll caught the wheel); "Newest" jumps the panel down
+  describe('one scroll, with a jump to the newest message', () => {
+    type IOCb = (e: { isIntersecting: boolean }[]) => void;
+    let seen: IOCb | null = null;
+    const io = () => { (globalThis as unknown as { IntersectionObserver: unknown }).IntersectionObserver = class { constructor(cb: IOCb) { seen = cb; } observe() {} disconnect() {} }; };
+    const inPanel = (events: AvEvent[]) => <div className="dscroll"><AgentJournal events={events} /></div>;
+    const panel = (c: HTMLElement) => c.querySelector('.dscroll') as HTMLElement;
+    const rect = (bottom: number) => ({ bottom, top: bottom - 10, left: 0, right: 0, width: 0, height: 10, x: 0, y: 0, toJSON() {} }) as DOMRect;
+
+    it('opening it scrolls nothing: the panel stays at its top, no scrollIntoView', () => {
+      const into = vi.fn(); Element.prototype.scrollIntoView = into;
+      const { container } = render(inPanel(talk));
+      expect(panel(container).scrollTop).toBe(0);
       expect(into).not.toHaveBeenCalled();
-    } finally {
-      Object.defineProperty(Element.prototype, 'scrollTop', orig);
-      delete (Element.prototype as { scrollHeight?: number }).scrollHeight;
-    }
+      expect(container.querySelector('.chatlog')!.getAttribute('tabindex')).toBeNull();
+    });
+
+    it('"Newest" scrolls the panel to the end of the chat, and hides while the end is in view', () => {
+      io();
+      const { container } = render(inPanel(talk));
+      const p = panel(container);
+      p.getBoundingClientRect = () => rect(800);
+      (container.querySelector('.cend') as HTMLElement).getBoundingClientRect = () => rect(2000);
+      fireEvent.click(screen.getByRole('button', { name: /newest message/i }));
+      expect(p.scrollTop).toBe(1216);
+      act(() => seen!([{ isIntersecting: true }]));
+      expect(screen.queryByRole('button', { name: /newest message/i })).toBeNull();
+      act(() => seen!([{ isIntersecting: false }]));
+      expect(screen.getByRole('button', { name: /newest message/i })).toBeInTheDocument();
+    });
+
+    it('reading at the end, a new message keeps you at the end; reading higher up, it does not move you', () => {
+      io();
+      const { container, rerender } = render(inPanel(talk));
+      const p = panel(container);
+      p.getBoundingClientRect = () => rect(800);
+      const end = () => container.querySelector('.cend') as HTMLElement;
+      end().getBoundingClientRect = () => rect(900);
+      act(() => seen!([{ isIntersecting: true }]));
+      rerender(inPanel([...talk, { ...m, id: 'n3', ts: 5000, kind: 'narration', snippet: 'And one more.' }]));
+      expect(p.scrollTop).toBe(116);
+      p.scrollTop = 0;
+      act(() => seen!([{ isIntersecting: false }]));
+      rerender(inPanel([...talk, { ...m, id: 'n3', ts: 5000, kind: 'narration', snippet: 'And one more.' }, { ...m, id: 'n4', ts: 6000, kind: 'narration', snippet: 'Last.' }]));
+      expect(p.scrollTop).toBe(0);
+    });
+  });
+
+  it('events that load after the panel opens (Sessions, History) still open it on Chat, unless you picked a tab', () => {
+    const { rerender } = render(<AgentJournal events={[]} />);
+    rerender(<AgentJournal events={talk} />);
+    expect(screen.getByRole('radio', { name: /Chat/ })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(screen.getByRole('radio', { name: /Errors/ }));
+    rerender(<AgentJournal events={[...talk, { ...m, id: 'p9', ts: 9000, kind: 'prompt', target: 'more' }]} />);
+    expect(screen.getByRole('radio', { name: /Errors/ })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('a sub-agent without prompts keeps opening on All, with no Chat tab', () => {

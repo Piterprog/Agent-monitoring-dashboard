@@ -5,10 +5,13 @@ import path from 'node:path';
 const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 describe('journal chat', () => {
-  it('its own scroll area, lined up with the journal bar; the focus ring only for the keyboard', () => {
-    expect(css).toMatch(/\.chatlog\{[^}]*padding:12px 18px 16px[^}]*max-height:[^;}]+;[^}]*overflow-y:auto/);
-    expect(css).toMatch(/\.chatlog:focus\{outline:none\}/);
-    expect(css).toMatch(/\.chatlog:focus-visible\{[^}]*box-shadow:inset/);
+  it('no scroll of its own (the panel scrolls; a scroll inside a scroll caught the wheel), lined up with the journal bar', () => {
+    const rule = css.match(/\.chatlog\{[^}]*\}/)![0];
+    expect(rule).toMatch(/padding:12px 18px 16px/);
+    expect(rule).not.toMatch(/max-height|overflow/);
+  });
+  it('"Newest" floats at the bottom of the panel while the chat is in view', () => {
+    expect(css).toMatch(/\.cnew\{[^}]*position:sticky[^}]*bottom:/);
   });
   it('a group sits on its side and is never wider than a readable line', () => {
     expect(css).toMatch(/\.cg\.me\{[^}]*align-self:flex-end[^}]*max-width:min\(80%,60ch\)/);
