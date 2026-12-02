@@ -199,7 +199,7 @@ sh helper/bridge.sh stop
   there are no plan limits.
 - Warnings at 80 % and 95 %, and "runs out before the reset" from 50 %, use a trend over the last 30 minutes of the
   current window. Nothing is predicted from old readings.
-- **Who spends** = share of cost.
+- **Shares of usage** (rankings, the day chart, Analysis) are weighted by cost, shown as % on a plan.
 
 ## Troubleshooting / FAQ
 

@@ -6,6 +6,8 @@ import { planDisplay } from '../plan';
 import type { PlanId } from '@av/shared';
 // $ shown (Settings → Show API-equivalent cost) unless a test says otherwise: most tests here are about the $ figures
 const pd = (p: PlanId, price: number | null = null, showCost = true) => planDisplay({ plan: p, planPriceUsd: price, showCost }, null);
+// a limit chip on the plan line ("Session 58%": the name and the bold % are separate nodes)
+const chip = (re: RegExp) => (_: string, el: Element | null) => !!el?.classList.contains('ps-lim') && re.test(el.textContent ?? '');
 const SHOWN = planDisplay({ plan: null, planPriceUsd: null, showCost: true }, null);
 
 const report = { byDay: [{ day: '2026-11-30', input: 0, output: 1, cacheWrite: 0, cacheRead: 9, costUsd: 3, costByType: { input: 0, output: 2, cacheWrite: 1, cacheRead: 0 } }], byProject: [['alpha', 3]], bySession: [{ id: 'S', name: 'One', costUsd: 3 }], byAgentType: [['main', 10]], byModel: [{ model: 'claude-opus-5-5', requests: 1, tokens: 10, costUsd: 3, last: 1 }], topTools: [['Bash', 4]], cacheSavedUsd: 7, totals: { today: { costUsd: 3, tokens: 10 }, d7: { costUsd: 3, tokens: 10 }, d30: { costUsd: 3, tokens: 10 } }, tokenMix: { input: 0, output: 1, cacheWrite: 0, cacheRead: 9 } };
@@ -18,22 +20,11 @@ describe('Usage', () => {
     expect(screen.getByText(/API-equivalent/)).toBeInTheDocument();
     expect(screen.getByText('$7.00')).toBeInTheDocument();
   });
-  it('shows real 5-hour and weekly bars when limits exist', async () => {
-    render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={{ ts: Date.now(), fiveHour: { usedPct: 58, resetsAt: Date.now() + 3_600_000 }, sevenDay: { usedPct: 31, resetsAt: Date.now() + 86_400_000 }, stale: false }} budget={null} onBudget={() => {}} />);
-    expect(await screen.findByText('58% used')).toBeInTheDocument();
-    expect(screen.getByText('31% used')).toBeInTheDocument();
-  });
-  it("labels the bars with Claude Code's own names (as in /usage) and explains the session window", async () => {
-    render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={{ ts: Date.now(), fiveHour: { usedPct: 58, resetsAt: Date.now() + 3_600_000 }, sevenDay: { usedPct: 31, resetsAt: Date.now() + 86_400_000 }, stale: false }} budget={null} onBudget={() => {}} />);
-    expect(await screen.findByText('Current session')).toBeInTheDocument();
-    expect(screen.getByText('Current week (all models)')).toBeInTheDocument();
-    expect(screen.queryByText('5-hour limit')).toBeNull();
-    expect(screen.queryByText('Weekly limit')).toBeNull();
-    // the explanation is an info tooltip on the label (focusable), not a sentence in the card
-    const info = screen.getByRole('img', { name: /5-hour window for your whole account/ });
-    expect(info.getAttribute('title')).toBe("“Current session” is Claude Code's 5-hour window for your whole account (all sessions, claude.ai and Desktop), not one chat.");
-    expect(info.tabIndex).toBe(0);
-    expect(screen.queryByText(/5-hour window for your whole account/)).toBeNull();
+  it('limits are one line, linked to Analysis', async () => {
+    const { container } = render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={{ ts: Date.now(), fiveHour: { usedPct: 58, resetsAt: Date.now() + 3_600_000 }, sevenDay: { usedPct: 31, resetsAt: Date.now() + 86_400_000 }, stale: false }} budget={null} onBudget={() => {}} />);
+    expect(await screen.findByText(chip(/Session 58%/))).toBeInTheDocument();
+    expect(container.querySelector('.plansum')!.textContent).toContain('Week 31%');
+    expect(container.querySelector('.limbar')).toBeNull();
   });
 });
 
@@ -70,35 +61,24 @@ describe('Usage KPI tiles', () => {
   });
 });
 
-describe('Usage layout: KPI strip, then Plan & limits in two columns', () => {
+describe('Usage layout: KPI strip, then one plan line', () => {
   const now = Date.now();
   const lim = { ts: now, stale: false, fiveHour: { usedPct: 20, resetsAt: now + 3_600_000 }, sevenDay: { usedPct: 25, resetsAt: now + 5 * 86_400_000 } };
-  it('row 1 is the KPI tiles across the full width, row 2 is Plan & limits across the full width', async () => {
+  it('row 1 is the KPI tiles across the full width, row 2 is the plan line across the full width', async () => {
     const { container } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={lim} budget={null} onBudget={() => {}} plan={pd('max')} />);
     await waitFor(() => expect(container.querySelector('.ktiles')).not.toBeNull());
     const cards = [...container.querySelectorAll('.ugrid>.card')] as HTMLElement[];
     expect(cards[0].classList.contains('ktiles')).toBe(true);
     expect(cards[0].style.gridColumn).toBe('span 12');
     expect(cards[0].querySelectorAll(':scope>div')).toHaveLength(4);
-    expect(cards[1].querySelector('h4')!.textContent).toMatch(/Plan & limits/);
+    expect(cards[1].classList.contains('plansum')).toBe(true);
     expect(cards[1].style.gridColumn).toBe('span 12');
+    expect(cards[1].textContent).toMatch(/Session 20%.*Week 25%/);
+    expect(cards[1].querySelector('a[href="#/analysis"]')!.textContent).toMatch(/Limits & forecast/);
   });
-  it('limits on a plan: bars and budget on the left, the weekly planner on the right', async () => {
-    const { container } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={lim} budget={null} onBudget={() => {}} plan={pd('max')} />);
-    await screen.findByText('Current week (all models)');
-    const grid = container.querySelector('.plangrid.two') as HTMLElement;
-    expect(grid).not.toBeNull();
-    const [main, side] = [...grid.children] as HTMLElement[];
-    expect(main.classList.contains('pl-main')).toBe(true);
-    expect(main.querySelectorAll('.limbar')).toHaveLength(2);
-    expect(main.querySelector('.lim')).not.toBeNull(); // the daily budget row stays at the bottom of the left column
-    expect(main.lastElementChild!.classList.contains('lim')).toBe(true);
-    expect(side.classList.contains('lplan')).toBe(true);
-  });
-  it('no limits (or an API key): one column, no empty right half', async () => {
+  it('the daily budget stays on the plan line when $ is shown', async () => {
     const { container } = render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={null} budget={null} onBudget={() => {}} />);
-    await waitFor(() => expect(container.querySelector('.plangrid')).not.toBeNull());
-    expect(container.querySelector('.plangrid.two')).toBeNull();
+    await waitFor(() => expect(container.querySelector('.plansum .lim')).not.toBeNull());
   });
 });
 
@@ -128,42 +108,29 @@ describe('Usage explains its dollars', () => {
   });
 });
 
-describe('Usage plan & limits card', () => {
-  it('no limits: the install command with a Copy button', async () => {
-    render(<Usage load={vi.fn().mockResolvedValue(report)} limits={null} budget={null} onBudget={() => {}} plan={pd('ultra')} />);
-    expect(await screen.findByText('sh helper/install.sh')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Copy install command/ })).toBeInTheDocument();
-    expect(screen.getByText(/Ultra · \$200 \/ month/)).toBeInTheDocument();
-  });
-  it('stale limits say how old they are and how to refresh', async () => {
-    const l = { ts: Date.now() - 20 * 60_000, stale: true, fiveHour: { usedPct: 30, resetsAt: Date.now() + 3_600_000 } };
-    render(<Usage load={vi.fn().mockResolvedValue(report)} limits={l} budget={null} onBudget={() => {}} plan={pd('ultra')} />);
-    expect(await screen.findByText(/updated 20m ago — open a Claude Code session to refresh/)).toBeInTheDocument();
-  });
-});
-
-describe('Usage limit warnings', () => {
-  it('a warning leads with an icon and its close button is a styled icon button; "Change plan" opens Settings', async () => {
-    const l = { ts: Date.now(), stale: false, fiveHour: { usedPct: 96, resetsAt: Date.now() + 3_600_000 }, warnings: [{ key: 'fiveHour:7:p95', window: 'fiveHour', kind: 'p95', usedPct: 96, resetsAt: Date.now() + 3_600_000 }] };
+describe('Usage plan line', () => {
+  it('the plan and its price; "Change plan" opens Settings', async () => {
     const onSettings = vi.fn();
-    const { container } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={l as never} budget={null} onBudget={() => {}} plan={pd('ultra')} onSettings={onSettings} />);
-    await screen.findByText(/Ultra/);
-    const warn = container.querySelector('.limwarn')!;
-    expect(warn.querySelector('.limwarn-i[aria-hidden="true"]')).not.toBeNull();
-    expect(warn.querySelector('button.limwarn-x')).not.toBeNull();
+    render(<Usage load={vi.fn().mockResolvedValue(report)} limits={null} budget={null} onBudget={() => {}} plan={pd('ultra')} onSettings={onSettings} />);
+    expect(await screen.findByText(/Ultra · \$200 \/ month/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
     expect(onSettings).toHaveBeenCalled();
   });
-  it('a pending warning shows a line; × hides it until the reset', async () => {
-    const l = { ts: Date.now(), stale: false, fiveHour: { usedPct: 82, resetsAt: Date.now() + 3_600_000 }, warnings: [{ key: 'fiveHour:9:p80', window: 'fiveHour', kind: 'p80', usedPct: 82, resetsAt: Date.now() + 3_600_000 }] };
-    const { unmount } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={l as never} budget={null} onBudget={() => {}} plan={pd('ultra')} />);
-    expect(await screen.findByText('5-hour session limit at 82%')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Hide until the reset/ }));
-    expect(screen.queryByText('5-hour session limit at 82%')).toBeNull();
-    unmount();
-    render(<Usage load={vi.fn().mockResolvedValue(report)} limits={l as never} budget={null} onBudget={() => {}} plan={pd('ultra')} />);
-    await screen.findByText(/Ultra/);
-    expect(screen.queryByText('5-hour session limit at 82%')).toBeNull();
+  it('no limits yet: says so and points to Analysis, where the install command is', async () => {
+    const { container } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={null} budget={null} onBudget={() => {}} plan={pd('ultra')} />);
+    await screen.findByText(/Limits not set up/);
+    expect(container.querySelector('.plansum a[href="#/analysis"]')!.textContent).toMatch(/Analysis/);
+    expect(container.querySelector('.cmdrow')).toBeNull();
+  });
+  it('the bars, warnings and planner live in Analysis now: none of them here', async () => {
+    const l = { ts: Date.now(), stale: false, fiveHour: { usedPct: 96, resetsAt: Date.now() + 3_600_000 }, warnings: [{ key: 'u:fiveHour:7:p95', window: 'fiveHour', kind: 'p95', usedPct: 96, resetsAt: Date.now() + 3_600_000 }] };
+    const { container } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={l as never} budget={null} onBudget={() => {}} plan={pd('ultra')} />);
+    await screen.findByText(chip(/Session 96%/));
+    expect(container.querySelector('.limbar')).toBeNull();
+    expect(container.querySelector('.limwarn')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /Plan & limits/ })).toBeNull();
+    expect(screen.queryByText('Who spends')).toBeNull();
+    expect(screen.queryByRole('heading', { name: /By model/ })).toBeNull();
   });
 });
 
@@ -211,63 +178,13 @@ describe('Usage full names', () => {
   });
 });
 
-describe('Usage install command', () => {
-  it('shows and copies the command with the project\'s full path', async () => {
-    const cmd = "sh /Users/me/agents-view-system/helper/install.sh";
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    Object.assign(navigator, { clipboard: { writeText } });
-    const orig = globalThis.fetch;
-    globalThis.fetch = vi.fn().mockImplementation((u: string) => Promise.resolve({ json: () => Promise.resolve(u.includes('/api/health') ? { installCmd: cmd } : {}) })) as never;
-    try {
-      render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={null} budget={null} onBudget={() => {}} />);
-      expect(await screen.findByText(cmd)).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: /Copy install command/ }));
-      expect(writeText).toHaveBeenCalledWith(cmd);
-    } finally { globalThis.fetch = orig; }
-  });
-});
-
 describe('Usage note when limits are on', () => {
   it('does not ask to enable limits that are already on', async () => {
     const l = { ts: Date.now(), stale: false, fiveHour: { usedPct: 46, resetsAt: Date.now() + 3_600_000 } };
     render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={l} budget={null} onBudget={() => {}} onSettings={() => {}} />);
-    await screen.findByText(/^Current session$/);
+    await screen.findByText(chip(/Session 46%/));
     expect(screen.queryByRole('button', { name: /enable limits/i })).toBeNull();
-    expect(screen.getByText(/shown under Plan & limits/)).toBeInTheDocument();
-  });
-});
-
-describe('Usage early warning follows the current forecast', () => {
-  const base = (fc: object) => ({ ts: Date.now(), stale: false, fiveHour: { usedPct: 57, resetsAt: Date.now() + 6_300_000 }, forecast: { fiveHour: fc },
-    warnings: [{ key: 'fiveHour:1:early', window: 'fiveHour', kind: 'early', usedPct: 56, resetsAt: Date.now() + 6_300_000, runsOutAt: Date.now() + 5_000_000 }] });
-  it('hidden once the pace no longer runs out before the reset', async () => {
-    render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={base({ ratePctPerHour: 5, runsOutAt: Date.now() + 9e6, beforeReset: false }) as never} budget={null} onBudget={() => {}} />);
-    await screen.findByText('Current session');
-    expect(screen.queryByText(/runs out ≈/)).toBeNull();
-  });
-  it('still shown while the current forecast agrees', async () => {
-    render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={base({ ratePctPerHour: 30, runsOutAt: Date.now() + 3e6, beforeReset: true }) as never} budget={null} onBudget={() => {}} />);
-    expect(await screen.findByText(/5-hour session limit runs out ≈/)).toBeInTheDocument();
-  });
-});
-
-describe('Usage limit warnings read with the bars', () => {
-  it('one line per window (the most severe), at the % the bar shows now', async () => {
-    const R = Date.now() + 3_600_000;
-    const l = { ts: Date.now(), stale: false, fiveHour: { usedPct: 97, resetsAt: R },
-      warnings: [{ key: 'fiveHour:7:p80', window: 'fiveHour', kind: 'p80', usedPct: 81, resetsAt: R }, { key: 'fiveHour:7:p95', window: 'fiveHour', kind: 'p95', usedPct: 95, resetsAt: R }] };
-    const { container } = render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={l as never} budget={null} onBudget={() => {}} />);
-    expect(await screen.findByText('5-hour session limit at 97% — almost out')).toBeInTheDocument();
-    expect(container.querySelectorAll('.limwarn')).toHaveLength(1);
-  });
-  it('hiding the top line does not bring back a lesser one', async () => {
-    const R = Date.now() + 3_600_000;
-    const l = { ts: Date.now(), stale: false, fiveHour: { usedPct: 96, resetsAt: R },
-      warnings: [{ key: 'fiveHour:8:p80', window: 'fiveHour', kind: 'p80', usedPct: 81, resetsAt: R }, { key: 'fiveHour:8:p95', window: 'fiveHour', kind: 'p95', usedPct: 95, resetsAt: R }] };
-    const { container } = render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={l as never} budget={null} onBudget={() => {}} />);
-    await screen.findByText(/almost out/);
-    fireEvent.click(screen.getByRole('button', { name: /Hide until the reset/ }));
-    expect(container.querySelectorAll('.limwarn')).toHaveLength(0);
+    expect(screen.getByText(/shown in Analysis/)).toBeInTheDocument();
   });
 });
 
@@ -314,17 +231,16 @@ describe('Usage follows the plan (every plan id)', () => {
     await screen.findAllByText('$3.00', { selector: '.big' });
     expect(planLine(container)).toBe(line);
     if (val) expect(value(container)).toContain(val); else expect(value(container)).toBeNull();
-    expect(screen.getByText('Current session')).toBeInTheDocument();
+    expect(container.querySelector('.plansum')!.textContent).toContain('Session 40%');
     expect(screen.getByText(/\$ = API-equivalent/)).toBeInTheDocument();
     expect(screen.getByText(/not a bill/)).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Plan & limits/ })).toBeInTheDocument();
   });
 
   it('a plan without limits.json asks to enable limits and never calls $ a bill', async () => {
     const { container } = show(pd('max'), null);
     await screen.findAllByText('$3.00', { selector: '.big' });
     expect(screen.getAllByText(/enable limits/i).length).toBeGreaterThan(0);
-    expect(container.querySelector('.cmdrow')).not.toBeNull();
+    expect(screen.getByText(/Limits not set up/)).toBeInTheDocument();
     expect(screen.queryByText(/dollars are charged/)).toBeNull();
     expect(screen.getByLabelText('Daily budget').closest('.lim')?.getAttribute('title')).toMatch(/API-equivalent/);
   });
@@ -335,12 +251,11 @@ describe('Usage follows the plan (every plan id)', () => {
     await screen.findAllByText('$3.00', { selector: '.big' });
     expect(planLine(container)).toBe('★ API key · billed per token');
     expect(value(container)).toBeNull();
-    expect(screen.queryByText('Current session')).toBeNull();
-    expect(screen.queryByText(/5-hour session limit/)).toBeNull();
-    expect(container.querySelector('.cmdrow')).toBeNull();
+    expect(container.querySelector('.ps-lim')).toBeNull();
+    expect(container.querySelector('.plansum a[href="#/analysis"]')).toBeNull();
+    expect(screen.queryByText(/Limits not set up/)).toBeNull();
     expect(screen.queryByText(/API-equivalent/)).toBeNull();
     expect(screen.getByText(/\$ = spend/)).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Plan & limits/ })).toBeNull();
     expect(screen.getByLabelText('Daily budget').closest('.lim')?.getAttribute('title')).toMatch(/real spend/);
     expect(screen.getByText(/Caching avoided/).closest('div')?.getAttribute('title')).not.toMatch(/Not money you saved/);
   });
@@ -364,47 +279,40 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     byTask: { today: [], d7: [], d30: [{ key: 'ticket:DS-1', kind: 'ticket', label: 'DS-1', costUsd: 3, tokens: 10, lastActive: now, sessions: [] }] } };
   const show = (plan = pd('team', 200, false), limits: unknown = lim) => render(<Usage load={vi.fn().mockResolvedValue(rep)} limits={limits as never} budget={40} onBudget={() => {}} plan={plan} retentionDays={30} />);
 
-  it('no $ anywhere but the plan price; limits like Claude Code /usage; shares of usage instead of $', async () => {
+  it('no $ anywhere but the plan price; shares of usage instead of $; limits as one line', async () => {
     const { container } = show();
-    await screen.findByText('Current week (Sonnet only)');
+    await screen.findByText('Usage by day');
     // the only $ left is what the seat costs
     expect(container.textContent!.match(/\$/g)).toHaveLength(1);
     expect(screen.getByText('★ Team · $200 / seat / month')).toBeInTheDocument();
     expect(container.querySelector('.valueline')).toBeNull();
-    // rows as /usage names them, each with "N% used"
-    expect([...container.querySelectorAll('.limbar .lb-l')].map(e => e.textContent)).toEqual(['Current session', 'Current week (all models)', 'Current week (Sonnet only)', 'Current week (Opus)']);
-    expect([...container.querySelectorAll('.limbar .lb-pct')].map(e => e.textContent)).toEqual(['40% used', '20% used', '12% used', '5% used']);
-    expect(container.querySelectorAll('.limbar .lb-sub')[1].textContent).toMatch(/^Resets [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} \(in /);
-    // no "$ per 1%" tooltip on the bars
-    expect([...container.querySelectorAll('.lb-pct')].some(e => e.getAttribute('title'))).toBe(false);
+    expect(container.querySelector('.plansum')!.textContent).toContain('Session 40%');
+    // no "$ per 1%" tooltip on a plan with $ hidden
+    expect([...container.querySelectorAll('.ps-lim')].some(e => e.getAttribute('title')?.includes('per 1%'))).toBe(false);
     // tiles: tokens, not $
     expect(container.querySelector('.ktiles .big')!.textContent).toBe('10');
     // charts and rankings in share of usage
-    expect(screen.getByText('Usage by day')).toBeInTheDocument();
     expect(container.querySelector('.uchart')!.textContent).toContain('%');
     const top = screen.getByText('Top projects').closest('.card')!;
     expect(top.textContent).toMatch(/share of usage/);
     expect(top.textContent).toContain('75%');
     expect(screen.getByText('Top sessions').closest('.card')!.textContent).toContain('25%');
-    expect(screen.getByText('By model').closest('.card')!.textContent).toContain('75%');
     expect(screen.getByRole('columnheader', { name: 'Share' })).toBeInTheDocument();
     expect(screen.getByText(/Cache reads are \d+% of usage/)).toBeInTheDocument();
     // no daily $ budget on a plan with $ hidden
     expect(screen.queryByLabelText('Daily budget')).toBeNull();
-    // the planner keeps the shares
-    expect(container.querySelector('.lp-users')!.textContent).toBe('One60%');
   });
 
   it('the page says what the shares are and how to see $', async () => {
     show();
-    await screen.findByText('Current session');
+    await screen.findByText('Usage by day');
     expect(screen.getAllByText(/share of usage/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Show API-equivalent cost/)).toBeInTheDocument();
     expect(screen.queryByText(/\$ = API-equivalent/)).toBeNull();
   });
   it('on a plan the last tile is the week\'s limit — the number that matters — not the cache-read share', async () => {
     const { container } = show();
-    await screen.findByText('Current week (Sonnet only)');
+    await screen.findByText('Usage by day');
     const tile = [...container.querySelectorAll('.ktiles > div')].pop()!;
     expect(tile.querySelector('h4')!.textContent).toBe('Weekly limit');
     expect(tile.querySelector('.big')!.textContent).toBe('20% used');
@@ -416,18 +324,17 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
   });
   it('the day chart says what its % is: each day\'s share of the whole period', async () => {
     show();
-    await screen.findByText('Current week (Sonnet only)');
-    expect(screen.getByRole('heading', { name: /^Usage by day/ }).textContent).toBe("Usage by day each day's share of the period's usage");
+    expect((await screen.findByRole('heading', { name: /^Usage by day/ })).textContent).toBe("Usage by day each day's share of the period's usage");
   });
   it('the plan note under the title is one short sentence, not a paragraph', async () => {
     const { container } = show();
-    await screen.findByText('Current session');
+    await screen.findByText('Usage by day');
     expect(container.querySelector('.usage-note')!.textContent!.length).toBeLessThan(170);
   });
 
   it('an unknown account hides $ too; an API key always shows its real spend', async () => {
     const { container, unmount } = show(planDisplay({ plan: null, planPriceUsd: null }, null));
-    await screen.findByText('Current session');
+    await screen.findByText('Usage by day');
     expect(container.textContent).not.toContain('$');
     unmount();
     show(pd('api', null, false));
@@ -452,11 +359,6 @@ describe('Usage lists read like the rest of the app', () => {
     expect(screen.getByText('MCP Atlassian (claude.ai)').closest('[title]')!.getAttribute('title')).toContain('mcp:claude_ai_Atlassian');
     expect(screen.getByText('MCP Atlassian')).toBeInTheDocument();
   });
-  it('who spends: an agent without a type says so, with a tooltip', async () => {
-    await show();
-    const el = screen.getByText('sub-agent (type unknown)');
-    expect(el.closest('[title]')!.getAttribute('title')).toMatch(/type/);
-  });
   it('/cost is said to run about 5–15% higher', async () => {
     await show();
     expect(screen.getByText(/about 5–15% higher/)).toBeInTheDocument();
@@ -478,17 +380,16 @@ describe('Cost by day axis labels', () => {
   });
 });
 
-describe('Usage limit bars carry the window\'s $ and the time marker', () => {
-  it('passes the API-equivalent $ of each window to its bar', async () => {
+describe('Usage plan line carries each window\'s $ when $ is shown', () => {
+  it('the % chips keep the "$ per 1%" tooltip; never visible text', async () => {
     const now = Date.now();
     const lim = { ts: now, fiveHour: { usedPct: 20, resetsAt: now + 3_600_000 }, sevenDay: { usedPct: 25, resetsAt: now + 5 * 86_400_000 }, stale: false };
     const { container } = render(<Usage load={vi.fn().mockResolvedValue({ ...report, windowCost: { fiveHour: 10, sevenDay: 150 } })} limits={lim} budget={null} onBudget={() => {}} plan={pd('team', 200)} />);
-    await screen.findByText('Current week (all models)');
-    const tips = [...container.querySelectorAll('.lb-pct')].map(e => (e as HTMLElement).title);
+    await waitFor(() => expect(container.querySelectorAll('.plansum .ps-lim')).toHaveLength(2));
+    const tips = [...container.querySelectorAll('.plansum .ps-lim')].map(e => (e as HTMLElement).title);
     expect(tips[0]).toContain('$10.00 at API prices in Claude Code this window ≈ $0.50 per 1%');
     expect(tips[1]).toContain('$150.00 at API prices in Claude Code this window ≈ $6.00 per 1%');
     expect(container.textContent).not.toContain('per 1%');
-    expect(container.querySelectorAll('.lb-now')).toHaveLength(2);
   });
 });
 
@@ -514,14 +415,8 @@ describe('Usage — by task and the weekly planner', () => {
     fireEvent.click(screen.getByRole('button', { name: 'ABC-615 : desk' }));
     expect(onOpen).toHaveBeenCalledWith('T1');
   });
-  it('the planner sits in Plan & limits on a plan with limits, with this week\'s biggest users', async () => {
+  it('the weekly planner is gone from Usage (Analysis → week split answers who used the week)', async () => {
     render(<Usage load={vi.fn().mockResolvedValue(rep)} limits={limits} budget={null} onBudget={() => {}} plan={pd('team', 200)} />);
-    expect(await screen.findByText('Biggest users this week')).toBeInTheDocument();
-    expect(screen.getByText(/75% · \$9\.00/)).toBeInTheDocument();
-    expect(screen.getByText(/a day left to stay under 100%/)).toBeInTheDocument();
-  });
-  it('no planner with an API key (no plan limits)', async () => {
-    render(<Usage load={vi.fn().mockResolvedValue(rep)} limits={limits} budget={null} onBudget={() => {}} plan={pd('api')} />);
     await screen.findByText('By task');
     expect(screen.queryByText('Biggest users this week')).toBeNull();
   });
@@ -529,5 +424,18 @@ describe('Usage — by task and the weekly planner', () => {
     render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={null} budget={null} onBudget={() => {}} />);
     await screen.findByText('Top projects');
     expect(screen.queryByText('By task')).toBeNull();
+  });
+});
+
+import { barGap, labelEvery } from './Usage';
+describe('Usage by day on a narrow screen', () => {
+  it('the gap between bars shrinks with the slot, so a phone still shows bars, not hairlines', () => {
+    expect(barGap(28)).toBe(3);
+    expect(barGap(7.6)).toBeLessThanOrEqual(1);
+    expect(7.6 - 2 * barGap(7.6)).toBeGreaterThan(5);
+  });
+  it('day labels keep at least 56px apart', () => {
+    expect(labelEvery(28)).toBe(2);
+    expect(labelEvery(7.6)).toBe(8);
   });
 });

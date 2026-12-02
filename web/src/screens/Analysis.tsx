@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import type { Limits } from '@av/shared';
+import { PlanLimitsCard } from '../components/PlanLimits';
+import type { PlanDisplay } from '../plan';
 import type { CcStats, StatsPeriod, AutonomyReport, DelegationReport, FrictionReport, LimitPaceReport, ModelMixReport, OutcomesReport, RhythmReport, WeekSplitReport } from '@av/shared';
 import { Seg, PeriodContext } from './analysis/kit';
 import { useEscape } from '../escStack';
@@ -78,10 +81,13 @@ interface Props {
   retentionDays: number;
   onSettings?: () => void;
   onOpenSession?: (id: string) => void;
+  /** Plan & limits (the first card): Claude Code's limit readings and the plan in force; no plan = no card */
+  limits?: Limits | null;
+  plan?: PlanDisplay;
 }
 
 /** The Analysis tab: six questions about how the plan's limits get used. Shares of usage and % of limits only — never $. */
-export function Analysis({ load, retentionDays, onSettings, onOpenSession }: Props) {
+export function Analysis({ load, retentionDays, onSettings, onOpenSession, limits, plan }: Props) {
   const opts = [...PERIODS, ...(PERIODS.includes(retentionDays) ? [] : [retentionDays])].sort((a, b) => a - b)
     .map(d => ({ v: d, label: `${d}d`, disabled: d > retentionDays, title: d > retentionDays ? `History is kept ${retentionDays} days (⚙ Settings)` : undefined }));
   const [days, setDays] = useState(() => Math.min(30, retentionDays));
@@ -117,6 +123,7 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession }: Pro
       <Glance busy={rhythm.busy || models.busy || autonomy.busy} tiles={glance({ pace: pace.data, rhythm: rhythm.data, models: models.data, autonomy: autonomy.data, now })} />
       <PeriodContext.Provider value={periodLabel}>
       <div className="ugrid agrid">
+        {plan && <PlanLimitsCard limits={limits} plan={plan} onSettings={onSettings} />}
         <PaceCard r={pace.data} now={now} onSettings={onSettings} />
         <WeekSplitCard r={split.data} pick={week} onPick={setWeek} onOpenSession={onOpenSession} />
         <ModelMixCard r={models.data} busy={models.busy} />

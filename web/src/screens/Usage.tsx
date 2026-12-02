@@ -1,17 +1,13 @@
-import { CopyButton } from '../components/CopyButton';
-import { useInstallCmd } from '../installCmd';
-import { dismiss, isDismissed, warningText } from '../limitAlerts';
-import { LimitsBar, limitRows, limitsAge, pctShown, resetLabel } from '../components/LimitsBar';
+import { pctCostTip, pctShown, resetLabel } from '../components/LimitsBar';
 import { planDisplay, valueLine, type PlanDisplay } from '../plan';
 import { modelLabel, shortPath } from '../format';
 import { prettyMcp } from '../components/ToolChips';
 import { useEffect, useRef, useState } from 'react';
-import type { Limits, LimitWarning } from '@av/shared';
+import type { Limits } from '@av/shared';
 import { ago, dupTags, ktok, usd } from '../format';
 import { download, csvCell } from '../download';
 import { useTick } from '../useTick';
 import { TaskCost, type ByTask } from '../components/TaskCost';
-import { LimitPlanner, type WindowUser } from '../components/LimitPlanner';
 import { MODEL_FAMILIES, type ModelFamily } from '@av/shared';
 import { FAMILY_COLOR } from './analysis/ModelMix';
 import { dayName } from './analysis/kit';
@@ -35,10 +31,6 @@ function groupModels(entries: [string, DayModel][]): ModelRow[] {
 /** which models did a day's work */
 export const dayModels = (d: Pick<Day, 'byModel'>): ModelRow[] => groupModels(Object.entries(d.byModel ?? {}));
 /** the models of the last `n` calendar days (1 = today) */
-export function modelsInWindow(days: UsageReport['byDay'], n: number, today = new Date()): ModelRow[] {
-  const from = localDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (n - 1)));
-  return groupModels(days.filter(d => d.day >= from).flatMap(d => Object.entries(d.byModel ?? {})));
-}
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** a share as Analysis shows it: never "100%" while another part has some, "<1%" for a sliver */
 export function sharePct(v: number, of: number): string {
@@ -61,7 +53,7 @@ export interface UsageReport {
   /** spend by task (ticket / branch / project) for today, 7 days and the whole report */
   byTask?: ByTask;
   /** the 3 conversations that spent most since each current limit window started */
-  windowTop?: { fiveHour?: WindowUser[]; sevenDay?: WindowUser[] };
+  windowTop?: { fiveHour?: { id: string; name: string; startedAt?: number; costUsd: number }[]; sevenDay?: { id: string; name: string; startedAt?: number; costUsd: number }[] };
 }
 
 const COL = { output: 'var(--c-out)', cacheWrite: 'var(--c-cw)', cacheRead: 'var(--c-cr)', input: 'var(--c-inp)' } as const;
@@ -119,6 +111,11 @@ const TYPES = ['cacheRead', 'cacheWrite', 'output', 'input'] as const;
 const LEGEND_TYPES = ['output', 'cacheWrite', 'cacheRead', 'input'] as const;
 const typeName = (k: typeof TYPES[number]) => (k === 'cacheRead' ? 'cache read' : k === 'cacheWrite' ? 'cache write' : k);
 
+/** The space on each side of a day's bar: 3px on a wide chart, under 1px on a phone (where 3px would leave hairlines). */
+export const barGap = (bw: number) => (bw >= 14 ? 3 : Math.max(0.5, bw * 0.1));
+/** Label every n-th day so that labels stay at least 56px apart. */
+export const labelEvery = (bw: number) => Math.max(1, Math.ceil(56 / bw));
+
 /** Usage by day: coloured by model (default) or by token type; a whole-height hover area per day; today labelled with its tokens.
  *  share: each day's bars as its share of the period's usage (%) instead of $ (a plan with $ hidden). */
 function Stacked({ days: raw, span, share = false, title }: { days: UsageReport['byDay']; span: number; share?: boolean; title?: React.ReactNode }) {
@@ -131,7 +128,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
   const days = fillDays(raw, span);
   const H = 190, top = 20, pad = 52, bw = (W - pad) / Math.max(days.length, 1);
   const base = H - 18, ih = base - top;
-  const every = Math.max(1, Math.ceil(48 / bw));
+  const every = labelEvery(bw);
   // as a share: every $ is divided by the period's total, so the chart shows % of usage and never a $ figure
   const total = days.reduce((a, d) => a + d.costUsd, 0) || 1;
   const val = (v: number) => (share ? (v / total) * 100 : v);
@@ -162,7 +159,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
         {today && <rect className="todaybg" x={pad + (days.length - 1) * bw + 1} y={top} width={Math.max(1, bw - 2)} height={base - top} rx={3} />}
         {days.map((d, i) => {
           let y = base;
-          const x = pad + i * bw + 3, w = Math.max(1, bw - 6);
+          const g = barGap(bw), x = pad + i * bw + g, w = Math.max(1, bw - 2 * g);
           const seg = (key: string, v: number, fill: string, fam?: ModelFamily) => {
             const h = (val(v) / mx) * ih;
             if (h <= 0) return null; y -= h;
@@ -189,60 +186,17 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
   );
 }
 
-/** "By model" with its own window: today, 7 days or the whole report */
-function ByModel({ days, span, showCost }: { days: UsageReport['byDay']; span: number; showCost: boolean }) {
-  const wins: [number, string][] = [[1, 'Today'], ...(span > 7 ? [[7, '7 days'] as [number, string]] : []), ...(span > 1 ? [[span, `${span} days`] as [number, string]] : [])];
-  const [n, setN] = useState(span);
-  const rows = modelsInWindow(days, n);
-  return <div className="bymodel">
-    <div className="bm-h"><h4>By model{showCost ? null : <> <small>share of usage</small></>}</h4>
-      {wins.length > 1 && <div className="seg" role="group" aria-label="By model window">{wins.map(([k, l]) => <button key={k} className={n === k ? 'on' : ''} aria-pressed={n === k} onClick={() => setN(k)}>{l}</button>)}</div>}</div>
-    {rows.length ? (() => {
-      // a share of this window's usage (today's models add up to 100%), or $
-      const t = rows.reduce((a, m) => a + m.costUsd, 0) || 1;
-      const label = (m: ModelRow) => `${m.name} · ${m.requests.toLocaleString()} req`;
-      return showCost
-        ? <HBars rows={rows.map(m => [label(m), m.costUsd] as Row)} fmt={usd} full={t} />
-        : <HBars rows={rows.map(m => [label(m), (m.costUsd / t) * 100] as Row)} fmt={v => sharePct(v, 100)} full={100} />;
-    })() : <div className="sub">No usage in this window.</div>}
-  </div>;
-}
-
 /** "Top projects": the full folder with ~ for home (two folders with the same name stay apart), the full path in the tooltip. */
 export const projectRow = ([key, v]: [string, number]): Row => key.startsWith('/')
   ? [shortPath(key), v, undefined, key]
   : key === 'Temporary folders' ? [key, v, undefined, "The dashboard's own throwaway chat tests (~/.agents-view/…) and OS temp folders (/tmp, /private/tmp, /var/folders)"] : [key, v];
 /** "Most used tools": MCP servers by the names the cards use, the raw id in the tooltip. */
 export const toolRow = ([key, v]: [string, number]): Row => key.startsWith('mcp:') ? [`MCP ${prettyMcp(key.slice(4))}`, v, undefined, key] : [key, v];
-/** "Who spends": an agent whose type is not recorded says so. */
 export const agentTypeRow = ([key, v]: [string, number]): Row => key === 'sub-agent' ? ['sub-agent (type unknown)', v, undefined, 'Sub-agents whose type is not recorded in the transcript (no subagent_type)'] : [key, v];
-
-const SEVERITY: Record<LimitWarning['kind'], number> = { p80: 1, early: 2, p95: 3 };
-
-/** The in-app warning lines: one per window (the most severe), read with the bar above them —
- *  the % is the current reading, and "runs out before the reset" stays only while the current forecast says so, with its time. */
-export function limitLines(limits: Limits | null | undefined, now: number): LimitWarning[] {
-  const top = new Map<LimitWarning['window'], LimitWarning>();
-  for (const w of limits?.warnings ?? []) {
-    if (w.resetsAt <= now) continue;
-    const cur = limits?.[w.window];
-    const same = cur && Math.abs(cur.resetsAt - w.resetsAt) < 5 * 60_000;
-    let line: LimitWarning = same ? { ...w, usedPct: Math.max(w.usedPct, cur.usedPct) } : w;
-    if (w.kind === 'early') {
-      const f = limits?.forecast?.[w.window];
-      if (!same || !f || 'insufficient' in f || !f.beforeReset || !f.runsOutAt) continue;
-      line = { ...line, runsOutAt: f.runsOutAt };
-    }
-    const prev = top.get(w.window);
-    if (!prev || SEVERITY[line.kind] > SEVERITY[prev.kind]) top.set(w.window, line);
-  }
-  return [...top.values()];
-}
 
 /** plan: how the plan in force is shown (planDisplay); left out = the account is still unknown (a plan, never a bill). */
 /** onOpenSession: open a session (By task, the planner's biggest users); left out = names are plain text. */
 interface Props { load: (days: number) => Promise<UsageReport>; limits: Limits | null | undefined; budget: number | null; onBudget: (v: number | null) => void; retentionDays?: number; onSettings?: () => void; plan?: PlanDisplay; onOpenSession?: (id: string) => void }
-const SESSION_INFO = "“Current session” is Claude Code's 5-hour window for your whole account (all sessions, claude.ai and Desktop), not one chat.";
 const UNKNOWN = planDisplay({ plan: null, planPriceUsd: null }, null);
 
 export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSettings, plan = UNKNOWN, onOpenSession }: Props) {
@@ -253,16 +207,12 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
   const span = Math.min(30, retentionDays);
   const [r, setR] = useState<UsageReport | null>(null);
   useTick(1000);
-  const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const installCmd = useInstallCmd();
   useEffect(() => { let on = true; const go = () => void load(span).then(x => on && setR(x)); go(); const t = setInterval(go, 15_000); return () => { on = false; clearInterval(t); }; }, [load, span]);
   if (!r) return <div className="sub" style={{ padding: 20 }}>Loading…</div>;
   const label = plan.cost.long;
   const tokTotal = (m: UsageReport['tokenMix']) => m.input + m.output + m.cacheWrite + m.cacheRead;
   // a window the dashboard does not keep is never shown, and the same window is never shown twice
   const tiles: [string, UsageReport['totals']['today']][] = [['Today', r.totals.today], ...(span > 7 ? [['7 days', r.totals.d7] as [string, UsageReport['totals']['today']]] : []), ...(span > 1 ? [[`${span} days`, r.totals.d30] as [string, UsageReport['totals']['today']]] : [])];
-  // the planner (right column) only with a live weekly reading on a plan with limits — else one column, no empty half
-  const withPlanner = !perToken && !!limits?.sevenDay && limits.sevenDay.resetsAt > Date.now();
   // a ranking without $: each row's share of the period's usage (the same cost-weighted share, never shown as $)
   const periodTotal = r.totals.d30.costUsd;
   const shareRows = (rows: Row[]): Row[] => { const t = periodTotal > 0 ? periodTotal : rows.reduce((a, x) => a + x[1], 0) || 1; return rows.map(([a, v, tag, tip]) => [a, (v / t) * 100, tag, tip] as Row); };
@@ -276,50 +226,37 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             ? <>What you use is your plan's limits{limits?.fiveHour || limits?.sevenDay ? '' : <> ({onSettings ? <button className="linkbtn" onClick={onSettings}>enable them</button> : 'enable them in Settings'})</>}; lists show shares of usage; for dollars at API prices, turn on <i>Show API-equivalent cost</i> in ⚙ Settings.</>
             : perToken
             ? <>With an API key these dollars are charged. The exact bill is in the Anthropic Console (Usage / Cost); Claude Code's <code>/cost</code> runs about 5–15% higher than here, because background calls (titles, summaries, auto-mode checks) are not written to transcripts.</>
-            : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown under Plan & limits.' : <>{onSettings ? <button className="linkbtn" onClick={onSettings}>enable limits</button> : 'enable limits in Settings'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
+            : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown in Analysis.' : <>{onSettings ? <button className="linkbtn" onClick={onSettings}>enable limits</button> : 'enable limits in Settings'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
         <button className="btn" onClick={exportCsv}>⬇ Export CSV</button><button className="btn" onClick={() => download('agents-view-usage.json', JSON.stringify(r, null, 2), 'application/json')}>⬇ Export JSON</button></div>
       <div className="ugrid">
         <div className={`card ktiles n${tiles.length + 1}`} style={{ gridColumn: 'span 12' }}>
           {tiles.map(([h, t]) => <div key={h}><h4>{h}</h4>{showCost
             ? <><div className="big mono">{usd(t.costUsd)}</div><div className="sub tokline" title="New tokens: input + output + cache writes. Cache reads are the conversation re-read on every turn — usually most of the cost."><span className="qn">{ktok(t.tokens)}</span> new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>
             : <><div className="big mono" title="New tokens: input + output + cache writes">{ktok(t.tokens)}</div><div className="sub tokline" title="Cache reads are the conversation re-read on every turn — usually most of the usage.">new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>}</div>)}
-          {!showCost && limits?.sevenDay ? <div title="Your plan's weekly limit, from Claude Code — Plan & limits below has every limit and the forecast"><h4>Weekly limit</h4><div className="big mono">{pctShown(limits.sevenDay.usedPct)}% used</div><div className="sub">{resetLabel(limits.sevenDay.resetsAt, true)}</div></div>
+          {!showCost && limits?.sevenDay ? <div title="Your plan's weekly limit, from Claude Code — Analysis has every limit and the forecast"><h4>Weekly limit</h4><div className="big mono">{pctShown(limits.sevenDay.usedPct)}% used</div><div className="sub">{resetLabel(limits.sevenDay.resetsAt, true)}</div></div>
           : !showCost ? <div title="Cache reads: the conversation re-read on every turn. Cheap per token, but most of the volume."><h4>Cache reads</h4><div className="big mono">{((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}%</div><div className="sub">of all tokens ({span === 1 ? 'today' : `${span} days`})</div></div>
           : <div title={`What the cache reads would have cost as fresh input at API prices, minus the extra paid to write the cache.${perToken ? ' With an API key this is money you did not pay.' : ' Not money you saved on a plan.'}`}><h4>Caching avoided</h4>{r.cacheSavedUsd > 0
             ? <><div className="big mono" style={{ color: 'var(--ok)' }}>{usd(r.cacheSavedUsd)}</div><div className="sub">at API prices · {((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}% of all tokens were cache reads</div></>
             : <><div className="big mono">{r.cacheSavedUsd < 0 ? `−${usd(-r.cacheSavedUsd)}` : usd(0)}</div><div className="sub">caching cost more than it saved at API prices</div></>}</div>}
         </div>
-        <div className="card plancard" style={{ gridColumn: 'span 12' }}>{perToken ? <h4>Plan <small>no plan limits — every token is billed</small></h4> : <h4>Plan &amp; limits <small>shared across Claude Desktop, claude.ai and Claude Code</small></h4>}
-          <div className={`plangrid${withPlanner ? ' two' : ''}`}>
-          <div className="pl-main">
-          {plan.label && <div className="planrow"><span className="pl-n">★ {plan.label}{perToken ? ' · billed per token' : plan.priceText ? ` · ${plan.priceText}` : ''}</span>{onSettings && <button className="planchg" onClick={onSettings} title="Pick your plan in Settings">Change plan</button>}</div>}
+        <div className="card plansum" style={{ gridColumn: 'span 12' }}>
+          <div className="planrow">{plan.label && <span className="pl-n">★ {plan.label}{perToken ? ' · billed per token' : plan.priceText ? ` · ${plan.priceText}` : ''}</span>}
+            {/* the plan's limits in one line; the bars, warnings and forecast are in Analysis → Plan & limits */}
+            {perToken ? null : limits?.fiveHour || limits?.sevenDay
+              ? <span className="ps-lims">{([['fiveHour', 'Session'], ['sevenDay', 'Week']] as const).map(([k, name]) => { const w = limits[k]; if (!w) return null; const tip = showCost ? pctCostTip(r.windowCost?.[k], w.usedPct) : undefined;
+                  return <span key={k} className="ps-lim" {...(tip ? { title: tip, tabIndex: 0 } : {})}>{name} <b className="mono">{pctShown(w.usedPct)}%</b></span>; })}</span>
+              : <span className="sub">Limits not set up</span>}
+            {!perToken && <a className="ps-link" href="#/analysis">{limits?.fiveHour || limits?.sevenDay ? 'Limits & forecast' : 'Set up'} in Analysis →</a>}
+            {onSettings && <button className="planchg" onClick={onSettings} title="Pick your plan in Settings">Change plan</button>}</div>
           {(() => { const v = perToken || !showCost ? null : valueLine(r.totals.d30.costUsd, plan.price, Math.min(30, retentionDays), plan.perSeat); return v ? <div className="sub valueline">{v}</div> : null; })()}
-          {!perToken && limitLines(limits, Date.now()).filter(w => !hidden.has(w.key) && !isDismissed(w.key)).map(w => (
-            <div key={w.key} className={`limwarn ${w.kind}`} role="status"><span className="limwarn-i" aria-hidden="true">{w.kind === 'p80' ? '◔' : '⚠'}</span><span className="limwarn-t">{warningText(w, Date.now()).title}</span>
-              <button className="limwarn-x" aria-label="Hide until the reset" title="Hide until the reset" onClick={() => { dismiss(w.key); setHidden(h => new Set(h).add(w.key)); }}>✕</button></div>))}
-          {perToken ? null : limits?.fiveHour || limits?.sevenDay ? <>
-              {/* the rows Claude Code's /usage shows, with its names; the window's $ (the % tooltip) only when $ is shown */}
-              {limitRows(limits).map(row => <LimitsBar key={row.key} label={row.title} info={row.key === 'fiveHour' ? SESSION_INFO : undefined} window={row.window} forecast={row.forecast} lengthMs={row.lengthMs} week={row.week}
-                costUsd={showCost && (row.key === 'fiveHour' || row.key === 'sevenDay') ? r.windowCost?.[row.key] : undefined} />)}
-              {limits.stale && <div className="sub">{limitsAge(limits.ts)}</div>}</>
-            : <div className="limhint"><div className="sub">Limits come from Claude Code itself (the same numbers as <code>/usage</code>). Run this once in a terminal on this computer:</div>
-                <div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div></div>}
           {showCost && <div className="lim" title={perToken ? 'A daily target for real spend (billed per token). Today is the sum of all sessions.' : 'A daily target in API-equivalent dollars — on a plan this is not a bill and does not change your limits.'}><span>My daily budget</span>
             {budget ? <div className={`lbar ${r.totals.today.costUsd > budget ? 'hot' : ''}`}><div style={{ width: `${Math.min(100, (r.totals.today.costUsd / budget) * 100)}%` }} /></div> : <div className="sub">not set</div>}
             <span className="mono sub">{usd(r.totals.today.costUsd)} / $<input aria-label="Daily budget" defaultValue={budget ?? ''} placeholder="—" onBlur={e => onBudget(e.target.value.trim() ? Math.max(0, Number(e.target.value)) || null : null)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} style={{ width: 52, background: 'var(--panel2)', border: '1px solid var(--line)', color: 'var(--txt)', borderRadius: 4, padding: '1px 4px', font: 'inherit' }} /></span></div>}
-          </div>
-          {withPlanner && <LimitPlanner limits={limits!} windowTop={r.windowTop} windowCost={r.windowCost} onOpenSession={onOpenSession} showCost={showCost} />}
-          </div>
         </div>
         <div className="card" style={{ gridColumn: 'span 12' }}><Stacked days={r.byDay} span={span} share={!showCost} title={showCost ? <h4>Cost by day</h4> : <h4>Usage by day <small>each day's share of the period's usage</small></h4>} /></div>
         {r.byTask && <div className="card" style={{ gridColumn: 'span 12' }}><h4>By task <small>{showCost ? '$' : 'share of usage'} by ticket id in the session name or branch, else the git branch, else the project folder</small></h4><TaskCost byTask={r.byTask} span={span} onOpenSession={onOpenSession} showCost={showCost} /></div>}
-        <div className="card" style={{ gridColumn: 'span 4' }}><h4>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
-        <div className="card" style={{ gridColumn: 'span 4' }}><h4>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
-        <div className="card" style={{ gridColumn: 'span 4' }}><h4>Who spends <small>share of usage by agent type</small></h4>
-          <HBars rows={(() => { const t = r.byAgentType.reduce((a, x) => a + x[1], 0) || 1; return r.byAgentType.map(([k, v]) => agentTypeRow([k, (v / t) * 100])); })()} fmt={v => v.toFixed(1) + '%'} full={100} />
-          {r.byDay.some(d => d.byModel)
-            ? <ByModel key={span} days={r.byDay} span={span} showCost={showCost} />
-            : <><h4 style={{ marginTop: 16 }}>By model{showCost ? null : <> <small>share of usage</small></>}</h4><HBars {...money(r.byModel.map(m => [`${modelLabel(m.model).name} · ${m.requests.toLocaleString()} req`, m.costUsd] as Row))} /></>}</div>
+        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
+        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Most used tools <small>calls</small></h4><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Token mix ({span}d)</h4>
           <HBars rows={[['output', r.tokenMix.output], ['cache write', r.tokenMix.cacheWrite], ['cache read', r.tokenMix.cacheRead], ['input', r.tokenMix.input]]} fmt={ktok} colors={{ output: COL.output, 'cache write': COL.cacheWrite, 'cache read': COL.cacheRead, input: COL.input }} />
