@@ -61,7 +61,9 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
   // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
   const hasChat = rows.some(r => r.type === 'prompt');
-  const [f, setF] = useState<Filter>(() => (hasChat ? 'chat' : 'all'));
+  // until you pick a tab it follows the events, which may load after the panel opens (Sessions, History)
+  const [picked, setF] = useState<Filter | null>(null);
+  const f: Filter = picked ?? (hasChat ? 'chat' : 'all');
   const [limit, setLimit] = useState(150);
   const chat = rows.filter(r => r.type === 'prompt' || r.type === 'narration');
   const allShown = f === 'chat' ? [] : rows.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
@@ -135,16 +137,30 @@ function Answer({ text }: { text: string }) {
 
 /**
  * The conversation as a chat, the way a messenger reads: your prompts on the right, Claude's answers on the left, oldest
- * first and scrolled (inside itself) to the newest. Messages in a row from one side form a group named once with its
+ * first, in the panel's one scroll with a jump to the newest. Messages in a row from one side form a group named once with its
  * time; a new day gets a day line. No tool calls. Long messages fold with their formatting kept and fade out.
  */
 function ChatLog({ rows }: { rows: JRow[] }) {
   const [limit, setLimit] = useState(150);
   const shown = rows.slice(-limit);
-  // scrolled inside itself to the newest message (scrollIntoView would move the whole panel)
-  const box = useRef<HTMLDivElement>(null);
+  // one scroll, the panel's: "Newest" jumps it to the end of the chat; while you read at the end a new message keeps you there
+  const end = useRef<HTMLDivElement>(null);
+  const [atEnd, setAtEnd] = useState(false);
+  const atEndNow = useRef(false);
+  useEffect(() => {
+    const el = end.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const o = new IntersectionObserver(([e]) => { atEndNow.current = e.isIntersecting; setAtEnd(e.isIntersecting); }, { root: el.closest('.dscroll') });
+    o.observe(el);
+    return () => o.disconnect();
+  }, []);
+  const toEnd = () => {
+    const el = end.current, sc = el?.closest<HTMLElement>('.dscroll');
+    if (el && sc) sc.scrollTop += el.getBoundingClientRect().bottom - sc.getBoundingClientRect().bottom + 16;
+  };
   const lastId = rows.at(-1)?.id;
-  useEffect(() => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; }, [lastId]);
+  const seenLast = useRef(lastId);
+  useEffect(() => { if (lastId !== seenLast.current) { seenLast.current = lastId; if (atEndNow.current) toEnd(); } }, [lastId]);
   const out: React.ReactNode[] = [];
   let i = 0;
   while (i < shown.length) {
@@ -159,10 +175,12 @@ function ChatLog({ rows }: { rows: JRow[] }) {
     </div>);
   }
   return (
-    <div className="chatlog" role="log" aria-label="Conversation" ref={box} tabIndex={0}>
+    <div className="chatlog" role="log" aria-label="Conversation">
       {rows.length > shown.length && <button className="btn" style={{ margin: '4px auto 8px' }} onClick={() => setLimit(l => l + 150)}>Show {Math.min(150, rows.length - shown.length)} older</button>}
       {out}
       {!shown.length && <div className="sub" style={{ padding: 12 }}>No messages yet.</div>}
+      {!atEnd && shown.length > 0 && <button type="button" className="cnew" aria-label="Jump to the newest message" onClick={toEnd}>↓ Newest</button>}
+      <div ref={end} className="cend" aria-hidden="true" />
     </div>
   );
 }
