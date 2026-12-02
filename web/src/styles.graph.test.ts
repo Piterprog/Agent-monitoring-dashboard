@@ -122,9 +122,9 @@ describe('a tile finishing', () => {
 describe('side panel over the Agents graph', () => {
   const all = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
   const d = fs.readFileSync(path.join(__dirname, 'components/AgentDrawer.tsx'), 'utf8');
-  it('opens over the graph without pushing the agents aside, and is narrower (400px)', () => {
+  it('opens over the graph without pushing the agents aside, (its width: AgentDrawer.test)', () => {
     expect(all).toMatch(/body\.docked main>#vD\.view\.on\{right:0!important\}/);
-    expect(d).toMatch(/const DEFAULT_W = 400;/);
+    expect(d).toMatch(/const defaultW = /);
   });
 });
 

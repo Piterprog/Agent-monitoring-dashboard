@@ -104,7 +104,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - search (`/`);
   - groups with divider lines.
 - **Side panel:**
-  - 400 wide by default, resizable by dragging its edge (double-click resets);
+  - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets);
   - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;
   - journal with full agent answers (up to 8000 chars, markdown and tables, Show full answer);
   - a conversation's journal opens on **Chat**: your prompts on the right (whole text up to 8000 chars, kept as `snippet` of long `prompt` events), Claude's answers on the left, oldest first, scrolled inside itself to the newest (never moves the panel); no tool calls. All / Errors / Files / Narration stay; a sub-agent opens on All;
