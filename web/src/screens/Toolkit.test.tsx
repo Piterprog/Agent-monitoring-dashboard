@@ -34,7 +34,7 @@ describe('Toolkit', () => {
     const kpi = (label: string) => screen.getByRole('heading', { name: label }).nextElementSibling as HTMLElement;
     expect(screen.queryByRole('heading', { name: 'Needs auth' })).toBeNull();
     // every MCP tile says MCP ("Available" alone was ambiguous next to skills and models)
-    expect(kpi('MCP needs authentication').textContent).toBe('1');
+    expect(kpi('MCP needs sign-in').textContent).toBe('1');
     expect(kpi('MCP available').textContent).toBe('2');
     expect(kpi('MCP available').style.color).toBe('');
     expect(screen.getByRole('radio', { name: /Problems/ }).textContent).toMatch(/Problems\s*2$/);

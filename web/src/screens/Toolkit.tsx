@@ -105,7 +105,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
         <div className="card ktiles" style={{ gridColumn: 'span 12', display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 10 }}>
           <div><h4>MCP connected</h4><div className="big mono" style={{ color: 'var(--ok)' }}>{cnt('connected')}</div></div>
           <div><h4>MCP failed</h4><div className="big mono" style={{ color: cnt('failed') ? 'var(--err)' : undefined }}>{cnt('failed')}</div></div>
-          <div><h4>MCP needs authentication</h4><div className="big mono" style={{ color: cnt('needs auth') ? 'var(--wait)' : undefined }}>{cnt('needs auth')}</div></div>
+          <div><h4 title="MCP servers that ask you to sign in (authenticate) again">MCP needs sign-in</h4><div className="big mono" style={{ color: cnt('needs auth') ? 'var(--wait)' : undefined }}>{cnt('needs auth')}</div></div>
           <div><h4>MCP available</h4><div className="big mono" title="Connectors and plugin servers that were never connected">{cnt('available')}</div></div>
           <div><h4>MCP calls</h4><div className="big mono">{tk.mcp.reduce((a, m) => a + m.calls, 0).toLocaleString()}</div><div className="sub" title="Errors: the server or tool failed. Denied: stopped by a permission rule, auto mode or by you — not the server's fault.">{errs} errors{denied ? ` · ${denied} denied` : ''}</div></div>
           <div><h4>Skills used</h4><div className="big mono">{tk.skillsAvailable.length ? <>{usedAvail}<span className="unit"> / {tk.skillsAvailable.length}</span></> : tk.skillsUsed.length /* no skill list found: just what was used */}</div></div>
