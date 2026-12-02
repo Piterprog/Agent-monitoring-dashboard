@@ -386,7 +386,6 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 /* state colour from --tc (motion.css), so a state change cross-fades the border */
 .node.root.st-turn,.node.root.st-working{border-color:color-mix(in srgb,var(--tc) 55%,var(--line))}
 .node.root.st-approval{border-color:var(--tc);background:var(--waitbg)}
-.node.root.st-inactive,.node.root.st-closed{opacity:.6}
 .node .lastact{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;color:var(--soft)}
 
 
@@ -542,7 +541,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 /* model badge: one hue per model family */
 .mbadge{display:inline-flex;align-items:baseline;gap:2px;flex:none;font:600 var(--fs-2xs)/16px var(--sans);padding:0 5px;border-radius:4px;border:1px solid currentColor;white-space:nowrap;color:var(--mut);background:color-mix(in srgb,currentColor 9%,transparent)}
 .mbadge b{font-weight:400}
-.mbadge.m-opus{color:#7C3AED}.mbadge.m-fable{color:var(--brand)}.mbadge.m-sonnet{color:#0E7490}.mbadge.m-haiku{color:#15803D}
+.mbadge.m-opus{color:#5B21B6}.mbadge.m-fable{color:var(--brand)}.mbadge.m-sonnet{color:#0B5563}.mbadge.m-haiku{color:#0D5C2B}
 :root[data-theme=dim] .mbadge.m-opus{color:#B79CFF}:root[data-theme=dim] .mbadge.m-sonnet{color:#5ED3E8}:root[data-theme=dim] .mbadge.m-haiku{color:#6EE7A0}
 .node .s .mbadge{margin-left:auto;padding:0 4px}
 
@@ -675,8 +674,8 @@ body.docked.dragging-x main>.view.on{transition:none}
 
 /* permission mode of a session */
 .permbadge{flex:none;font:600 var(--fs-2xs)/16px var(--sans);padding:0 6px;border-radius:4px;white-space:nowrap;border:1px solid currentColor;background:color-mix(in srgb,currentColor 10%,transparent)}
-.permbadge.p-auto{color:#1B1F26;background:#FFC107;border-color:#FFC107}.permbadge.p-edits{color:#8700FF}.permbadge.p-plan{color:#006666}.permbadge.p-danger{color:var(--err)}.permbadge.p-quiet{color:var(--mut)}
-:root[data-theme=dim] .permbadge.p-edits{color:#AF87FF}:root[data-theme=dim] .permbadge.p-plan{color:#48968C}
+.permbadge.p-auto{color:#6B4A00}.permbadge.p-edits{color:#8700FF}.permbadge.p-plan{color:#006666}.permbadge.p-danger{color:var(--err)}.permbadge.p-quiet{color:var(--mut)}
+:root[data-theme=dim] .permbadge.p-auto{color:var(--wait)}:root[data-theme=dim] .permbadge.p-edits{color:#AF87FF}:root[data-theme=dim] .permbadge.p-plan{color:#48968C}
 
 /* agents tab: three status groups separated by a line */
 .ggroup{position:absolute;left:32px;right:24px;height:26px;display:flex;align-items:center;gap:8px;font:var(--label-weight) var(--label-size)/var(--lh-tight) var(--sans);color:var(--mut);pointer-events:none}
@@ -690,7 +689,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .sfilt button{font-size:var(--fs-sm);line-height:var(--lh-tight)}
 /* the status row never spills out of the card: the status pill shrinks with an ellipsis */
 .node.root .rmeta{overflow:hidden}
-.node.root .rmeta .spill{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.node.root .rmeta .spill{overflow:hidden;white-space:nowrap}
 .node.root .rmeta .permbadge,.node.root .rmeta .tsrc{flex:none}
 /* links follow the theme (the browser's default purple is unreadable on the dim theme) */
 a{color:var(--brand);text-underline-offset:2px}a:visited{color:var(--brand)}a:hover{color:var(--brand2)}
@@ -716,9 +715,9 @@ a{color:var(--brand);text-underline-offset:2px}a:visited{color:var(--brand)}a:ho
 .sbar{position:absolute;top:12px;left:16px;z-index:4}
 .sbar .sfilt{position:static}
 
-/* status pill on graph cards: the time is never cut — the label shrinks first, then the branch */
-.node.root .rmeta .spill{flex:0 1 auto;max-width:64%;overflow:hidden;white-space:nowrap;text-overflow:clip}
-.node.root .rmeta .spill .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* status pill on graph cards: never cut ("Closed" must not become "C.") — the branch and the cache bits give way */
+.node.root .rmeta .spill{flex:none;overflow:hidden;white-space:nowrap;text-overflow:clip}
+.node.root .rmeta .spill .lbl{white-space:nowrap}
 .node.root .rmeta .spill .tm{flex:none;margin-left:-2px}
 .node.root .rmeta .rbr{flex:1 1 0}
 
@@ -765,9 +764,8 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 .ggroup.g-idle{color:var(--mut)}
 .ggroup.g-closed{color:var(--dim)}
 .ggroup{pointer-events:auto}
-.node.root.st-inactive{opacity:.85}
-.node.root.st-closed{opacity:.6;border-style:dashed}
-.node.root.st-closed:hover{opacity:1}
+/* quiet cards stay readable: no opacity on the text — idle has no live border or trace, closed is a dashed outline */
+.node.root.st-closed{border-style:dashed;background:transparent}
 
 /* all skills / MCP of a session, inside the card, wrapping — nothing hidden behind +N */
 .node.root .ruses{order:3}
