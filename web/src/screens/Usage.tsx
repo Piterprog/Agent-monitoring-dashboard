@@ -68,8 +68,10 @@ const COL = { output: 'var(--c-out)', cacheWrite: 'var(--c-cw)', cacheRead: 'var
 
 /** A bar row: label, value, an optional tag (shown after the label) and an optional tooltip. */
 type Row = [string, number, string?, string?];
-function HBars({ rows, fmt, colors, stacked }: { rows: Row[]; fmt: (v: number) => string; colors?: Record<string, string>; stacked?: boolean }) {
-  const mx = Math.max(1e-9, ...rows.map(r => r[1]));
+/** `full`: the value a full bar stands for (100 for a % share, the period total for $) — a share is drawn against the whole;
+ *  without it (counts) the largest row fills the bar. */
+export function HBars({ rows, fmt, colors, stacked, full }: { rows: Row[]; fmt: (v: number) => string; colors?: Record<string, string>; stacked?: boolean; full?: number }) {
+  const mx = full && full > 0 ? full : Math.max(1e-9, ...rows.map(r => r[1]));
   // stacked: the full name on its own line, the bar and the value under it (long session names are never cut)
   return <>{rows.map(([t, v, tag, tip]) => <div key={t + (tag ?? '')} className={`hb ${stacked ? 'stacked' : ''}`}><span className="t" title={tip ?? (tag ? `${t} · started ${tag}` : t)}><span className="tn">{t}</span>{tag && <span className="tag mono">{tag}</span>}</span><div className="b"><div style={{ width: `${(v / mx) * 100}%`, ...(colors?.[t] ? { background: colors[t] } : {}) }} /></div><span className="v mono">{fmt(v)}</span></div>)}</>;
 }
@@ -200,8 +202,8 @@ function ByModel({ days, span, showCost }: { days: UsageReport['byDay']; span: n
       const t = rows.reduce((a, m) => a + m.costUsd, 0) || 1;
       const label = (m: ModelRow) => `${m.name} · ${m.requests.toLocaleString()} req`;
       return showCost
-        ? <HBars rows={rows.map(m => [label(m), m.costUsd] as Row)} fmt={usd} />
-        : <HBars rows={rows.map(m => [label(m), (m.costUsd / t) * 100] as Row)} fmt={v => sharePct(v, 100)} />;
+        ? <HBars rows={rows.map(m => [label(m), m.costUsd] as Row)} fmt={usd} full={t} />
+        : <HBars rows={rows.map(m => [label(m), (m.costUsd / t) * 100] as Row)} fmt={v => sharePct(v, 100)} full={100} />;
     })() : <div className="sub">No usage in this window.</div>}
   </div>;
 }
@@ -265,7 +267,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
   const periodTotal = r.totals.d30.costUsd;
   const shareRows = (rows: Row[]): Row[] => { const t = periodTotal > 0 ? periodTotal : rows.reduce((a, x) => a + x[1], 0) || 1; return rows.map(([a, v, tag, tip]) => [a, (v / t) * 100, tag, tip] as Row); };
   const pct1 = (v: number) => (v > 0 && v < 1 ? '<1%' : `${Math.round(v)}%`);
-  const money = (rows: Row[]) => (showCost ? { rows, fmt: usd } : { rows: shareRows(rows), fmt: pct1 });
+  const money = (rows: Row[]) => (showCost ? { rows, fmt: usd, full: periodTotal > 0 ? periodTotal : undefined } : { rows: shareRows(rows), fmt: pct1, full: 100 });
   const exportCsv = () => download('agents-view-usage.csv', 'day,input,output,cache_write,cache_read,cost_usd\n' + r.byDay.map(d => [d.day, d.input, d.output, d.cacheWrite, d.cacheRead, d.costUsd.toFixed(4)].map(csvCell).join(',')).join('\n'), 'text/csv');
   return (
     <>
@@ -313,7 +315,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Who spends <small>share of usage by agent type</small></h4>
-          <HBars rows={(() => { const t = r.byAgentType.reduce((a, x) => a + x[1], 0) || 1; return r.byAgentType.map(([k, v]) => agentTypeRow([k, (v / t) * 100])); })()} fmt={v => v.toFixed(1) + '%'} />
+          <HBars rows={(() => { const t = r.byAgentType.reduce((a, x) => a + x[1], 0) || 1; return r.byAgentType.map(([k, v]) => agentTypeRow([k, (v / t) * 100])); })()} fmt={v => v.toFixed(1) + '%'} full={100} />
           {r.byDay.some(d => d.byModel)
             ? <ByModel key={span} days={r.byDay} span={span} showCost={showCost} />
             : <><h4 style={{ marginTop: 16 }}>By model{showCost ? null : <> <small>share of usage</small></>}</h4><HBars {...money(r.byModel.map(m => [`${modelLabel(m.model).name} · ${m.requests.toLocaleString()} req`, m.costUsd] as Row))} /></>}</div>

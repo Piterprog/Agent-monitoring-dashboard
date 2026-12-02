@@ -27,7 +27,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
   const fams = MODEL_FAMILIES.filter(f => r.total[f] > 0);
   const total = fams.reduce((a, f) => a + r.total[f], 0) || 1;
   const work = r.opusWork ?? [];
-  const workMax = Math.max(1e-9, ...work.map(w => w.share));
+  const workMax = 1; // a share of the period's usage, drawn against the whole
   // the burn chart starts at the first day with a weekly limit reading: no row of empty days before it
   const burnDays = r.days.filter(d => d.burnPct !== null);
   const n = burnDays.length, padL = 40, padR = 8;
