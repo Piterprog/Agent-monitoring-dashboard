@@ -4,6 +4,14 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.5.4](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.3...v0.5.4) (2026-12-02)
+
+
+### Fixed
+
+* a sub-agent tile shows its finished sub-agents inside its first line, not in a badge cut by its edge ([2b26f3d](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/2b26f3d31dea28bf248e7773aff8efdcf7ad1cfd))
+* every sub-agent tile names its model, also when it is the session's own ([2b26f3d](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/2b26f3d31dea28bf248e7773aff8efdcf7ad1cfd))
+
 ## [0.5.3](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.2...v0.5.3) (2026-12-02)
 
 
