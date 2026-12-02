@@ -4,6 +4,25 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.4.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.3.0...v0.4.0) (2026-12-02)
+
+
+### Added
+
+* Usage by day shows which model worked each day, with a Models / Token types switch and a hover summary per day ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+* Usage labels today with its tokens, and By model gets a Today / 7 days / 30 days window ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+
+
+### Fixed
+
+* /api/health and /api/storage are rate-limited ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+* a theme changed in another tab is applied when you come back ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+* release notes in the update dialog show &gt; instead of &gt; ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+* statusline PR links and the Settings name check accept http(s) addresses only ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+* the many-names hint in Settings is for Linux (dnsmasq) ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+* the update dialog shows Installed when the update finishes ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+* Usage charts and cards fit narrow windows; the last day label is no longer cut ([1db7a51](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1db7a51ea51ecc8733f9a44ee226e1c716b084f1))
+
 ## [0.3.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.2.0...v0.3.0) (2026-12-01)
 
 
