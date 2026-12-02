@@ -65,9 +65,9 @@ function subagent(tx, { t0, type, desc, task, model, steps, finished, depth = 1,
   sa.prompt(t0 + 1000, task);
   let t = t0 + 4000;
   // a running agent's steps (or, with a nested one, up to its launch) spread up to a few seconds ago, so the header's Tokens / min is alive
-  const gap = finished ? 8000 : ((nested ? NOW - 150_000 : NOW - 6000 - rnd() * 20000) - t) / steps.length;
+  const gap = finished ? 8000 : ((nested && !nested.finished ? NOW - 150_000 : NOW - 6000 - rnd() * 20000) - t) / steps.length;
   for (const [name, input] of steps) { t += gap; sa.tool(t - gap, name, input, 'ok', { scale: 0.6 }); }
-  if (nested) { nested.t0 = t; subagent(sa, nested); t += 3000; }
+  if (nested) { nested.t0 ??= t; subagent(sa, nested); if (!nested.finished) t += 3000; }
   if (finished) { sa.say(t, `Done: ${desc.toLowerCase()}.`, { scale: 0.5 }); }
   const dir = path.join(projDir(tx.cwd), tx.sid, 'subagents');
   write(path.join(dir, `agent-${agentId}.jsonl`), sa.lines);
@@ -125,7 +125,8 @@ function finish(tx, title, mode) {
   tx.tool(t0 + 6000, 'Skill', { skill: 'writing-plans' });
   tx.tool(t0 + 12000, 'mcp__notion__search', { query: 'CLI onboarding notes' });
   subagent(tx, { t0: NOW - 3 * MIN, type: 'Explore', desc: 'Collect every CLI flag', task: 'List every flag the CLI accepts with its help text', model: MODELS.haiku, steps: [['Grep', { pattern: '\\.option\\(' }], ['Read', { file_path: `${cwd}/cli/src/args.ts` }]] });
-  subagent(tx, { t0: NOW - 2 * MIN - 30000, type: 'Explore', desc: 'Find broken links', task: 'Find links in docs/ that point nowhere', model: MODELS.haiku, steps: [['Glob', { pattern: 'docs/**/*.md' }], ['Bash', { command: 'npx lychee docs/' }]] });
+  subagent(tx, { t0: NOW - 2 * MIN - 30000, type: 'general-purpose', desc: 'Find broken links', task: 'Find links in docs/ that point nowhere', model: MODELS.haiku, steps: [['Glob', { pattern: 'docs/**/*.md' }], ['Bash', { command: 'npx lychee docs/' }]],
+    nested: { t0: NOW - 2 * MIN, type: 'Explore', desc: 'Check external links', task: 'Check which external links answer', model: MODELS.haiku, steps: [['WebFetch', { url: 'https://example.com' }]], finished: true, depth: 2 } });
   finish(tx, 'Getting-started rewrite plan', 'plan');
   register(sid, cwd, 'busy', t0, t0);
   fs.writeFileSync(path.join(av, 'status', `${sid}.json`), JSON.stringify({ ts: NOW, contextLeftPct: 93 }));

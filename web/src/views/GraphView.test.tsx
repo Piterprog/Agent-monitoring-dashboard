@@ -30,11 +30,11 @@ describe('GraphView sub-agent card', () => {
     // before its first request a sub-agent has no model yet: no badge, not a guess
     expect(tile('NoModelYet').querySelector('.mbadge')).toBeNull();
   });
-  it("a tile on the session's own model shows no badge, so its current action keeps the room", () => {
+  it("a tile names its model even when it is the session's own (every level, every tile)", () => {
     const same: LiveSession = { ...s, model: 'claude-opus-5-5', agents: [ag('main', { type: 'main', model: 'claude-opus-5-5' }), ag('Twin', { model: 'claude-opus-5-5', last: { tool: 'Bash', target: 'npm test', ts: NOW } }), ag('Deep', { model: 'claude-opus-5-5', effort: 'high' })] };
     const { container } = render(<GraphView sessions={[same]} selected={null} onSelect={() => {}} events={[]} />);
     const tile = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!;
-    expect(tile('Twin').querySelector('.mbadge')).toBeNull();
+    expect(tile('Twin').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus 5.5');
     expect(tile('Twin').querySelector('.tl2 .prose')!.textContent).toMatch(/npm test/);
     // the same model with a different effort still says so
     expect(tile('Deep').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus 5.5 · high');
@@ -536,5 +536,18 @@ describe('GraphView approval card', () => {
     const ask: LiveSession = { ...s, status: 'waiting', waitingFor: 'approve Bash', agents: [ag('main', { type: 'main', status: 'waiting' })] };
     const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
     expect(container.querySelector('.node.root .spill .lbl')!.textContent).toBe('Approval needed · approve Bash');
+  });
+});
+
+describe('GraphView tile done count', () => {
+  // seen 2026-12-02: the floating "✓ 1 done" badge was cut by the tile's edge (tiles clip, and sit 8px apart)
+  it("a tile says its finished sub-agents inside its first line, next to the time — no floating badge", () => {
+    const four: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Middle'), ag('B'), ag('C'), ag('D'), ag('Leaf', { parentId: 'Middle', status: 'done', endedAt: NOW - 1000 })] };
+    const { container } = render(<GraphView sessions={[four]} selected={null} onSelect={() => {}} events={[]} />);
+    const tile = [...container.querySelectorAll('.node.agtile')].find(n => n.textContent!.includes('Middle'))!;
+    expect(tile.querySelector('.donebadge')).toBeNull();
+    const d = tile.querySelector('.tl1 .tdone')!;
+    expect(d.textContent).toBe('✓ 1');
+    expect(d.getAttribute('title')).toMatch(/1 finished sub-agent/);
   });
 });
