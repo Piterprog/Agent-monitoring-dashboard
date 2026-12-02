@@ -104,7 +104,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - search (`/`);
   - groups with divider lines.
 - **Side panel:**
-  - fixed width (480);
+  - 400 wide by default, resizable by dragging its edge (double-click resets);
   - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;
   - journal with full agent answers (up to 8000 chars, markdown and tables, Show full answer);
   - a search hit or notification can open one exact event, scrolled to and highlighted;

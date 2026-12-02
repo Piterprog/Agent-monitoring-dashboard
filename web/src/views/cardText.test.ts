@@ -3,6 +3,10 @@ import type { LiveAgent, LiveSession } from '@av/shared';
 import { bashGist, shortAction, mainNow, nowAgent } from './cardText';
 
 describe('shortAction — a card says what kind of work, never a full path or command', () => {
+  it('a cut line never ends in half an emoji', () => {
+    const t = shortAction({ tool: 'WebSearch', target: 'x'.repeat(28) + '😀😀 more words here' });
+    expect(/[\uD800-\uDBFF]…$/.test(t)).toBe(false);
+  });
   it('file tools show the file name only', () => {
     expect(shortAction({ tool: 'Edit', target: '/Users/me/repo/web/src/screens/Usage.tsx' })).toBe('Edit · Usage.tsx');
     expect(shortAction({ tool: 'Read', target: 'notes.md' })).toBe('Read · notes.md');

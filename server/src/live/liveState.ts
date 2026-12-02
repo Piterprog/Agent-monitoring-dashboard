@@ -7,6 +7,8 @@ import { cleanPrompt, isSyntheticPrompt, shortTempPaths } from '../ingest/transc
 import { computeAlerts, DEFAULT_ALERTS, type AlertCfg, type AlertSubject } from './alerts.js';
 
 const KEEP_ENDED_MS = 24 * 3_600_000;
+/** a finished dashboard chat keeps a closed session "Completed" this long (the card's Completed window), then it is Closed */
+const CHAT_DONE_MS = 2 * 3_600_000;
 const CONTEXT_WINDOW = 1_000_000;
 const SMALL_WINDOW = 200_000;
 /**
@@ -338,7 +340,9 @@ export class LiveState {
       this.noteModel(s, u.agentId, u.model, u.ts, u.speed === 'fast', u.effort);
       if (u.agentId === MAIN) {
         const c = u.input + u.cacheRead + u.cacheWrite + u.cacheWrite1h;
-        s.maxCtx = Math.max(s.maxCtx, c);
+        // the largest context counts only for the model in use: a 1M window earned on one model is not another's
+        if (u.ts >= s.ctxTs && s.ctxModel !== undefined && u.model !== s.ctxModel) s.maxCtx = 0;
+        if (u.ts >= s.ctxTs || u.model === s.ctxModel) s.maxCtx = Math.max(s.maxCtx, c);
         if (u.ts >= s.ctxTs) { s.ctxTs = u.ts; s.ctxTokens = c; s.ctxModel = u.model; }
         this.updateContextPct(s);
       }
@@ -355,7 +359,9 @@ export class LiveState {
     if (c?.running) return this.chatWaits(s) ? 'waiting' : 'running';
     const js = this.jobStatus(s);
     if (js) return js.status;
-    if (c && (s.status === 'idle' || s.status === 'ended') && c.ts >= (s.statusSince ?? 0)) return 'idle';
+    // a chat turn that finished is "Completed"; a session with no process (closed) stays so only for the Completed window,
+    // then it is Closed again — never "Idle · open" without a terminal or job behind it
+    if (c && (s.status === 'idle' || (s.status === 'ended' && now - c.ts < CHAT_DONE_MS)) && c.ts >= (s.statusSince ?? 0)) return 'idle';
     if (s.status === 'stale' && now - s.meta.lastEventAt < this.staleAfterMs) return 'running';
     return s.status;
   }
@@ -449,6 +455,13 @@ export class LiveState {
       if (main) { main.tokens += a.tokens; main.toolCalls += a.toolCalls; if (a.last && (!main.last || a.last.ts > main.last.ts)) main.last = a.last; }
     }
     if (main) { main.status = lead.e.status; main.children += extra.filter(a => a.parentId === MAIN).length; }
+    // the main agent talks with the newest part's model (as the card and the panel header both say)
+    const headMain = head.e.agents.find(a => a.id === MAIN);
+    if (main && head.s !== root && headMain?.model) {
+      main.model = headMain.model;
+      if (headMain.fast) main.fast = true; else delete main.fast;
+      if (headMain.effort) main.effort = headMain.effort; else delete main.effort;
+    }
     const { contextPct: _p, contextLevel: _l, contextLeftPct: _r, compaction: _c, model: _m, fast: _f, statusSince: _s, waitingFor: _w, ...rest } = own;
     const ctx = head.e.contextPct !== undefined || head.e.compaction ? head.e : own;
     const mod = head.e.model ? head.e : own;

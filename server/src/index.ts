@@ -56,8 +56,10 @@ export function hydrate(repo: Repo, live: LiveState, now: number, retentionDays 
   for (const m of models) live.seedModel(m.s, m.a, m.m, m.ts, m.sp === 'fast', m.ef ?? undefined);
   // context % of each session from its latest main request, whatever its age
   // plus the largest main context the session ever used (over 200k means a 1M window)
-  const ctx = repo.raw.prepare(`SELECT u.session_id AS s, u.ts AS ts, u.model AS m, (u.input + u.cache_read + u.cache_write + u.cache_write_1h) AS c, x.mc AS mc FROM usage u
-    JOIN (SELECT session_id, MAX(ts) AS mt, MAX(input + cache_read + cache_write + cache_write_1h) AS mc FROM usage WHERE agent_id = 'main' GROUP BY session_id) x ON x.session_id = u.session_id AND x.mt = u.ts WHERE u.agent_id = 'main'`).all() as { s: string; ts: number; m: string; c: number; mc: number }[];
+  // the largest context only among requests of the latest model (a 1M window earned on another model does not carry over)
+  const ctx = repo.raw.prepare(`SELECT u.session_id AS s, u.ts AS ts, u.model AS m, (u.input + u.cache_read + u.cache_write + u.cache_write_1h) AS c,
+    (SELECT MAX(v.input + v.cache_read + v.cache_write + v.cache_write_1h) FROM usage v WHERE v.session_id = u.session_id AND v.agent_id = 'main' AND v.model = u.model) AS mc FROM usage u
+    JOIN (SELECT session_id, MAX(ts) AS mt FROM usage WHERE agent_id = 'main' GROUP BY session_id) x ON x.session_id = u.session_id AND x.mt = u.ts WHERE u.agent_id = 'main'`).all() as { s: string; ts: number; m: string; c: number; mc: number }[];
   for (const c of ctx) live.seedContext(c.s, c.ts, c.m, c.c, c.mc);
   // latest compaction of each main conversation (the replayed tail can miss it under many sub-agent events)
   const compactions = repo.raw.prepare(`SELECT e.id, e.ts, e.session_id AS s, e.target AS t FROM events e

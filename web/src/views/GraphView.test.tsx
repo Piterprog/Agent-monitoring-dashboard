@@ -23,7 +23,9 @@ describe('GraphView sub-agent card', () => {
     const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
     const tile = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!;
     const b = tile('Scout').querySelector('.tl2 .mbadge')!;
-    expect(b.textContent).toBe('Haiku 5.5');
+    // short on a tile (the version is in its tooltip), full in the panel
+    expect(b.textContent).toBe('Haiku');
+    expect(b.getAttribute('title')).toMatch(/claude-haiku-5-5/);
     expect(b.classList.contains('m-haiku')).toBe(true);
     // before its first request a sub-agent has no model yet: no badge, not a guess
     expect(tile('NoModelYet').querySelector('.mbadge')).toBeNull();
@@ -32,9 +34,9 @@ describe('GraphView sub-agent card', () => {
     const mixed: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Quick', { model: 'claude-haiku-5-5', effort: 'low' }), ag('Usual', { model: 'claude-opus-5-5', effort: 'medium' })] };
     const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
     const badge = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!.querySelector('.tl2 .mbadge')!;
-    expect(badge('Quick').textContent).toBe('Haiku 5.5 · low');
+    expect(badge('Quick').textContent).toBe('Haiku · low');
     expect(badge('Quick').getAttribute('title')).toMatch(/effort low/);
-    expect(badge('Usual').textContent).toBe('Opus 5.5');
+    expect(badge('Usual').textContent).toBe('Opus');
   });
   it('collapsing a session hides its running sub-agent but leaves a +1 button that brings it back', async () => {
     const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
@@ -58,7 +60,7 @@ describe('GraphView cost', () => {
 });
 
 describe('GraphView session counts', () => {
-  it('RUNNING + DONE add up to every sub-agent at any depth', () => {
+  it('RUNNING counts what really runs (a quiet one is named in the tooltip); DONE counts every depth', () => {
     const tree: LiveSession = { ...s, agents: [
       ag('main', { type: 'main' }),
       ag('A', { status: 'running', children: 1 }),
@@ -70,7 +72,7 @@ describe('GraphView session counts', () => {
     const spans = [...container.querySelectorAll('.node.root .rk span')];
     const run = spans.find(x => x.querySelector('i')?.textContent === 'Running')!;
     const done = spans.find(x => x.querySelector('i')?.textContent === 'Done')!;
-    expect(run.querySelector('b')!.textContent).toBe('2');
+    expect(run.querySelector('b')!.textContent).toBe('1');
     expect(done.querySelector('b')!.textContent).toBe('2');
     expect(run.getAttribute('title')).toContain('1 running · 1 no response');
   });
@@ -84,6 +86,38 @@ describe('GraphView closed session counts', () => {
     expect(labels).not.toContain('Running');
     const open = [...container.querySelectorAll('.node.root .rk span')].find(x => x.querySelector('i')?.textContent === 'Unfinished')!;
     expect(open.querySelector('b')!.textContent).toBe('1');
+  });
+});
+
+describe('GraphView tile action', () => {
+  it("a tile's current action has a tooltip with the whole line, and the type tag can shrink", () => {
+    const t: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Long', { model: 'claude-haiku-5-5', effort: 'high', last: { tool: 'Read', target: '/w/src/components/AgentDrawer.tsx', ts: NOW } })] };
+    const { container } = render(<GraphView sessions={[t]} selected={null} onSelect={() => {}} events={[]} />);
+    const tile = [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes('Long'))!;
+    const prose = tile.querySelector('.tl2 .prose')!;
+    expect(prose.getAttribute('title')).toBe(prose.textContent);
+    expect(tile.querySelector('.tl2 .tg')!.getAttribute('title')).toBe('Agent type: general-purpose');
+  });
+});
+
+describe('GraphView running count', () => {
+  it('"Running" counts only the sub-agents that really run; quiet ones stay in the tooltip', () => {
+    const mixed: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('R'), ag('Q1', { status: 'stale' }), ag('Q2', { status: 'stale' })] };
+    const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
+    const run = [...container.querySelectorAll('.node.root .rk span')].find(x => x.querySelector('i')?.textContent === 'Running')!;
+    expect(run.querySelector('b')!.textContent).toBe('1');
+    expect(run.getAttribute('title')).toMatch(/2 no response/);
+  });
+});
+
+describe('GraphView closed card statusline', () => {
+  it("a Closed card does not keep the statusline's live chips (cache, effort) from when it ran", () => {
+    const closed: LiveSession = { ...s, status: 'ended', statusline: { ts: NOW - 60_000, effort: 'high', cache: { warm: false, expiresAt: null, hitRatio: null } }, agents: [ag('main', { type: 'main', status: 'ended' })] };
+    const { container } = render(<GraphView sessions={[closed]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .slb')).toBeNull();
+    const open: LiveSession = { ...closed, status: 'running', agents: [ag('main', { type: 'main' })] };
+    const { container: c2 } = render(<GraphView sessions={[open]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(c2.querySelector('.node.root .slb')).not.toBeNull();
   });
 });
 
