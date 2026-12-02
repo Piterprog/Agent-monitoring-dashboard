@@ -12,3 +12,11 @@ describe('Md', () => {
     expect(screen.getByRole('table')).toBeInTheDocument();
   });
 });
+
+describe('Md: a list right under a line of text', () => {
+  it('the line stays a paragraph, the items become a list (no blank line needed)', () => {
+    const { container } = render(<Md text={'**Checked:**\n- **Version:** 0.7.0\n- Chat works'} />);
+    expect(container.querySelector('p')!.textContent).toBe('Checked:');
+    expect([...container.querySelectorAll('li')].map(l => l.textContent)).toEqual(['Version: 0.7.0', 'Chat works']);
+  });
+});

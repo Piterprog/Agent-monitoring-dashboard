@@ -21,7 +21,10 @@ function block(para: string, key: string): ReactNode {
     if (head) return <table key={key}><thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead><tbody>{body.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}>{inline(c)}</td>)}</tr>)}</tbody></table>;
     // lines that only look like a table (e.g. a file tree "|-- src"): plain text
   }
-  if (lines.every(l => /^\s*([-*]|\d+\.) /.test(l))) return <ul key={key}>{lines.map((l, n) => <li key={n}>{inline(l.replace(/^\s*([-*]|\d+\.) /, ''))}</li>)}</ul>;
+  const item = (l: string) => /^\s*([-*]|\d+\.) /.test(l);
+  // a line of text with the list right under it (no blank line between): the line, then the list
+  if (lines.length >= 2 && !item(lines[0]) && lines.slice(1).every(item)) return [block(lines[0], `${key}a`), block(lines.slice(1).join('\n'), `${key}b`)];
+  if (lines.every(item)) return <ul key={key}>{lines.map((l, n) => <li key={n}>{inline(l.replace(/^\s*([-*]|\d+\.) /, ''))}</li>)}</ul>;
   if (/^#{1,4}\s/.test(lines[0]) && lines.length === 1) return <p key={key} className="h">{inline(lines[0].replace(/^#+\s*/, ''))}</p>;
   return <p key={key}>{lines.map((l, n) => <span key={n}>{n > 0 && <br />}{inline(l.replace(/^#+\s*/, ''))}</span>)}</p>;
 }
