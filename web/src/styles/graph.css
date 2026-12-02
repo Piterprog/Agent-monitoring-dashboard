@@ -95,10 +95,12 @@
 /* the card's "doing now" line: a block (not flex) so a long action ends in "…" instead of a cut letter; the icon sits inline */
 .canvas .node.root .rnow .lastact{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .canvas .node.root .rnow .lastact .tico{display:inline-block;vertical-align:-2px;margin-right:5px}
-/* the branch badge gives way, but never below "⎇ main" */
-.node.root .rmeta .rbr{min-width:58px}
+/* the badge row never leaves the card: the branch gives way first (down to nothing — it is in the panel), then the
+   mode with an ellipsis; the status and the source stay whole */
+.canvas .node.root .rmeta{overflow:hidden}
+.canvas .node.root .rmeta .rbr{min-width:0}
 
 /* session cards: small text at 12px (the rows keep their 16px line height, so the card height is unchanged) */
 .canvas .node.root{--fs-2xs:12px;--label-size:12px}
 /* the permission mode on a session card reads like the terminal's "⏵⏵ auto mode on": coloured text, no box */
-.canvas .node.root .rmeta .permbadge{border-color:transparent;background:none;padding:0}
+.canvas .node.root .rmeta .permbadge{border-color:transparent;background:none;padding:0;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
