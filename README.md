@@ -16,7 +16,7 @@
 
 🔒 **Localhost only** &nbsp;·&nbsp; 📖 **Reads `~/.claude` read-only** &nbsp;·&nbsp; 🧹 **Secrets redacted before storage** &nbsp;·&nbsp; 🐳 **One command to run**
 
-<img src="docs/screenshots/agents.jpg" alt="Agents: four sessions working, each with its sub-agents as tiles" width="100%" />
+<img src="docs/screenshots/agents.png" alt="Agents tab: two working sessions; one waits for four sub-agents, and one of those runs its own sub-agent" width="100%" />
 
 </div>
 
@@ -61,13 +61,15 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 
 ## Screenshots
 
-| Usage and plan limits | Analysis |
+| **Session panel** — journal, usage, the command to reopen it | **Dim theme** — a session waiting for approval |
 |---|---|
-| ![Usage](docs/screenshots/usage.jpg) | ![Analysis](docs/screenshots/analysis.jpg) |
-| **Sessions** — history and replay | **First start** |
-| ![Sessions](docs/screenshots/sessions.jpg) | ![Welcome](docs/screenshots/welcome.jpg) |
+| ![Session panel](docs/screenshots/panel.png) | ![Agents in the dim theme](docs/screenshots/agents-dim.png) |
+| **Usage** — tokens by day and model, plan limits like `/usage` | **Analysis** — will you run out before the reset, where the week went |
+| ![Usage](docs/screenshots/usage.png) | ![Analysis](docs/screenshots/analysis.png) |
+| **Sessions** — the day in review, history, replay | **First start** |
+| ![Sessions](docs/screenshots/sessions.png) | ![Welcome](docs/screenshots/welcome.jpg) |
 
-<sub>Screenshots from demo sessions.</sub>
+<sub>Made-up demo data (`sh scripts/demo/screenshots.sh` re-takes every picture; it never reads your own `~/.claude`).</sub>
 
 ## What you see
 
