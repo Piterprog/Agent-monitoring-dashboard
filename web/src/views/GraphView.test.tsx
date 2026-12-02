@@ -30,6 +30,15 @@ describe('GraphView sub-agent card', () => {
     // before its first request a sub-agent has no model yet: no badge, not a guess
     expect(tile('NoModelYet').querySelector('.mbadge')).toBeNull();
   });
+  it("a tile on the session's own model shows no badge, so its current action keeps the room", () => {
+    const same: LiveSession = { ...s, model: 'claude-opus-5-5', agents: [ag('main', { type: 'main', model: 'claude-opus-5-5' }), ag('Twin', { model: 'claude-opus-5-5', last: { tool: 'Bash', target: 'npm test', ts: NOW } }), ag('Deep', { model: 'claude-opus-5-5', effort: 'high' })] };
+    const { container } = render(<GraphView sessions={[same]} selected={null} onSelect={() => {}} events={[]} />);
+    const tile = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!;
+    expect(tile('Twin').querySelector('.mbadge')).toBeNull();
+    expect(tile('Twin').querySelector('.tl2 .prose')!.textContent).toMatch(/npm test/);
+    // the same model with a different effort still says so
+    expect(tile('Deep').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus · high');
+  });
   it("the tile's model badge adds the effort when it is not the usual medium", () => {
     const mixed: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Quick', { model: 'claude-haiku-5-5', effort: 'low' }), ag('Usual', { model: 'claude-opus-5-5', effort: 'medium' })] };
     const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
@@ -133,6 +142,15 @@ describe('statusLine (sub-agent cards)', () => {
   it('uses the same words as the session card: "no response", and "unfinished" once the session closed', () => {
     expect(statusLine({ ...s, lastEventAt: NOW - 720_000 }, node(ag('A', { status: 'stale', last: { tool: 'Bash', ts: NOW - 720_000 } })), NOW)).toBe('no response · no events for 12m 0s');
     expect(statusLine({ ...s, status: 'ended', lastEventAt: NOW - 300_000 }, node(ag('A', { status: 'ended' })), NOW)).toBe('unfinished · session closed 5m 0s ago');
+  });
+  it('an agent that only waits for its own sub-agents says so, like the session card', () => {
+    const parent = ag('P', { status: 'running', last: { tool: 'Agent', target: 'Nested probe', ts: NOW - 10_000 } });
+    const kid = ag('C', { parentId: 'P', status: 'running', startedAt: NOW - 10_000, last: { tool: 'Bash', target: 'wc -l', ts: NOW } });
+    const withKid = { ...s, agents: [ag('main', { type: 'main' }), parent, kid] };
+    expect(statusLine(withKid, node(parent), NOW)).toBe('Waiting for 1 sub-agent');
+    // once the child is done, the parent's own last step shows again
+    const doneKid = { ...withKid, agents: [withKid.agents[0], parent, { ...kid, status: 'done' as const }] };
+    expect(statusLine(doneKid, node(parent), NOW)).not.toMatch(/Waiting/);
   });
   it('a done agent keeps the minutes of an hour-long run', () => {
     expect(statusLine(s, node(ag('A', { status: 'done', startedAt: NOW - 119 * 60_000, endedAt: NOW })), NOW)).toBe('✓ done in 1h 59m');
