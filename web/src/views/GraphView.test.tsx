@@ -453,7 +453,16 @@ describe('statusline on the card', () => {
   it('unusual settings show as quiet chips in the badge row', () => {
     const x = { ...s, statusline: { ts: 1, effort: 'max', pr: { number: 7, url: 'https://x/7' } } };
     const { container } = render(<GraphView sessions={[x as never]} selected={null} onSelect={() => {}} events={[]} />);
-    expect([...container.querySelectorAll('.node.root .rmeta .slb')].map(e => e.textContent)).toEqual(['max effort', 'PR #7']);
+    expect([...container.querySelectorAll('.node.root .rmeta .slb')].map(e => e.textContent)).toEqual(['PR #7']);
+  });
+  it("the effort joins the card's model badge, as on a tile, instead of a chip of its own", () => {
+    const x: LiveSession = { ...s, model: 'claude-opus-5-5', statusline: { ts: 1, effort: 'high' } };
+    const { container } = render(<GraphView sessions={[x]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .t .mbadge')!.textContent).toBe('Opus 5.5 · high');
+    expect([...container.querySelectorAll('.node.root .slb')].map(e => e.textContent)).toEqual([]);
+    // a Closed card names the model it ran, without the statusline's live effort
+    const { container: c2 } = render(<GraphView sessions={[{ ...x, status: 'ended', agents: [ag('main', { type: 'main', status: 'ended' })] }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(c2.querySelector('.node.root .t .mbadge')!.textContent).toBe('Opus 5.5');
   });
 });
 
