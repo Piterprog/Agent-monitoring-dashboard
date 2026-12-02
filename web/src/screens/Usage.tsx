@@ -12,9 +12,44 @@ import { download, csvCell } from '../download';
 import { useTick } from '../useTick';
 import { TaskCost, type ByTask } from '../components/TaskCost';
 import { LimitPlanner, type WindowUser } from '../components/LimitPlanner';
+import { MODEL_FAMILIES, type ModelFamily } from '@av/shared';
+import { FAMILY_COLOR } from './analysis/ModelMix';
+import { dayName } from './analysis/kit';
+
+/** one model's work on one day (requests, new tokens, API-equivalent $, last request) */
+export interface DayModel { requests: number; tokens: number; costUsd: number; last: number }
+export interface ModelRow { name: string; family: ModelFamily; costUsd: number; tokens: number; requests: number }
+type Day = UsageReport['byDay'][number];
+const familyOf = (f: string): ModelFamily => ((MODEL_FAMILIES as readonly string[]).includes(f) ? f as ModelFamily : 'other');
+const famRank = (f: ModelFamily) => MODEL_FAMILIES.indexOf(f);
+/** add model ids up under their display name ("Opus 5.5"): the biggest share first */
+function groupModels(entries: [string, DayModel][]): ModelRow[] {
+  const by = new Map<string, ModelRow>();
+  for (const [id, x] of entries) {
+    const l = modelLabel(id);
+    const r = by.get(l.name) ?? { name: l.name, family: familyOf(l.family), costUsd: 0, tokens: 0, requests: 0 };
+    r.costUsd += x.costUsd; r.tokens += x.tokens; r.requests += x.requests; by.set(l.name, r);
+  }
+  return [...by.values()].sort((a, b) => b.costUsd - a.costUsd);
+}
+/** which models did a day's work */
+export const dayModels = (d: Pick<Day, 'byModel'>): ModelRow[] => groupModels(Object.entries(d.byModel ?? {}));
+/** the models of the last `n` calendar days (1 = today) */
+export function modelsInWindow(days: UsageReport['byDay'], n: number, today = new Date()): ModelRow[] {
+  const from = localDay(new Date(today.getFullYear(), today.getMonth(), today.getDate() - (n - 1)));
+  return groupModels(days.filter(d => d.day >= from).flatMap(d => Object.entries(d.byModel ?? {})));
+}
+const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** a share as Analysis shows it: never "100%" while another part has some, "<1%" for a sliver */
+export function sharePct(v: number, of: number): string {
+  if (v <= 0 || of <= 0) return '0%';
+  const x = (v / of) * 100;
+  return x < 1 ? '<1%' : x >= 99.5 && v < of ? '>99%' : `${Math.round(x)}%`;
+}
+const newTokens = (d: Day) => d.input + d.output + d.cacheWrite;
 
 export interface UsageReport {
-  byDay: { day: string; input: number; output: number; cacheWrite: number; cacheRead: number; costUsd: number; costByType: { input: number; output: number; cacheWrite: number; cacheRead: number } }[];
+  byDay: { day: string; input: number; output: number; cacheWrite: number; cacheRead: number; costUsd: number; costByType: { input: number; output: number; cacheWrite: number; cacheRead: number }; byModel?: Record<string, DayModel> }[];
   byProject: [string, number][]; bySession: { id: string; name: string; costUsd: number }[]; byAgentType: [string, number][];
   byModel: { model: string; requests: number; tokens: number; costUsd: number; last: number }[]; topTools: [string, number][]; cacheSavedUsd: number;
   totals: { today: { costUsd: number; tokens: number; cacheRead?: number }; d7: { costUsd: number; tokens: number; cacheRead?: number }; d30: { costUsd: number; tokens: number; cacheRead?: number } };
@@ -72,45 +107,97 @@ export function fillDays(days: UsageReport['byDay'], span: number, today = new D
   for (let i = span - 1; i >= 0; i--) {
     const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    out.push(by.get(key) ?? { day: key, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, costUsd: 0, costByType: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 } });
+    out.push(by.get(key) ?? { day: key, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, costUsd: 0, costByType: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, byModel: {} });
   }
   return out;
 }
 
-/** share: each day's bars as its share of the period's usage (%) instead of $ (a plan with $ hidden). */
-function Stacked({ days: raw, span, share = false }: { days: UsageReport['byDay']; span: number; share?: boolean }) {
+const TYPES = ['cacheRead', 'cacheWrite', 'output', 'input'] as const;
+const typeName = (k: typeof TYPES[number]) => (k === 'cacheRead' ? 'cache read' : k === 'cacheWrite' ? 'cache write' : k);
+
+/** Usage by day: coloured by model (default) or by token type; a whole-height hover area per day; today labelled with its tokens.
+ *  share: each day's bars as its share of the period's usage (%) instead of $ (a plan with $ hidden). */
+function Stacked({ days: raw, span, share = false, title }: { days: UsageReport['byDay']; span: number; share?: boolean; title?: React.ReactNode }) {
   // measure the real width so the chart fills the card instead of letterboxing
   const ref = useRef<HTMLDivElement>(null);
   const [W, setW] = useState(860);
+  const [by, setBy] = useState<'model' | 'type'>('model');
   useEffect(() => { const el = ref.current; if (!el || typeof ResizeObserver === 'undefined') return; const ro = new ResizeObserver(([e]) => setW(Math.max(320, Math.round(e.contentRect.width)))); ro.observe(el); return () => ro.disconnect(); }, []);
   const days = fillDays(raw, span);
-  const H = 170, pad = 52, bw = (W - pad) / Math.max(days.length, 1);
+  const H = 190, top = 20, pad = 52, bw = (W - pad) / Math.max(days.length, 1);
+  const base = H - 18, ih = base - top;
   const every = Math.max(1, Math.ceil(48 / bw));
   // as a share: every $ is divided by the period's total, so the chart shows % of usage and never a $ figure
   const total = days.reduce((a, d) => a + d.costUsd, 0) || 1;
   const val = (v: number) => (share ? (v / total) * 100 : v);
-  const pctOf = (v: number) => { const x = (v / total) * 100; return x > 0 && x < 1 ? '<1%' : `${Math.round(x)}%`; };
+  const pctOf = (v: number, of = total) => sharePct(v, of);
   const ticks = niceTicks(Math.max(0, ...days.map(d => val(d.costUsd))));
   const mx = ticks[ticks.length - 1];
+  const todayKey = days[days.length - 1]?.day;
+  // the period's models, in family order (the legend and the stacking order)
+  const legendModels = groupModels(days.flatMap(d => Object.entries(d.byModel ?? {}))).sort((a, b) => famRank(a.family) - famRank(b.family) || b.costUsd - a.costUsd);
+  const tip = (d: Day) => {
+    const head = `${d.day === todayKey ? 'Today' : dayName(d.day)} · ${ktok(newTokens(d))} tokens · ${share ? `${pctOf(d.costUsd)} of the period` : usd(d.costUsd)}`;
+    if (d.costUsd <= 0) return `${head}\nno usage`;
+    const lines = by === 'model'
+      ? dayModels(d).map(m => `${m.name} · ${pctOf(m.costUsd, d.costUsd)}${share ? '' : ` · ${usd(m.costUsd)}`} · ${m.requests.toLocaleString()} req`)
+      : TYPES.filter(k => d.costByType[k] > 0).map(k => `${typeName(k)} · ${pctOf(d.costByType[k], d.costUsd)}${share ? '' : ` · ${usd(d.costByType[k])}`}`);
+    return [head, ...lines].join('\n');
+  };
+  const today = days[days.length - 1];
   return (
     <>
+      <div className="ud-h">{title}<div className="seg ubyseg" role="group" aria-label="Colour the bars">
+        <button className={by === 'model' ? 'on' : ''} aria-pressed={by === 'model'} onClick={() => setBy('model')}>Models</button>
+        <button className={by === 'type' ? 'on' : ''} aria-pressed={by === 'type'} onClick={() => setBy('type')}>Token types</button>
+      </div></div>
       <div ref={ref} style={{ width: '100%' }}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: 'block' }} role="img" aria-label={share ? 'Usage by day' : 'Cost by day'} className="uchart">
-        {ticks.map(t => { const y = H - 18 - (t / mx) * (H - 30); return <g key={t}><line x1={pad} x2={W} y1={y} y2={y} stroke="var(--line2)" /><text x={pad - 6} y={y + 4} textAnchor="end">{share ? `${t}%` : tickLabel(t, ticks[1] - ticks[0])}</text></g>; })}
+        {ticks.map(t => { const y = base - (t / mx) * ih; return <g key={t}><line x1={pad} x2={W} y1={y} y2={y} stroke="var(--line2)" /><text x={pad - 6} y={y + 4} textAnchor="end">{share ? `${t}%` : tickLabel(t, ticks[1] - ticks[0])}</text></g>; })}
+        {today && <rect className="todaybg" x={pad + (days.length - 1) * bw + 1} y={top} width={Math.max(1, bw - 2)} height={base - top} rx={3} />}
         {days.map((d, i) => {
-          let y = H - 18;
-          const parts = (['cacheRead', 'cacheWrite', 'output', 'input'] as const).map(k => {
-            const v = d.costByType[k], h = (val(v) / mx) * (H - 30);
+          let y = base;
+          const x = pad + i * bw + 3, w = Math.max(1, bw - 6);
+          const seg = (key: string, v: number, fill: string, fam?: ModelFamily) => {
+            const h = (val(v) / mx) * ih;
             if (h <= 0) return null; y -= h;
-            return <rect key={k} x={pad + i * bw + 3} y={y} width={Math.max(1, bw - 6)} height={h} fill={COL[k]} rx={2}><title>{share
-              ? `${d.day} · ${pctOf(d.costUsd)} of the period's usage\n${k === 'cacheRead' ? 'cache read' : k === 'cacheWrite' ? 'cache write' : k}: ${pctOf(v)}`
-              : `${d.day} · ${usd(d.costUsd)} total\n${k === 'cacheRead' ? 'cache read' : k === 'cacheWrite' ? 'cache write' : k}: ${usd(v)}`}</title></rect>;
-          });
+            return <rect key={key} x={x} y={y} width={w} height={h} fill={fill} rx={2} {...(fam ? { 'data-family': fam } : {})} />;
+          };
+          const parts = by === 'model'
+            ? [...dayModels(d)].sort((a, b) => famRank(a.family) - famRank(b.family)).map(m => seg(m.name, m.costUsd, FAMILY_COLOR[m.family], m.family))
+            : TYPES.map(k => seg(k, d.costByType[k], COL[k]));
           return <g key={d.day}>{parts}{((days.length - 1 - i) % every === 0) && <text x={pad + i * bw + bw / 2} y={H - 3} textAnchor="middle">{d.day.slice(5)}</text>}</g>;
         })}
+        {today && newTokens(today) > 0 && (() => {
+          // above the grid, right-aligned over today's column: never on top of another day's bar
+          return <text className="todaylab" x={W - 2} y={10} textAnchor="end">Today · {ktok(newTokens(today))}</text>;
+        })()}
+        {/* on top: one hover area per day, the full height, so a tiny bar still has its numbers */}
+        {days.map((d, i) => <rect key={'h' + d.day} className="dayhit" x={pad + i * bw} y={0} width={bw} height={base} fill="transparent"><title>{tip(d)}</title></rect>)}
       </svg></div>
-      <div className="legend">{(['output', 'cacheWrite', 'cacheRead', 'input'] as const).map(k => <span key={k}><i style={{ background: COL[k] }} />{k === 'cacheWrite' ? 'cache write' : k === 'cacheRead' ? 'cache read' : k}</span>)}</div>
+      <div className="legend">{by === 'model'
+        ? legendModels.map(m => <span key={m.name}><i style={{ background: FAMILY_COLOR[m.family] }} />{m.name}</span>)
+        : (['output', 'cacheWrite', 'cacheRead', 'input'] as const).map(k => <span key={k}><i style={{ background: COL[k] }} />{typeName(k)}</span>)}</div>
     </>
   );
+}
+
+/** "By model" with its own window: today, 7 days or the whole report */
+function ByModel({ days, span, showCost }: { days: UsageReport['byDay']; span: number; showCost: boolean }) {
+  const wins: [number, string][] = [[1, 'Today'], ...(span > 7 ? [[7, '7 days'] as [number, string]] : []), ...(span > 1 ? [[span, `${span} days`] as [number, string]] : [])];
+  const [n, setN] = useState(span);
+  const rows = modelsInWindow(days, n);
+  return <div className="bymodel">
+    <div className="bm-h"><h4>By model{showCost ? null : <> <small>share of usage</small></>}</h4>
+      {wins.length > 1 && <div className="seg" role="group" aria-label="By model window">{wins.map(([k, l]) => <button key={k} className={n === k ? 'on' : ''} aria-pressed={n === k} onClick={() => setN(k)}>{l}</button>)}</div>}</div>
+    {rows.length ? (() => {
+      // a share of this window's usage (today's models add up to 100%), or $
+      const t = rows.reduce((a, m) => a + m.costUsd, 0) || 1;
+      const label = (m: ModelRow) => `${m.name} · ${m.requests.toLocaleString()} req`;
+      return showCost
+        ? <HBars rows={rows.map(m => [label(m), m.costUsd] as Row)} fmt={usd} />
+        : <HBars rows={rows.map(m => [label(m), (m.costUsd / t) * 100] as Row)} fmt={v => sharePct(v, 100)} />;
+    })() : <div className="sub">No usage in this window.</div>}
+  </div>;
 }
 
 /** "Top projects": the full folder with ~ for home (two folders with the same name stay apart), the full path in the tooltip. */
@@ -215,13 +302,15 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
           {withPlanner && <LimitPlanner limits={limits!} windowTop={r.windowTop} windowCost={r.windowCost} onOpenSession={onOpenSession} showCost={showCost} />}
           </div>
         </div>
-        <div className="card" style={{ gridColumn: 'span 12' }}>{showCost ? <h4>Cost by day <small>stacked by token type</small></h4> : <h4>Usage by day <small>share of usage, stacked by token type</small></h4>}<Stacked days={r.byDay} span={span} share={!showCost} /></div>
+        <div className="card" style={{ gridColumn: 'span 12' }}><Stacked days={r.byDay} span={span} share={!showCost} title={showCost ? <h4>Cost by day</h4> : <h4>Usage by day <small>share of usage</small></h4>} /></div>
         {r.byTask && <div className="card" style={{ gridColumn: 'span 12' }}><h4>By task <small>{showCost ? '$' : 'share of usage'} by ticket id in the session name or branch, else the git branch, else the project folder</small></h4><TaskCost byTask={r.byTask} span={span} onOpenSession={onOpenSession} showCost={showCost} /></div>}
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Who spends <small>share of usage by agent type</small></h4>
           <HBars rows={(() => { const t = r.byAgentType.reduce((a, x) => a + x[1], 0) || 1; return r.byAgentType.map(([k, v]) => agentTypeRow([k, (v / t) * 100])); })()} fmt={v => v.toFixed(1) + '%'} />
-          <h4 style={{ marginTop: 16 }}>By model{showCost ? null : <> <small>share of usage</small></>}</h4><HBars {...money(r.byModel.map(m => [`${modelLabel(m.model).name} · ${m.requests.toLocaleString()} req`, m.costUsd] as Row))} /></div>
+          {r.byDay.some(d => d.byModel)
+            ? <ByModel days={r.byDay} span={span} showCost={showCost} />
+            : <><h4 style={{ marginTop: 16 }}>By model{showCost ? null : <> <small>share of usage</small></>}</h4><HBars {...money(r.byModel.map(m => [`${modelLabel(m.model).name} · ${m.requests.toLocaleString()} req`, m.costUsd] as Row))} /></>}</div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Most used tools <small>calls</small></h4><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Token mix ({span}d)</h4>
           <HBars rows={[['output', r.tokenMix.output], ['cache write', r.tokenMix.cacheWrite], ['cache read', r.tokenMix.cacheRead], ['input', r.tokenMix.input]]} fmt={ktok} colors={{ output: COL.output, 'cache write': COL.cacheWrite, 'cache read': COL.cacheRead, input: COL.input }} />

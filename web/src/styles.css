@@ -158,6 +158,13 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 #vU .legend{font-size:var(--fs-xs);gap:16px;margin-top:8px}
 /* Usage cost-by-day axis: aligned numbers, never below 11px */
 .uchart text{font-family:var(--mono);font-size:var(--fs-2xs);fill:var(--mut);font-variant-numeric:tabular-nums}
+/* Usage by day: title + Models / Token types switch on one row; today tinted and labelled; a full-height hover area per day */
+.ud-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}.ud-h h4{margin:0}
+.ud-h .seg button,.bm-h .seg button{font-size:var(--fs-xs);padding:4px 10px}
+.uchart .todaybg{fill:var(--txt);opacity:.05}
+.uchart text.todaylab{font-family:var(--sans);font-size:var(--fs-xs);font-weight:600;fill:var(--txt)}
+.uchart .dayhit{cursor:default}.uchart .dayhit:hover{fill:var(--txt);fill-opacity:.04}
+.bymodel{margin-top:16px}.bm-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px}.bm-h h4{margin:0}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 12px;cursor:pointer;font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:var(--lh-tight)}
 .btn:hover{border-color:var(--hover)}.btn.pri{background:var(--brand);border-color:var(--brand);color:var(--onbrand)}
 .tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
