@@ -124,6 +124,26 @@ describe('rolling numbers', () => {
     expect(container.querySelector('.mdelta')).toBeNull();
     expect(container.querySelector('b')!.firstChild!.nodeValue).toBe('1800');
   });
+  it('while tokens keep coming the delta rests between flashes, so the label under the number shows again; the rest is summed into the next flash', () => {
+    vi.useFakeTimers();
+    try {
+      const f = (n: number) => `${n}`, d = plusDelta(f);
+      const { container, rerender } = render(<Num value={1000} format={f} delta={d} />);
+      const delta = () => container.querySelector('.mdelta')?.textContent ?? null;
+      rerender(<Num value={1500} format={f} delta={d} />);
+      expect(delta()).toBe('+500');
+      act(() => { vi.advanceTimersByTime(500); });
+      rerender(<Num value={1600} format={f} delta={d} />); // a rise during the flash does not restart it
+      expect(delta()).toBe('+500');
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(delta()).toBeNull(); // the flash is over: the label is back
+      rerender(<Num value={1650} format={f} delta={d} />); // still resting
+      expect(delta()).toBeNull();
+      act(() => { vi.advanceTimersByTime(3000); });
+      rerender(<Num value={1660} format={f} delta={d} />);
+      expect(delta()).toBe('+160'); // everything since the last flash
+    } finally { vi.useRealTimers(); }
+  });
   it('no delta for a fall or a tiny change', () => {
     const f = plusDelta(n => `${n}`);
     expect(f(-5)).toBeNull(); expect(f(0)).toBeNull(); expect(f(7)).toBe('+7');
