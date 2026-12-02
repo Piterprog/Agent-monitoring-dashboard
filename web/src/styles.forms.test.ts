@@ -15,3 +15,10 @@ describe('forms and tables read as what they are (design review)', () => {
     expect(css).toMatch(/\.htbl td\.tnum\{[^}]*font-variant-numeric:tabular-nums/);
   });
 });
+
+describe('tables inside edge-to-edge cards line up with the card title', () => {
+  it('the first and last columns get the card padding (16px), like the title', () => {
+    expect(css).toMatch(/\.card\.flush \.tbl :is\(th,td\):first-child\{padding-left:16px\}/);
+    expect(css).toMatch(/\.card\.flush \.tbl :is\(th,td\):last-child\{padding-right:16px\}/);
+  });
+});

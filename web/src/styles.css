@@ -1191,3 +1191,5 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
   #vD .sbar .sfilt button{white-space:nowrap}
 }
 .upd-avail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+/* an edge-to-edge card (padding 0): its table's outer columns line up with the card title */
+.card.flush .tbl :is(th,td):first-child{padding-left:16px}.card.flush .tbl :is(th,td):last-child{padding-right:16px}
