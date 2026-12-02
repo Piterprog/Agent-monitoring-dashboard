@@ -438,7 +438,7 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 .donebadge{position:absolute;right:10px;top:-9px;z-index:2;font:500 var(--fs-2xs)/14px var(--sans);font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:9px;background:var(--panel2);color:var(--mut);border:1px solid var(--line)}
 .spawned{padding:10px 18px 4px;display:flex;flex-direction:column;gap:3px}
 .spawned i{font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color);letter-spacing:0;text-transform:none;margin:8px 0 4px}
-.spawnrow{all:unset;box-sizing:border-box;display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:5px 8px;border-radius:6px;cursor:pointer;font-size:var(--fs-sm)}
+.spawnrow{all:unset;box-sizing:border-box;display:grid;grid-template-columns:12px minmax(0,1fr) auto auto auto;gap:8px;align-items:center;padding:5px 8px;border-radius:6px;cursor:pointer;font-size:var(--fs-sm)}
 .spawnrow:hover,.spawnrow:focus-visible{background:var(--panel2)}
 .sp-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sp-t{font-size:var(--fs-2xs);color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px}.sp-d{font-size:var(--fs-2xs);color:var(--dim);font-variant-numeric:tabular-nums}
 .mcpd{grid-template-columns:1.1fr 1.3fr 1fr!important;gap:22px!important;align-items:start}

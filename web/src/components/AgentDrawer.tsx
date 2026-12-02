@@ -132,7 +132,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         const kids = session.agents.filter(a => a.parentId === agent.id).sort((x, y) => y.startedAt - x.startedAt);
         const liveK = kids.filter(k => k.status !== 'done'), doneK = kids.filter(k => k.status === 'done');
         const item = (k: typeof kids[number]) => <button key={k.id} className="spawnrow" onClick={() => onOpenAgent?.(k.id)} title="Open this agent's journal">
-          <span className={`sd ${k.status}`} /><span className="sp-n">{k.description || k.id}</span><span className="sp-t">{k.type}</span><span className="sp-d mono">{k.status === 'done' ? (k.endedAt ? duration(k.endedAt - k.startedAt) : 'done') : SUB_STATE[k.status] ?? k.status}</span></button>;
+          <span className={`sd ${k.status}`} /><span className="sp-n">{k.description || k.id}</span><span className="sp-t">{k.type}</span><ModelBadge model={k.model} fast={k.fast} /><span className="sp-d mono">{k.status === 'done' ? (k.endedAt ? duration(k.endedAt - k.startedAt) : 'done') : SUB_STATE[k.status] ?? k.status}</span></button>;
         return <div className="spawned">
           {liveK.length > 0 && <><i>{session.status !== 'ended' && liveK.some(k => k.status === 'running' || k.status === 'waiting') ? 'Running' : 'Unfinished'} sub-agents ({liveK.length})</i>{liveK.map(item)}</>}
           {doneK.length > 0 && <details className="donefold"><summary>Finished sub-agents ({doneK.length})</summary>{doneK.map(item)}</details>}
