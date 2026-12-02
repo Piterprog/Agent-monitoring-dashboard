@@ -688,10 +688,10 @@ body.docked.dragging-x main>.view.on{transition:none}
 .ggroup b{font-weight:inherit;color:var(--label-color)}
 .ggroup .gi{font-size:var(--fs-xs)}.ggroup .gc{font:600 var(--fs-2xs)/14px var(--sans);font-variant-numeric:tabular-nums;padding:1px 7px;border-radius:9px;background:var(--panel2);border:1px solid var(--line);color:var(--mut)}
 .ggroup i{flex:1;height:1px;background:linear-gradient(90deg,var(--line),var(--line) 55%,transparent)}
-.ggroup.g-you{color:var(--run)}.ggroup.g-you i{background:linear-gradient(90deg,color-mix(in srgb,var(--run) 45%,transparent),transparent)}
+.ggroup.g-you{color:var(--wait-ink)}.ggroup.g-you i{background:linear-gradient(90deg,color-mix(in srgb,var(--wait) 45%,transparent),transparent)}
 .ggroup.g-work{color:var(--live)}.ggroup.g-work i{background:linear-gradient(90deg,color-mix(in srgb,var(--live) 45%,transparent),transparent)}
 .ggroup.g-quiet{color:var(--dim)}
-.sfilt .fi{margin-right:4px}.sfilt .f-you .fi{color:var(--run)}.sfilt .f-work .fi{color:var(--live)}.sfilt .f-quiet .fi{color:var(--dim)}.sfilt .fc{color:var(--dim)}
+.sfilt .fi{margin-right:4px}.sfilt .f-you .fi{color:var(--wait-ink)}.sfilt .f-work .fi{color:var(--live)}.sfilt .f-quiet .fi{color:var(--dim)}.sfilt .fc{color:var(--dim)}
 .sfilt button{font-size:var(--fs-sm);line-height:var(--lh-tight)}
 /* the status row never spills out of the card: the status pill shrinks with an ellipsis */
 .node.root .rmeta{overflow:hidden}
@@ -827,8 +827,8 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 .branches{padding:10px 20px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px}.branches>i{font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color);letter-spacing:0;text-transform:none;margin-bottom:4px}
 .branches .br-row{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:10px;align-items:baseline;font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.branches .br-id{color:var(--run)}.branches .br-st,.branches .br-t{color:var(--soft)}.branches small{color:var(--mut);font-size:var(--fs-2xs);line-height:var(--lh-ui);margin-top:4px}
 .costsplit{padding:10px 20px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px}.costsplit>i{font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color);letter-spacing:0;text-transform:none;margin-bottom:4px}
-.cs-row{display:grid;grid-template-columns:92px 56px 1fr 62px 34px;gap:8px;align-items:center;font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.cs-t,.cs-p{color:var(--mut);text-align:right}.cs-u{text-align:right}
-.costsplit.nousd .cs-row{grid-template-columns:92px 56px 1fr 34px}
+.cs-row{display:grid;grid-template-columns:92px 74px 1fr 62px 34px;gap:8px;align-items:center;font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.cs-t,.cs-p{color:var(--mut);text-align:right}.cs-u{text-align:right}
+.costsplit.nousd .cs-row{grid-template-columns:92px 74px 1fr 34px}.cs-t{white-space:nowrap}
 .cs-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.cs-bar em{display:block;height:100%;background:var(--run)}
 .limchip{border:1px solid var(--line);background:var(--panel2);color:var(--mut);border-radius:999px;padding:3px 10px;font:600 11.5px var(--mono);cursor:pointer;margin-left:8px}
 .limchip.warn{color:var(--wait);border-color:color-mix(in srgb,var(--wait) 50%,var(--line))}.limchip.hot{color:#fff;background:var(--err);border-color:var(--err)}.limchip.stale{opacity:.6}

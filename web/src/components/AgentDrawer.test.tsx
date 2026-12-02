@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { AgentDrawer } from './AgentDrawer';
 
@@ -43,7 +43,18 @@ describe('AgentDrawer', () => {
     expect(container.querySelector('.stats')!.textContent).not.toContain('Took');
     const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 1 };
     const { container: c2 } = render(<AgentDrawer session={{ ...session, agents: [main, woke] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    expect(c2.querySelector('.spawnrow .sp-d')!.textContent).toBe('running');
+    // a running row says for how long (the list's heading already says "Running"); the word stays in the tooltip
+    const d = c2.querySelector('.spawnrow .sp-d')!;
+    expect(d.textContent).toMatch(/^1h/);
+    expect(d.getAttribute('title')).toBe('running');
+  });
+  it('the terminal button says what it does — it copies a command — and is not the primary action while the session is open elsewhere', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 0 };
+    render(<AgentDrawer session={{ ...session, status: 'idle', agents: [main] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: /Copy resume command/ }).className).toMatch(/\bpri\b/);
+    cleanup();
+    render(<AgentDrawer session={{ ...session, status: 'running', agents: [main] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: /Copy resume command/ }).className).not.toMatch(/\bpri\b/);
   });
   it('an unfinished sub-agent of a closed session does not keep ticking', () => {
     const t0 = Date.now();
