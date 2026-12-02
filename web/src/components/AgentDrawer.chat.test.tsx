@@ -45,8 +45,9 @@ describe('AgentDrawer + dashboard chat', () => {
     const { container } = render(<CostVisibleContext.Provider value={false}><AgentDrawer session={{ ...session, tokens: 1_256_266, costUsd: 57.37 }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} /></CostVisibleContext.Provider>);
     await waitFor(() => expect(container.querySelector('.costsplit')).not.toBeNull());
     const t = container.querySelector('.costsplit')!.textContent!;
-    expect(t).toMatch(/Cache reads.*220\.5M.*77%/s);
-    expect(t).toMatch(/share of usage/i);
+    // the token count says it is tokens, so a big count next to a smaller share is not read as a contradiction
+    expect(t).toMatch(/Cache reads.*220\.5M tok.*77%/s);
+    expect(container.querySelector('.costsplit > i')!.textContent).toBe('Share of usage, by token type');
     expect(t).not.toContain('$');
   });
 });

@@ -60,13 +60,13 @@ const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contN
     <tr className={`r ${picked ? 'picked' : ''}`} tabIndex={0} onClick={() => onOpen(s.id)} onKeyDown={e => { if (e.key === 'Enter') onOpen(s.id); }}>
       <td className="ck" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${s.name}`} checked={picked} onChange={() => onToggle(s.id)} /></td>
       <td>{stKey ? <span className={`spill ${stKey}`}><i />{stLabel}</span> : <span className="spill closed"><i />Closed</span>}</td>
-      <td className="mono" title={fmtWhen(s.startedAt, Date.now(), true)}>{fmtWhen(s.startedAt)}</td>
-      <td className="mono" title={fmtWhen(s.lastEventAt, Date.now(), true)}>{last}</td>
+      <td className="tnum" title={fmtWhen(s.startedAt, Date.now(), true)}>{fmtWhen(s.startedAt)}</td>
+      <td className="tnum" title={fmtWhen(s.lastEventAt, Date.now(), true)}>{last}</td>
       <td className="sname" title={s.name}><bdi>{s.name}</bdi>{br.length > 0 && <> <button type="button" className="forkbadge brchip hbrchip" aria-expanded={showBranches} title={branchesTitle(br, showCost)}
         onClick={e => { e.stopPropagation(); setShowBranches(v => !v); }} onKeyDown={e => e.stopPropagation()}>⑂ {br.length}</button></>}{forkName !== undefined && <> <ForkBadge of={forkName} /></>}{contName !== undefined && <> <span className="forkbadge" title={contTitle}>↪ continues {contName}</span></>}
         {showBranches && <div className="hbranches mono" title="">{br.map(b => <div key={b.id}>⑂ {branchLine(b, showCost)}</div>)}</div>}</td>
       <td title={folderOf(s)}><bdi>{project(s)}</bdi></td><td className="mono"><bdi>{s.branch || '—'}</bdi></td><td><span className="src">{s.source}</span></td>
-      <td className="mono">{dur(s)}</td><td className="num">{s.agents}</td><td className="num" title={tokTitle(s)}>{ktok(s.tokens)}</td>{showCost && <td className="num" title={`${usd(periodCost(s))} in this period · ${usd(s.costUsd)} over the whole session`}>{usd(periodCost(s))}</td>}
+      <td className="tnum">{dur(s)}</td><td className="num">{s.agents}</td><td className="num" title={tokTitle(s)}>{ktok(s.tokens)}</td>{showCost && <td className="num" title={`${usd(periodCost(s))} in this period · ${usd(s.costUsd)} over the whole session`}>{usd(periodCost(s))}</td>}
     </tr>);
 });
 

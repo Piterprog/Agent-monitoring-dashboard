@@ -4,8 +4,8 @@
 .canvas .node.root>.trace{position:absolute!important;top:0;left:10px;right:10px;margin:0;height:2px!important;border-radius:0 0 2px 2px}
 .canvas .node.root{padding-top:16px}
 
-/* model and source badges are outlines in the muted ink; the mode badge keeps Claude Code's colour for that mode */
-.canvas .node.root .t .mbadge,.canvas .node.root .rmeta .tsrc,
+/* source and BG badges are outlines in the muted ink; a model badge keeps its family colour everywhere (as in the panel and Analysis), the mode badge Claude Code's colour */
+.canvas .node.root .rmeta .tsrc,
 .canvas .node.root .t .bgbadge{color:var(--mut);border-color:var(--line);background:transparent}
 
 /* the "now" line: sans, short ("Bash · git diff"), muted; its time on the right */
@@ -21,7 +21,6 @@
 .canvas .node:not(.root) .s{margin-top:7px}
 .canvas .node:not(.root) .ak{margin-top:9px;padding-top:8px;display:flex;align-items:center;column-gap:10px;row-gap:12px;flex-wrap:wrap;height:30px;box-sizing:border-box;overflow:hidden}
 .canvas .node:not(.root) .ak .tchips{position:static;margin-left:auto;flex:none;max-width:100%}
-.canvas .node:not(.root) .t .mbadge{color:var(--mut);border-color:var(--line);background:transparent}
 .canvas .node:not(.root).running{border-color:color-mix(in srgb,var(--live) 60%,var(--line))}
 .canvas .node:not(.root).waiting{border-color:color-mix(in srgb,var(--wait) 70%,var(--line))}
 .canvas .node:not(.root).stale{border-color:var(--line);border-style:dashed}
@@ -30,7 +29,7 @@
 .canvas .collapse{opacity:1;top:10px;transform:none;font-family:var(--sans);gap:4px}
 .spill.stuck{--stc:var(--wait)}.canvas .node .stuckt{color:var(--wait)}
 .canvas .node.root .rmeta .slb{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 var(--fs-2xs)/16px var(--sans);color:var(--mut);white-space:nowrap}
-.canvas .node.root .rnow.ask .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--wait)}.canvas .node.root .rnow.fail{color:var(--err)}.canvas .node.root .rnow.fail .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.root .rnow.ask .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--wait-ink)}.canvas .node.root .rnow.fail{color:var(--err)}.canvas .node.root .rnow.fail .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .canvas .node.root .rmeta .conflict{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 var(--fs-2xs)/16px var(--sans);color:var(--wait)}
 /* crisp edges and traces at any zoom */
 .canvas svg path{vector-effect:non-scaling-stroke}

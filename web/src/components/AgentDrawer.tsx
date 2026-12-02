@@ -140,7 +140,9 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         const liveK = kids.filter(({ k }) => k.status !== 'done'), doneK = kids.filter(({ k }) => k.status === 'done');
         // finished ones are a flat list (their parent may be in the other list); unfinished nested ones are indented under theirs
         const item = ({ k, depth }: { k: LiveAgent; depth: number }, indent = true) => <button key={k.id} className="spawnrow" data-depth={depth} style={indent && depth > 1 ? { paddingLeft: 8 + (depth - 1) * 14 } : undefined} onClick={() => onOpenAgent?.(k.id)} title="Open this agent's journal">
-          <span className={`sd ${k.status}`} /><span className="sp-n" title={k.description || k.id}>{k.description || k.id}</span><span className="sp-t" title={`Agent type: ${k.type}`}>{k.type}</span><ModelBadge model={k.model} fast={k.fast} effort={k.effort} /><span className="sp-d mono">{k.status === 'done' ? (k.endedAt ? duration(k.endedAt - k.startedAt) : 'done') : SUB_STATE[k.status] ?? k.status}</span></button>;
+          <span className={`sd ${k.status}`} /><span className="sp-n" title={k.description || k.id}>{k.description || k.id}</span><span className="sp-t" title={`Agent type: ${k.type}`}>{k.type}</span><ModelBadge model={k.model} fast={k.fast} effort={k.effort} />{k.status === 'done' ? <span className="sp-d mono">{k.endedAt ? duration(k.endedAt - k.startedAt) : 'done'}</span>
+            : k.status === 'running' ? <span className="sp-d mono" title="running">{duration(Math.max(0, now - k.startedAt)) /* how long, not "running" again under "Running sub-agents" */}</span>
+            : <span className="sp-d mono">{SUB_STATE[k.status] ?? k.status}</span>}</button>;
         return <div className="spawned">
           {liveK.length > 0 && (() => {
             // "Running" counts only those that really run; the quiet rest is said apart
@@ -218,9 +220,9 @@ function CostSplit({ sessionId }: { sessionId: string }) {
   const total = Object.values(b).reduce((a, x) => a + x.usd, 0) || 1;
   const rows: [string, Part, string][] = [['Cache reads', b.cacheRead, 'the conversation re-read on every turn'], ['Cache writes', b.cacheWrite, 'new context saved for reuse'], ['Output', b.output, 'what Claude wrote'], ['Input', b.input, 'uncached input']];
   return (
-    <div className={`costsplit${showCost ? '' : ' nousd'}`}><i>{showCost ? 'Where the cost goes' : 'Where the usage goes — share of usage'}</i>
+    <div className={`costsplit${showCost ? '' : ' nousd'}`}><i>{showCost ? 'Where the cost goes' : 'Share of usage, by token type'}</i>
       {rows.sort((x, y) => y[1].usd - x[1].usd).map(([label, p, tip]) => (
-        <div key={label} className="cs-row" title={tip}><span className="cs-l">{label}</span><span className="mono cs-t">{ktok(p.tokens)}</span>
+        <div key={label} className="cs-row" title={tip}><span className="cs-l">{label}</span><span className="mono cs-t">{ktok(p.tokens)} tok</span>
           <span className="cs-bar"><em style={{ width: `${(p.usd / total) * 100}%` }} /></span>{showCost && <span className="mono cs-u">{usd(p.usd)}</span>}<span className="mono cs-p">{Math.round((p.usd / total) * 100)}%</span></div>))}
     </div>
   );
@@ -256,7 +258,8 @@ function OpenInTerminal({ session, viaChat, onChat }: { session: LiveSession; vi
   return (
     <div className="openterm">
       <div className="ot-acts">
-        <button className="btn pri" onClick={copy} title={cmd}>{copied ? '✓ Copied — paste it in your terminal' : '⧉ Open in terminal'}</button>
+        {/* it copies a command; while the session is open in another terminal, that window is the way back, not a second copy */}
+        <button className={live && !bg && !viaChat ? 'btn' : 'btn pri'} onClick={copy} title={cmd}>{copied ? '✓ Copied — paste it in your terminal' : bg ? '⧉ Copy attach command' : '⧉ Copy resume command'}</button>
         {onChat && <ChatButton onChat={onChat} />}
       </div>
       <code className="cmd" title="Resume this session">{cmd}</code>

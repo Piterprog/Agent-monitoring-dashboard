@@ -15,6 +15,10 @@ describe('dim theme is drawn crisply', () => {
     expect(ratio(tok('txt'), tok('panel'))).toBeGreaterThanOrEqual(12);
     expect(ratio(tok('mut'), tok('panel'))).toBeGreaterThanOrEqual(6);
   });
+  it('the selected card keeps its ring in dim (the hairline highlight must not replace it)', () => {
+    const flat = css.replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(flat).toMatch(/\[data-theme=dim\] \.node\.sel[^{]*\{[^}]*box-shadow:0 0 0 3px/);
+  });
   it('raised surfaces get a hairline top highlight instead of a soft shadow', () => {
     expect(css).toMatch(/\[data-theme=dim\] \.card,\[data-theme=dim\] \.node[^{]*\{[^}]*box-shadow:inset 0 1px 0 rgba\(255,255,255,\.05\)/);
   });

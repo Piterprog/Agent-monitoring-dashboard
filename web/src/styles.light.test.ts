@@ -23,3 +23,33 @@ describe('light theme contrast (WCAG AA 4.5:1 for small text)', () => {
     expect(h).toMatch(/\.limchip\.warn\{color:color-mix\(in srgb,var\(--wait\) 80%,var\(--txt\)\)\}/);
   });
 });
+
+describe('light theme meets WCAG AA where it failed (design review)', () => {
+  const flat = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  const graph = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const ratio = (a: string, b: string) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  const rule = (src: string, sel: string) => new RegExp(`(?:^|[}\\s,])${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{([^}]*)\\}`).exec(src)?.[1] ?? '';
+
+  it('primary buttons: white text on a fill that reaches 4.5:1 (the brand orange gives 3.1:1)', () => {
+    expect(ratio(tok('onbrand'), tok('pri'))).toBeGreaterThanOrEqual(4.5);
+    expect(rule(flat, '.btn.pri')).toMatch(/background:var\(--pri\)/);
+  });
+  it('PRESS START on the welcome page reads at 4.5:1 on the page', () => {
+    expect(ratio(tok('press-ink'), tok('bg'))).toBeGreaterThanOrEqual(4.5);
+    expect(rule(flat, '.onb-press')).toMatch(/color:var\(--press-ink\)/);
+  });
+  it('amber words (the permission line, "open in another terminal") use the dark amber ink', () => {
+    expect(rule(graph, '.canvas .node.root .rnow.ask .lastact')).toMatch(/color:var\(--wait-ink\)/);
+    expect(rule(flat, '.openterm small')).toMatch(/color:var\(--wait-ink\)/);
+  });
+  it('the welcome hint and its privacy footer use the muted ink (4.9:1), not --dim (4.1:1 on the page)', () => {
+    expect(rule(flat, '.onb-hint')).toMatch(/color:var\(--mut\)/);
+    expect(rule(flat, '.onb-foot')).toMatch(/color:var\(--mut\)/);
+  });
+  it('session cards stand off the canvas, and the side panel stat tiles stand off the panel', () => {
+    expect(rule(flat, '.node.root')).toMatch(/background:var\(--rootbg\)/);
+    expect(ratio(tok('rootbg') ?? '', tok('bg'))).toBeGreaterThanOrEqual(1.15);
+    expect(rule(flat, '.drawer .stats div')).toMatch(/background:var\(--tile\)/);
+    expect(tok('tile')).not.toBe(tok('drawer'));
+  });
+});
