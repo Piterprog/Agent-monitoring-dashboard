@@ -109,6 +109,15 @@ describe('statusLine (sub-agent cards)', () => {
     expect(statusLine({ ...s, lastEventAt: NOW - 720_000 }, node(ag('A', { status: 'stale', last: { tool: 'Bash', ts: NOW - 720_000 } })), NOW)).toBe('no response · no events for 12m 0s');
     expect(statusLine({ ...s, status: 'ended', lastEventAt: NOW - 300_000 }, node(ag('A', { status: 'ended' })), NOW)).toBe('unfinished · session closed 5m 0s ago');
   });
+  it('an agent that only waits for its own sub-agents says so, like the session card', () => {
+    const parent = ag('P', { status: 'running', last: { tool: 'Agent', target: 'Nested probe', ts: NOW - 10_000 } });
+    const kid = ag('C', { parentId: 'P', status: 'running', startedAt: NOW - 10_000, last: { tool: 'Bash', target: 'wc -l', ts: NOW } });
+    const withKid = { ...s, agents: [ag('main', { type: 'main' }), parent, kid] };
+    expect(statusLine(withKid, node(parent), NOW)).toBe('Waiting for 1 sub-agent');
+    // once the child is done, the parent's own last step shows again
+    const doneKid = { ...withKid, agents: [withKid.agents[0], parent, { ...kid, status: 'done' as const }] };
+    expect(statusLine(doneKid, node(parent), NOW)).not.toMatch(/Waiting/);
+  });
   it('a done agent keeps the minutes of an hour-long run', () => {
     expect(statusLine(s, node(ag('A', { status: 'done', startedAt: NOW - 119 * 60_000, endedAt: NOW })), NOW)).toBe('✓ done in 1h 59m');
   });

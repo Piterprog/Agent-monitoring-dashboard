@@ -44,11 +44,21 @@ export function shortAction(a: { tool: string; target?: string }): string {
 const DELEGATE = new Set(['Agent', 'Task', 'SendMessage', 'TaskOutput']);
 type Last = { tool: string; target?: string; ts: number };
 /** The "now" line: the main agent's own state — its action, or "Waiting for N sub-agents" when it only waits for them. */
+/** The sub-agents an agent only waits for: still at work, and its own last step was handing work to them (or came before they started). */
+export function waitedFor(busy: LiveAgent[], last?: Last): LiveAgent[] {
+  return busy.length && (!last || DELEGATE.has(last.tool) || last.ts < Math.max(...busy.map(a => a.startedAt))) ? busy : [];
+}
+const atWork = (a: LiveAgent) => a.status === 'running' || a.status === 'waiting';
+/** "Waiting for N sub-agents" for a sub-agent whose own sub-agents still run, else null. */
+export function agentWaitText(s: LiveSession, a: LiveAgent): string | null {
+  const w = waitedFor(s.agents.filter(c => c.parentId === a.id && c.id !== a.id && atWork(c)), a.last);
+  return w.length ? `Waiting for ${plural(w.length, 'sub-agent')}` : null;
+}
 export function mainNow(s: LiveSession): { text: string; last?: Last; full?: string } {
   const main = s.agents.find(a => a.id === 'main');
-  const busy = s.agents.filter(a => a.id !== 'main' && (a.status === 'running' || a.status === 'waiting'));
   const ml = main?.last;
-  if (busy.length && (!ml || DELEGATE.has(ml.tool) || ml.ts < Math.max(...busy.map(a => a.startedAt))))
+  const busy = waitedFor(s.agents.filter(a => a.id !== 'main' && atWork(a)), ml);
+  if (busy.length)
     return { text: `Waiting for ${plural(busy.length, 'sub-agent')}`, last: { tool: 'Agent', ts: ml?.ts ?? Math.max(...busy.map(a => a.startedAt)) } };
   const last = ml ?? nowAgent(s)?.last;
   return last ? { text: shortAction(last), last, full: actionLabel(last) } : { text: '' };
