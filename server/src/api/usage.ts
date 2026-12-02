@@ -1,7 +1,8 @@
 import type { Repo } from '../db/repo.js';
 import { rateFor, type PriceTable } from '../ingest/pricing.js';
 
-export interface DayRow { day: string; input: number; output: number; cacheWrite: number; cacheRead: number; costUsd: number; costByType: { input: number; output: number; cacheWrite: number; cacheRead: number } }
+export interface DayModel { requests: number; tokens: number; costUsd: number; last: number }
+export interface DayRow { day: string; input: number; output: number; cacheWrite: number; cacheRead: number; costUsd: number; costByType: { input: number; output: number; cacheWrite: number; cacheRead: number }; /** which models did the day's work, by model id */ byModel: Record<string, DayModel> }
 export interface UsageReport {
   byDay: DayRow[]; byProject: [string, number][]; bySession: { id: string; name: string; startedAt?: number; costUsd: number }[];
   byAgentType: [string, number][]; byModel: { model: string; requests: number; tokens: number; costUsd: number; last: number }[];
@@ -131,7 +132,9 @@ export function usageReport(repo: Repo, o: { days: number; now: number; tzOffset
   for (const r of rows) {
     const p = rate(r, o.prices);
     const day = dayOf(r.ts);
-    const d = days.get(day) ?? { day, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, costUsd: 0, costByType: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 } };
+    const d = days.get(day) ?? { day, input: 0, output: 0, cacheWrite: 0, cacheRead: 0, costUsd: 0, costByType: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0 }, byModel: {} };
+    const dm = (d.byModel[r.model] ??= { requests: 0, tokens: 0, costUsd: 0, last: 0 });
+    dm.requests++; dm.tokens += tok(r); dm.costUsd += r.cost_usd; dm.last = Math.max(dm.last, r.ts);
     d.input += r.input; d.output += r.output; d.cacheWrite += r.cache_write + r.cache_write_1h; d.cacheRead += r.cache_read; d.costUsd += r.cost_usd;
     if (p) {
       d.costByType.input += (r.input * p.inputTokens) / 1e6; d.costByType.output += (r.output * p.outputTokens) / 1e6;
