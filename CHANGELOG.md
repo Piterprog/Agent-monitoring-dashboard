@@ -4,6 +4,32 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.6.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.6.0...v0.6.1) (2026-12-02)
+
+
+### Fixed
+
+* a session card is as tall as its own content ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* an approval card shows the command it asks about ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* Analysis draws Opus work in Opus purple and does not name Opus twice ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* Analysis names its dashed lines, units and empty cases ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* Cmd-K shows how long a state has lasted ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* every sub-agent is a tile at every level, with room for its action ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* Extensions counts skills honestly and says what is empty ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* Extensions explains MCP statuses on its filters and aligns its tables ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* light theme meets WCAG AA for buttons, PRESS START, amber lines and the welcome footer ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* one colour per meaning — Needs input is amber, model badges keep their colour ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* quieter session cards — no CLI badge, no empty sub-agent stats, "Context left" ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* Sessions shows the Source column only when sources differ ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* Settings asks for desktop notifications first ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* Settings shows switched-off fields as off; Sessions headers stay on one line ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* share bars in Usage and Analysis are drawn against the whole ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* the graph stacks sub-agents one way for the whole view in a narrow window ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* the selected card keeps its ring in the dim theme ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* the side panel copies a resume command, shows how long sub-agents run, labels token counts ([103a431](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/103a431c8407989bd089e474e217f340b0f342fb))
+* token types no longer borrow model colours ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+* Usage leads with the weekly limit on a plan and says what its % means ([ca16d89](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ca16d89938929385d2eb0a17850fbf1ae09d9c33))
+
 ## [0.6.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.5...v0.6.0) (2026-12-02)
 
 
