@@ -129,17 +129,25 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
       <FileChanges sessionId={agent.sessionId ?? session.id} {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />
       {session.agents.some(a => a.parentId === agent.id) && (() => {
-        const kids = session.agents.filter(a => a.parentId === agent.id).sort((x, y) => y.startedAt - x.startedAt);
-        const liveK = kids.filter(k => k.status !== 'done'), doneK = kids.filter(k => k.status === 'done');
-        const item = (k: typeof kids[number]) => <button key={k.id} className="spawnrow" onClick={() => onOpenAgent?.(k.id)} title="Open this agent's journal">
+        // every level, like the card's Running / Done: newest direct one first, each nested one right under its parent
+        const kids: { k: LiveAgent; depth: number }[] = [], seen = new Set([agent.id]);
+        const walk = (id: string, depth: number) => {
+          for (const k of session.agents.filter(a => a.parentId === id && !seen.has(a.id)).sort((x, y) => y.startedAt - x.startedAt)) {
+            seen.add(k.id); kids.push({ k, depth }); walk(k.id, depth + 1);
+          }
+        };
+        walk(agent.id, 1);
+        const liveK = kids.filter(({ k }) => k.status !== 'done'), doneK = kids.filter(({ k }) => k.status === 'done');
+        // finished ones are a flat list (their parent may be in the other list); unfinished nested ones are indented under theirs
+        const item = ({ k, depth }: { k: LiveAgent; depth: number }, indent = true) => <button key={k.id} className="spawnrow" data-depth={depth} style={indent && depth > 1 ? { paddingLeft: 8 + (depth - 1) * 14 } : undefined} onClick={() => onOpenAgent?.(k.id)} title="Open this agent's journal">
           <span className={`sd ${k.status}`} /><span className="sp-n" title={k.description || k.id}>{k.description || k.id}</span><span className="sp-t" title={`Agent type: ${k.type}`}>{k.type}</span><ModelBadge model={k.model} fast={k.fast} effort={k.effort} /><span className="sp-d mono">{k.status === 'done' ? (k.endedAt ? duration(k.endedAt - k.startedAt) : 'done') : SUB_STATE[k.status] ?? k.status}</span></button>;
         return <div className="spawned">
           {liveK.length > 0 && (() => {
             // "Running" counts only those that really run; the quiet rest is said apart
-            const act = session.status !== 'ended' ? liveK.filter(k => k.status === 'running' || k.status === 'waiting').length : 0;
-            return <><i>{act ? `Running sub-agents (${act})${liveK.length > act ? ` · ${liveK.length - act} no response` : ''}` : `Unfinished sub-agents (${liveK.length})`}</i>{liveK.map(item)}</>;
+            const act = session.status !== 'ended' ? liveK.filter(({ k }) => k.status === 'running' || k.status === 'waiting').length : 0;
+            return <><i>{act ? `Running sub-agents (${act})${liveK.length > act ? ` · ${liveK.length - act} no response` : ''}` : `Unfinished sub-agents (${liveK.length})`}</i>{liveK.map(x => item(x))}</>;
           })()}
-          {doneK.length > 0 && <details className="donefold"><summary>Finished sub-agents ({doneK.length})</summary>{doneK.map(item)}</details>}
+          {doneK.length > 0 && <details className="donefold"><summary>Finished sub-agents ({doneK.length})</summary>{doneK.map(x => item(x, false))}</details>}
         </div>;
       })()}
       <AgentJournal highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />

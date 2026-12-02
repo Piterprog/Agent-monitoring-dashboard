@@ -151,6 +151,23 @@ describe('AgentDrawer — sub-agent list heading', () => {
     const { container: c3 } = render(<AgentDrawer session={{ ...session, agents: [main, agent, { ...quiet, id: 'Q' }] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
     expect(c3.querySelector('.spawned > i')!.textContent).toBe('Running sub-agents (1) · 1 no response');
   });
+  it("counts and lists sub-agents at every level, like the card's Running: a nested one sits under its parent, indented", () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 2 };
+    const p = { ...agent, id: 'P', description: 'Draft the limiter', startedAt: Date.now() - 50_000, children: 1 };
+    const c = { ...agent, id: 'C', parentId: 'P', description: 'Check the client', startedAt: Date.now() - 20_000 };
+    const o = { ...agent, id: 'O', description: 'Review the migration', startedAt: Date.now() - 10_000 };
+    const done = { ...agent, id: 'D', parentId: 'P', description: 'Find 429s', status: 'done' as const, endedAt: Date.now() - 5000 };
+    const { container } = render(<AgentDrawer session={{ ...session, agents: [main, p, c, o, done] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.spawned > i')!.textContent).toBe('Running sub-agents (3)');
+    const rows = [...container.querySelectorAll('.spawned > .spawnrow')];
+    // newest direct one first; a nested one right under its parent
+    expect(rows.map(r => r.querySelector('.sp-n')!.textContent)).toEqual(['Review the migration', 'Draft the limiter', 'Check the client']);
+    expect(rows.map(r => r.getAttribute('data-depth'))).toEqual(['1', '1', '2']);
+    expect(container.querySelector('.donefold summary')!.textContent).toBe('Finished sub-agents (1)');
+    // a sub-agent's own panel counts only what is under it
+    const { container: c2 } = render(<AgentDrawer session={{ ...session, agents: [main, p, c, o, done] }} agent={p} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(c2.querySelector('.spawned > i')!.textContent).toBe('Running sub-agents (1)');
+  });
   it('the session panel has no Timeline chart (removed: it did not help)', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 1 };
     const { container } = render(<AgentDrawer session={{ ...session, agents: [main, agent] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
