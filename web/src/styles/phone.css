@@ -1,0 +1,26 @@
+/* Phone width (≤ 600px). Loaded last (App.tsx), so these win over the desktop rules of the same weight. */
+@media (max-width:600px){
+  /* the desktop's 1.1 page zoom would leave a 390px phone only 355 CSS px */
+  html{zoom:1}
+  /* the icon rail becomes a bottom tab bar; the views end above it */
+  nav.tabs.rail{top:auto;bottom:0;left:0;right:0;width:auto;height:56px!important;flex-direction:row;align-items:center;justify-content:space-around;gap:0;padding:0 8px;border-right:0;border-top:1px solid var(--line)}
+  nav.tabs.rail .railgh{margin-top:0}
+  nav.tabs.rail :is(button,.railgh)::after{display:none}
+  main{left:0;bottom:56px}
+  .nudges{bottom:72px}
+  /* header: the limits keep their numbers ("5h 41%  wk 27%"), the small bars go */
+  header .kpis .kpi.kpi-lim .lbm{display:none}
+  header .kpis .kpi.kpi-lim .lrow{grid-template-columns:auto auto}
+  header .kpis>.kpi{padding:0 10px}
+  /* card subtitles go under the title instead of squeezing it into a narrow column */
+  .card h4{flex-wrap:wrap;row-gap:2px}
+  .card h4 small{flex-basis:100%;text-align:left}
+  /* Usage: KPI tiles two by two; a legend never breaks a model name; By task keeps Task and Share */
+  .ugrid>.ktiles,.ugrid>.ktiles.n3,.ugrid>.ktiles.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .legend span{white-space:nowrap}
+  .tk th:nth-child(5),.tk td:nth-child(5){display:none}
+  /* Analysis (its styles may load after this file, hence "main"): the glance numbers two by two, the week split one block per row */
+  main .glance{grid-template-columns:repeat(2,minmax(0,1fr))}
+  main .glance>:last-child:nth-child(odd){grid-column:1 / -1}
+  main .splits{grid-template-columns:1fr}
+}

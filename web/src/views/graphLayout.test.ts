@@ -330,3 +330,18 @@ describe('narrow windows', () => {
     expect(W.nodes.filter(n => !n.root).every(n => n.x > W.nodes.find(r => r.root)!.x + RW)).toBe(true);
   });
 });
+
+describe('phone width', () => {
+  it('below 520px the cards start 12px from the edge, so a 360px card fits a 390px screen', () => {
+    const s = ses([ag('main', null), ag('A', 'main'), ag('B', 'main')]);
+    const L = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), 390);
+    const right = Math.max(...L.nodes.map(n => n.x + n.w));
+    expect(Math.min(...L.nodes.map(n => n.x))).toBe(12);
+    expect(right).toBeLessThanOrEqual(390);
+    expect(L.nodes.find(n => n.root)!.w).toBe(RW);
+  });
+  it('a wide screen keeps its 40px margin', () => {
+    const L = layoutSessions([ses([ag('main', null)])], new Set(), new Set(), undefined, Date.now(), 1400);
+    expect(L.nodes[0].x).toBe(40);
+  });
+});

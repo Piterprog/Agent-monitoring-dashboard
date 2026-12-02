@@ -35,28 +35,6 @@ describe('Usage KPI tiles', () => {
   });
 });
 
-describe('Usage Plan & limits card', () => {
-  it('two columns inside from 1100px (bars left, planner right), stacked below', () => {
-    expect(css).toMatch(/\.plangrid\{display:grid;grid-template-columns:minmax\(0,1fr\)/);
-    expect(css).toMatch(/@media \(min-width:1100px\)\{\.plangrid\.two\{grid-template-columns:minmax\(0,[\d.]+fr\) minmax\(0,1fr\)/);
-  });
-  it('the planner is no bordered box inside the card: spacing and a subtle divider only', () => {
-    const rule = /\.lplan\{([^}]*)\}/.exec(css)?.[1] ?? '';
-    expect(rule).not.toMatch(/(^|;)border:/);
-    expect(rule).not.toContain('background');
-    expect(selectorsWith('border-top:1px solid var(--line2)')).toContain('.lplan .lp-sec');
-  });
-  it('the planner rows: name left, share and $ right-aligned in tabular digits; the repeat tag muted', () => {
-    expect(selectorsWith('font-variant-numeric:tabular-nums')).toContain('.lplan .lp-v');
-    expect(selectorsWith('text-align:right')).toContain('.lplan .lp-v');
-    expect(selectorsWith('color:var(--mut)')).toContain('.lplan .lp-tag');
-  });
-  it('tooltips on the % and the bar are visible on keyboard focus', () => {
-    expect(css).toMatch(/\.lb-tip:focus-visible/);
-    expect(css).toMatch(/\.lb-info:focus-visible/);
-  });
-});
-
 describe('limit forecast tones', () => {
   it('note is amber from the theme token (light and dim both define --wait); bad stays red', () => {
     expect(selectorsWith('color:var(--wait)')).toContain('.lb-fc.note');
@@ -65,9 +43,16 @@ describe('limit forecast tones', () => {
   });
 });
 
-describe('Plan & limits fills its card', () => {
-  it('the two-column grid stretches to the full card width (the card is a flex container)', () => {
-    expect(css).toMatch(/\.plancard>\.plangrid\{[^}]*align-self:stretch[^}]*width:100%/);
+describe('Plan & limits: the plan line (Usage) and the card (Analysis)', () => {
+  it('the plan line wraps on a narrow screen; Change plan goes to the far end', () => {
+    expect(css).toMatch(/\.plansum \.planrow\{[^}]*flex-wrap:wrap/);
+    expect(css).toMatch(/\.plansum \.planchg\{[^}]*margin-left:auto/);
+  });
+  it('the limit rows of the Analysis card sit side by side when there is room', () => {
+    expect(css).toMatch(/\.limcard \.limrows\{[^}]*grid-template-columns:repeat\(auto-fit,minmax\(/);
+  });
+  it('no styles left for the removed weekly planner and By model', () => {
+    expect(css).not.toMatch(/\.lplan|\.plangrid|\.bymodel/);
   });
 });
 
