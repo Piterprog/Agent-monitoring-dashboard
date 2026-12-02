@@ -9,12 +9,12 @@ const files = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: tr
 });
 
 describe('no Mac in the UI', () => {
-  it('no ⌘ key, and no Mac / macOS / Safari in shown text', () => {
+  it('no ⌘ key, and no Mac / macOS / Safari / Homebrew / /etc/resolver in shown text', () => {
     const hits: string[] = [];
     for (const f of files(path.join(__dirname))) {
       const src = fs.readFileSync(f, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1'); // comments are not shown
-      for (const m of src.matchAll(/⌘|\bmacOS\b|\bMac\b|\bSafari\b/g)) hits.push(`${path.relative(__dirname, f)}: ${m[0]}`);
+      for (const m of src.matchAll(/⌘|\bmacOS\b|\bMac\b|\bSafari\b|\bbrew install\b|\/etc\/resolver\b/g)) hits.push(`${path.relative(__dirname, f)}: ${m[0]}`);
     }
     expect(hits).toEqual([]);
   });
