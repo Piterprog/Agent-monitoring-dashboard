@@ -4,6 +4,16 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.6.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.5...v0.6.0) (2026-12-02)
+
+
+### Added
+
+* a new release is announced inside the dashboard — a bottom nudge with See what's new / Later, once per version ([325f600](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/325f600cd8d1b69fdf5e0e1d0d3fe44305d6c2c4))
+* new releases are noticed within an hour — GitHub is asked every 6 hours, and again when an open page's answer is over an hour old ([325f600](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/325f600cd8d1b69fdf5e0e1d0d3fe44305d6c2c4))
+* one desktop notice per new version when notifications are allowed ([325f600](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/325f600cd8d1b69fdf5e0e1d0d3fe44305d6c2c4))
+* Settings → About has an Update button when a newer version is out ([325f600](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/325f600cd8d1b69fdf5e0e1d0d3fe44305d6c2c4))
+
 ## [0.5.5](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.4...v0.5.5) (2026-12-02)
 
 
