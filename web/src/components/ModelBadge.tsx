@@ -3,12 +3,9 @@ import { fmtWhen, ktok, modelLabel, permLabel, usd } from '../format';
 import { useCostVisible } from '../plan';
 
 /** Which model a session / agent is currently talking to (latest request), with its reasoning effort when it is not the usual medium. */
-export function ModelBadge({ model, fast, effort, short }: { model?: string; fast?: boolean; effort?: string;
-  /** a tile: the family only ("Haiku"); the version stays in the tooltip */
-  short?: boolean }) {
+export function ModelBadge({ model, fast, effort }: { model?: string; fast?: boolean; effort?: string }) {
   if (!model) return null;
-  const { name: full, family } = modelLabel(model);
-  const name = short && family !== 'other' ? full.split(' ')[0] : full;
+  const { name, family } = modelLabel(model);
   const eff = effort && effort !== 'medium' ? effort : '';
   return (
     <span className={`mbadge m-${family}`} title={`Model of the latest request: ${model}${effort ? ` · effort ${effort}` : ''}${fast ? ' · fast mode' : ''}`}>
