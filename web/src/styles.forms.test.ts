@@ -22,3 +22,9 @@ describe('tables inside edge-to-edge cards line up with the card title', () => {
     expect(css).toMatch(/\.card\.flush \.tbl :is\(th,td\):last-child\{padding-right:16px\}/);
   });
 });
+
+describe('Settings cards are not darker than their dialog in the light theme', () => {
+  it('a settings card uses the raised-card surface (the dialog colour in light, a step up in dim)', () => {
+    expect(css).toMatch(/\.setcard\{[^}]*background:var\(--rootbg\)/);
+  });
+});

@@ -94,6 +94,8 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <h4 className="sethead" id="set-notify-h">Notifications</h4>
           <section className="setcard" id="set-notify" aria-labelledby="set-notify-h">
         <div className="fld setsec">
+          {/* first: until the browser allows them, none of the switches below can show a desktop notification */}
+          <NotifyPermission />
           <SRow title="Needs approval" hint="A session waits for Allow / Deny, or for your answer" aria="When a session needs my approval or answer"><input type="checkbox" className="switch" aria-label="When a session needs my approval or answer" checked={settings.notifyApproval} onChange={e => save({ notifyApproval: e.target.checked })} /></SRow>
           <SRow title="Turn finished" hint="A session finished and waits for your reply" aria="When a session finishes and waits for my reply"><input type="checkbox" className="switch" aria-label="When a session finishes and waits for my reply" checked={settings.notifyFinished} onChange={e => save({ notifyFinished: e.target.checked })} /></SRow>
           <div className="srow sub"><span className="srow-t"><b>Repeat while still waiting</b><small>for the two above</small></span>
@@ -104,7 +106,6 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <AlertMinutes title="Waiting too long" before="Waiting for you for" label="When a session has waited for me too long" name="Waiting too long after, minutes" value={settings.alertWaitMin} def={5} save={m => save({ alertWaitMin: m })} />
           <DaySummaryTime on={!!settings.notifyDaySummary} at={settings.daySummaryAt ?? '18:00'} save={save} />
           <SRow title="Sound" hint="Play a short sound with each notification" aria="Play a sound"><input type="checkbox" className="switch" aria-label="Play a sound" checked={settings.notifySound} onChange={e => save({ notifySound: e.target.checked })} /></SRow>
-          <NotifyPermission />
           <NotifierHint /></div>
           </section>
           </div>

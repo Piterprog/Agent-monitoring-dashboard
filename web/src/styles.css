@@ -966,7 +966,7 @@ h1,h2,h3,h4{text-wrap:balance}
 .setnav button:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
 .setbody{padding:8px 24px 28px;min-width:0}
 .setwin .sethead{border-top:0;padding-top:0;margin:22px 0 8px;scroll-margin-top:72px}
-.setcard{border:1px solid var(--line2);border-radius:10px;background:var(--panel2);padding:4px 16px;display:flex;flex-direction:column;scroll-margin-top:72px}
+.setcard{border:1px solid var(--line2);border-radius:10px;background:var(--rootbg);padding:4px 16px;display:flex;flex-direction:column;scroll-margin-top:72px}
 .setcard>.fld,.setcard>label.fld,.setcard>.setsec{padding:12px 0;margin:0;border-bottom:1px solid var(--line2)}
 .setcard>:last-child{border-bottom:0}
 .setcard .setsec>.fld{padding:6px 0;margin:0}

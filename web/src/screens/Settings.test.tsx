@@ -35,6 +35,19 @@ describe('Settings', () => {
   });
 });
 
+describe('Settings: desktop notifications permission', () => {
+  it('not allowed yet: the Allow button comes first, above the switches it makes work', () => {
+    const N = { permission: 'default', requestPermission: vi.fn().mockResolvedValue('granted') };
+    vi.stubGlobal('Notification', N);
+    try {
+      render(<Settings api={api} profile={{ name: 'P', createdAt: 0 }} settings={base} onChange={() => {}} onClose={() => {}} />);
+      const allow = screen.getByRole('button', { name: 'Allow desktop notifications' });
+      const first = screen.getByText('Needs approval');
+      expect(allow.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
 describe('Settings: saving', () => {
   const profile = { name: 'P', createdAt: 0 };
   const team = { ...(base as object), retentionDays: 30, plan: 'team', planPriceUsd: 200, planConfirmed: true } as never;
