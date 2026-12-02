@@ -244,7 +244,10 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       out.userText = text;
       const shown = cleanPrompt(text);
       if (ctx.agentId === MAIN && !shown.startsWith('<') && !isSyntheticPrompt(shown)) {
-        out.events.push({ ...base, id: String(d.uuid), kind: 'prompt', target: truncate(redact(shortTempPaths(shown)), 200) });
+        const ev: AvEvent = { ...base, id: String(d.uuid), kind: 'prompt', target: truncate(redact(shortTempPaths(shown)), 200) };
+        // the whole prompt (as the narration keeps whole answers) for the journal's chat view; a short one is all in target
+        if (shown.length > 200) ev.snippet = truncate(redact(shortTempPaths(shown.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n'))), 8000);
+        out.events.push(ev);
       }
     }
   }

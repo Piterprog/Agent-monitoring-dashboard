@@ -22,12 +22,12 @@ describe('AgentJournal', () => {
     expect(j[2]).toMatchObject({ ok: true, added: 12, removed: 3, durationMs: 200 });
   });
 
-  it('filters: Errors and File changes', () => {
+  it('filters: Errors and Files (file changes)', () => {
     render(<AgentJournal events={evs} done />);
     fireEvent.click(screen.getByRole('radio', { name: /Errors/ }));
     expect(screen.getByText('gh search issues')).toBeInTheDocument();
     expect(screen.queryByText('server/tail.ts')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: /File changes/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Files/ }));
     expect(screen.getByText('server/tail.ts')).toBeInTheDocument();
     expect(screen.getByText('+12')).toBeInTheDocument();
   });
@@ -76,5 +76,75 @@ describe('AgentJournal', () => {
     const w: AvEvent[] = [{ ...base, id: 'c', ts: 1, kind: 'tool_call', tool: 'Write', target: '/w/new.txt', callId: 'x' }];
     const { container } = render(<AgentJournal events={w} />);
     expect(container.querySelector('.jfiles')!.textContent).toContain('new.txt (written)');
+  });
+});
+
+describe('AgentJournal chat view', () => {
+  const m = { sessionId: 'S', agentId: 'main' };
+  const long = 'Deploy it.\n\n' + 'step '.repeat(60);
+  const talk: AvEvent[] = [
+    { ...m, id: 'p1', ts: 1000, kind: 'prompt', target: 'Fix the flaky test' },
+    { ...m, id: 'c1', ts: 1500, kind: 'tool_call', tool: 'Bash', target: 'npm test', callId: 't1' },
+    { ...m, id: 'n1', ts: 2000, kind: 'narration', snippet: 'Found it: a **race** in the setup.' },
+    { ...m, id: 'p2', ts: 3000, kind: 'prompt', target: long.slice(0, 200) + '…', snippet: long },
+    { ...m, id: 'n2', ts: 4000, kind: 'narration', snippet: 'Deployed.' },
+  ];
+
+  it('prompts are journal rows (whole text when it was cut), shown in All and exported', () => {
+    const j = buildJournal(talk);
+    expect(j.map(r => r.type)).toEqual(['prompt', 'tool', 'narration', 'prompt', 'narration']);
+    expect(j[3]).toMatchObject({ type: 'prompt', text: long });
+    expect(journalToMarkdown('S', 't', j)).toContain('👤 Fix the flaky test');
+  });
+
+  it('a conversation with prompts opens as a chat: you on the right, Claude on the left, oldest first, no tool calls', () => {
+    const { container } = render(<AgentJournal events={talk} />);
+    expect(screen.getByRole('radio', { name: /Chat/ }).getAttribute('aria-checked')).toBe('true');
+    const log = screen.getByRole('log', { name: 'Conversation' });
+    const bubbles = [...log.querySelectorAll('.cb')];
+    expect(bubbles.map(b => b.classList.contains('me') ? 'me' : 'ai')).toEqual(['me', 'ai', 'me', 'ai']);
+    expect(bubbles[0].textContent).toContain('Fix the flaky test');
+    expect(log.textContent).not.toContain('npm test');
+    // Claude's text is formatted (markdown), a prompt keeps its line breaks as typed
+    expect(bubbles[1].querySelector('b')!.textContent).toBe('race');
+    expect(container.querySelector('.cb.me .cb-b')!.textContent).toBe('Fix the flaky test');
+  });
+
+  it('a folded long answer previews as plain text, without markdown marks', () => {
+    const md = '**Batch 3 is ready**: PR `#56`, CI green.\n\n- one\n- two\n\n' + 'more words '.repeat(80);
+    render(<AgentJournal events={[...talk, { sessionId: 'S', agentId: 'main', id: 'n3', ts: 5000, kind: 'narration', snippet: md }]} />);
+    const last = [...screen.getByRole('log').querySelectorAll('.cb.ai')].at(-1)!;
+    expect(last.querySelector('.cb-b')!.textContent).toMatch(/^Batch 3 is ready: PR #56, CI green\. one two more words/);
+  });
+
+  it('a long prompt is shown whole on demand', () => {
+    render(<AgentJournal events={talk} />);
+    const me = [...screen.getByRole('log').querySelectorAll('.cb.me')][1] as HTMLElement;
+    expect(me.textContent).not.toContain(long.trim());
+    fireEvent.click(me.querySelector('button')!);
+    expect(me.querySelector('.cb-b')!.textContent).toContain(long.trim());
+  });
+
+  it('the chat scrolls inside itself to the newest message; the panel itself never jumps', () => {
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+    const set = vi.fn();
+    const orig = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')!;
+    Object.defineProperty(Element.prototype, 'scrollTop', { configurable: true, get: () => 0, set });
+    Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get: () => 640 });
+    try {
+      render(<AgentJournal events={talk} />);
+      expect(set).toHaveBeenCalledWith(640);
+      expect(into).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(Element.prototype, 'scrollTop', orig);
+      delete (Element.prototype as { scrollHeight?: number }).scrollHeight;
+    }
+  });
+
+  it('a sub-agent without prompts keeps opening on All, with no Chat tab', () => {
+    render(<AgentJournal events={evs} />);
+    expect(screen.queryByRole('radio', { name: /Chat/ })).toBeNull();
+    expect(screen.getByRole('radio', { name: /All/ }).getAttribute('aria-checked')).toBe('true');
   });
 });

@@ -309,7 +309,7 @@ main>.drawer{top:0}
 .journal{display:flex;flex-direction:column;min-height:0;flex:1}
 .jresult{margin:10px 18px 0;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--ok) 10%,var(--panel));border:1px solid color-mix(in srgb,var(--ok) 35%,var(--line));font-size:var(--fs-sm);line-height:var(--lh-text)}
 .jresult i,.jfiles i{display:block;font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color);letter-spacing:0;text-transform:none;margin-bottom:4px}
-.jbar{display:flex;align-items:center;gap:8px;padding:10px 18px 6px}.jbar .seg button{font-size:var(--fs-xs);padding:4px 8px}
+.jbar{display:flex;align-items:center;gap:8px;padding:10px 18px 6px}.jbar .seg button{font-size:var(--fs-xs);padding:4px 8px;white-space:nowrap}
 .jfiles{padding:2px 18px 8px;display:flex;flex-wrap:wrap;gap:5px;align-items:center}.jfiles i{width:100%;margin:0}
 .jr{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:6px 8px;border-radius:6px;font-size:var(--fs-xs);line-height:var(--lh-ui);font-variant-numeric:tabular-nums;align-items:start}
 .jr:hover{background:var(--panel2)}
@@ -1185,3 +1185,16 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .upd-avail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 /* an edge-to-edge card (padding 0): its table's outer columns line up with the card title */
 .card.flush .tbl :is(th,td):first-child{padding-left:16px}.card.flush .tbl :is(th,td):last-child{padding-right:16px}
+/* side panel journal → Chat: your prompts on the right, Claude's answers on the left */
+.chatlog{display:flex;flex-direction:column;gap:12px;padding:10px 18px 14px;max-height:min(70vh,720px);overflow-y:auto;overscroll-behavior:contain;border-radius:8px}
+.chatlog:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+.cb{display:flex;flex-direction:column;gap:3px;max-width:88%;min-width:0}
+.cb.me{align-self:flex-end;align-items:flex-end}
+.cb.ai{align-self:flex-start;align-items:flex-start}
+.cb-b{padding:8px 12px;border-radius:14px;font-size:var(--fs-sm);line-height:var(--lh-ui);overflow-wrap:anywhere;min-width:0;max-width:100%;color:var(--txt)}
+.cb.me .cb-b{white-space:pre-wrap;background:color-mix(in srgb,var(--run) 13%,var(--panel));border:1px solid color-mix(in srgb,var(--run) 32%,var(--line));border-bottom-right-radius:4px}
+.cb.ai .cb-b{background:var(--panel2);border:1px solid var(--line2);border-bottom-left-radius:4px}
+.cb.ai .cb-b>:first-child{margin-top:0}.cb.ai .cb-b>:last-child{margin-bottom:0}
+.cb-t{font-size:var(--fs-2xs);color:var(--mut);padding:0 4px;display:inline-flex;gap:6px;align-items:center}
+.cb .more{font-size:var(--fs-xs);padding:0 4px}
+.jr.prompt .jn{font-weight:500}
