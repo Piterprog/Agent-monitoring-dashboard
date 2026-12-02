@@ -4,6 +4,15 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.5.3](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.2...v0.5.3) (2026-12-02)
+
+
+### Fixed
+
+* a session card's badge row never spills past the card when the status is long ([713ddec](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/713ddecf855bf2d6bb63d25024c6dd748857fe16))
+* an approval card's status pill does not repeat the permission line under it ([#43](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/43)) ([1216c2c](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/1216c2c5275bd4da8688b2e4b8333ac9eb7cf135))
+* the session panel counts and lists sub-agents at every level, like the card ([713ddec](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/713ddecf855bf2d6bb63d25024c6dd748857fe16))
+
 ## [0.5.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.1...v0.5.2) (2026-12-02)
 
 
