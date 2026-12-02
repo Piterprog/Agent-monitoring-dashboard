@@ -1173,3 +1173,4 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 
 /* phone width: the Usage cards stack instead of squeezing into 12 narrow columns */
 @media (max-width:700px){.ugrid>.card{grid-column:span 12!important;min-width:0}.plangrid{grid-template-columns:minmax(0,1fr)!important}}
+.mbadge .meff{font-style:normal;font-weight:500}

@@ -80,6 +80,12 @@ export const MIGRATIONS: readonly Migration[] = [
     name: 'search index',
     up: db => createSearchSchema(db),
   },
+  {
+    // each request's reasoning effort (sub-agents may run at another effort than their session); filled by a re-read
+    version: 4,
+    name: 'request effort',
+    up: db => addColumn(db, 'usage', 'effort', 'TEXT'),
+  },
 ];
 
 /** the schema version this build writes */

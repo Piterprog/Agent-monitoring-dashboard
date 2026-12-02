@@ -203,6 +203,8 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
         input: count(u.input_tokens), output: count(u.output_tokens), cacheRead: count(u.cache_read_input_tokens),
         cacheWrite: w5, cacheWrite1h: w1h,
         ...(typeof u.speed === 'string' && u.speed ? { speed: u.speed } : {}), ...(typeof u.service_tier === 'string' && u.service_tier ? { serviceTier: u.service_tier } : {}),
+        // the line's reasoning effort (a short word; anything else is not stored)
+        ...(typeof d.effort === 'string' && /^[a-z]{1,12}$/.test(d.effort) ? { effort: d.effort } : {}),
       };
     }
     return out;

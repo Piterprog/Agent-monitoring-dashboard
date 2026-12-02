@@ -28,6 +28,14 @@ describe('GraphView sub-agent card', () => {
     // before its first request a sub-agent has no model yet: no badge, not a guess
     expect(tile('NoModelYet').querySelector('.mbadge')).toBeNull();
   });
+  it("the tile's model badge adds the effort when it is not the usual medium", () => {
+    const mixed: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Quick', { model: 'claude-haiku-5-5', effort: 'low' }), ag('Usual', { model: 'claude-opus-5-5', effort: 'medium' })] };
+    const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
+    const badge = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!.querySelector('.tl2 .mbadge')!;
+    expect(badge('Quick').textContent).toBe('Haiku 5.5 · low');
+    expect(badge('Quick').getAttribute('title')).toMatch(/effort low/);
+    expect(badge('Usual').textContent).toBe('Opus 5.5');
+  });
   it('collapsing a session hides its running sub-agent but leaves a +1 button that brings it back', async () => {
     const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
     fireEvent.click(container.querySelector('.collapse')!);
