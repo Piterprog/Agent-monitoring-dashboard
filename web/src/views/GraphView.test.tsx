@@ -23,8 +23,8 @@ describe('GraphView sub-agent card', () => {
     const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
     const tile = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!;
     const b = tile('Scout').querySelector('.tl2 .mbadge')!;
-    // short on a tile (the version is in its tooltip), full in the panel
-    expect(b.textContent).toBe('Haiku');
+    // the full name with its version, like every other model badge
+    expect(b.textContent).toBe('Haiku 5.5');
     expect(b.getAttribute('title')).toMatch(/claude-haiku-5-5/);
     expect(b.classList.contains('m-haiku')).toBe(true);
     // before its first request a sub-agent has no model yet: no badge, not a guess
@@ -37,15 +37,15 @@ describe('GraphView sub-agent card', () => {
     expect(tile('Twin').querySelector('.mbadge')).toBeNull();
     expect(tile('Twin').querySelector('.tl2 .prose')!.textContent).toMatch(/npm test/);
     // the same model with a different effort still says so
-    expect(tile('Deep').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus · high');
+    expect(tile('Deep').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus 5.5 · high');
   });
   it("the tile's model badge adds the effort when it is not the usual medium", () => {
     const mixed: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Quick', { model: 'claude-haiku-5-5', effort: 'low' }), ag('Usual', { model: 'claude-opus-5-5', effort: 'medium' })] };
     const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
     const badge = (name: string) => [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes(name))!.querySelector('.tl2 .mbadge')!;
-    expect(badge('Quick').textContent).toBe('Haiku · low');
+    expect(badge('Quick').textContent).toBe('Haiku 5.5 · low');
     expect(badge('Quick').getAttribute('title')).toMatch(/effort low/);
-    expect(badge('Usual').textContent).toBe('Opus');
+    expect(badge('Usual').textContent).toBe('Opus 5.5');
   });
   it('collapsing a session hides its running sub-agent but leaves a +1 button that brings it back', async () => {
     const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
