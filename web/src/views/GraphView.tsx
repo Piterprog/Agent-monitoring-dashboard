@@ -6,7 +6,7 @@ import { useExiting } from '../useExiting';
 import { StatusDot } from '../components/StatusDot';
 import { ToolIcon } from '../components/ToolIcon';
 import { ToolChips } from '../components/ToolChips';
-import { ago, cardTitle, contextHint, duration, failureText, fmtDay, ktok, shortPath, stateTime, tokTitle, usd } from '../format';
+import { ago, cardTitle, modelLabel, contextHint, duration, failureText, fmtDay, ktok, shortPath, stateTime, tokTitle, usd } from '../format';
 import { sessionState, statusSections } from '../sessionStatus';
 import { useTick } from '../useTick';
 import { costWords, useCostVisible, usePerToken } from '../plan';
@@ -32,6 +32,14 @@ export function idleText(s: { tokens: number; lastPrompt?: { text: string } }): 
 
 /** Stat labels are sentence case ("Tokens", "Ctx full"), never all caps. */
 export const sentence = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+
+/** A tile names its model only when it says something: a model other than the session's, or an effort that is not the usual medium
+ *  (on the session's own model the badge just took the room of the tile's current action). */
+export function tileModelShown(a: { model?: string; effort?: string; fast?: boolean }, s: { model?: string }): boolean {
+  if (!a.model) return false;
+  if (a.fast || (a.effort && a.effort !== 'medium')) return true;
+  return !s.model || modelLabel(a.model).name !== modelLabel(s.model).name;
+}
 
 export function statusLine(s: LiveSession, n: GNode, now: number): string {
   const a = n.agent!;
@@ -234,7 +242,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
             })() : n.compact ? <>
               {/* a small tile: the agent mark, its task, how long; then its type and what it does right now */}
               <div className="tl1" title={`${a.task || a.description || a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tmark" aria-hidden="true"><span className="cspin" /></span><span className="tnm">{a.description || a.type || a.id}</span>{(a.status === 'running' || a.status === 'waiting') && <span className="ago" title="Running for">{ago(now - a.startedAt)}</span>}</div>
-              <div className="tl2"><span className="tg" title={`Agent type: ${a.type}`}>{a.type}</span><ModelBadge model={a.model} fast={a.fast} effort={a.effort} />{a.status !== 'done' && a.last && <ToolIcon tool={a.last.tool} target={a.last.target} ts={a.last.ts} live={a.status === 'running'} />}{(() => { const st = alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && x.agentId === a.id); return st ? <span className="prose stuckt" title="Working, but nothing new — it may be stuck">No output · {duration(now - st.since)}</span> : <span className="prose">{statusLine(s, n, now)}</span>; })()}</div>
+              <div className="tl2"><span className="tg" title={`Agent type: ${a.type}`}>{a.type}</span>{tileModelShown(a, s) && <ModelBadge model={a.model} fast={a.fast} effort={a.effort} />}{a.status !== 'done' && a.last && <ToolIcon tool={a.last.tool} target={a.last.target} ts={a.last.ts} live={a.status === 'running'} />}{(() => { const st = alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && x.agentId === a.id); return st ? <span className="prose stuckt" title="Working, but nothing new — it may be stuck">No output · {duration(now - st.since)}</span> : <span className="prose">{statusLine(s, n, now)}</span>; })()}</div>
             </> : <>
               <div className="t" title={`${a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tnm">{a.description || a.type || a.id}</span><ModelBadge model={a.model} fast={a.fast} effort={a.effort} /></div>
               <div className="s mono">{a.status !== 'done' && a.last && <ToolIcon tool={a.last.tool} target={a.last.target} ts={a.last.ts} live={a.status === 'running'} />}{(() => { const st = alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && x.agentId === a.id); return st ? <span className="prose stuckt" title="Working, but nothing new — it may be stuck">No output · {duration(now - st.since)}</span> : null; })() ?? (a.status === 'running' && a.last ? <TickerText text={statusLine(s, n, now)} /> : <span className="prose">{statusLine(s, n, now)}</span>)}
