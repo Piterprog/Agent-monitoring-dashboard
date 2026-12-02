@@ -426,3 +426,16 @@ describe('Usage — by task and the weekly planner', () => {
     expect(screen.queryByText('By task')).toBeNull();
   });
 });
+
+import { barGap, labelEvery } from './Usage';
+describe('Usage by day on a narrow screen', () => {
+  it('the gap between bars shrinks with the slot, so a phone still shows bars, not hairlines', () => {
+    expect(barGap(28)).toBe(3);
+    expect(barGap(7.6)).toBeLessThanOrEqual(1);
+    expect(7.6 - 2 * barGap(7.6)).toBeGreaterThan(5);
+  });
+  it('day labels keep at least 56px apart', () => {
+    expect(labelEvery(28)).toBe(2);
+    expect(labelEvery(7.6)).toBe(8);
+  });
+});

@@ -25,6 +25,7 @@ import { AttentionPanel, attKey } from './components/AttentionPanel';
 import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
+import './styles/phone.css';
 import { UpdateDialog } from './components/UpdateDialog';
 import { UpdateNudge } from './components/UpdateNudge';
 import { clearUpdateStarted, markAnnounced, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, updateToAnnounce, useUpdate, useUpdateProgress } from './update';

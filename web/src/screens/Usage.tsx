@@ -111,6 +111,11 @@ const TYPES = ['cacheRead', 'cacheWrite', 'output', 'input'] as const;
 const LEGEND_TYPES = ['output', 'cacheWrite', 'cacheRead', 'input'] as const;
 const typeName = (k: typeof TYPES[number]) => (k === 'cacheRead' ? 'cache read' : k === 'cacheWrite' ? 'cache write' : k);
 
+/** The space on each side of a day's bar: 3px on a wide chart, under 1px on a phone (where 3px would leave hairlines). */
+export const barGap = (bw: number) => (bw >= 14 ? 3 : Math.max(0.5, bw * 0.1));
+/** Label every n-th day so that labels stay at least 56px apart. */
+export const labelEvery = (bw: number) => Math.max(1, Math.ceil(56 / bw));
+
 /** Usage by day: coloured by model (default) or by token type; a whole-height hover area per day; today labelled with its tokens.
  *  share: each day's bars as its share of the period's usage (%) instead of $ (a plan with $ hidden). */
 function Stacked({ days: raw, span, share = false, title }: { days: UsageReport['byDay']; span: number; share?: boolean; title?: React.ReactNode }) {
@@ -123,7 +128,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
   const days = fillDays(raw, span);
   const H = 190, top = 20, pad = 52, bw = (W - pad) / Math.max(days.length, 1);
   const base = H - 18, ih = base - top;
-  const every = Math.max(1, Math.ceil(48 / bw));
+  const every = labelEvery(bw);
   // as a share: every $ is divided by the period's total, so the chart shows % of usage and never a $ figure
   const total = days.reduce((a, d) => a + d.costUsd, 0) || 1;
   const val = (v: number) => (share ? (v / total) * 100 : v);
@@ -154,7 +159,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
         {today && <rect className="todaybg" x={pad + (days.length - 1) * bw + 1} y={top} width={Math.max(1, bw - 2)} height={base - top} rx={3} />}
         {days.map((d, i) => {
           let y = base;
-          const x = pad + i * bw + 3, w = Math.max(1, bw - 6);
+          const g = barGap(bw), x = pad + i * bw + g, w = Math.max(1, bw - 2 * g);
           const seg = (key: string, v: number, fill: string, fam?: ModelFamily) => {
             const h = (val(v) / mx) * ih;
             if (h <= 0) return null; y -= h;

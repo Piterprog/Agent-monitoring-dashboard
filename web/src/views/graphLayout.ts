@@ -116,10 +116,12 @@ export function chipLines(s: LiveSession): number {
 
 /** `sections`: how sessions are grouped under headers — by status (default) or by project. */
 export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, showDone: Set<string> = new Set(), measure: MeasureText = estimate, now = Date.now(), width = 1400, sections: Sectioner = statusSections): GLayout {
+  // a phone: a slim margin, so a full-size card fits the screen
+  const padX = width < 520 ? 12 : PAD_X;
   const nodes: GNode[] = [], edges: GEdge[] = [], labels: GLabel[] = [], groups: GGroup[] = [];
   let y = 16;
   const rootH = (s: LiveSession) => RH + chipLines(s) * CHIP_LINE + (measure(cardTitle(s.name)) > titleRoom(s) ? TITLE_LINE : 0) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && s.agents.find(x => x.id === 'main')?.last ? JOB_LINE : 0);
-  const cols = Math.max(1, Math.floor((width - PAD_X) / (RW + COL_GAP)));
+  const cols = Math.max(1, Math.floor((width - padX) / (RW + COL_GAP)));
 
   /** 4+ parallel sub-agents that have none of their own are drawn as small tiles, each with its own cord */
   // every sub-agent is a tile (one look at every level); a "show finished" summary row keeps its own card
@@ -131,7 +133,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
     const small = tiles(t);
     return w + GX + Math.max(...t.children.map(c => treeW(c, false, small)));
   };
-  const placeTree = (s: LiveSession, tree: TreeItem, x0 = PAD_X) => {
+  const placeTree = (s: LiveSession, tree: TreeItem, x0 = padX) => {
     const label: GLabel = { sessionId: s.id, x: x0, y, text: s.cwd };
     labels.push(label);
     y += 32; // room for the skill/MCP chips and the done badge above the node
@@ -184,7 +186,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
       const h = Math.max(RH, ...row.map(({ s }) => rootH(s)));
       let rowH = 0;
       row.forEach(({ s, tree }, c) => {
-        const x = PAD_X + c * (RW + COL_GAP);
+        const x = padX + c * (RW + COL_GAP);
         labels.push({ sessionId: s.id, x, y, text: s.cwd });
         nodes.push({ id: `${s.id}/${tree.agent!.id}`, kind: 'agent', sessionId: s.id, agent: tree.agent, root: true, x, y: y + 32, w: RW, h, visibleChildren: 0, ...(tree.doneCount ? { doneCount: tree.doneCount } : {}), ...(tree.hidden ? { collapsedCount: tree.hidden } : {}) });
         rowH = Math.max(rowH, 32 + h);
@@ -196,7 +198,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   // a session card is as tall as its own content (a grid row matches its tallest card); stats stay pinned to the bottom
   // one direction for the whole view: if any session's sub-agents do not fit beside its card, every session stacks them
   // under its card (one beside, one under on the same screen read as a glitch)
-  const stackAll = sessions.some(s => { const t = buildTree(s, collapsed, showDone, now); return !!t && t.children.length > 0 && PAD_X + treeW(t) > width - 20; });
+  const stackAll = sessions.some(s => { const t = buildTree(s, collapsed, showDone, now); return !!t && t.children.length > 0 && padX + treeW(t) > width - 20; });
   for (const { sessions: list, ...b } of sections(sessions, now)) {
     const items = list.map(s => ({ s, tree: buildTree(s, collapsed, showDone, now) })).filter((x): x is { s: LiveSession; tree: TreeItem } => !!x.tree);
     if (!items.length) continue;
@@ -206,10 +208,10 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
     // sessions with sub-agents sit side by side while they fit the width (each block keeps its own cords), else they stack
     let trees: typeof items = [];
     const placeTrees = () => {
-      let x = PAD_X, top = y, bottom = y;
+      let x = padX, top = y, bottom = y;
       for (const it of trees) {
         const bw = treeW(it.tree);
-        if (x > PAD_X && x + bw > width - 20) { x = PAD_X; top = bottom; }
+        if (x > padX && x + bw > width - 20) { x = padX; top = bottom; }
         y = top; placeTree(it.s, it.tree, x);
         bottom = Math.max(bottom, y);
         x += bw + COL_GAP;
