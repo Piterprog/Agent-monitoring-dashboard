@@ -7,7 +7,8 @@ import type { UpdateStatus } from '@av/shared';
  */
 const LATEST_URL = 'https://api.github.com/repos/Piterprog/Agent-monitoring-dashboard/releases/latest';
 const HEADERS = { 'User-Agent': 'agent-monitor', Accept: 'application/vnd.github+json' };
-const DAY = 86_400_000;
+/** the background check: every 6 hours (a release is noticed the same day); an open page may ask hourly, see refreshIfStale */
+export const CHECK_EVERY_MS = 6 * 3_600_000;
 const NOTES_MAX = 8000;
 const SEMVER = /^v?(\d+)\.(\d+)\.(\d+)$/;
 
@@ -68,8 +69,13 @@ export function createUpdateChecker(o: { fetch: typeof fetch; now: () => number;
   return {
     status,
     check,
-    /** check now (when on) and then once a day */
-    start() { if (timer) return; void check(); timer = setInterval(() => { void check(); }, DAY); timer.unref?.(); },
+    /** check again when the last answer is older than maxAgeMs (an open page asks this; at most one request per maxAgeMs) */
+    refreshIfStale(maxAgeMs: number): Promise<UpdateStatus> {
+      if (!o.enabled() || (checkedAt !== null && o.now() - checkedAt < maxAgeMs)) return Promise.resolve(status());
+      return check();
+    },
+    /** check now (when on) and then every CHECK_EVERY_MS */
+    start() { if (timer) return; void check(); timer = setInterval(() => { void check(); }, CHECK_EVERY_MS); timer.unref?.(); },
     stop() { if (timer) clearInterval(timer); timer = null; },
   };
 }

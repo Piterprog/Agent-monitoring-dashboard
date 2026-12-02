@@ -26,7 +26,8 @@ import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
 import { UpdateDialog } from './components/UpdateDialog';
-import { clearUpdateStarted, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, useUpdate, useUpdateProgress } from './update';
+import { UpdateNudge } from './components/UpdateNudge';
+import { clearUpdateStarted, markAnnounced, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, updateToAnnounce, useUpdate, useUpdateProgress } from './update';
 
 export function applyTheme(t: 'light' | 'dim') {
   const el = document.documentElement;
@@ -73,6 +74,14 @@ export default function App() {
   const [updStarted, setUpdStarted] = useState<number | null>(() => updateStartedAt());
   const progress = useUpdateProgress(api, updStarted);
   // the dialog shows the result itself; the corner note is for a page that was reloaded or had the dialog closed
+  // a newer release: one desktop notice per version (when notifications are allowed); a click opens the update window
+  useEffect(() => {
+    const v = updateToAnnounce(upd.status);
+    if (!v || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    markAnnounced(v);
+    const note = new Notification(`⬆ Agent Monitor v${v} is available`, { body: 'Click to see what changed and update', tag: `av-update-${v}`, icon: '/favicon.svg' });
+    note.onclick = () => { window.focus(); setUpdSnap(upd.status); setShowUpdate(true); note.close(); };
+  }, [upd.status]);
   useEffect(() => { if (showUpdate) return; const o = updateOutcome(updateStartedAt(), upd.status?.lastRun ?? null); if (o) { setUpdNote(o); clearUpdateStarted(); } }, [upd.status, showUpdate]);
   // while an update runs the server restarts: ask often so the result shows soon after
   useEffect(() => { if (updateStartedAt() === null) return; const t = setInterval(upd.refresh, 5000); return () => clearInterval(t); }, [upd.refresh, upd.status]);
@@ -236,12 +245,13 @@ export default function App() {
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
       <div className="nudges">
         <IndexProgress />
+        <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />
         <NotifyNudge />
         {/* names the plan in force: a plan picked by hand (not yet confirmed) is not called "detected" */}
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
       </div>
       {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} focus={settingsFocus} onClose={() => setShowSettings(false)}
-        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={upd} />}
+        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={{ ...upd, open: () => { setShowSettings(false); setUpdSnap(upd.status); setShowUpdate(true); } }} />}
       {showUpdate && dlgStatus?.latest && <UpdateDialog status={dlgStatus} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(dlgStatus.latest!.version); setSkipped(dlgStatus.latest!.version); setShowUpdate(false); }}
         onUpdateNow={async () => { await api.runUpdate(); const t = Date.now() - 2000; markUpdateStarted(t); setUpdStarted(t); }}
         progress={progress} onReload={() => { clearUpdateStarted(); location.reload(); }} />}

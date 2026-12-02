@@ -30,7 +30,20 @@ export function useUpdate(api: Pick<Api, 'updateStatus' | 'checkUpdate'>) {
   const checkNow = useCallback(async () => { try { setStatus(await api.checkUpdate()); } catch { refresh(); } }, [api, refresh]);
   return { status, checkNow, refresh };
 }
-export type UpdateHandle = { status: UpdateStatus | null; checkNow: () => Promise<void> };
+export type UpdateHandle = { status: UpdateStatus | null; checkNow: () => Promise<void>;
+  /** open the update window (release notes, Update now) */
+  open?: () => void };
+
+/** a newer release is announced once per browser with a desktop notice */
+const ANNOUNCED_KEY = 'av-update-announced';
+/** the version to announce now, or null (nothing newer, or this one was announced already) */
+export function updateToAnnounce(st: UpdateStatus | null): string | null {
+  const v = st?.available ? st.latest?.version ?? null : null;
+  if (!v) return null;
+  try { if (localStorage.getItem(ANNOUNCED_KEY) === v) return null; } catch { /* no storage: announce */ }
+  return v;
+}
+export function markAnnounced(v: string): void { try { localStorage.setItem(ANNOUNCED_KEY, v); } catch { /* ignore */ } }
 
 /**
  * Release notes as release-please writes them, made readable in the dialog (our Markdown has no links):
