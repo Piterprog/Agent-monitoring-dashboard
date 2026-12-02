@@ -178,7 +178,7 @@ describe('search migration and backfill', () => {
 
   it('an existing database is indexed in chunks after the upgrade; new rows meanwhile are indexed at once', async () => {
     const file = path.join(dir, 'av.db');
-    const before = MIGRATIONS.filter(m => !m.name.startsWith('search'));
+    const before = MIGRATIONS.slice(0, MIGRATIONS.findIndex(m => m.name.startsWith('search'))); // versions must stay contiguous
     const old = new Repo(openDb(file, { migrations: before, log: () => {} }));
     old.upsertSession({ id: 'S1', name: 'n', cwd: '/w', branch: 'main', source: 'cli', startedAt: NOW - 10_000, lastEventAt: NOW });
     old.insertEvents(Array.from({ length: 25 }, (_, i) => ev(`old${i}`, NOW - 5000 + i, { snippet: `elasticsearch shard ${i}` })));
@@ -204,7 +204,7 @@ describe('search migration and backfill', () => {
 
   it('startSearchBackfill runs in the background and reports when done', async () => {
     const file = path.join(dir, 'av.db');
-    const before = MIGRATIONS.filter(m => !m.name.startsWith('search'));
+    const before = MIGRATIONS.slice(0, MIGRATIONS.findIndex(m => m.name.startsWith('search'))); // versions must stay contiguous
     const old = new Repo(openDb(file, { migrations: before, log: () => {} }));
     old.insertEvents(Array.from({ length: 30 }, (_, i) => ev(`e${i}`, NOW - i, { snippet: `zookeeper ${i}` })));
     old.raw.close();

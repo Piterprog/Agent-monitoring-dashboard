@@ -56,6 +56,8 @@ export interface UsageRec {
   cacheRead: number;
   speed?: string;
   serviceTier?: string;
+  /** reasoning effort the request ran at (low / medium / high / …), when the transcript says */
+  effort?: string;
   costUsd?: number;
 }
 
@@ -96,6 +98,8 @@ export interface LiveAgent {
   /** model of this agent's latest request */
   model?: string;
   fast?: boolean;
+  /** reasoning effort of this agent's latest request */
+  effort?: string;
 }
 
 export interface LiveSession {

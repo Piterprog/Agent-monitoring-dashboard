@@ -83,7 +83,7 @@ interface SessState {
   compactTrigger?: 'auto' | 'manual';
   agents: Map<string, AgentState>;
   /** latest model per agent id — kept apart from agent records, which are rebuilt on every meta update */
-  models: Map<string, { model: string; ts: number; fast: boolean }>;
+  models: Map<string, { model: string; ts: number; fast: boolean; effort?: string }>;
 }
 
 /** New tokens of a request. Cache reads are left out: they re-read the whole context on every turn and would dwarf real work. */
@@ -158,7 +158,7 @@ export class LiveState {
     const s = this.ensure(id);
     if (o && !s.hasMeta) { s.meta = { ...o.meta, id, startedAt: Date.now(), lastEventAt: Date.now() }; s.hasMeta = true; }
   }
-  private seeded = new Map<string, Map<string, { model: string; ts: number; fast: boolean }>>();
+  private seeded = new Map<string, Map<string, { model: string; ts: number; fast: boolean; effort?: string }>>();
   private window: [number, number][] = [];
   private today = { day: 0, tokens: 0, cost: 0 };
   limits: Limits | null = null;
@@ -307,19 +307,19 @@ export class LiveState {
     s.tokens = tokens; s.costUsd = costUsd; s.cacheRead = cacheRead;
   }
 
-  private noteModel(s: SessState, agentId: string, model: string, ts: number, fast: boolean): void {
+  private noteModel(s: SessState, agentId: string, model: string, ts: number, fast: boolean, effort?: string): void {
     const cur = s.models.get(agentId);
     if (!model || (cur && ts < cur.ts)) return;
-    s.models.set(agentId, { model, ts, fast });
+    s.models.set(agentId, { model, ts, fast, ...(effort ? { effort } : {}) });
   }
 
   /** Latest known model from the DB (sessions whose last request is older than the usage replay window). */
-  seedModel(sessionId: string, agentId: string, model: string, ts: number, fast = false): void {
+  seedModel(sessionId: string, agentId: string, model: string, ts: number, fast = false, effort?: string): void {
     const s = this.sessions.get(sessionId);
-    if (s) { this.noteModel(s, agentId, model, ts, fast); return; }
+    if (s) { this.noteModel(s, agentId, model, ts, fast, effort); return; }
     // not live yet: remember it so the session shows its model as soon as it appears
     const m = this.seeded.get(sessionId) ?? new Map();
-    m.set(agentId, { model, ts, fast }); this.seeded.set(sessionId, m);
+    m.set(agentId, { model, ts, fast, ...(effort ? { effort } : {}) }); this.seeded.set(sessionId, m);
   }
 
   /** totals:false = only rolling window / today / context (used when totals were seeded from the DB) */
@@ -335,7 +335,7 @@ export class LiveState {
         const a = s.agents.get(u.agentId);
         if (a) a.tokens += t;
       }
-      this.noteModel(s, u.agentId, u.model, u.ts, u.speed === 'fast');
+      this.noteModel(s, u.agentId, u.model, u.ts, u.speed === 'fast', u.effort);
       if (u.agentId === MAIN) {
         const c = u.input + u.cacheRead + u.cacheWrite + u.cacheWrite1h;
         s.maxCtx = Math.max(s.maxCtx, c);
@@ -392,7 +392,7 @@ export class LiveState {
     const agents: LiveAgent[] = list.map(a => {
       const { finished, lastEventAt, skillSet, mcpSet, ...rest } = a;
       const m = s.models.get(a.id);
-      return { ...rest, ...(m ? { model: m.model, ...(m.fast ? { fast: true } : {}) } : {}), status: this.agentStatus(s, a, now), children: list.filter(x => x.parentId === a.id).length,
+      return { ...rest, ...(m ? { model: m.model, ...(m.fast ? { fast: true } : {}), ...(m.effort ? { effort: m.effort } : {}) } : {}), status: this.agentStatus(s, a, now), children: list.filter(x => x.parentId === a.id).length,
         ...(skillSet?.size ? { skills: [...skillSet] } : {}), ...(mcpSet?.size ? { mcpServers: [...mcpSet] } : {}) };
     });
     return {

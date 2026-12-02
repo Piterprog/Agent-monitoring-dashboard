@@ -58,18 +58,19 @@ export function useWidth(min = 260, initial = 640) {
 
 /** One card, one question: the question is the heading, a muted line says how it is computed. */
 /** the Period switch at the top of Analysis (days); cards that follow it show it next to their question */
-export const PeriodContext = createContext<number | null>(null);
+/** how the charts that follow the Period switch name it: "Last 30 days" or a custom range "23–27 Nov" */
+export const PeriodContext = createContext<string | null>(null);
 
 export function ChartCard({ id, question, how, span = 12, tools, children, busy, periodBound }: { id: string; question: string; how: ReactNode; span?: number; tools?: ReactNode; children: ReactNode; busy?: boolean;
   /** this chart follows the Period switch: say which period it shows */
   periodBound?: boolean }) {
   const [open, setOpen] = useState(false);
-  const days = useContext(PeriodContext);
+  const periodLabel = useContext(PeriodContext);
   return (
     <section className={`card acard${busy ? ' busy' : ''}`} style={{ gridColumn: `span ${span}` }} aria-labelledby={`aq-${id}`} data-chart={id}>
       <div className="ahead">
         <div className="aq">
-          <h3 id={`aq-${id}`}>{question}<button type="button" className="ainfo" aria-label={`How this is computed: ${question}`} aria-expanded={open} aria-controls={`ah-${id}`} onClick={() => setOpen(o => !o)}>ⓘ</button>{periodBound && days !== null && <span className="aperiod">Last {days} day{days === 1 ? '' : 's'}</span>}</h3>
+          <h3 id={`aq-${id}`}>{question}<button type="button" className="ainfo" aria-label={`How this is computed: ${question}`} aria-expanded={open} aria-controls={`ah-${id}`} onClick={() => setOpen(o => !o)}>ⓘ</button>{periodBound && periodLabel !== null && <span className="aperiod">{periodLabel}</span>}</h3>
           <p className="how" id={`ah-${id}`} hidden={!open}>{how}</p>
         </div>
         {tools && <div className="atools">{tools}</div>}
