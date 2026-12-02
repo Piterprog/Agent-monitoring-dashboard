@@ -147,6 +147,9 @@ describe('AgentDrawer — sub-agent list heading', () => {
     expect(container.querySelector('.spawned > i')!.textContent).toBe('Unfinished sub-agents (1)');
     const { container: c2 } = render(<AgentDrawer session={{ ...session, agents: [main, agent] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
     expect(c2.querySelector('.spawned > i')!.textContent).toBe('Running sub-agents (1)');
+    // one runs, one does not answer: the heading does not call both "running"
+    const { container: c3 } = render(<AgentDrawer session={{ ...session, agents: [main, agent, { ...quiet, id: 'Q' }] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(c3.querySelector('.spawned > i')!.textContent).toBe('Running sub-agents (1) · 1 no response');
   });
   it('the session panel has no Timeline chart (removed: it did not help)', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 1 };

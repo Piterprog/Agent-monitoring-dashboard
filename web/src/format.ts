@@ -48,7 +48,8 @@ export const greeting = (d = new Date()) => (d.getHours() < 12 ? 'Good morning' 
 
 /** 'claude-opus-5-5' → { name: 'Opus 5.5', family: 'opus' }; dated suffixes and [1m] tags are dropped. */
 export function modelLabel(id: string): { name: string; family: string } {
-  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:\[.*\])?$/.exec(id);
+  // also Bedrock ("us.anthropic.claude-sonnet-4-5-20250929-v1:0") and Vertex ("claude-haiku-4-5@20251001") ids
+  const m = /^(?:[a-z]{2,4}\.)?(?:anthropic\.)?claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?(?:-v\d+(?::\d+)?)?(?:@\d{8})?(?:\[.*\])?$/.exec(id);
   if (!m) return { name: id, family: 'other' };
   const fam = m[1];
   return { name: `${fam[0].toUpperCase()}${fam.slice(1)} ${m[2]}${m[3] ? '.' + m[3] : ''}`, family: fam };
@@ -57,7 +58,9 @@ export function modelLabel(id: string): { name: string; family: string } {
 /** Session name for cards: whole name, but never more than 65 characters. */
 export const cardTitle = (name: string, max = 65): string => {
   const n = name.trim().replace(/\s+/g, ' ');
-  return n.length > max ? n.slice(0, max - 1).trimEnd() + '…' : n;
+  // by characters, not UTF-16 units: an emoji is never cut in half
+  const ch = Array.from(n);
+  return ch.length > max ? ch.slice(0, max - 1).join('').trimEnd() + '…' : n;
 };
 
 /** Claude Code permission mode → its own short label (the ask-first default is "manual mode", as Claude Code shows it). */

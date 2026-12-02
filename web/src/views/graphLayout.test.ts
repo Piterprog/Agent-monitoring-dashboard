@@ -215,10 +215,10 @@ describe('layoutSessions — keyboard order and big fan-outs', () => {
 describe('subAgentCounts', () => {
   it('counts every depth; open + done equals all sub-agents; breakdown names the open states', () => {
     const c = subAgentCounts([ag('main', null), ag('A', 'main'), ag('B', 'A', { status: 'done' }), ag('C', 'main', { status: 'stale' }), ag('D', 'main', { status: 'done' }), ag('E', 'C', { status: 'running' }), ag('F', 'main', { status: 'ended' })]);
-    expect(c).toEqual({ open: 4, done: 2, breakdown: '2 running · 1 no response · 1 ended' });
+    expect(c).toEqual({ open: 4, active: 2, done: 2, breakdown: '2 running · 1 no response · 1 ended' });
   });
   it('no sub-agents → zeros and an empty breakdown', () => {
-    expect(subAgentCounts([ag('main', null)])).toEqual({ open: 0, done: 0, breakdown: '' });
+    expect(subAgentCounts([ag('main', null)])).toEqual({ open: 0, active: 0, done: 0, breakdown: '' });
   });
 });
 
@@ -296,5 +296,20 @@ describe('card heights', () => {
     expect(roots).toHaveLength(3);
     expect(new Set(roots.map(n => n.h)).size).toBe(1);
     expect(roots[0].h).toBeGreaterThan(RH);
+  });
+});
+
+describe('narrow windows', () => {
+  it('when the sub-agents do not fit beside the card they stack under it, joined by an elbow from its bottom', () => {
+    const s = ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('B', 'main'), ag('C', 'main')]);
+    const L = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), 700);
+    const root = L.nodes.find(n => n.root)!, kids = L.nodes.filter(n => !n.root);
+    for (const k of kids) { expect(k.x).toBe(root.x + 24); expect(k.y).toBeGreaterThan(root.y + root.h); }
+    expect(L.W).toBeLessThanOrEqual(700);
+    const e = L.edges[0];
+    expect(e.d.startsWith(`M${root.x + 12},${root.y + root.h}`)).toBe(true);
+    // wide enough: beside the card, as before
+    const W = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), 1400);
+    expect(W.nodes.filter(n => !n.root).every(n => n.x > W.nodes.find(r => r.root)!.x + RW)).toBe(true);
   });
 });
