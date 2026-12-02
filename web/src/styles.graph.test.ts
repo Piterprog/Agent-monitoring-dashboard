@@ -55,6 +55,19 @@ describe('session card text', () => {
   });
 });
 
+describe('fewer boxes on the cards', () => {
+  const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+  it('the permission mode on a session card is coloured text like the terminal line, not a boxed badge', () => {
+    expect(g).toMatch(/\.canvas \.node\.root \.rmeta \.permbadge\{[^}]*border-color:transparent[^}]*background:none[^}]*padding:0/);
+  });
+  it("a tile's agent type is plain grey text, not a mono chip in a frame", () => {
+    const tg = /\.canvas \.node\.agtile \.tl2 \.tg\{([^}]*)\}/.exec(g)![1];
+    expect(tg).toMatch(/border:0/);
+    expect(tg).not.toMatch(/var\(--mono\)/);
+    expect(tg).toMatch(/color:var\(--mut\)/);
+  });
+});
+
 describe('sub-agent footer chips', () => {
   const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
   it('an MCP / skill chip that does not fit is hidden whole (the row wraps into a clipped second line), never squeezed into a dot', () => {
