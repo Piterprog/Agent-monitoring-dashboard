@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { Analysis, analysisUrl } from './Analysis';
+import { Analysis, analysisUrl, rangeLabel } from './Analysis';
 import type { AutonomyReport, DelegationReport, LimitPaceReport, ModelMixReport, RhythmReport, WeekSplitReport } from '@av/shared';
 
 const H = 3_600_000, DAY = 86_400_000;
@@ -43,6 +43,18 @@ describe('analysisUrl', () => {
     const u = analysisUrl('models', 30);
     expect(u).toMatch(/^\/api\/analysis\/models\?days=30&tz=-?\d+/);
     expect(analysisUrl('week', 7, { window: 123 })).toContain('window=123');
+    const r = analysisUrl('models', { from: '2026-11-23', to: '2026-11-27' });
+    expect(r).toMatch(/from=2026-11-23&to=2026-11-27/);
+    expect(r).not.toContain('days=');
+  });
+});
+
+describe('rangeLabel', () => {
+  it('short dates, one month written once, a single day alone', () => {
+    expect(rangeLabel('2026-11-23', '2026-11-27')).toBe('23–27 Nov');
+    expect(rangeLabel('2026-11-28', '2026-12-02')).toBe('28 Nov – 2 Dec');
+    expect(rangeLabel('2026-11-27', '2026-11-27')).toBe('27 Nov');
+    expect(rangeLabel('2025-12-30', '2026-01-02')).toBe('30 Dec 2025 – 2 Jan 2026');
   });
 });
 
@@ -182,6 +194,38 @@ describe('Analysis tab', () => {
     expect(urls.some(u => u.includes('/pace'))).toBe(false);
   });
 
+  it('a custom from–to period: the charts ask for that range, say it on each card, and ✕ goes back to 30 days', async () => {
+    const load = loader(FULL);
+    const { container } = render(<Analysis load={load} retentionDays={30} />);
+    await screen.findByText(/Each bar: % of your weekly limit/);
+    fireEvent.click(screen.getByRole('button', { name: 'Custom…' }));
+    const from = screen.getByLabelText('From') as HTMLInputElement, to = screen.getByLabelText('To') as HTMLInputElement;
+    const d = (back: number) => { const x = new Date(); x.setDate(x.getDate() - back); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+    // the fields only offer the kept history, up to today
+    expect(from.min).toBe(d(29));
+    expect(to.max).toBe(d(0));
+    fireEvent.change(from, { target: { value: d(9) } });
+    fireEvent.change(to, { target: { value: d(5) } });
+    load.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(load.mock.calls.length).toBe(7));
+    const urls = load.mock.calls.map(c => c[0]);
+    expect(urls.every(u => u.includes(`from=${d(9)}`) && u.includes(`to=${d(5)}`) && !u.includes('days='))).toBe(true);
+    const label = rangeLabel(d(9), d(5));
+    await waitFor(() => expect(container.querySelector('[data-chart="rhythm"] .aperiod')!.textContent).toBe(label));
+    // no preset is selected while a custom range is on
+    expect(within(screen.getByRole('radiogroup', { name: 'Period' })).getAllByRole('radio').some(r => r.getAttribute('aria-checked') === 'true')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: `Clear the custom period ${label}` }));
+    await waitFor(() => expect(container.querySelector('[data-chart="rhythm"] .aperiod')!.textContent).toBe('Last 30 days'));
+  });
+  it('Apply is refused when the range is backwards', async () => {
+    render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Each bar: % of your weekly limit/);
+    fireEvent.click(screen.getByRole('button', { name: 'Custom…' }));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-28' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-11-20' } });
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+  });
   it('picks a previous weekly window', async () => {
     const load = loader(FULL);
     render(<Analysis load={load} retentionDays={30} />);
