@@ -8,7 +8,7 @@ const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'
 const SUB = new Set(['git', 'npm', 'npx', 'pnpm', 'yarn', 'bun', 'docker', 'kubectl', 'gh', 'cargo', 'go', 'pip', 'pip3', 'brew', 'make', 'helm', 'terraform', 'gcloud', 'aws', 'uv', 'deno', 'node', 'claude']);
 const SKIP = /^(cd|pushd|popd|export|set|source|\.|true)$/;
 const base = (p: string) => p.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || p;
-const clip = (t: string, n = 28) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+const clip = (t: string, n = 28) => { const ch = Array.from(t); return ch.length > n ? `${ch.slice(0, n - 1).join('')}…` : t; }; // by characters: never half an emoji
 
 /** The gist of a shell command: its program (+ subcommand or one short plain argument). */
 export function bashGist(cmd: string): string {

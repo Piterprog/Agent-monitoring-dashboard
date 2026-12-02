@@ -226,11 +226,12 @@ const OPEN_ORDER = ['running', 'waiting', 'idle', 'stale', 'ended'];
 
 /** A session's sub-agents at every depth, split into not finished (open) and finished (done).
  *  open + done is always the number of sub-agents; `breakdown` names what the open ones are doing. */
-export function subAgentCounts(agents: LiveAgent[]): { open: number; done: number; breakdown: string } {
+/** open = not done (running, waiting, no response, ended); active = really running or waiting */
+export function subAgentCounts(agents: LiveAgent[]): { open: number; active: number; done: number; breakdown: string } {
   const subs = agents.filter(a => a.id !== 'main');
   const done = subs.filter(a => a.status === 'done').length;
   const by = new Map<string, number>();
   for (const a of subs) if (a.status !== 'done') by.set(a.status, (by.get(a.status) ?? 0) + 1);
   const breakdown = OPEN_ORDER.filter(k => by.has(k)).map(k => `${by.get(k)} ${OPEN_LABEL[k]}`).join(' · ');
-  return { open: subs.length - done, done, breakdown };
+  return { open: subs.length - done, active: subs.filter(a => a.status === 'running' || a.status === 'waiting').length, done, breakdown };
 }

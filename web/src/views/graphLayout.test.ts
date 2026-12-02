@@ -215,10 +215,10 @@ describe('layoutSessions — keyboard order and big fan-outs', () => {
 describe('subAgentCounts', () => {
   it('counts every depth; open + done equals all sub-agents; breakdown names the open states', () => {
     const c = subAgentCounts([ag('main', null), ag('A', 'main'), ag('B', 'A', { status: 'done' }), ag('C', 'main', { status: 'stale' }), ag('D', 'main', { status: 'done' }), ag('E', 'C', { status: 'running' }), ag('F', 'main', { status: 'ended' })]);
-    expect(c).toEqual({ open: 4, done: 2, breakdown: '2 running · 1 no response · 1 ended' });
+    expect(c).toEqual({ open: 4, active: 2, done: 2, breakdown: '2 running · 1 no response · 1 ended' });
   });
   it('no sub-agents → zeros and an empty breakdown', () => {
-    expect(subAgentCounts([ag('main', null)])).toEqual({ open: 0, done: 0, breakdown: '' });
+    expect(subAgentCounts([ag('main', null)])).toEqual({ open: 0, active: 0, done: 0, breakdown: '' });
   });
 });
 

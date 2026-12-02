@@ -15,6 +15,18 @@ describe('format', () => {
     expect(modelLabel('claude-opus-5')).toEqual({ name: 'Opus 5', family: 'opus' });
     expect(modelLabel('some-other')).toEqual({ name: 'some-other', family: 'other' });
   });
+  it('modelLabel reads Bedrock and Vertex ids too', () => {
+    expect(modelLabel('us.anthropic.claude-sonnet-4-5-20250929-v1:0')).toEqual({ name: 'Sonnet 4.5', family: 'sonnet' });
+    expect(modelLabel('anthropic.claude-opus-5-5-v1:0')).toEqual({ name: 'Opus 5.5', family: 'opus' });
+    expect(modelLabel('claude-haiku-4-5@20251001')).toEqual({ name: 'Haiku 4.5', family: 'haiku' });
+    expect(modelLabel('gpt-x')).toEqual({ name: 'gpt-x', family: 'other' });
+  });
+  it('cardTitle never cuts an emoji in half', () => {
+    const t = cardTitle('a'.repeat(63) + '😀 tail of a long title');
+    expect(t.endsWith('…')).toBe(true);
+    expect(/[\uD800-\uDBFF]…$/.test(t)).toBe(false);
+    expect(Array.from(t).length).toBeLessThanOrEqual(65);
+  });
   it('cardTitle keeps the full name up to 65 characters', () => {
     expect(cardTitle('agent-view-system-open-source')).toBe('agent-view-system-open-source');
     const long = 'x'.repeat(80);
