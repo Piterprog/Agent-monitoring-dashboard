@@ -12,6 +12,18 @@ const NOW = Date.now();
 const row = (id: string, cwd: string, minutes: number, p: Partial<SessionSummary> = {}): SessionSummary => ({ id, name: 'name-' + id, cwd, branch: 'main', source: 'cli', startedAt: NOW - 3_600_000, endedAt: null, lastEventAt: NOW - 3_600_000 + minutes * 60_000, agents: 0, tokens: 1000, costUsd: 1, ...p });
 
 describe('History', () => {
+  it('the Source column shows only when the listed sessions come from more than one source', async () => {
+    const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w', 30), row('b', '/w', 30)]) };
+    const { container, unmount } = render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);
+    await screen.findByText('name-a');
+    expect([...container.querySelectorAll('thead th')].map(h => h.textContent)).not.toContain('Source');
+    expect(container.querySelector('tbody .src')).toBeNull();
+    unmount();
+    const mixed = { sessions: vi.fn().mockResolvedValue([row('a', '/w', 30), row('b', '/w', 30, { source: 'desktop' })]) };
+    const { container: c2 } = render(<History api={mixed as never} retentionDays={30} onOpen={() => {}} />);
+    await screen.findByText('name-b');
+    expect([...c2.querySelectorAll('thead th')].map(h => h.textContent)).toContain('Source');
+  });
   it('lists sessions, filters by project, hides sub-minute sessions by default', async () => {
     const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30), row('b', '/w/beta', 20), row('t', '/w/alpha', 0)]) };
     render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);

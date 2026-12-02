@@ -559,8 +559,8 @@ describe('GraphView card noise', () => {
   it('the source badge shows only when it is not the usual CLI', () => {
     const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
     expect(container.querySelector('.node.root .tsrc')).toBeNull();
-    const { container: c2 } = render(<GraphView sessions={[{ ...s, source: 'vscode' } as never]} selected={null} onSelect={() => {}} events={[]} />);
-    expect(c2.querySelector('.node.root .tsrc')!.textContent).toBe('VSCODE');
+    const { container: c2 } = render(<GraphView sessions={[{ ...s, source: 'desktop' }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(c2.querySelector('.node.root .tsrc')!.textContent).toBe('DESKTOP');
   });
   it('a session that never started a sub-agent has no "0 Running / 0 Done" stats', () => {
     const solo: LiveSession = { ...s, agents: [ag('main', { type: 'main' })] };
