@@ -1,8 +1,10 @@
 #!/bin/sh
 # Agent Monitor one-click update. Started by the bridge when you press "Update now" in the dashboard
 # (or run it yourself: sh helper/update.sh). It only ever does this, in this folder:
-#   on branch main with no local changes → fast-forward main to the newest release tag (vX.Y.Z) → sh start.sh
-# Anything else (another branch, edited files, a move that is not a fast-forward, another update running)
+#   no local changes and Docker answers → fetch → switch to main if on another branch or a detached HEAD
+#   (that branch is kept as it is; a missing main is made at the release tag) → fast-forward main to the
+#   newest release tag (vX.Y.Z) → sh start.sh
+# Anything else (edited files, Docker that needs sudo, a move that is not a fast-forward, another update running)
 # changes nothing. Progress goes to ~/.agents-view/update.json; the console is update.log (the bridge's output file).
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -38,9 +40,15 @@ step() { STEP=$1; echo "▸ $2"; record running "$2" "$(version)"; }
 fail() { record failed "$1" "$(version)"; echo "✗ $1" >&2; exit 1; }
 
 step 1 "Checking"
-branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null) || fail "not a git checkout"
-[ "$branch" = main ] || fail "you are on branch $branch - switch to main first"
+git rev-parse --git-dir >/dev/null 2>&1 || fail "not a git checkout - install with git clone (see the README)"
+# your edits are never stashed or thrown away: an update with local changes stops here
 [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "you have local changes - commit or stash them first"
+command -v docker >/dev/null 2>&1 || fail "docker not found - install Docker first"
+if ! docker info >/dev/null 2>&1; then
+  echo "  Docker does not answer for this user. On Linux: sudo usermod -aG docker \$USER, log out and in, then update again." >&2
+  echo "  Otherwise start Docker (Docker Desktop) and try again." >&2
+  fail "docker is not running or needs sudo - see the console"
+fi
 
 step 2 "Downloading the new version"
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --tags origin || fail "could not download from GitHub - check the network"
@@ -48,6 +56,14 @@ git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --tags origin || fa
 tag=$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
 [ -n "$tag" ] || fail "no release tag found"
 echo "release: $tag"
+# updates go to main: another branch (or a detached HEAD) is left as it is and main is checked out
+branch=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+if [ "$branch" != main ]; then
+  if git show-ref --verify --quiet refs/heads/main; then git checkout -q main || fail "could not switch to main"
+  else git checkout -q -b main "$tag" && git branch -q --set-upstream-to=origin/main main || fail "could not make main"; fi
+  [ "$branch" = HEAD ] && branch="a detached HEAD"
+  echo "switched from $branch to main"
+fi
 git merge --ff-only "$tag" || fail "your main has commits that are not in $tag - update it by hand"
 
 step 3 "Building and restarting"

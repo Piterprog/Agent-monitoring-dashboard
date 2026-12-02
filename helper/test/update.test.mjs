@@ -34,7 +34,13 @@ function repos() {
   const home = path.join(root, 'home'); fs.mkdirSync(path.join(home, '.agents-view'), { recursive: true });
   return { local, home, upHead: tagHead };
 }
-const runUpdate = (local, home) => spawnSync('sh', [path.join(local, 'helper', 'update.sh')], { env: { ...process.env, HOME: home }, encoding: 'utf8' });
+/** a fake `docker` first on PATH: `docker info` answers ok, or (dockerOk = false) as for a user outside the docker group */
+function fakeDocker(ok = true) {
+  const bin = tmp('av-bin-');
+  fs.writeFileSync(path.join(bin, 'docker'), ok ? '#!/bin/sh\nexit 0\n' : '#!/bin/sh\necho "permission denied while trying to connect to the Docker daemon socket" >&2\nexit 1\n', { mode: 0o755 });
+  return bin;
+}
+const runUpdate = (local, home, dockerOk = true) => spawnSync('sh', [path.join(local, 'helper', 'update.sh')], { env: { ...process.env, HOME: home, PATH: `${fakeDocker(dockerOk)}:${process.env.PATH}` }, encoding: 'utf8' });
 const state = home => JSON.parse(fs.readFileSync(path.join(home, '.agents-view', 'update.json'), 'utf8'));
 
 test('update.sh: a clean main moves to the newest release tag (not unreleased main), runs start.sh without the helper prompt, and records the new version', () => {
@@ -52,20 +58,56 @@ test('update.sh: a clean main moves to the newest release tag (not unreleased ma
   assert.match(r.stdout, /▸ Checking[\s\S]*▸ Downloading[\s\S]*▸ Building and restarting[\s\S]*✓ Installed v0\.2\.0/);
 });
 
-test('update.sh: another branch or local changes → nothing is touched, the reason is recorded', () => {
+test('update.sh: on another branch (or a detached HEAD) it switches to main by itself, then installs; that branch is left as it was', () => {
   const a = repos();
   git(a.local, 'checkout', '-qb', 'feat/x');
-  assert.notEqual(runUpdate(a.local, a.home).status, 0);
-  assert.equal(state(a.home).state, 'failed');
-  assert.match(state(a.home).message, /branch feat\/x/);
-  assert.equal(state(a.home).step, 1);
-  assert.equal(fs.existsSync(path.join(a.local, 'started.txt')), false);
+  fs.writeFileSync(path.join(a.local, 'mine.txt'), 'kept\n'); git(a.local, 'add', 'mine.txt'); git(a.local, 'commit', '-qm', 'mine');
+  const featHead = git(a.local, 'rev-parse', 'HEAD');
+  const r = runUpdate(a.local, a.home);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(git(a.local, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+  assert.equal(git(a.local, 'rev-parse', 'HEAD'), a.upHead);
+  assert.equal(git(a.local, 'rev-parse', 'feat/x'), featHead);
+  assert.match(r.stdout, /switched from feat\/x to main/);
+  assert.equal(state(a.home).state, 'ok');
 
+  const b = repos();
+  git(b.local, 'checkout', '-q', '--detach');
+  const rb = runUpdate(b.local, b.home);
+  assert.equal(rb.status, 0, rb.stderr + rb.stdout);
+  assert.equal(git(b.local, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+  assert.equal(state(b.home).version, '0.2.0');
+});
+
+test('update.sh: a checkout without a local main (e.g. cloned at a tag) gets main from origin', () => {
+  const a = repos();
+  git(a.local, 'checkout', '-q', '--detach');
+  git(a.local, 'branch', '-D', 'main');
+  const r = runUpdate(a.local, a.home);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(git(a.local, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+  assert.equal(git(a.local, 'rev-parse', 'HEAD'), a.upHead);
+});
+
+test('update.sh: local changes → nothing is touched (never stashed or thrown away), the reason is recorded', () => {
   const b = repos();
   fs.writeFileSync(path.join(b.local, 'package.json'), '{"version":"local edit"}\n');
   assert.notEqual(runUpdate(b.local, b.home).status, 0);
   assert.match(state(b.home).message, /local changes/);
+  assert.equal(state(b.home).step, 1);
   assert.equal(fs.readFileSync(path.join(b.local, 'package.json'), 'utf8'), '{"version":"local edit"}\n');
+});
+
+test('update.sh: Docker that needs sudo (user not in the docker group) is caught before anything moves, with the fix', () => {
+  const a = repos();
+  const before = git(a.local, 'rev-parse', 'HEAD');
+  const r = runUpdate(a.local, a.home, false);
+  assert.notEqual(r.status, 0);
+  assert.equal(state(a.home).state, 'failed');
+  assert.match(state(a.home).message, /docker/i);
+  assert.match(r.stderr, /usermod -aG docker/);
+  assert.equal(git(a.local, 'rev-parse', 'HEAD'), before);
+  assert.equal(fs.existsSync(path.join(a.local, 'started.txt')), false);
 });
 
 /** call the bridge in-process */
@@ -88,11 +130,14 @@ test('bridge POST /update: token required, browsers refused, preflight reasons, 
     assert.equal(ok.status, 202);
     assert.deepEqual(await ok.json(), { started: true });
     assert.deepEqual(started, [local]);
+    // another branch is fine (update.sh switches to main); local changes are not
     git(local, 'checkout', '-qb', 'feat/y');
+    assert.equal((await b.call()).status, 202);
+    fs.writeFileSync(path.join(local, 'package.json'), '{"version":"edit"}\n');
     const no = await b.call();
     assert.equal(no.status, 409);
-    assert.match((await no.json()).error, /branch feat\/y/);
-    assert.equal(started.length, 1);
+    assert.match((await no.json()).error, /local changes/);
+    assert.equal(started.length, 2);
   } finally { await b.close(); }
 });
 
