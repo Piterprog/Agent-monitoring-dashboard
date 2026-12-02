@@ -37,7 +37,7 @@ describe('GraphView sub-agent card', () => {
     expect(tile('Twin').querySelector('.mbadge')).toBeNull();
     expect(tile('Twin').querySelector('.tl2 .prose')!.textContent).toMatch(/npm test/);
     // the same model with a different effort still says so
-    expect(tile('Deep').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus 5.5 · high');
+    expect(tile('Deep').querySelector('.tl2 .mbadge')!.textContent).toBe('Opus · high');
   });
   it("the tile's model badge adds the effort when it is not the usual medium", () => {
     const mixed: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Quick', { model: 'claude-haiku-5-5', effort: 'low' }), ag('Usual', { model: 'claude-opus-5-5', effort: 'medium' })] };
