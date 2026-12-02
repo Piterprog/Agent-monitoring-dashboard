@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.5.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.1...v0.5.2) (2026-12-02)
+
+
+### Fixed
+
+* a sub-agent tile names its model with the version, like every other badge ([#40](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/40)) ([0daa214](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/0daa214619b329fa70d2f893f6a1cfc7ebb25dca))
+
 ## [0.5.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.5.0...v0.5.1) (2026-12-02)
 
 
