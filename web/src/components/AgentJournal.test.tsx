@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { AvEvent } from '@av/shared';
 import { AgentJournal, buildJournal, journalToMarkdown } from './AgentJournal';
 
@@ -98,31 +98,63 @@ describe('AgentJournal chat view', () => {
   });
 
   it('a conversation with prompts opens as a chat: you on the right, Claude on the left, oldest first, no tool calls', () => {
-    const { container } = render(<AgentJournal events={talk} />);
+    render(<AgentJournal events={talk} />);
     expect(screen.getByRole('radio', { name: /Chat/ }).getAttribute('aria-checked')).toBe('true');
     const log = screen.getByRole('log', { name: 'Conversation' });
     const bubbles = [...log.querySelectorAll('.cb')];
-    expect(bubbles.map(b => b.classList.contains('me') ? 'me' : 'ai')).toEqual(['me', 'ai', 'me', 'ai']);
-    expect(bubbles[0].textContent).toContain('Fix the flaky test');
+    expect(bubbles.map(b => b.closest('.cg')!.classList.contains('me') ? 'me' : 'ai')).toEqual(['me', 'ai', 'me', 'ai']);
+    expect(bubbles[0].querySelector('.cb-c')!.textContent).toBe('Fix the flaky test');
     expect(log.textContent).not.toContain('npm test');
     // Claude's text is formatted (markdown), a prompt keeps its line breaks as typed
     expect(bubbles[1].querySelector('b')!.textContent).toBe('race');
-    expect(container.querySelector('.cb.me .cb-b')!.textContent).toBe('Fix the flaky test');
   });
 
-  it('a folded long answer previews as plain text, without markdown marks', () => {
-    const md = '**Batch 3 is ready**: PR `#56`, CI green.\n\n- one\n- two\n\n' + 'more words '.repeat(80);
+  it('messages in a row from one side are one group, named once with its time; each bubble keeps its exact time as a tip', () => {
+    const t0 = new Date(2026, 11, 2, 10, 0).getTime();
+    const evs2: AvEvent[] = [
+      { ...m, id: 'a', ts: t0, kind: 'prompt', target: 'go' },
+      { ...m, id: 'b', ts: t0 + 60_000, kind: 'narration', snippet: 'One' },
+      { ...m, id: 'c', ts: t0 + 120_000, kind: 'narration', snippet: 'Two' },
+    ];
+    const { container } = render(<AgentJournal events={evs2} />);
+    const groups = [...container.querySelectorAll('.cg')];
+    expect(groups.map(g => g.querySelectorAll('.cb').length)).toEqual([1, 2]);
+    expect(groups.map(g => g.querySelector('.cg-h')!.textContent)).toEqual(['You · 10:00', 'Claude · 10:01']);
+    expect(groups[1].querySelectorAll('.cb')[1].getAttribute('title')).toBe('10:02:00');
+  });
+
+  it('a new day starts with a day line', () => {
+    const d1 = new Date(2026, 11, 1, 22, 0).getTime(), d2 = new Date(2026, 11, 2, 9, 0).getTime();
+    const { container } = render(<AgentJournal events={[{ ...m, id: 'a', ts: d1, kind: 'prompt', target: 'late' }, { ...m, id: 'b', ts: d2, kind: 'prompt', target: 'early' }]} />);
+    expect(container.querySelectorAll('.cday')).toHaveLength(2);
+  });
+
+  it('a long answer folds with its formatting kept, and opens from a button inside the bubble', () => {
+    const md = '**Batch 3 is ready**: PR `#56`.\n\n' + 'more words '.repeat(120);
     render(<AgentJournal events={[...talk, { sessionId: 'S', agentId: 'main', id: 'n3', ts: 5000, kind: 'narration', snippet: md }]} />);
-    const last = [...screen.getByRole('log').querySelectorAll('.cb.ai')].at(-1)!;
-    expect(last.querySelector('.cb-b')!.textContent).toMatch(/^Batch 3 is ready: PR #56, CI green\. one two more words/);
+    const last = [...screen.getByRole('log').querySelectorAll('.cb')].at(-1)!;
+    const body = last.querySelector('.cb-b')!;
+    expect(body.classList.contains('fold')).toBe(true);
+    expect(body.querySelector('b')!.textContent).toBe('Batch 3 is ready');
+    const more = within(last as HTMLElement).getByRole('button', { name: 'Show more' });
+    fireEvent.click(more);
+    expect(body.classList.contains('fold')).toBe(false);
+    expect(within(last as HTMLElement).getByRole('button', { name: 'Show less' })).toBeInTheDocument();
   });
 
-  it('a long prompt is shown whole on demand', () => {
+  it('a long prompt folds the same way and keeps its line breaks', () => {
     render(<AgentJournal events={talk} />);
-    const me = [...screen.getByRole('log').querySelectorAll('.cb.me')][1] as HTMLElement;
-    expect(me.textContent).not.toContain(long.trim());
-    fireEvent.click(me.querySelector('button')!);
-    expect(me.querySelector('.cb-b')!.textContent).toContain(long.trim());
+    const me = [...screen.getByRole('log').querySelectorAll('.cg.me .cb')][1] as HTMLElement;
+    expect(me.querySelector('.cb-b')!.classList.contains('fold')).toBe(true);
+    expect(me.querySelector('.cb-c')!.textContent).toBe(long);
+  });
+
+  it('the Files row (a work detail) is not shown on the Chat tab', () => {
+    const withFile: AvEvent[] = [...talk, { ...m, id: 'c9', ts: 4500, kind: 'tool_call', tool: 'Read', target: 'a.ts', callId: 't9' }];
+    const { container } = render(<AgentJournal events={withFile} />);
+    expect(container.querySelector('.jfiles')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
+    expect(container.querySelector('.jfiles')).not.toBeNull();
   });
 
   it('the chat scrolls inside itself to the newest message; the panel itself never jumps', () => {

@@ -1,7 +1,7 @@
 import { Md } from './Markdown';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AvEvent } from '@av/shared';
-import { fmtTime } from '../format';
+import { fmtDay, fmtTime } from '../format';
 import { ToolIcon } from './ToolIcon';
 import { prettyMcp } from './ToolChips';
 
@@ -94,7 +94,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
         </div>
         {onExport && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => onExport(rows)} title="Download this agent's journal as Markdown">⬇ .md</button>}
       </div>
-      {files.size > 0 && <div className="jfiles"><i>Files</i>{[...files.entries()].slice(0, 6).map(([p, x]) => <span key={p} className="chip" title={p}>{p.split('/').pop()}{x.add || x.rem ? ` +${x.add} −${x.rem}` : x.writes ? ' (written)' : ' (read)'}</span>)}{files.size > 6 && <span className="sub">+{files.size - 6} more</span>}</div>}
+      {files.size > 0 && f !== 'chat' && <div className="jfiles"><i>Files</i>{[...files.entries()].slice(0, 6).map(([p, x]) => <span key={p} className="chip" title={p}>{p.split('/').pop()}{x.add || x.rem ? ` +${x.add} −${x.rem}` : x.writes ? ' (written)' : ' (read)'}</span>)}{files.size > 6 && <span className="sub">+{files.size - 6} more</span>}</div>}
       {f === 'chat' ? <ChatLog rows={chat} /> : <div className="feed">
         {shown.map(r => r.type === 'prompt'
           ? <div key={r.id} data-row={r.id} className={`jr prompt${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">👤 {r.text.length > 220 ? r.text.replace(/\s+/g, ' ').slice(0, 220) + '…' : r.text}</span></div>
@@ -134,8 +134,9 @@ function Answer({ text }: { text: string }) {
 }
 
 /**
- * The conversation as a chat: your prompts on the right, Claude's answers on the left, oldest first and the newest
- * scrolled into view — no tool calls. Long messages start folded; a prompt keeps its line breaks, an answer is markdown.
+ * The conversation as a chat, the way a messenger reads: your prompts on the right, Claude's answers on the left, oldest
+ * first and scrolled (inside itself) to the newest. Messages in a row from one side form a group named once with its
+ * time; a new day gets a day line. No tool calls. Long messages fold with their formatting kept and fade out.
  */
 function ChatLog({ rows }: { rows: JRow[] }) {
   const [limit, setLimit] = useState(150);
@@ -144,31 +145,36 @@ function ChatLog({ rows }: { rows: JRow[] }) {
   const box = useRef<HTMLDivElement>(null);
   const lastId = rows.at(-1)?.id;
   useEffect(() => { const el = box.current; if (el) el.scrollTop = el.scrollHeight; }, [lastId]);
+  const out: React.ReactNode[] = [];
+  let i = 0;
+  while (i < shown.length) {
+    const first = shown[i], me = first.type === 'prompt', day = new Date(first.ts).toDateString();
+    const prev = shown[i - 1];
+    if (!prev || new Date(prev.ts).toDateString() !== day) out.push(<div key={`d:${first.id}`} className="cday" role="separator"><span>{dayLabel(first.ts)}</span></div>);
+    const group: JRow[] = [];
+    while (i < shown.length && (shown[i].type === 'prompt') === me && new Date(shown[i].ts).toDateString() === day) group.push(shown[i++]);
+    out.push(<div key={`g:${first.id}`} className={`cg ${me ? 'me' : 'ai'}`}>
+      <div className="cg-h">{me ? 'You' : 'Claude'} · {fmtTime(first.ts).slice(0, 5)}<ChatMark r={first} /></div>
+      {group.map(r => <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.type === 'prompt' || r.type === 'narration' ? r.text : ''} me={me} /></div>)}
+    </div>);
+  }
   return (
     <div className="chatlog" role="log" aria-label="Conversation" ref={box} tabIndex={0}>
       {rows.length > shown.length && <button className="btn" style={{ margin: '4px auto 8px' }} onClick={() => setLimit(l => l + 150)}>Show {Math.min(150, rows.length - shown.length)} older</button>}
-      {shown.map(r => {
-        const me = r.type === 'prompt';
-        return <div key={r.id} data-row={r.id} className={`cb ${me ? 'me' : 'ai'}`}>
-          <Bubble text={r.type === 'prompt' || r.type === 'narration' ? r.text : ''} me={me} />
-          <span className="cb-t mono">{fmtTime(r.ts)}<ChatMark r={r} /></span>
-        </div>;
-      })}
+      {out}
       {!shown.length && <div className="sub" style={{ padding: 12 }}>No messages yet.</div>}
     </div>
   );
 }
 
-/** A folded answer's preview: the words without markdown marks (bold, code, headings, list bullets, table pipes). */
-const plain = (md: string) => md.replace(/```[^\n]*\n?/g, '').replace(/\*\*|__|`/g, '').replace(/^\s{0,3}(#{1,6}|[-*+]|\d+\.|>)\s+/gm, '').replace(/\|/g, ' ');
+const dayLabel = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? 'Today' : fmtDay(t));
 
+/** One message: short ones whole; long ones folded to a few lines that fade out (formatting kept), opened in place. */
 function Bubble({ text, me }: { text: string; me: boolean }) {
   const [open, setOpen] = useState(false);
-  const cut = me ? 220 : 600;
-  const long = text.length > cut || text.split('\n').length > (me ? 4 : 12);
-  const body = !long || open ? (me ? text : <Md text={text} />) : `${(me ? text : plain(text)).replace(/\s+/g, ' ').trim().slice(0, cut)}…`;
-  return <>
-    <div className="cb-b">{body}</div>
-    {long && <button type="button" className="linkbtn more" onClick={() => setOpen(o => !o)}>{open ? 'Show less' : me ? 'Show all' : 'Show full answer'}</button>}
-  </>;
+  const long = text.length > (me ? 280 : 700) || text.split('\n').length > (me ? 6 : 14);
+  return <div className={`cb-b${long && !open ? ' fold' : ''}`}>
+    <div className="cb-c">{me ? text : <Md text={text} />}</div>
+    {long && <button type="button" className="cb-more" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show more'}</button>}
+  </div>;
 }
