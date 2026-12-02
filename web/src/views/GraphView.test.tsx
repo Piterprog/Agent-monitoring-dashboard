@@ -522,3 +522,19 @@ describe('tile agent mark', () => {
     expect(css).toMatch(/\.node\.agtile\.running \.cspin::before\{[^}]*animation:cspin/);
   });
 });
+
+describe('GraphView approval card', () => {
+  // seen 2026-12-02: "Approval needed · approve Bash · 53s" left no room for the mode, and the line below says it again
+  it('the status pill does not repeat what the permission line under it already says (the tooltip keeps it all)', () => {
+    const ask: LiveSession = { ...s, status: 'waiting', waitingFor: 'approve Bash', permissionAsk: { tool: 'Bash', target: 'git push' }, agents: [ag('main', { type: 'main', status: 'waiting' })] };
+    const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .spill .lbl')!.textContent).toBe('Approval needed');
+    expect(container.querySelector('.node.root .spill')!.getAttribute('title')).toMatch(/^Approval needed · approve Bash · /);
+    expect(container.querySelector('.node.root .rnow.ask')!.textContent).toMatch(/Claude needs your permission to use Bash/);
+  });
+  it('without a permission line under it, the pill still says what it waits for', () => {
+    const ask: LiveSession = { ...s, status: 'waiting', waitingFor: 'approve Bash', agents: [ag('main', { type: 'main', status: 'waiting' })] };
+    const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .spill .lbl')!.textContent).toBe('Approval needed · approve Bash');
+  });
+});
