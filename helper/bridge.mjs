@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Agent Monitor bridge — runs on this computer (outside Docker). It lets the dashboard send a message to an existing Claude Code session with
+// Agent Monitor bridge — runs on this computer (outside Docker). It lets the dashboard send a message to a Claude Code session (an existing one, or a new one in a folder of yours) with
 // your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout — nothing else. Listens on 127.0.0.1
 // only, requires a secret token and refuses any request from a browser.
 import http from 'node:http';
@@ -36,13 +36,40 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Claude Code's project folder name for a cwd. */
 export const encodeCwd = cwd => cwd.replace(/[^a-zA-Z0-9]/g, '-');
 
-export function validate(b, claudeDir = CLAUDE_DIR) {
+/** A new session's folder: real path inside your home, not Claude Code's or the dashboard's own folder. Null when fine. */
+export function folderError(cwd, home = HOME) {
+  let st; try { st = fs.statSync(cwd); } catch { return 'session folder no longer exists'; }
+  if (!st.isDirectory()) return 'not a folder';
+  let real, realHome;
+  try { real = fs.realpathSync(cwd); realHome = fs.realpathSync(home); } catch { return 'session folder no longer exists'; }
+  const rel = path.relative(realHome, real);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return 'folder outside your home';
+  const top = rel.split(path.sep)[0];
+  if (top === '.claude' || top === '.agents-view') return 'not a project folder';
+  return null;
+}
+
+/** a transcript with this id in any project folder */
+const transcriptExists = (claudeDir, id) => {
+  try { return fs.readdirSync(path.join(claudeDir, 'projects')).some(d => fs.existsSync(path.join(claudeDir, 'projects', d, `${id}.jsonl`))); } catch { return false; }
+};
+
+export function validate(b, claudeDir = CLAUDE_DIR, home = HOME) {
   if (!b || typeof b !== 'object') return 'bad body';
   if (!UUID.test(b.sessionId ?? '')) return 'bad sessionId';
   if (b.key !== undefined && !UUID.test(b.key)) return 'bad key';
+  if (b.new !== undefined && typeof b.new !== 'boolean') return 'bad new';
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return 'bad cwd';
-  if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`))) return 'no such session in that folder';
-  if (!fs.existsSync(b.cwd)) return 'session folder no longer exists';
+  if (b.new) {
+    // a new session from the dashboard: a fresh id in a folder of yours
+    if (b.fork !== undefined && b.fork !== false) return 'bad fork';
+    const f = folderError(b.cwd, home);
+    if (f) return f;
+    if (transcriptExists(claudeDir, b.sessionId)) return 'session already exists';
+  } else {
+    if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`))) return 'no such session in that folder';
+    if (!fs.existsSync(b.cwd)) return 'session folder no longer exists';
+  }
   if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return 'bad model';
   if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return 'bad mode';
   if (b.fork !== undefined && typeof b.fork !== 'boolean') return 'bad fork';
@@ -54,7 +81,7 @@ export function claudeArgs(b) {
   // fork: the session is open in a terminal / running in the background → continue in a copy, leave the original alone.
   // Never resume an open session in place: both processes append to the same transcript from their own in-memory history,
   // the file forks inside (two children of one message) and the next --resume follows only the newest leaf.
-  return ['-p', '--resume', b.sessionId, ...(b.fork ? ['--fork-session'] : []), ...(b.model ? ['--model', b.model] : []), '--permission-mode', MODES[b.mode],
+  return ['-p', ...(b.new ? ['--session-id', b.sessionId] : ['--resume', b.sessionId, ...(b.fork ? ['--fork-session'] : [])]), ...(b.model ? ['--model', b.model] : []), '--permission-mode', MODES[b.mode],
     '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 }
 
@@ -86,7 +113,7 @@ export function updateRunning(stateDir = DIR, now = Date.now()) {
   } catch { return false; }
 }
 
-export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo = REPO, startUpdate = spawnUpdate, stateDir = DIR } = {}) {
+export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo = REPO, startUpdate = spawnUpdate, stateDir = DIR, home = HOME } = {}) {
   const runs = new Map();
   const authed = req => {
     const h = req.headers.authorization ?? '';
@@ -143,7 +170,7 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     if (req.method !== 'POST' || req.url !== '/chat') return send(res, 404, { error: 'not found' });
     // the update restarts this bridge: a chat started now would be cut off
     if (updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
-    const err = validate(b, claudeDir);
+    const err = validate(b, claudeDir, home);
     if (err) return send(res, 400, { error: err });
     // key: the conversation the run belongs to (the dashboard card) — /attach, /stop, /answer and /health use it
     const key = b.key ?? b.sessionId;

@@ -135,3 +135,63 @@ describe('chat bridge', () => {
     expect((await post('/answer', { sessionId: SID, requestId: 'nope', allow: true })).status).toBe(404);
   });
 });
+
+describe('new session', () => {
+  const NEW = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+  const nb = (o: object = {}) => ({ ...ok(), sessionId: NEW, new: true, ...o });
+  let nsrv: any, nbase: string;
+  beforeEach(async () => {
+    nsrv = createBridge({ token: 'T0K', claudeDir, bin, home: dir });
+    await new Promise<void>(r => nsrv.listen(0, '127.0.0.1', r));
+    nbase = `http://127.0.0.1:${(nsrv.address() as AddressInfo).port}`;
+  });
+  afterEach(() => nsrv.close());
+
+  it('a folder inside your home, with no transcript yet for that id', () => {
+    expect(validate(nb(), claudeDir, dir)).toBeNull();
+    fs.mkdirSync(path.join(claudeDir, 'projects', '-elsewhere'), { recursive: true });
+    fs.writeFileSync(path.join(claudeDir, 'projects', '-elsewhere', `${NEW}.jsonl`), '');
+    expect(validate(nb(), claudeDir, dir)).toBe('session already exists');
+  });
+  it('a folder with spaces and non-ASCII letters is fine', () => {
+    const odd = path.join(dir, 'my prój');
+    fs.mkdirSync(odd);
+    expect(validate(nb({ cwd: odd }), claudeDir, dir)).toBeNull();
+  });
+  it('refuses a file, a missing folder, a folder outside home and Claude / dashboard folders', () => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), '');
+    expect(validate(nb({ cwd: path.join(dir, 'f.txt') }), claudeDir, dir)).toBe('not a folder');
+    expect(validate(nb({ cwd: path.join(dir, 'gone') }), claudeDir, dir)).toBe('session folder no longer exists');
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'av-out-'));
+    expect(validate(nb({ cwd: out }), claudeDir, dir)).toBe('folder outside your home');
+    for (const sub of ['.claude', path.join('.claude', 'x'), '.agents-view']) {
+      fs.mkdirSync(path.join(dir, sub), { recursive: true });
+      expect(validate(nb({ cwd: path.join(dir, sub) }), claudeDir, dir)).toBe('not a project folder');
+    }
+    fs.symlinkSync(out, path.join(dir, 'link'));
+    expect(validate(nb({ cwd: path.join(dir, 'link') }), claudeDir, dir)).toBe('folder outside your home');
+    fs.rmSync(out, { recursive: true, force: true });
+  });
+  it('new must be a boolean and never a fork', () => {
+    expect(validate(nb({ new: 'yes' }), claudeDir, dir)).toBe('bad new');
+    expect(validate(nb({ fork: true }), claudeDir, dir)).toBe('bad fork');
+  });
+  it('starts claude with --session-id, never --resume', () => {
+    const a = claudeArgs(nb());
+    expect(a.slice(0, 3)).toEqual(['-p', '--session-id', NEW]);
+    expect(a).not.toContain('--resume');
+    expect(a).not.toContain('--fork-session');
+  });
+  it('POST /chat with new: runs in that folder; a second start of the same id is refused', async () => {
+    const r = await fetch(nbase + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(nb()) });
+    expect(r.status).toBe(200);
+    const rd = r.body!.getReader();
+    const first = JSON.parse(new TextDecoder().decode((await rd.read()).value).split('\n')[0]!);
+    expect(first.args).toContain(`--session-id ${NEW}`);
+    expect(fs.realpathSync(first.pwd)).toBe(fs.realpathSync(cwd));
+    const again = await fetch(nbase + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(nb()) });
+    expect(again.status).toBe(409);
+    await fetch(nbase + '/stop', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ sessionId: NEW }) });
+    await rd.cancel();
+  });
+});
