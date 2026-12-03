@@ -16,7 +16,10 @@ const report: LibraryReport = {
   next: [{ id: 'plan-mode', reason: '5 denied actions lately: agreeing on a plan first saves the back-and-forth' }],
   skills: { own: 0, ownUnused: 0, used: 2 },
 };
-vi.mock('../api', () => ({ api: { tipLibrary: vi.fn(() => Promise.resolve(report)), tipsPicked: vi.fn(() => Promise.resolve([{ rule: 'plugin-match', subject: 'typescript-lsp', at: 1, text: 'Installed typescript-lsp' }])) } }));
+const news = { enabled: true, installed: '2.1.334', latest: '2.1.336', behind: 2, checkedAt: 1, error: null,
+  releases: [{ version: '2.1.336', notes: ['Added search to the command lists in `/help`', 'Fixed a freeze', 'Added a', 'Added b', 'Fixed c'] }, { version: '2.1.335', notes: ['Added a line that says when automatic compaction gives up'] }] };
+let newsNow: unknown = news;
+vi.mock('../api', () => ({ api: { claudeCodeNews: vi.fn(() => Promise.resolve(newsNow)), tipLibrary: vi.fn(() => Promise.resolve(report)), tipsPicked: vi.fn(() => Promise.resolve([{ rule: 'plugin-match', subject: 'typescript-lsp', at: 1, text: 'Installed typescript-lsp' }])) } }));
 import { Tips } from './Tips';
 
 const tip = (o: Partial<Tip>): Tip => ({ key: 'k', rule: 'ctx-high', level: 'tip', topic: 'context', subject: '*', title: 'Compact at this breakpoint', why: 'w', action: { kind: 'command', text: '/compact' }, docUrl: D + 'x', firedAt: 1, ...o });
@@ -24,7 +27,7 @@ const sess = { id: 'S', name: 'Fix login', cwd: '/w/app', status: 'idle', starte
 const h = { act: vi.fn(), mute: vi.fn(), ask: vi.fn(), askDisabled: () => undefined, claim: vi.fn() };
 const lib = () => screen.getByRole('region', { name: 'Library' });
 
-beforeEach(() => { history.replaceState(null, '', '#/tips'); });
+beforeEach(() => { history.replaceState(null, '', '#/tips'); newsNow = news; });
 
 describe('Tips screen', () => {
   it('nothing to fix: a calm line, and the Library is still there', async () => {
@@ -119,6 +122,42 @@ describe('Tips screen', () => {
     const hooks = within(lib()).getByRole('article', { name: 'Hooks: what must happen every time' });
     expect(hooks.getAttribute('aria-current')).toBe('true');
     expect(within(hooks).getByText('Add a PostToolUse hook.')).toBeInTheDocument();
+  });
+
+  it('What is new in Claude Code: your version, how far behind, the update command, each newer release with its notes', async () => {
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    const r = await screen.findByRole('region', { name: /What.s new in Claude Code/ });
+    expect(r.textContent).toMatch(/You run 2\.1\.334/);
+    expect(r.textContent).toMatch(/2 releases behind/);
+    expect(r.textContent).not.toMatch(/2\+/);
+    expect(within(r).getByText('claude update')).toBeInTheDocument();
+    expect(within(r).getByRole('heading', { name: /2\.1\.336/ })).toBeInTheDocument();
+    expect(within(r).getByRole('heading', { name: /2\.1\.335/ })).toBeInTheDocument();
+    expect(within(r).getByText(/Added search to the command lists/)).toBeInTheDocument();
+    expect(within(r).queryByText('Fixed c')).toBeNull();
+    fireEvent.click(within(r).getByRole('button', { name: /all 5 changes/ }));
+    expect(within(r).getByText('Fixed c')).toBeInTheDocument();
+    expect(within(r).getByRole('link', { name: /Full changelog/ }).getAttribute('href')).toBe('https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md');
+  });
+
+  it('a lower bound reads "N+ releases behind"', async () => {
+    newsNow = { ...news, more: true };
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    const r = await screen.findByRole('region', { name: /What.s new in Claude Code/ });
+    expect(r.textContent).toMatch(/2\+ releases behind/);
+  });
+
+  it('up to date: what is new in yours; the check off: nothing shown', async () => {
+    newsNow = { ...news, installed: '2.1.336', behind: 0, releases: [news.releases[0]] };
+    const { unmount } = render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    const r = await screen.findByRole('region', { name: /What.s new in Claude Code/ });
+    expect(r.textContent).toMatch(/up to date/);
+    expect(within(r).queryByText('claude update')).toBeNull();
+    unmount();
+    newsNow = { ...news, enabled: false, releases: [], latest: null };
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    await screen.findByText('Compact at a breakpoint you choose');
+    expect(screen.queryByRole('region', { name: /What.s new in Claude Code/ })).toBeNull();
   });
 
   it('habits picked up are noted once, quietly', async () => {

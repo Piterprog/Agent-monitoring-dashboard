@@ -1,4 +1,4 @@
-import type { AvEvent, LibraryReport, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
+import type { AvEvent, ClaudeCodeNews, LibraryReport, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   // content-type only with a body: Fastify rejects an empty JSON body (DELETE without body)
@@ -23,6 +23,7 @@ export const api = {
   tipAct: (key: string, action: 'dismiss' | 'snooze' | 'acted' | 'shown') => j<{ ok: true }>(`/api/tips/${encodeURIComponent(key)}/${action}`, { method: 'POST' }).then(() => undefined),
   tipMute: (rule: string, on = true) => j<{ ok: true }>(`/api/tips/rules/${encodeURIComponent(rule)}/${on ? 'mute' : 'unmute'}`, { method: 'POST' }).then(() => undefined),
   tipLibrary: () => j<LibraryReport>('/api/tips/library'),
+  claudeCodeNews: () => j<ClaudeCodeNews>('/api/update/claude-code'),
   tipsMuted: () => j<{ rules: { rule: string; title: string }[] }>('/api/tips/muted').then(r => r.rules),
   tipsPicked: () => j<{ picked: { rule: string; subject: string; at: number; text: string }[] }>('/api/tips/picked').then(r => r.picked),
   limitWarningShown: (key: string) => j<{ ok: true }>(`/api/limits/warnings/${encodeURIComponent(key)}/shown`, { method: 'POST' }).then(() => undefined).catch(() => undefined),

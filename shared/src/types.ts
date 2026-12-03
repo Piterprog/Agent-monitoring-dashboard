@@ -24,7 +24,9 @@ export type EventKind =
   /** a scheduled job was made, answered, or stopped (CronCreate / CronDelete / ScheduleWakeup): sched, snippet = its prompt */
   | 'schedule'
   /** a scheduled job ran (Claude Code sent its prompt by itself): sched.id */
-  | 'schedule_fire';
+  | 'schedule_fire'
+  /** a slash command you typed: target = its name only (/clear); its arguments are never kept */
+  | 'command';
 
 /** What a schedule event says. `via: 'loop'` is /loop (ScheduleWakeup, one per session, id 'loop'); `via: 'cron'` is a CronCreate job. */
 export interface ScheduleEventInfo {
@@ -527,4 +529,19 @@ export interface UpdateStatus {
   command: string;
   /** the last "Update now" (helper/update.sh writes ~/.agents-view/update.json) */
   lastRun?: { state: 'running' | 'ok' | 'failed'; at: number; message: string; version: string; step: number; total: number } | null;
+}
+
+/** GET /api/update/claude-code: the installed Claude Code (from the newest transcript) and its official changelog (update check on) */
+export interface ClaudeCodeNews {
+  enabled: boolean;
+  /** x.y.z from the newest transcript line; null before any session */
+  installed: string | null;
+  latest: string | null;
+  /** releases newer than `installed` (newest first, at most 5); up to date or unknown: the newest one */
+  releases: { version: string; notes: string[] }[];
+  behind: number;
+  /** the fetched part of the changelog ends before the installed version: `behind` is a lower bound */
+  more?: boolean;
+  checkedAt: number | null;
+  error: string | null;
 }

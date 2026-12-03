@@ -67,7 +67,7 @@ export default function App() {
   const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
   const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
   const [help, setHelp] = useState(false);
-  // the opt-in update check: the header button and its dialog ("Later" is remembered per browser, per version)
+  // the version check (on by default): the header button and its dialog ("Later" is remembered per browser, per version)
   const upd = useUpdate(api);
   const [skipped, setSkipped] = useState<string | null>(() => skippedVersion());
   const [showUpdate, setShowUpdate] = useState(false);

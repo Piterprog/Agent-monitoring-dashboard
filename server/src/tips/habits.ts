@@ -56,6 +56,19 @@ export function habits(repo: Repo, now: number, retentionDays: number, tk: Toolk
   set('headless', n((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND source = 'sdk'").get(from) as Row).c), c => `${plural(c, 'scripted or SDK run')} ${span}`);
   set('tests', bash(TEST_RUN), c => `Claude ran your tests ${plural(c, 'time')} ${span}`);
   set('ask-questions', tool(['AskUserQuestion']), c => `Claude asked you ${plural(c, 'question')} before acting ${span}`);
+  // the basics: commands you typed (name only), the files Claude edited, the modes your sessions ran in
+  const cmds = (names: string[]) => n((db.prepare(`SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'command' AND target IN (${names.map(() => '?').join(',')})`).get(from, ...names) as Row).c);
+  const typed = (id: string, names: string[]) => set(id, cmds(names), c => `You ran ${names[0]} ${plural(c, 'time')} ${span}`);
+  typed('clear', ['/clear', '/reset', '/new']);
+  typed('context', ['/context']);
+  typed('rewind', ['/rewind', '/checkpoint', '/undo']);
+  typed('resume', ['/resume', '/continue']);
+  typed('usage', ['/usage', '/cost', '/stats']);
+  typed('review', ['/review', '/code-review', '/security-review', '/ultrareview']);
+  const mdEdits = n((db.prepare("SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'tool_call' AND tool IN ('Edit', 'MultiEdit', 'Write') AND target LIKE '%CLAUDE.md'").get(from) as Row).c);
+  set('claude-md', cmds(['/init', '/memory']) + mdEdits, c => `CLAUDE.md came up ${plural(c, 'time')} ${span}`);
+  const modeSessions = n((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND permission_mode IN ('acceptEdits', 'plan', 'auto')").get(from) as Row).c);
+  set('modes', modeSessions, c => `${plural(c, 'session')} ran in a mode other than ask ${span}`);
   set('git', bash(/\bgit\s+commit\b/), c => `Claude made ${plural(c, 'commit')} ${span}`);
   set('worktrees', tool(['EnterWorktree']) + bash(/\bgit\s+worktree\s+add\b/) + n((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND cwd LIKE '%/worktrees/%'").get(from) as Row).c), c => `Worktrees came up ${plural(c, 'time')} ${span}`);
   if (tk) {

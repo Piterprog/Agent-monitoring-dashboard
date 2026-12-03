@@ -17,7 +17,7 @@ import { webUrl } from '../statusline';
 const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
 export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; focus?: 'limits' | 'set-tips';
-  /** the installed version and the opt-in update check (App's useUpdate) */
+  /** the installed version and the version check (App's useUpdate) */
   update?: UpdateHandle }) {
   const [name, setName] = useState(profile.name);
   const [budget, setBudget] = useState(settings.dailyBudgetUsd?.toString() ?? '');
@@ -364,7 +364,7 @@ function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
 }
 
 const CHANGELOG_URL = 'https://github.com/Piterprog/Agent-monitoring-dashboard/blob/main/CHANGELOG.md';
-/** the installed version, and the opt-in GitHub release check (off by default: nothing leaves the machine) */
+/** the installed version, and the version check (on by default; nothing about the user is sent) */
 function AboutSection({ settings, update, save }: { settings: S; update?: UpdateHandle; save: (p: Partial<S>) => Promise<boolean> }) {
   const st = update?.status ?? null;
   const on = !!settings.checkUpdates;
@@ -372,8 +372,8 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
   const checkNow = async () => { if (!update) return; setBusy(true); try { await update.checkNow(); } finally { setBusy(false); } };
   return (<>
     <div className="aboutver"><b>{st ? `Agent Monitor v${st.installed}` : 'Agent Monitor'}</b> <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">Changelog ↗</a></div>
-    <label className="fld chk"><input type="checkbox" className="switch" checked={on} onChange={e => void save({ checkUpdates: e.target.checked })} /><span>Check GitHub for new versions</span></label>
-    <p className="sub">Off by default. When on: a request to api.github.com for the latest release every 6 hours (at most once an hour while the dashboard is open) — nothing about you or your sessions is sent.</p>
+    <label className="fld chk"><input type="checkbox" className="switch" checked={on} onChange={e => void save({ checkUpdates: e.target.checked })} /><span>Check for new versions</span></label>
+    <p className="sub">On by default. Every 6 hours (at most once an hour while the dashboard is open): the latest Agent Monitor release from api.github.com and the top of Claude Code's changelog from raw.githubusercontent.com — nothing about you or your sessions is sent. Off: nothing leaves this computer.</p>
     <div className="aboutact">
       <button className="btn" disabled={!on || busy || !update} onClick={() => void checkNow()}>{busy ? 'Checking…' : 'Check now'}</button>
       {on && st?.checkedAt != null && <span className="sub">{st.error ? `Last check failed (${st.error}) · ${agoShort(Date.now() - st.checkedAt)}` : `Last checked ${agoShort(Date.now() - st.checkedAt)}`}</span>}

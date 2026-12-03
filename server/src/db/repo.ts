@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   planConfirmed: false,
   notifyLimits: true,
   showCost: false,
-  checkUpdates: false,
+  checkUpdates: true,
   tips: 'on',
   sessionFilter: 'all',
   dailyBudgetUsd: null,

@@ -113,3 +113,22 @@
 .sk-tpl{display:flex;align-items:center;justify-content:flex-end;gap:8px;font-size:var(--fs-xs);color:var(--dim)}
 @media (max-width:900px){.tips-top{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){.lc-how{animation:none}.hb-bar i,.hb-mini i{transition:none}}
+/* What's new in Claude Code */
+.tips-left{min-width:0;display:flex;flex-direction:column;gap:20px}
+.ccnews{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);display:flex;flex-direction:column;gap:10px}
+.ccnews.behind{border-color:color-mix(in srgb,#7C3AED 40%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,#7C3AED 8%,var(--panel)),var(--panel) 65%)}
+.ccn-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
+.ccnews .ccn-head h3{margin:0}
+.ccn-st{font-size:var(--fs-sm, 13px);color:var(--dim)}.ccn-st b{color:var(--txt)}
+.ccn-upd{display:flex;align-items:center;gap:8px}
+.ccn-upd code{flex:1;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:12px}
+.ccn-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.ccn-rel h4{margin:0 0 4px;font-size:var(--fs-sm, 13px);font-variant-numeric:tabular-nums}
+.ccn-rel ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;font-size:var(--fs-sm, 13px);line-height:1.45;color:var(--dim)}
+.ccn-rel li.add::marker{color:#7C3AED}
+.ccn-rel code{font-size:12px;padding:0 3px;border-radius:4px;background:var(--bg)}
+.ccn-rel .linkbtn{border:0;background:none;padding:0;margin-top:4px;font:inherit;font-size:var(--fs-xs);color:var(--txt);font-weight:600;cursor:pointer}
+.ccn-link{font-size:var(--fs-xs);color:var(--run-ink);align-self:flex-start}
+.ccn-rel.shut h4{display:flex;align-items:baseline;gap:10px;margin:0}
+.ccn-rel.shut h4 .linkbtn{margin:0;font-weight:400;color:var(--dim);text-decoration:underline;text-underline-offset:2px}
+.ccn-list{gap:8px}

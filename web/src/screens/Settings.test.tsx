@@ -357,12 +357,14 @@ describe('Settings → About', () => {
     expect(screen.getByText('Agent Monitor v0.1.2')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Changelog/ }).getAttribute('href')).toBe('https://github.com/Piterprog/Agent-monitoring-dashboard/blob/main/CHANGELOG.md');
   });
-  it('the update check is off by default, says what it sends, and turns on with the switch', () => {
+  it('the version check says what it fetches (Agent Monitor and Claude Code), and turns on and off with the switch', () => {
     const { save } = open({ ...(base as object), checkUpdates: false }, {});
-    const sw = screen.getByRole('checkbox', { name: /Check GitHub for new versions/ });
+    const sw = screen.getByRole('checkbox', { name: /Check for new versions/ });
     expect(sw).not.toBeChecked();
-    expect(screen.getByText(/to api\.github\.com/)).toBeInTheDocument();
-    expect(screen.getByText(/every 6 hours/)).toBeInTheDocument();
+    expect(screen.getByText(/On by default/)).toBeInTheDocument();
+    expect(screen.getByText(/api\.github\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/Claude Code's changelog/)).toBeInTheDocument();
+    expect(screen.getByText(/every 6 hours/i)).toBeInTheDocument();
     expect(screen.getByText(/nothing about you or your sessions/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
     fireEvent.click(sw);

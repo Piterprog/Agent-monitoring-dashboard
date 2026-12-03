@@ -293,6 +293,9 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
     if (text !== undefined) {
       out.userText = text;
       const shown = cleanPrompt(text);
+      // a slash command you typed (/clear, /context …): its name only, for the Library's habits; never its arguments
+      const slash = ctx.agentId === MAIN && shown.startsWith('<') ? /<command-name>\s*(\/[A-Za-z0-9:_-]{1,48})\s*<\/command-name>/.exec(shown) : null;
+      if (slash) out.events.push({ ...base, id: `${d.uuid}:cmd`, kind: 'command', target: slash[1]! });
       if (ctx.agentId === MAIN && !shown.startsWith('<') && !isSyntheticPrompt(shown)) {
         const ev: AvEvent = { ...base, id: String(d.uuid), kind: 'prompt', target: truncate(redact(shortTempPaths(shown)), 200) };
         // the whole prompt (as the narration keeps whole answers) for the journal's chat view; a short one is all in target

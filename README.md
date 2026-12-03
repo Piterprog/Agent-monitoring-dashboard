@@ -23,7 +23,7 @@
 Agent Monitor shows every Claude Code session on your computer, the agents and sub-agents each one starts, what each
 of them is doing right now and which session is **waiting for you** — with tokens and plan limits — on a screen you
 can leave open on a second monitor. You can also answer a session from the dashboard. Everything runs in Docker on
-**http://localhost:7420**; nothing is sent anywhere unless you turn on the optional update check.
+**http://localhost:7420**; your data is never sent anywhere — the only requests that go online are version checks (on by default, one switch turns them off).
 
 ## Features
 
@@ -39,7 +39,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - 🔎 **Search everything** — `Ctrl K` jumps to any session, agent or line of any conversation.
 - 🖥 **Installable app** — its own window with a launcher icon, light and dim themes, kiosk mode, keyboard shortcuts.
 - 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only, secrets redacted before anything is stored.
-- ⬆️ **Updates in one click** — opt-in check for new releases, release notes, and **Update now** with live progress (Settings → About shows your version).
+- ⬆️ **Updates in one click** — a check for new releases (Agent Monitor and Claude Code), release notes, and **Update now** with live progress (Settings → About shows your version).
 - 🐳 **One command** — `sh start.sh` builds and starts it; prebuilt images for amd64 and arm64 on ghcr.io.
 
 ## Quick start
@@ -125,9 +125,13 @@ token usage and cost. Before anything is stored, secrets are **redacted**: `Auth
 headers, passwords in URLs and command lines, `KEY=` / `TOKEN=` / `SECRET=` / `PASSWORD=` values, known token
 formats (`sk-…`, `ghp_…`, `xox…-`, `AKIA…`) and long random strings. URL query strings are dropped.
 
-**Optional, off by default — the update check.** Settings → About (or the first-start screen) can turn on a check for
-new Agent Monitor releases: one request every 6 hours (at most once an hour while the dashboard is open) to `api.github.com` for the latest release, with a generic user agent and
-nothing about you or your sessions. When a newer version exists, an **Update** button in the header shows its notes and
+**On by default, one switch turns it off — the version check.** Settings → About (or the first-start screen) has a
+**Check for new versions** switch. While it is on, every 6 hours (at most once an hour while the dashboard is open) the
+server makes two GET requests with a generic user agent and nothing about you or your sessions: `api.github.com` for the
+latest Agent Monitor release, and the top of Claude Code's official changelog (`raw.githubusercontent.com/anthropics/claude-code`).
+The installed Claude Code version is read locally from your newest transcript and never sent. Tips then shows
+**What's new in Claude Code** (your version, how many releases behind, the new features) and a tip with `claude update`
+when a newer one is out. With the switch off, nothing leaves the computer. When a newer version exists, an **Update** button in the header shows its notes and
 the command that updates this install. With the chat bridge running, **Update now** does it for you: the bridge runs
 `helper/update.sh`, which works only on a clean `main` (no local changes), fast-forwards it to the newest release tag,
 rebuilds with `sh start.sh` and shows its progress and console in the dialog. Settings → About always shows the

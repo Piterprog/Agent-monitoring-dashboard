@@ -8,7 +8,7 @@ import { RULES, LIBRARY } from '../src/tips/catalog.js';
 import { PLUGIN_MAP } from '../src/tips/pluginMap.js';
 
 const FIX = fileURLToPath(new URL('./fixtures/plugcat', import.meta.url));
-const PR1_RULES = ['ctx-high', 'ctx-churn', 'ctx-mcp-weight', 'agents-cheap-search', 'agents-parallel', 'model-limit-pressure', 'model-mix', 'plan-mode', 'tool-errors', 'allow-rule', 'mcp-failing', 'hook-failing', 'skills-none', 'skills-unused', 'skill-adopt', 'plugin-match'];
+const PR1_RULES = ['cc-update', 'ctx-high', 'ctx-churn', 'ctx-mcp-weight', 'agents-cheap-search', 'agents-parallel', 'model-limit-pressure', 'model-mix', 'plan-mode', 'tool-errors', 'allow-rule', 'mcp-failing', 'hook-failing', 'skills-none', 'skills-unused', 'skill-adopt', 'plugin-match'];
 const SPEC_PLUGINS = ['commit-commands', 'code-review', 'pr-review-toolkit', 'typescript-lsp', 'pyright-lsp', 'gopls-lsp', 'rust-analyzer-lsp', 'frontend-design', 'playwright', 'security-guidance', 'feature-dev', 'skill-creator', 'claude-md-management', 'hookify', 'claude-code-setup'];
 const DOCS = /^https:\/\/(code|platform)\.claude\.com\/docs\//;
 const FORBIDDEN = /bypassPermissions|dangerously-skip|dontAsk|:\*\)/;

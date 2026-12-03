@@ -8,6 +8,8 @@ import { liveRules } from '../src/tips/rules/live.js';
 import { historyRules } from '../src/tips/rules/history.js';
 import { toolkitRules } from '../src/tips/rules/toolkit.js';
 import { pluginRules } from '../src/tips/rules/plugins.js';
+import { claudeCodeRules } from '../src/tips/rules/claudeCode.js';
+import { RULES } from '../src/tips/catalog.js';
 
 const NOW = Date.parse('2026-12-03T12:00:00Z');
 const DAY = 86_400_000;
@@ -194,5 +196,24 @@ describe('historyFacts', () => {
     expect(f.searchBursts.get('s1')).toBe(5);
     expect(f.toolErrors.get('s1')).toEqual({ tool: 'Bash', n: 1 });
     expect(f.friction.get('s1')).toEqual({ interrupts: 1, denied: 1, edits: 5 });
+  });
+});
+
+describe('claude code news', () => {
+  const news = (o: Record<string, unknown> = {}) => ({ enabled: true, installed: '2.1.334', latest: '2.1.336', behind: 2, checkedAt: NOW, error: null,
+    releases: [{ version: '2.1.336', notes: ['Added search to the command lists in `/help`', 'Fixed a freeze'] }, { version: '2.1.335', notes: ['Added a line'] }], ...o });
+  it('a newer Claude Code: one tip per release, with your version, how far behind and what is new', () => {
+    const h = claudeCodeRules(ctx({ claudeCode: news() as never }));
+    expect(h).toEqual([expect.objectContaining({ rule: 'cc-update', subject: '*', episode: '2.1.336' })]);
+    expect(h[0]!.why).toMatch(/You run 2\.1\.334/);
+    expect(h[0]!.why).toMatch(/2 newer releases/);
+    expect(h[0]!.why).toMatch(/Added search to the command lists/);
+    expect(RULES['cc-update']!.action).toEqual({ kind: 'command', text: 'claude update' });
+  });
+  it('nothing when up to date, unknown, or the check is off', () => {
+    expect(claudeCodeRules(ctx({ claudeCode: news({ behind: 0, latest: '2.1.334' }) as never }))).toEqual([]);
+    expect(claudeCodeRules(ctx({ claudeCode: news({ installed: null, behind: 0 }) as never }))).toEqual([]);
+    expect(claudeCodeRules(ctx({ claudeCode: news({ enabled: false }) as never }))).toEqual([]);
+    expect(claudeCodeRules(ctx())).toEqual([]);
   });
 });

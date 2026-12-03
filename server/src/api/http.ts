@@ -1,4 +1,4 @@
-import type { UpdateStatus } from '@av/shared';
+import type { ClaudeCodeNews, UpdateStatus } from '@av/shared';
 import { readCcStats, parsePeriod } from './ccStats.js';
 import { registerChat } from './chat.js';
 import { registerSearch } from '../search/routes.js';
@@ -27,12 +27,15 @@ import { swrCache } from './swrCache.js';
 import type { TipEngine } from '../tips/engine.js';
 import rateLimit from '@fastify/rate-limit';
 import { appVersion, createUpdateChecker, type UpdateChecker } from '../update/updateCheck.js';
+import type { ClaudeCodeChecker } from '../update/claudeCode.js';
 
 export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void;
   /** scan the toolkit once at start-up, so the first visit to Extensions does not wait for it (the real server only) */
   warmToolkit?: boolean;
   /** the opt-in GitHub release check (index.ts); without one /api/update answers "off" */
   update?: UpdateChecker;
+  /** what is new in Claude Code (the same update-check setting) */
+  claudeCode?: ClaudeCodeChecker;
   /** smart tips (index.ts): fed the toolkit scan from here */
   tips?: TipEngine }
 
@@ -165,7 +168,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     if ('alertStuckMin' in v || 'alertWaitMin' in v) { alertCfg(s); deps.onChange?.(); }
     if (v.retentionDays && v.retentionDays < before) purgeExpired(repo, now());
     // turned the update check on: ask GitHub now, not tomorrow
-    if (v.checkUpdates && !cur.checkUpdates) void update.check();
+    if (v.checkUpdates && !cur.checkUpdates) { void update.check(); void deps.claudeCode?.check(); }
     return s;
   });
 
@@ -230,6 +233,11 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
       if (r.status === 404) return reply.code(503).send({ error: 'The chat bridge is too old for one-click updates — run the command below once' });
       return reply.code(r.status).send(r.ok ? { started: true } : { error: body.error ?? `bridge answered ${r.status}` });
     } catch { return reply.code(503).send({ error: noBridge }); }
+  });
+  // what is new in Claude Code: the installed version against the official changelog (only while checkUpdates is on)
+  app.get('/api/update/claude-code', perMinute(120), async () => {
+    const off: ClaudeCodeNews = { enabled: false, installed: null, latest: null, releases: [], behind: 0, checkedAt: null, error: null };
+    return deps.claudeCode ? deps.claudeCode.refreshIfStale(3_600_000) : off;
   });
   app.post('/api/update/check', perMinute(10), async (_req, reply) => {
     if (!repo.getSettings().checkUpdates) return reply.code(409).send({ error: 'update check is off' });

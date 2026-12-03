@@ -61,6 +61,22 @@ describe('habits', () => {
     expect(h['custom-agents']!.doing).toBe(false);
   });
 
+  it('the basics from the commands you typed and the files Claude edited', () => {
+    const { repo, ev } = db();
+    const cmd = (c: string) => ev({ kind: 'command', target: c });
+    repo.insertEvents([cmd('/clear'), cmd('/clear'), cmd('/context'), cmd('/rewind'), cmd('/resume'), cmd('/usage'), cmd('/code-review'),
+      ev({ kind: 'tool_call', tool: 'Edit', target: '/w/app/CLAUDE.md' })]);
+    repo.upsertSession({ id: 's3', name: 'x', cwd: '/w', branch: '', source: 'cli', startedAt: NOW - DAY, lastEventAt: NOW - DAY, permissionMode: 'acceptEdits' } as never);
+    const h = habits(repo, NOW, 14, null);
+    for (const id of ['clear', 'context', 'rewind', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, true]);
+    expect(h['clear']!.evidence).toMatch(/\/clear 2 times/);
+  });
+
+  it('the basics not seen yet', () => {
+    const h = habits(new Repo(openDb(':memory:')), NOW, 14, null);
+    for (const id of ['clear', 'context', 'rewind', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, false]);
+  });
+
   it('only counts the retention window', () => {
     const { repo, ev } = db();
     repo.insertEvents([ev({ kind: 'tool_call', tool: 'ExitPlanMode' }, 's1', NOW - 20 * DAY)]);
@@ -98,6 +114,9 @@ describe('nextForYou', () => {
 });
 
 describe('the bundled Library', () => {
+  it('the basics level has habits the dashboard can see (not just one)', () => {
+    expect(LIBRARY.filter(e => e.level === 'basics' && e.kind === 'guide' && e.habit).length).toBeGreaterThanOrEqual(6);
+  });
   it('is big enough to teach: guides on three levels, recipes, and the Write a skill guide', () => {
     const by = (k: string) => LIBRARY.filter(e => e.kind === k);
     expect(LIBRARY.length).toBeGreaterThanOrEqual(45);

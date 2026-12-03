@@ -255,6 +255,7 @@ export class LiveState {
       const s = this.ensure(e.sessionId);
       // a recap is written while you are away: it is no activity of the session (its "Completed" time stays)
       if (e.kind === 'schedule' || e.kind === 'schedule_fire') { this.applySchedule(s, e); continue; } // a run is no activity of its own: the turn it starts is
+      if (e.kind === 'command') continue; // a typed slash command only feeds the Library's habits
       if (e.kind === 'recap') { if (e.agentId === MAIN && e.snippet && (!s.recap || e.ts >= s.recap.ts)) s.recap = { text: e.snippet, ts: e.ts }; continue; }
       if (e.kind === 'turn' && e.agentId === MAIN && e.durationMs && (!s.lastTurn || e.ts >= s.lastTurn.ts)) s.lastTurn = { ms: e.durationMs, ts: e.ts };
       if (e.kind === 'tool_call' && e.target && EDIT_TOOLS.has(e.tool ?? '') && e.target.startsWith('/')) { const m = (s.edits ??= new Map()); m.set(e.target, Math.max(m.get(e.target) ?? 0, e.ts)); }

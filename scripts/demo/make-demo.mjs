@@ -31,7 +31,7 @@ class Tx {
   constructor({ sid, cwd, branch, model, agentId }) { Object.assign(this, { sid, cwd, branch, model, agentId }); this.lines = []; this.last = null; this.n = 0; }
   base(type, t, extra) {
     const u = uuid();
-    const d = { parentUuid: this.last, isSidechain: !!this.agentId, userType: 'external', cwd: this.cwd, sessionId: this.sid, version: '2.9.0', gitBranch: this.branch, entrypoint: 'cli', type, uuid: u, timestamp: iso(t), ...(this.agentId ? { agentId: this.agentId } : {}), ...extra };
+    const d = { parentUuid: this.last, isSidechain: !!this.agentId, userType: 'external', cwd: this.cwd, sessionId: this.sid, version: '2.1.330', gitBranch: this.branch, entrypoint: 'cli', type, uuid: u, timestamp: iso(t), ...(this.agentId ? { agentId: this.agentId } : {}), ...extra };
     this.last = u; this.lines.push(d); return d;
   }
   meta(d) { this.lines.push({ ...d, sessionId: this.sid }); }
@@ -59,6 +59,8 @@ class Tx {
   /** A run of a scheduled job: Claude Code sends the job's prompt by itself. */
   fire(t, jobId, text) { this.base('user', t, { isMeta: true, wakeupSource: 'schedule_wakeup', scheduledTaskId: jobId, message: { role: 'user', content: text } }); }
   say(t, text, opts) { this.reply(t, [{ type: 'text', text }], { stop: 'end_turn', ...opts }); }
+  /** a slash command you typed (Claude Code writes its name and arguments as a user line) */
+  command(t, name, args = '') { this.base('user', t, { message: { role: 'user', content: `<command-message>${name.slice(1)}</command-message>\n<command-name>${name}</command-name>\n<command-args>${args}</command-args>` } }); }
   /** Claude Code compacted the context (auto = on its own, mid-task) */
   compact(t, trigger, pre, post) { this.base('system', t, { subtype: 'compact_boundary', content: 'Conversation compacted', compactMetadata: { trigger, preTokens: pre, postTokens: post } }); }
   turnDone(t, ms) { this.base('system', t, { subtype: 'turn_duration', durationMs: ms, messageCount: 12, isMeta: false }); }
@@ -157,6 +159,7 @@ function finish(tx, title, mode) {
     tx.tool(t0 + 60_000 + i * 90_000, pick(['Read', 'Edit', 'Bash', 'Grep']), { file_path: `${cwd}/src/sync/queue.ts`, command: 'npm test', pattern: 'navigator.onLine' });
     if (i === 3) tx.fire(NOW - 42 * MIN, 'c1m0b5ya', CI);
     // the context filled up twice mid-task and Claude Code compacted on its own (Tips → Next for you: compact by hand)
+    if (i === 1) tx.command(t0 + 140_000, '/context');
     if (i === 2 || i === 6) tx.compact(t0 + 100_000 + i * 90_000, 'auto', 955_000, 48_000);
   }
   tx.tool(NOW - 27 * MIN, 'mcp__github__create_pull_request', { title: 'Offline sync queue' });

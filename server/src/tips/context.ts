@@ -1,4 +1,4 @@
-import { MAIN, type LiveSession, type Limits, type Tip, type TipAction } from '@av/shared';
+import { MAIN, type ClaudeCodeNews, type LiveSession, type Limits, type Tip, type TipAction } from '@av/shared';
 import type { Repo } from '../db/repo.js';
 import type { ToolkitReport } from '../ingest/toolkit.js';
 import type { CatalogPlugin } from '../ingest/pluginCatalog.js';
@@ -49,6 +49,8 @@ export interface TipContext {
   asks: Map<string, number>;
   /** sessions the dashboard has seen in total */
   sessionCount: number;
+  /** the installed Claude Code against its changelog (update check on) */
+  claudeCode?: ClaudeCodeNews | null;
 }
 
 const DAY = 86_400_000;

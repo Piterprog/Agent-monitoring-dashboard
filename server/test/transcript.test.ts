@@ -101,6 +101,20 @@ describe('parseLine', () => {
     expect(recap.events[0].snippet).not.toContain('/config'); // Claude Code's own footer
   });
 
+  it('a slash command you typed becomes a command event with its name only (never its arguments); still no prompt', () => {
+    const line = (content: string, o: Record<string, unknown> = {}) => JSON.stringify({ type: 'user', uuid: 'c1', timestamp: ts, message: { role: 'user', content }, ...o });
+    const r = parseLine(line('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>'), ctx);
+    expect(r.events).toEqual([{ id: 'c1:cmd', ts: Date.parse(ts), sessionId: 'S1', agentId: 'main', kind: 'command', target: '/clear' }]);
+    const withArgs = parseLine(line('<command-name>/compact</command-name><command-args>keep the token sk-ant-secret123</command-args>'), ctx);
+    expect(withArgs.events).toEqual([expect.objectContaining({ kind: 'command', target: '/compact' })]);
+    expect(JSON.stringify(withArgs.events)).not.toContain('secret');
+    expect(parseLine(line('<command-name>/plugin:skill-x</command-name>'), ctx).events[0]).toMatchObject({ target: '/plugin:skill-x' });
+    // a sub-agent's line, a name that is not a command, command output: nothing
+    expect(parseLine(line('<command-name>/clear</command-name>'), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
+    expect(parseLine(line('<command-name>rm -rf /</command-name>'), ctx).events).toEqual([]);
+    expect(parseLine(line('<local-command-stdout>ok</local-command-stdout>'), ctx).events).toEqual([]);
+  });
+
   it('a compact_boundary line becomes a compact event with trigger and token counts (nothing else of its metadata)', () => {
     const line = JSON.stringify({ type: 'system', subtype: 'compact_boundary', uuid: 'cb1', timestamp: ts, content: 'Conversation compacted', level: 'info', isSidechain: false,
       compactMetadata: { trigger: 'auto', preTokens: 969189, postTokens: 49098, durationMs: 72557, preCompactOrganizations: ['org-secret'], preCompactDiscoveredTools: ['mcp__x__y'] } });

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LIBRARY_LEVELS, type LibraryEntry, type LibraryKind, type LibraryReport, type LiveSession, type Tip } from '@av/shared';
+import { LIBRARY_LEVELS, type ClaudeCodeNews as News, type LibraryEntry, type LibraryKind, type LibraryReport, type LiveSession, type Tip } from '@av/shared';
 import { api } from '../api';
 import { TipCard } from '../components/TipCard';
 import { CopyButton } from '../components/CopyButton';
+import { ClaudeCodeNews } from '../components/ClaudeCodeNews';
 import { tipsBySession } from '../tips';
 import type { TipHandlers } from '../tipHandlers';
 import { shortPath } from '../format';
@@ -64,10 +65,11 @@ function LibraryCard({ e, report, open, current, onToggle, handlers, cardRef }: 
 /**
  * Tips: what your sessions call for now, your habits (what your own data shows you already do), the next habits that
  * pay off most for you, and the Library — guides on three levels, ready recipes, and how to write your own skill.
- * Everything is bundled and checked against the Claude Code docs; nothing leaves this computer.
+ * Everything is bundled and checked against the Claude Code docs; only the version check (on by default) goes online.
  */
 export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] | undefined; sessions: LiveSession[]; handlers: TipHandlers; onOpenSession: (id: string) => void }) {
   const [report, setReport] = useState<LibraryReport | null>(null);
+  const [news, setNews] = useState<News | null>(null);
   const [picked, setPicked] = useState<{ rule: string; subject: string; at: number; text: string }[]>([]);
   const [kind, setKind] = useState<LibraryKind>('guide');
   const [q, setQ] = useState('');
@@ -75,7 +77,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [current, setCurrent] = useState<string | null>(null);
   const cards = useRef(new Map<string, HTMLElement>());
-  useEffect(() => { let on = true; void api.tipLibrary().then(r => { if (on) setReport(r); }).catch(() => {}); void api.tipsPicked().then(p => { if (on) setPicked(p); }).catch(() => {}); return () => { on = false; }; }, []);
+  useEffect(() => { let on = true; void api.tipLibrary().then(r => { if (on) setReport(r); }).catch(() => {}); void api.tipsPicked().then(p => { if (on) setPicked(p); }).catch(() => {}); void api.claudeCodeNews?.().then(n => { if (on) setNews(n); }).catch(() => {}); return () => { on = false; }; }, []);
   const g = useMemo(() => tipsBySession(tips ?? []), [tips]);
   const byId = useMemo(() => new Map(sessions.map(s => [s.id, s])), [sessions]);
   const entries = report?.entries ?? [];
@@ -109,7 +111,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
   return (
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Tips</h2>
-        <div className="psub">Habits worth changing, from your own sessions · every command checked against the Claude Code docs · nothing leaves this computer</div></div></div>
+        <div className="psub">Habits worth changing, from your own sessions · every command checked against the Claude Code docs · your data never leaves this computer</div></div></div>
       <div className="tipsview">
         {report && progress.total > 0 && <div className="tips-top">
           <div className="habits" role="group" aria-label="Your habits">
@@ -144,6 +146,8 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           </section>
         </div>}
 
+        <div className="tips-left">
+        {news && <ClaudeCodeNews news={news} />}
         <section className="tips-now" aria-labelledby="tips-now-h">
           <h3 id="tips-now-h">For you now</h3>
           {!g.sessions.length && !g.account.length && <p className="tips-empty">{EMPTY_NOW}</p>}
@@ -158,6 +162,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h4>Habits picked up</h4>
             <ul>{picked.map(p => <li key={`${p.rule}:${p.subject}`}><span aria-hidden="true">✓</span> {p.text}</li>)}</ul></div>}
         </section>
+        </div>
 
         <section className="tips-lib" aria-labelledby="tips-lib-h">
           <h3 id="tips-lib-h">Library</h3>

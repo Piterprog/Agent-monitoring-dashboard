@@ -59,8 +59,8 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
   useEffect(() => { if (!touched && detected) setPlanRaw(p => ({ ...p, plan: detected })); }, [detected, touched]);
   const [name, setName] = useState(initial?.name ?? '');
   const [ret, setRet] = useState<Retention>(initial?.retentionDays ?? 14);
-  // the opt-in GitHub release check: off unless the user ticks it (a replay starts from the current choice)
-  const [checkUpd, setCheckUpd] = useState(initial?.checkUpdates ?? false);
+  // the version check (Agent Monitor and Claude Code): on unless the user unticks it (a replay starts from the current choice)
+  const [checkUpd, setCheckUpd] = useState(initial?.checkUpdates ?? true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -126,7 +126,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
               </button>
             ))}
           </div>
-          <label className="onb-chk"><input type="checkbox" checked={checkUpd} onChange={e => setCheckUpd(e.target.checked)} /><span>Check GitHub for new versions <small>a request to GitHub every few hours, nothing about you — off unless you tick it</small></span></label>
+          <label className="onb-chk"><input type="checkbox" checked={checkUpd} onChange={e => setCheckUpd(e.target.checked)} /><span>Check for new versions <small>Agent Monitor and Claude Code release notes from GitHub every few hours, nothing about you — untick to stay fully offline</small></span></label>
           <div className="onb-note">🔒 Runs only on this computer. Reads <code>~/.claude</code> read-only. Change anything later in ⚙ Settings.</div>
           <button type="submit" className="onb-go" disabled={!name.trim() || busy}>Next <span>▸</span></button>
           {onCancel && <button type="button" className="linkbtn" onClick={onCancel} style={{ alignSelf: 'center' }}>back to the dashboard</button>}
@@ -145,7 +145,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
         </form>
       )}
       {step === 'launch' && <div className="onb-launch"><Logo size={72} /><div>Loading your agents…</div></div>}
-      <footer className="onb-foot">Runs locally · reads ~/.claude read-only · nothing leaves your machine unless you turn on update checks</footer>
+      <footer className="onb-foot">Runs locally · reads ~/.claude read-only · your data never leaves your machine · only version checks go online (you can turn them off)</footer>
     </div>
   );
 }

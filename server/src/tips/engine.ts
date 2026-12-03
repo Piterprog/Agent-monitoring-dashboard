@@ -8,6 +8,8 @@ import { historyFacts, isOpen, type HistoryFacts, type TipContext, type TipHit }
 import { liveRules } from './rules/live.js';
 import { historyRules } from './rules/history.js';
 import { toolkitRules } from './rules/toolkit.js';
+import { claudeCodeRules } from './rules/claudeCode.js';
+import type { ClaudeCodeNews } from '@av/shared';
 import { pluginRules } from './rules/plugins.js';
 
 const MIN = 60_000, DAY = 86_400_000;
@@ -55,6 +57,10 @@ export class TipEngine {
 
   constructor(private o: { repo: Repo; claudeDir: string }) {}
 
+  private claudeCode: () => ClaudeCodeNews | null = () => null;
+  /** what is new in Claude Code (the update checker's last answer) */
+  setClaudeCode(get: () => ClaudeCodeNews | null): void { this.claudeCode = get; }
+
   setToolkit(get: () => ToolkitReport | null, refresh?: () => void): void { this.toolkit = get; if (refresh) this.refreshToolkit = refresh; }
 
   /** DB aggregates, the plugin catalog and the toolkit-based hits: at most every 10 minutes */
@@ -65,7 +71,7 @@ export class TipEngine {
     this.sessionCount = Number((this.o.repo.raw.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n) || 0;
     this.refreshToolkit();
     const c = this.ctx([], null, now);
-    this.slow = [...toolkitRules(c), ...pluginRules(c)];
+    this.slow = [...toolkitRules(c), ...pluginRules(c), ...claudeCodeRules(c)];
     try {
       this.habitState = habits(this.o.repo, now, retention, c.toolkit);
       this.next = nextForYou(LIBRARY, this.habitState, nextSignals(this.o.repo, now, retention));
@@ -88,7 +94,7 @@ export class TipEngine {
   private ctx(sessions: LiveSession[], limits: Limits | null, now: number): TipContext {
     const counts = new Map<string, number>();
     for (const [k, a] of this.asks) { if (now - a.ts > 7 * DAY) { this.asks.delete(k); continue; } counts.set(a.prefix, (counts.get(a.prefix) ?? 0) + 1); }
-    return { now, sessions, limits, toolkit: this.toolkit(), history: this.history, catalog: this.catalog, asks: counts, sessionCount: this.sessionCount };
+    return { now, sessions, limits, toolkit: this.toolkit(), history: this.history, catalog: this.catalog, asks: counts, sessionCount: this.sessionCount, claudeCode: this.claudeCode() };
   }
 
   evaluate(sessions: LiveSession[], limits: Limits | null, now: number): Tip[] {

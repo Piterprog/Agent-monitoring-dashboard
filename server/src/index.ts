@@ -13,6 +13,7 @@ import { LiveState } from './live/liveState.js';
 import { Hub } from './api/ws.js';
 import { buildHttp, updateCommand } from './api/http.js';
 import { appVersion, createUpdateChecker } from './update/updateCheck.js';
+import { createClaudeCodeChecker, installedClaudeCode } from './update/claudeCode.js';
 import { startRetention } from './retention.js';
 import type { AvEvent, UsageRec } from '@av/shared';
 import { readLimits } from './ingest/limits.js';
@@ -116,7 +117,16 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   // the opt-in GitHub release check: no request while settings.checkUpdates is off
   const update = createUpdateChecker({ fetch, now: Date.now, installed: appVersion(), command: updateCommand(cfg.hostRepo), enabled: () => repo.getSettings().checkUpdates });
   update.start();
-  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true, update, tips });
+  // the installed Claude Code: looked up at most every 10 minutes (it scans the transcript folders' mtimes)
+  let ccSeen: { at: number; v: string | null } | null = null;
+  const ccInstalled = () => { if (!ccSeen || Date.now() - ccSeen.at > TIPS_REFRESH_MS) ccSeen = { at: Date.now(), v: installedClaudeCode(cfg.claudeDir) }; return ccSeen.v; };
+  // what is new in Claude Code: the same setting, the official changelog, the installed version from the newest transcript
+  const claudeCode = createClaudeCodeChecker({ fetch, now: Date.now, enabled: () => repo.getSettings().checkUpdates, installed: ccInstalled });
+  claudeCode.start();
+  tips.setClaudeCode(() => claudeCode.status());
+  // the first answer (the same request start() made) refreshes the tips at once, not on the next 10-minute tick
+  void claudeCode.check().then(() => refreshTips());
+  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true, update, claudeCode, tips });
   await app.listen({ port: cfg.port, host: cfg.host });
   await ingester.start();
   ready = true;
