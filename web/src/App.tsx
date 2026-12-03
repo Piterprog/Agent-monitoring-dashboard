@@ -264,7 +264,7 @@ export default function App() {
       {settings.tips !== 'off' && <TipToast tips={live.snapshot?.tips} claim={tips.handlers.claim} onAct={tips.handlers.act} onMute={tips.handlers.mute} onAsk={tips.handlers.ask} askDisabled={tips.handlers.askDisabled} />}
       {tips.picking && <SessionPicker sessions={live.snapshot?.sessions ?? []} title={tips.picking.title} onPick={tips.pick} onClose={tips.cancelPick} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
-      {newOpen && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} start={api.newSession} onStarted={startedNew} onClose={() => setNewOpen(false)} />}
+      {newOpen && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} browse={api.browseFolders} start={api.newSession} onStarted={startedNew} onClose={() => setNewOpen(false)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
       <div className="nudges">

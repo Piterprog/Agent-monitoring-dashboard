@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Agent Monitor bridge — runs on this computer (outside Docker). It lets the dashboard send a message to a Claude Code session (an existing one, or a new one in a folder of yours) with
-// your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout — nothing else. Listens on 127.0.0.1
+// your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout, and list the folders of your home for New session — nothing else. Listens on 127.0.0.1
 // only, requires a secret token and refuses any request from a browser.
 import http from 'node:http';
 import fs from 'node:fs';
@@ -47,6 +47,26 @@ export function folderError(cwd, home = HOME) {
   const top = rel.split(path.sep)[0];
   if (top === '.claude' || top === '.agents-view') return 'not a project folder';
   return null;
+}
+
+/** The folder browser of New session: the folders inside one folder of your home (hidden ones and links that lead out
+ *  are left out), its parent while that is still inside home, and which ones are git repositories. Names only, no files. */
+export function listFolders(p, home = HOME) {
+  const at = p || home;
+  if (typeof at !== 'string' || !path.isAbsolute(at) || at.includes('\0')) return { error: 'bad path' };
+  const err = folderError(at, home);
+  if (err) return { error: err };
+  const real = fs.realpathSync(at), realHome = fs.realpathSync(home);
+  let entries = [];
+  try { entries = fs.readdirSync(real, { withFileTypes: true }); } catch { return { error: 'cannot read that folder' }; }
+  const dirs = entries
+    .filter(d => !d.name.startsWith('.') && (d.isDirectory() || (d.isSymbolicLink() && folderError(path.join(real, d.name), home) === null)))
+    .map(d => d.name).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  return {
+    path: real, home: realHome, parent: real === realHome ? null : path.dirname(real),
+    dirs: dirs.slice(0, 500).map(name => ({ name, path: path.join(real, name), git: fs.existsSync(path.join(real, name, '.git')) })),
+    more: dirs.length > 500,
+  };
 }
 
 /** a transcript with this id in any project folder */
@@ -135,6 +155,10 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     if (req.headers.origin) return send(res, 403, { error: 'browsers may not call the bridge' });
     if (!authed(req)) return send(res, 401, { error: 'bad token' });
     if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()] });
+    if (req.method === 'GET' && (req.url === '/folders' || req.url.startsWith('/folders?'))) {
+      const r = listFolders(new URL(req.url, 'http://x').searchParams.get('path') || undefined, home);
+      return send(res, r.error ? 400 : 200, r);
+    }
     if (req.method === 'GET' && req.url.startsWith('/attach?')) {
       // reconnect to a run after the dashboard lost its connection: replay everything, then follow
       const r = runs.get(new URL(req.url, 'http://x').searchParams.get('sessionId'));

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -193,5 +193,46 @@ describe('new session', () => {
     expect(again.status).toBe(409);
     await fetch(nbase + '/stop', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ sessionId: NEW }) });
     await rd.cancel();
+  });
+});
+
+describe('folder browser', () => {
+  const mk = (...p: string[]) => fs.mkdirSync(path.join(dir, ...p), { recursive: true });
+  it('lists the folders inside a folder of your home, sorted, hidden ones left out, git repos marked', () => {
+    mk('code', 'beta', '.git'); mk('code', 'Alpha'); mk('code', '.cache'); fs.writeFileSync(path.join(dir, 'code', 'notes.txt'), '');
+    const r = listFolders(path.join(dir, 'code'), dir);
+    const real = fs.realpathSync(path.join(dir, 'code'));
+    expect(r.path).toBe(real);
+    expect(r.parent).toBe(fs.realpathSync(dir));
+    expect(r.dirs).toEqual([{ name: 'Alpha', path: path.join(real, 'Alpha'), git: false }, { name: 'beta', path: path.join(real, 'beta'), git: true }]);
+  });
+  it('starts at home, which has no parent to go up to', () => {
+    const r = listFolders(undefined, dir);
+    expect(r.path).toBe(fs.realpathSync(dir));
+    expect(r.parent).toBeNull();
+    expect(r.dirs.map((d: { name: string }) => d.name)).toContain('proj');
+  });
+  it('refuses outside home, Claude / dashboard folders, a relative path, and leaves out a link that leads outside', () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'av-out-'));
+    expect(listFolders(out, dir)).toEqual({ error: 'folder outside your home' });
+    mk('.claude', 'x');
+    expect(listFolders(path.join(dir, '.claude'), dir)).toEqual({ error: 'not a project folder' });
+    expect(listFolders('code', dir)).toEqual({ error: 'bad path' });
+    mk('box'); fs.symlinkSync(out, path.join(dir, 'box', 'escape')); mk('box', 'ok');
+    expect(listFolders(path.join(dir, 'box'), dir).dirs.map((d: { name: string }) => d.name)).toEqual(['ok']);
+    fs.rmSync(out, { recursive: true, force: true });
+  });
+  it('GET /folders: token required, browsers refused', async () => {
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin, home: dir });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const u = `http://127.0.0.1:${(b2.address() as AddressInfo).port}/folders?path=${encodeURIComponent(path.join(dir, 'proj'))}`;
+    expect((await fetch(u)).status).toBe(401);
+    expect((await fetch(u, { headers: { authorization: 'Bearer T0K', origin: 'http://localhost:7420' } })).status).toBe(403);
+    const r = await fetch(u, { headers: { authorization: 'Bearer T0K' } });
+    expect(r.status).toBe(200);
+    expect((await r.json()).path).toBe(fs.realpathSync(path.join(dir, 'proj')));
+    const bad = await fetch(`http://127.0.0.1:${(b2.address() as AddressInfo).port}/folders?path=%2Fetc`, { headers: { authorization: 'Bearer T0K' } });
+    expect(bad.status).toBe(400);
+    b2.close();
   });
 });

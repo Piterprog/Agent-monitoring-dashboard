@@ -119,6 +119,18 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
 
   app.get('/api/sessions/folders', async () => ({ folders: repo?.recentFolders() ?? [] }));
 
+  /** New session's folder browser: the bridge lists the folders (it alone sees your disk); each gets its session count */
+  app.get('/api/folders', async (req, reply) => {
+    const p = (req.query as { path?: unknown }).path;
+    if (p !== undefined && (typeof p !== 'string' || p.length > 1024)) return reply.code(400).send({ error: 'bad path' });
+    let r: Response;
+    try { r = await call(`/folders${p ? `?path=${encodeURIComponent(p)}` : ''}`, { signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { dirs?: { name: string; path: string; git: boolean }[]; error?: string };
+    if (!r.ok) return reply.code(r.status === 401 ? 503 : r.status).send(j);
+    const count = new Map((repo?.recentFolders(100_000) ?? []).map(f => [f.cwd, f.sessions]));
+    return { ...j, dirs: (j.dirs ?? []).map(d => ({ ...d, sessions: count.get(d.path) ?? 0 })) };
+  });
+
   /** The browser may drop (reload, sleep, server restart) — the run goes on; status follows the bridge, not the socket. */
   const untilDone = async (id: string, ids: () => string[] = () => [id]) => {
     for (let i = 0; i < 900; i++) {

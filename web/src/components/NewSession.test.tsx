@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import type { LiveSession } from '@av/shared';
 import { NewSession, PendingStart, type NewSessionProps } from './NewSession';
 
@@ -12,6 +12,9 @@ const RECIPES = [{ title: 'Plan first', text: 'Make a plan before you change any
 function setup(p: Partial<NewSessionProps> = {}) {
   const props: NewSessionProps = {
     folders: vi.fn(async () => FOLDERS), recipes: vi.fn(async () => RECIPES), models: MODELS, defaultModel: 'claude-haiku-5-5',
+    browse: vi.fn(async (p?: string) => (p === '/Users/u/work'
+      ? { path: '/Users/u/work', home: '/Users/u', parent: '/Users/u', dirs: [{ name: 'app', path: '/Users/u/work/app', git: true, sessions: 3 }, { name: 'notes', path: '/Users/u/work/notes', git: false, sessions: 0 }] }
+      : { path: '/Users/u', home: '/Users/u', parent: null, dirs: [{ name: 'work', path: '/Users/u/work', git: false, sessions: 0 }] })),
     status: { available: true }, start: vi.fn(async () => ({ sessionId: 'S1' })), onStarted: vi.fn(), onClose: vi.fn(), ...p,
   };
   render(<NewSession {...props} />);
@@ -89,6 +92,43 @@ describe('NewSession', () => {
 
 const sess = (id: string) => ({ id, name: 'x', cwd: '/w', status: 'running', agents: [] }) as unknown as LiveSession;
 const stream = (lines: object[]) => new ReadableStream<Uint8Array>({ start(c) { for (const l of lines) c.enqueue(new TextEncoder().encode(JSON.stringify(l) + '\n')); c.close(); } });
+
+describe('NewSession: browse folders', () => {
+  it('Browse opens at home; a folder opens into it; Up goes back; Use this folder picks it', async () => {
+    const p = setup();
+    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/work/app'));
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    const list = await screen.findByRole('group', { name: 'Folders in ~' });
+    expect(p.browse).toHaveBeenCalledWith(undefined);
+    expect(screen.getByRole('button', { name: /Up/ })).toBeDisabled();
+    fireEvent.click(within(list).getByRole('button', { name: /^work/ }));
+    const inWork = await screen.findByRole('group', { name: 'Folders in ~/work' });
+    const app = within(inWork).getByRole('button', { name: /^app/ });
+    expect(app).toHaveTextContent('git');
+    expect(app).toHaveTextContent('3 sessions');
+    expect(within(screen.getByRole('navigation', { name: 'Path' })).getByText('work')).toHaveAttribute('aria-current', 'location');
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Path' })).getByRole('button', { name: '~' }));
+    await screen.findByRole('group', { name: 'Folders in ~' });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Folders in ~' })).getByRole('button', { name: /^work/ }));
+    await screen.findByRole('group', { name: 'Folders in ~/work' });
+    fireEvent.click(screen.getByRole('button', { name: /Up/ }));
+    await screen.findByRole('group', { name: 'Folders in ~' });
+    fireEvent.click(within(screen.getByRole('group', { name: 'Folders in ~' })).getByRole('button', { name: /^work/ }));
+    await screen.findByRole('group', { name: 'Folders in ~/work' });
+    fireEvent.click(screen.getByRole('button', { name: 'Use this folder' }));
+    expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/work');
+    expect(screen.queryByRole('group', { name: /^Folders in/ })).toBeNull();
+  });
+  it('opens where the typed folder is, and says why when the folder cannot be listed', async () => {
+    const browse = vi.fn(async (p?: string) => { if (p === '/etc') throw new Error('folder outside your home'); return { path: '/Users/u', home: '/Users/u', parent: null, dirs: [] }; });
+    setup({ browse });
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/etc' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    expect(await screen.findByText('That folder is outside your home folder. Pick a project inside it.')).toBeInTheDocument();
+    expect(browse).toHaveBeenCalledWith('/etc');
+  });
+});
 
 describe('PendingStart', () => {
   it('says it is starting, then opens the session as soon as its card exists', async () => {

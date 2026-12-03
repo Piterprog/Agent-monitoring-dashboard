@@ -4,6 +4,8 @@ import { useEscape } from '../escStack';
 import type { ChatMode, ChatStatus } from './ChatBox';
 
 export interface Folder { cwd: string; name: string; lastUsed: number; sessions: number }
+/** one folder's sub-folders, from the chat helper (it alone sees your disk) */
+export interface FolderList { path: string; home: string; parent: string | null; dirs: { name: string; path: string; git: boolean; sessions: number }[]; more?: boolean }
 export interface NewSessionProps {
   folders: () => Promise<Folder[]>;
   recipes: () => Promise<{ title: string; text: string }[]>;
@@ -11,6 +13,8 @@ export interface NewSessionProps {
   /** the model used most lately (preselected) */
   defaultModel?: string;
   status: ChatStatus | null;
+  /** list a folder's sub-folders (undefined = home) */
+  browse?: (path?: string) => Promise<FolderList>;
   start: (b: { cwd: string; message: string; model: string; mode: ChatMode }) => Promise<{ sessionId: string }>;
   onStarted: (sessionId: string, cwd: string) => void;
   onClose: () => void;
@@ -25,10 +29,20 @@ const WHY: Record<string, string> = {
   'chat helper is not running': 'The chat helper is not running. Start it with sh helper/bridge.sh',
 };
 
+/** home first (as ~), then each folder down to `p` */
+function crumbs(p: string, home: string): { name: string; path: string }[] {
+  const inside = p === home || p.startsWith(home + '/');
+  const root = inside ? home : '/';
+  const out = [{ name: inside ? '~' : '/', path: root }];
+  let at = root;
+  for (const part of p.slice(root.length).split('/').filter(Boolean)) { at = at === '/' ? `/${part}` : `${at}/${part}`; out.push({ name: part, path: at }); }
+  return out;
+}
+
 const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
 /** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat. */
-export function NewSession({ folders, recipes, models, defaultModel, status, start, onStarted, onClose }: NewSessionProps) {
+export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, onStarted, onClose }: NewSessionProps) {
   useEscape(onClose);
   const listId = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -40,6 +54,14 @@ export function NewSession({ folders, recipes, models, defaultModel, status, sta
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // the folder browser: open at a folder, or closed (null)
+  const [br, setBr] = useState<{ list: FolderList | null; err: string | null } | null>(null);
+  const openAt = async (p?: string) => {
+    setBr(b => ({ list: b?.list ?? null, err: null }));
+    try { const list = await browse!(p); setBr({ list, err: null }); }
+    catch (e) { const m = e instanceof Error ? e.message : String(e); setBr(b => ({ list: b?.list ?? null, err: WHY[m] ?? m })); }
+  };
+  const tilde = (p: string, home: string) => (p === home ? '~' : p.startsWith(home + '/') ? '~' + p.slice(home.length) : p);
   const touched = useRef(false);
 
   useEffect(() => {
@@ -83,10 +105,32 @@ export function NewSession({ folders, recipes, models, defaultModel, status, sta
         <p className="sub">Claude Code starts on this computer in the folder you pick. You follow it here, in its Chat.</p>
         {off && <div className="chat-off"><b>Chat helper is not running.</b> Start it once on this computer (localhost only, uses your own <code>claude</code>):
           <code className="cmd">sh helper/bridge.sh</code></div>}
-        <label className="ns-f"><span>Folder</span>
-          <input className="ns-in mono" list={listId} value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project"
+        <div className="ns-f"><label htmlFor={`${listId}-in`}>Folder</label><div className="ns-frow">
+          <input id={`${listId}-in`} className="ns-in mono" list={listId} value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project"
             onChange={e => { touched.current = true; setCwd(e.target.value); }} />
-        </label>
+          {browse && <button type="button" className="btn ns-brbtn" aria-expanded={!!br} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
+        </div></div>
+        {br && <div className="ns-br">
+          <div className="ns-brh">
+            <button type="button" className="btn ns-up" disabled={!br.list?.parent} onClick={() => br.list?.parent && void openAt(br.list.parent)} aria-label={br.list?.parent ? `Up to ${tilde(br.list.parent, br.list.home)}` : 'Up'}>↑ Up</button>
+            <nav className="ns-crumbs" aria-label="Path">{br.list ? crumbs(br.list.path, br.list.home).map((c, i, a) => <span key={c.path} className="ns-cr">
+              {i > 0 && <span className="ns-sep" aria-hidden="true">›</span>}
+              {i === a.length - 1 ? <b aria-current="location">{c.name}</b> : <button type="button" className="ns-crb" onClick={() => void openAt(c.path)}>{c.name}</button>}
+            </span>) : '…'}</nav>
+            <button type="button" className="btn pri ns-use" disabled={!br.list} onClick={() => { if (br.list) { touched.current = true; setCwd(br.list.path); setBr(null); } }}>Use this folder</button>
+          </div>
+          {br.err && <p className="ns-err" role="alert">{br.err}</p>}
+          {br.list && <div className="ns-brl" role="group" aria-label={`Folders in ${tilde(br.list.path, br.list.home)}`}>
+            {br.list.dirs.length === 0 && <p className="ns-bre">No folders here. Use this folder, or go up.</p>}
+            {br.list.dirs.map(d => <button type="button" key={d.path} className="ns-dir" onClick={() => void openAt(d.path)}>
+              <span className="ns-dn">{d.name}</span>
+              {d.git && <span className="ns-tag">git</span>}
+              {d.sessions > 0 && <span className="ns-tag ses">{d.sessions} session{d.sessions === 1 ? '' : 's'}</span>}
+              <span className="ns-chev" aria-hidden="true">›</span>
+            </button>)}
+            {br.list.more && <p className="ns-bre">Showing the first 500 folders.</p>}
+          </div>}
+        </div>}
         {/* outside the label: its options' text would become part of the field's name */}
         <datalist id={listId}>{known.map(f => <option key={f.cwd} value={f.cwd}>{`${f.name} · ${f.sessions} session${f.sessions === 1 ? '' : 's'}`}</option>)}</datalist>
         <label className="ns-f"><span>What should Claude do?</span>

@@ -261,3 +261,23 @@ describe('new session API', () => {
     ]);
   });
 });
+
+describe('folder browser API', () => {
+  it('lists the folders of a folder through the bridge, with how many sessions each had', async () => {
+    fs.mkdirSync(path.join(cwd, 'sub'));
+    const real = fs.realpathSync(cwd);
+    repo.upsertSession({ id: 'z', name: 'x', cwd: path.join(real, 'sub'), branch: 'm', source: 'cli', startedAt: NOW, lastEventAt: NOW });
+    const r = await app.inject({ method: 'GET', url: `/api/folders?path=${encodeURIComponent(cwd)}` });
+    expect(r.statusCode).toBe(200);
+    const j = r.json() as { path: string; parent: string; dirs: { name: string; sessions: number; git: boolean }[] };
+    expect(j.path).toBe(real);
+    expect(j.dirs).toEqual([{ name: 'sub', path: path.join(real, 'sub'), git: false, sessions: 1 }]);
+  });
+  it("the bridge's refusal comes back as it is; bridge down → 503", async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/folders?path=%2Fetc' });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'folder outside your home' });
+    bridge.close(); await new Promise(res => setTimeout(res, 50));
+    expect((await app.inject({ method: 'GET', url: '/api/folders' })).statusCode).toBe(503);
+  });
+});

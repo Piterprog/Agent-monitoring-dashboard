@@ -40,6 +40,13 @@ export const api = {
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
     return r.json() as Promise<{ sessionId: string }>;
   },
+  /** New session's folder browser (through the chat helper); rejects with the helper's reason */
+  browseFolders: async (path?: string) => {
+    const r = await fetch('/api/folders' + (path ? `?path=${encodeURIComponent(path)}` : ''));
+    const j = await r.json().catch(() => ({})) as { error?: string };
+    if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+    return j as import('./components/NewSession').FolderList;
+  },
   folders: () => j<{ folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] }>('/api/sessions/folders').then(r => r.folders),
   chatStop: (sessionId: string) => j<{ stopped: boolean }>('/api/chat/stop', { method: 'POST', body: JSON.stringify({ sessionId }) }).catch(() => undefined),
   chatAnswer: (sessionId: string, requestId: string, allow: boolean) => j<{ ok: true }>('/api/chat/answer', { method: 'POST', body: JSON.stringify({ sessionId, requestId, allow }) }).catch(() => undefined),
