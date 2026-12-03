@@ -332,6 +332,13 @@ export interface Settings {
   daySummaryAt: string;
 }
 
+/** Chats screen: folders you make to sort chats (dashboard only; Claude Code knows nothing of them) */
+export const CHAT_FOLDER_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'gray'] as const;
+export type ChatFolderColor = typeof CHAT_FOLDER_COLORS[number];
+export interface ChatFolder { id: string; name: string; color: ChatFolderColor }
+/** the folders, and which folder each sorted session is in (session id → folder id) */
+export interface ChatFolders { folders: ChatFolder[]; items: Record<string, string> }
+
 export interface Profile {
   name: string;
   createdAt: number;

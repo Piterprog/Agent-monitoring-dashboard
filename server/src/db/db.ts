@@ -101,6 +101,13 @@ export const MIGRATIONS: readonly Migration[] = [
     // one Claude Code level sample a day (Tips → your level over time); numbers only
     up: db => db.exec('CREATE TABLE IF NOT EXISTS skill_samples (day TEXT PRIMARY KEY, score INTEGER NOT NULL, doing INTEGER NOT NULL, total INTEGER NOT NULL);'),
   },
+  {
+    version: 7,
+    name: 'chat folders',
+    // the Chats screen's own folders (name, color) and which session is in which; the user's choices, kept past retention
+    up: db => db.exec(`CREATE TABLE IF NOT EXISTS chat_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS chat_folder_items (session_id TEXT PRIMARY KEY, folder_id TEXT NOT NULL REFERENCES chat_folders(id) ON DELETE CASCADE);`),
+  },
 ];
 
 /** the schema version this build writes */

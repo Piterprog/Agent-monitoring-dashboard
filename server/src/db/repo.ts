@@ -1,6 +1,7 @@
 import type { AvEvent, EventKind, LimitSample, LimitWarning, LimitWindow, LiveAgent, Profile, SessionSummary, Settings, Source, UsageRec } from '@av/shared';
 import type { Db } from './db.js';
 import type { FileChange, FileChangesResponse, FileSummary } from '@av/shared';
+import type { ChatFolder, ChatFolderColor, ChatFolders } from '@av/shared';
 import type { FileCall, FileResult } from '../ingest/fileChanges.js';
 
 export interface TipStateRow { rule: string; state: 'dismissed' | 'snoozed' | 'acted' | 'shown'; until: number | null; firstAt: number; shownAt: number | null; actedAt: number | null }
@@ -398,6 +399,32 @@ export class Repo {
 
   skillHistory(fromDay: string): { day: string; score: number }[] {
     return (this.db.prepare('SELECT day, score FROM skill_samples WHERE day >= ? ORDER BY day').all(fromDay) as Row[]).map(r => ({ day: String(r.day), score: Number(r.score) }));
+  }
+
+  // Chats screen folders: the user's own, not transcript data (the retention purge leaves them alone)
+  chatFolders(): ChatFolders {
+    const folders = (this.db.prepare('SELECT id, name, color FROM chat_folders ORDER BY created_at, rowid').all() as Row[])
+      .map(r => ({ id: String(r.id), name: String(r.name), color: String(r.color) as ChatFolderColor }));
+    const items: Record<string, string> = {};
+    for (const r of this.db.prepare('SELECT session_id, folder_id FROM chat_folder_items').all() as Row[]) items[String(r.session_id)] = String(r.folder_id);
+    return { folders, items };
+  }
+  chatFolder(id: string): ChatFolder | null { return this.chatFolders().folders.find(f => f.id === id) ?? null; }
+  addChatFolder(f: ChatFolder, at: number): void {
+    this.db.prepare('INSERT INTO chat_folders (id, name, color, created_at) VALUES (?, ?, ?, ?)').run(f.id, f.name, f.color, at);
+  }
+  updateChatFolder(id: string, p: Partial<Pick<ChatFolder, 'name' | 'color'>>): void {
+    if (p.name !== undefined) this.db.prepare('UPDATE chat_folders SET name = ? WHERE id = ?').run(p.name, id);
+    if (p.color !== undefined) this.db.prepare('UPDATE chat_folders SET color = ? WHERE id = ?').run(p.color, id);
+  }
+  deleteChatFolder(id: string): void {
+    this.db.prepare('DELETE FROM chat_folder_items WHERE folder_id = ?').run(id);
+    this.db.prepare('DELETE FROM chat_folders WHERE id = ?').run(id);
+  }
+  /** put a session in a folder (null: back to its project) */
+  setChatFolder(sessionId: string, folderId: string | null): void {
+    if (folderId === null) this.db.prepare('DELETE FROM chat_folder_items WHERE session_id = ?').run(sessionId);
+    else this.db.prepare('INSERT INTO chat_folder_items (session_id, folder_id) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET folder_id = excluded.folder_id').run(sessionId, folderId);
   }
 
   tipRests(): TipRestRow[] {
