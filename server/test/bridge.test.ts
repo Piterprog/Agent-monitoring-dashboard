@@ -172,6 +172,17 @@ describe('new session', () => {
     expect(validate(nb({ cwd: path.join(dir, 'link') }), claudeDir, dir)).toBe('folder outside your home');
     fs.rmSync(out, { recursive: true, force: true });
   });
+  it('effort: only Claude Code\'s own levels, passed as --effort; none means the session\'s default', () => {
+    for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      expect(validate({ ...ok(), effort: e }, claudeDir)).toBeNull();
+      const a = claudeArgs({ ...ok(), effort: e });
+      expect(a[a.indexOf('--effort') + 1]).toBe(e);
+    }
+    expect(validate({ ...ok(), effort: 'ultra; rm -rf /' }, claudeDir)).toBe('bad effort');
+    expect(validate({ ...ok(), effort: 3 }, claudeDir)).toBe('bad effort');
+    expect(claudeArgs(ok())).not.toContain('--effort');
+  });
+
   it('new must be a boolean and never a fork', () => {
     expect(validate(nb({ new: 'yes' }), claudeDir, dir)).toBe('bad new');
     expect(validate(nb({ fork: true }), claudeDir, dir)).toBe('bad fork');

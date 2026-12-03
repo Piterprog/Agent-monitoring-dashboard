@@ -63,6 +63,12 @@ describe('chat API', () => {
     expect(line.args).toContain('--fork-session');
   });
 
+  it('effort goes through to claude as --effort; a level Claude Code does not know is refused here', async () => {
+    const r = await chat({ sessionId: SID, message: 'hi', mode: 'ask', effort: 'xhigh' });
+    expect(JSON.parse(r.body.trim().split('\n').pop()!).args).toContain('--effort xhigh');
+    expect((await chat({ sessionId: SID, message: 'hi', mode: 'ask', effort: 'turbo' })).statusCode).toBe(400);
+  });
+
   it('a copy made by the chat is a branch of its original: one card, never a card of its own', async () => {
     const COPY = '33333333-2222-3333-4444-555555555555';
     await chat({ sessionId: SID, message: 'hi', mode: 'ask' });

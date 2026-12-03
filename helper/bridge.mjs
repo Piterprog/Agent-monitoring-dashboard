@@ -23,6 +23,8 @@ const CLAUDE = process.env.AV_CLAUDE_BIN || 'claude';
 const ORPHAN_MS = Number(process.env.AV_BRIDGE_ORPHAN_MS || 15 * 60_000);
 // the session's own mode (auto / plan) can be reused; bypassPermissions is never offered
 const MODES = { ask: 'manual', edits: 'acceptEdits', auto: 'auto', plan: 'plan' };
+/** `claude --effort` levels; none = the session's own default */
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export function loadToken(dir = DIR) {
   const f = path.join(dir, 'bridge.token');
@@ -92,6 +94,7 @@ export function validate(b, claudeDir = CLAUDE_DIR, home = HOME) {
   }
   if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return 'bad model';
   if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return 'bad mode';
+  if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return 'bad effort';
   if (b.fork !== undefined && typeof b.fork !== 'boolean') return 'bad fork';
   if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return 'bad message';
   return null;
@@ -101,7 +104,7 @@ export function claudeArgs(b) {
   // fork: the session is open in a terminal / running in the background → continue in a copy, leave the original alone.
   // Never resume an open session in place: both processes append to the same transcript from their own in-memory history,
   // the file forks inside (two children of one message) and the next --resume follows only the newest leaf.
-  return ['-p', ...(b.new ? ['--session-id', b.sessionId] : ['--resume', b.sessionId, ...(b.fork ? ['--fork-session'] : [])]), ...(b.model ? ['--model', b.model] : []), '--permission-mode', MODES[b.mode],
+  return ['-p', ...(b.new ? ['--session-id', b.sessionId] : ['--resume', b.sessionId, ...(b.fork ? ['--fork-session'] : [])]), ...(b.model ? ['--model', b.model] : []), ...(b.effort ? ['--effort', b.effort] : []), '--permission-mode', MODES[b.mode],
     '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
 }
 

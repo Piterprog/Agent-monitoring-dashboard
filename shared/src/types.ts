@@ -337,6 +337,10 @@ export interface Settings {
 }
 
 /** Chats screen: folders you make to sort chats (dashboard only; Claude Code knows nothing of them) */
+/** `claude --effort`: how hard Claude thinks; none = the session's own default */
+export const CHAT_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type ChatEffort = typeof CHAT_EFFORTS[number];
+
 export const CHAT_FOLDER_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'gray'] as const;
 export type ChatFolderColor = typeof CHAT_FOLDER_COLORS[number];
 export interface ChatFolder { id: string; name: string; color: ChatFolderColor }
