@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { AvEvent } from '@av/shared';
 import { fmtDay, fmtTime } from '../format';
 import { ToolIcon } from './ToolIcon';
+import { useTick } from '../useTick';
 import { prettyMcp } from './ToolChips';
 
 const toolLabel = (t: string) => (t.startsWith('mcp__') ? `${prettyMcp(t.split('__')[1])} · ${t.split('__')[2] ?? ''}` : t);
@@ -59,7 +60,7 @@ const ChatMark = ({ r }: { r: JRow }) => r.chat ? <span className="jchat" title=
 
 /** homeSessionId: rows from any other session id (a dashboard chat branch folded into this conversation) get a "⑂ chat" mark */
 /** view: the side panel shows the conversation ('chat') and the work ('activity') on tabs of their own; without it, both with a filter */
-export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity' }) {
+export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean }) {
   const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
   // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
   const hasChat = view !== 'activity' && rows.some(r => r.type === 'prompt');
@@ -68,6 +69,8 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const f: Filter = view === 'chat' ? 'chat' : picked ?? (hasChat ? 'chat' : 'all');
   const [limit, setLimit] = useState(150);
   const chat = rows.filter(r => r.type === 'prompt' || r.type === 'narration');
+  // the chat also shows the work between messages, folded into steps
+  const chatSteps = rows.filter(r => r.type !== 'done');
   const allShown = f === 'chat' ? [] : rows.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
   // opened from the activity log: jump to that event (also past the first page) and flash it
   const hlRow = highlightId ? rows.find(r => r.id === highlightId || (r.type === 'tool' && r.resultId === highlightId))?.id : undefined;
@@ -88,7 +91,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const files = new Map<string, { reads: number; writes: number; add: number; rem: number }>();
   for (const r of rows) if (r.type === 'tool' && r.target && ['Read', 'Edit', 'Write', 'NotebookEdit'].includes(r.tool)) { const x = files.get(r.target) ?? { reads: 0, writes: 0, add: 0, rem: 0 }; if (r.tool === 'Read') x.reads++; else x.writes++; x.add += r.added ?? 0; x.rem += r.removed ?? 0; files.set(r.target, x); }
   const errors = rows.filter(r => (r.type === 'tool' && r.ok === false) || r.type === 'denied').length;
-  if (view === 'chat') return <div className="journal"><ChatLog rows={chat} /></div>;
+  if (view === 'chat') return <div className="journal"><ChatLog rows={chatSteps} working={working} /></div>;
   return (
     <div className="journal">
       {result && result.type === 'narration' && <div className="jresult" data-testid="journal-result"><i>Result</i><Answer text={result.text} /></div>}
@@ -100,7 +103,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
         {onExport && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => onExport(rows)} title="Download this agent's journal as Markdown">⬇ .md</button>}
       </div>
       {files.size > 0 && f !== 'chat' && <div className="jfiles"><i>Files</i>{[...files.entries()].slice(0, 6).map(([p, x]) => <span key={p} className="chip" title={p}>{p.split('/').pop()}{x.add || x.rem ? ` +${x.add} −${x.rem}` : x.writes ? ' (written)' : ' (read)'}</span>)}{files.size > 6 && <span className="sub">+{files.size - 6} more</span>}</div>}
-      {f === 'chat' ? <ChatLog rows={chat} /> : <div className="feed">
+      {f === 'chat' ? <ChatLog rows={chatSteps} working={working} /> : <div className="feed">
         {shown.map(r => r.type === 'prompt'
           ? <div key={r.id} data-row={r.id} className={`jr prompt${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">👤 {r.text.length > 220 ? r.text.replace(/\s+/g, ' ').slice(0, 220) + '…' : r.text}</span></div>
           : r.type === 'narration'
@@ -143,7 +146,23 @@ function Answer({ text }: { text: string }) {
  * first, in the panel's one scroll with a jump to the newest. Messages in a row from one side form a group named once with its
  * time; a new day gets a day line. No tool calls. Long messages fold with their formatting kept and fade out.
  */
-function ChatLog({ rows }: { rows: JRow[] }) {
+type StepRow = Extract<JRow, { type: 'tool' | 'denied' }>;
+type ChatItem = Extract<JRow, { type: 'prompt' | 'narration' }> | { type: 'steps'; id: string; ts: number; steps: StepRow[]; chat?: true };
+/** messages as they are; the tool calls (and denials) between two messages as one steps item */
+function chatItems(rows: JRow[]): ChatItem[] {
+  const out: ChatItem[] = [];
+  for (const r of rows) {
+    if (r.type === 'prompt' || r.type === 'narration') { out.push(r); continue; }
+    if (r.type !== 'tool' && r.type !== 'denied') continue;
+    const last = out.at(-1);
+    if (last?.type === 'steps') last.steps.push(r);
+    else out.push({ type: 'steps', id: `s:${r.id}`, ts: r.ts, steps: [r], ...(r.chat ? { chat: true as const } : {}) });
+  }
+  return out;
+}
+
+function ChatLog({ rows: all, working }: { rows: JRow[]; working?: boolean }) {
+  const rows = useMemo(() => chatItems(all), [all]);
   const [limit, setLimit] = useState(150);
   const shown = rows.slice(-limit);
   // one scroll, the panel's: "Newest" jumps it to the end of the chat; while you read at the end a new message keeps you there
@@ -168,15 +187,17 @@ function ChatLog({ rows }: { rows: JRow[] }) {
   let i = 0;
   while (i < shown.length) {
     // a scheduled run is a group of its own: Claude Code sent it, you did not
-    const who = (r: JRow) => (r.type === 'prompt' ? (r.auto ? 'auto' : 'me') : 'ai');
+    const who = (r: ChatItem) => (r.type === 'prompt' ? (r.auto ? 'auto' : 'me') : 'ai');
     const first = shown[i], me = first.type === 'prompt', w = who(first), day = new Date(first.ts).toDateString();
     const prev = shown[i - 1];
     if (!prev || new Date(prev.ts).toDateString() !== day) out.push(<div key={`d:${first.id}`} className="cday" role="separator"><span>{dayLabel(first.ts)}</span></div>);
-    const group: JRow[] = [];
+    const group: ChatItem[] = [];
     while (i < shown.length && who(shown[i]) === w && new Date(shown[i].ts).toDateString() === day) group.push(shown[i++]);
     out.push(<div key={`g:${first.id}`} className={`cg ${me ? 'me' : 'ai'}${w === 'auto' ? ' auto' : ''}`} {...(w === 'auto' ? { title: 'Sent by a scheduled job (CronCreate or /loop), not typed' } : {})}>
-      <div className="cg-h">{w === 'auto' ? '⏱ Scheduled' : me ? 'You' : 'Claude'} · {fmtTime(first.ts).slice(0, 5)}<ChatMark r={first} /></div>
-      {group.map(r => <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.type === 'prompt' || r.type === 'narration' ? r.text : ''} me={me} /></div>)}
+      <div className="cg-h">{w === 'auto' ? '⏱ Scheduled' : me ? 'You' : 'Claude'} · {fmtTime(first.ts).slice(0, 5)}{first.type !== 'steps' && <ChatMark r={first} />}</div>
+      {group.map(r => r.type === 'steps'
+        ? <Steps key={r.id} steps={r.steps} live={!!working && r === shown.at(-1)} />
+        : <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.text} me={me} /></div>)}
     </div>);
   }
   return (
@@ -184,10 +205,48 @@ function ChatLog({ rows }: { rows: JRow[] }) {
       {rows.length > shown.length && <button className="btn" style={{ margin: '4px auto 8px' }} onClick={() => setLimit(l => l + 150)}>Show {Math.min(150, rows.length - shown.length)} older</button>}
       {out}
       {!shown.length && <div className="sub" style={{ padding: 12 }}>No messages yet.</div>}
+      {working && <Working last={shown.at(-1)} />}
       {!atEnd && shown.length > 0 && <button type="button" className="cnew" aria-label="Jump to the newest message" onClick={toEnd}>↓ Newest</button>}
       <div ref={end} className="cend" aria-hidden="true" />
     </div>
   );
+}
+
+/** the work between two messages, folded to one line: how many steps, which tools, how many failed */
+function Steps({ steps, live }: { steps: StepRow[]; live: boolean }) {
+  const [picked, setOpen] = useState<boolean | null>(null);
+  const open = picked ?? live;
+  const names = [...new Set(steps.map(s => (s.type === 'tool' ? toolLabel(s.tool) : 'Denied')))];
+  const failed = steps.filter(s => (s.type === 'tool' && s.ok === false) || s.type === 'denied').length;
+  return <div className={`csteps${open ? ' open' : ''}`}>
+    <button type="button" className="cs-h" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span className="cs-c" aria-hidden="true">{open ? '▾' : '▸'}</span>
+      <span>{steps.length} step{steps.length === 1 ? '' : 's'}</span>
+      <span className="cs-n">· {names.slice(0, 4).join(', ')}{names.length > 4 ? ` +${names.length - 4}` : ''}</span>
+      {failed > 0 && <span className="cs-bad">· {failed} failed</span>}
+    </button>
+    {open && <ul className="cs-l" aria-label="Steps">
+      {steps.map(s => s.type === 'denied'
+        ? <li key={s.id} data-row={s.id} className="bad"><span className="cs-t">⛔ Permission denied</span>{s.text && <span className="cs-x mono">{s.text}</span>}</li>
+        : <li key={s.id} data-row={s.id} className={s.ok === false ? 'bad' : ''}>
+          <ToolIcon tool={s.tool} target={s.target} ts={s.ts} /><b className="cs-t">{toolLabel(s.tool)}</b>
+          {s.target && <span className="cs-x mono" title={s.target}>{s.target}</span>}
+          <span className="cs-m">{s.added !== undefined && <span className="mono jdiff"><span className="plus">+{s.added}</span> <span className="minus">−{s.removed}</span></span>}
+            {s.ok === true && <span className="okc">✓</span>}{s.ok === false && <span className="badc">✗{s.exitCode !== undefined ? ` exit ${s.exitCode}` : ''}</span>}{s.ok === undefined && <span className="sub">…</span>}</span>
+        </li>)}
+    </ul>}
+  </div>;
+}
+
+/** the end of the chat while Claude works: the step it is on (and for how long), or Thinking… */
+function Working({ last }: { last?: ChatItem }) {
+  const now = useTick(1000);
+  const step = last?.type === 'steps' ? last.steps.at(-1) : undefined;
+  const run = step?.type === 'tool' && step.ok === undefined ? step : undefined;
+  return <div className="cworking" role="status" aria-label="Claude is working">
+    <span className="ns-spin" aria-hidden="true" />
+    {run ? <><b>{toolLabel(run.tool)}</b>{run.target && <span className="mono cs-x">{run.target}</span>}<span className="mono sub">{Math.max(0, Math.round((now - run.ts) / 1000))}s</span></> : <span>Thinking…</span>}
+  </div>;
 }
 
 const dayLabel = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? 'Today' : fmtDay(t));

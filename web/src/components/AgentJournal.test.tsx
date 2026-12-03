@@ -235,3 +235,53 @@ describe('AgentJournal chat view', () => {
     expect(container.querySelector('.cg.auto')!.textContent).toContain('Check the collectors');
   });
 });
+
+describe('the chat shows what Claude does between its messages', () => {
+  const m = { sessionId: 'S', agentId: 'main' };
+  const talk: AvEvent[] = [
+    { ...m, id: 'p1', ts: 1000, kind: 'prompt', target: 'Fix the flaky test' },
+    { ...m, id: 'c1', ts: 2000, kind: 'tool_call', tool: 'Read', target: 'src/a.ts', callId: 'u1' },
+    { ...m, id: 'r1', ts: 2100, kind: 'tool_result', callId: 'u1', ok: true },
+    { ...m, id: 'c2', ts: 3000, kind: 'tool_call', tool: 'Bash', target: 'npm test', callId: 'u2' },
+    { ...m, id: 'r2', ts: 3500, kind: 'tool_result', callId: 'u2', ok: false, exitCode: 1 },
+    { ...m, id: 'c3', ts: 4000, kind: 'tool_call', tool: 'Edit', target: 'src/a.ts', callId: 'u3' },
+    { ...m, id: 'r3', ts: 4200, kind: 'tool_result', callId: 'u3', ok: true, added: 2, removed: 1 },
+    { ...m, id: 'n1', ts: 5000, kind: 'narration', snippet: 'Fixed it.' },
+  ];
+
+  it('the steps between two messages are one folded line; open, they list each step', () => {
+    render(<AgentJournal view="chat" events={talk} />);
+    const s = screen.getByRole('button', { name: /3 steps/ });
+    expect(s.textContent).toMatch(/Read.*Bash.*Edit/);
+    expect(s.textContent).toMatch(/1 failed/);
+    expect(s).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText('npm test')).toBeNull();
+    fireEvent.click(s);
+    const list = screen.getByRole('list', { name: 'Steps' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(list).getByText('npm test')).toBeInTheDocument();
+    // the steps sit between your message and the answer
+    const log = screen.getByRole('log', { name: 'Conversation' }).textContent!;
+    expect(log.indexOf('Fix the flaky test')).toBeLessThan(log.indexOf('3 steps'));
+    expect(log.indexOf('3 steps')).toBeLessThan(log.indexOf('Fixed it.'));
+  });
+
+  it('while Claude works: a live line with what it does now, and the latest steps open', () => {
+    const now = talk.slice(0, 5).concat([{ ...m, id: 'c4', ts: 6000, kind: 'tool_call', tool: 'Bash', target: 'npm run build', callId: 'u4' }]);
+    render(<AgentJournal view="chat" events={now} working />);
+    const live = screen.getByRole('status', { name: 'Claude is working' });
+    expect(live.textContent).toMatch(/Bash/);
+    expect(live.textContent).toMatch(/npm run build/);
+    expect(screen.getByRole('button', { name: /3 steps/ })).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('working with no step yet after your message: Thinking…', () => {
+    render(<AgentJournal view="chat" events={talk.slice(0, 1)} working />);
+    expect(screen.getByRole('status', { name: 'Claude is working' }).textContent).toMatch(/Thinking/);
+  });
+
+  it('not working: no live line', () => {
+    render(<AgentJournal view="chat" events={talk} />);
+    expect(screen.queryByRole('status', { name: 'Claude is working' })).toBeNull();
+  });
+});
