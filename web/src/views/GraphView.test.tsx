@@ -605,3 +605,47 @@ describe('GraphView tile done count', () => {
     expect(d.getAttribute('title')).toMatch(/1 finished sub-agent/);
   });
 });
+
+// cards below the visible part of the canvas: a pill at the bottom says how many and what they are doing
+describe('more sessions below the fold', () => {
+  const card = (id: string, status: LiveSession['status']): LiveSession => ({ ...s, id, name: id, cwd: `/w/${id}`, status, agents: [ag('main', { type: 'main' })] });
+  const many = [card('A', 'running'), card('B', 'running'), card('C', 'waiting'), card('D', 'running'), card('E', 'running'), card('F', 'running'), card('G', 'waiting')];
+  const sized = (top: number, h: number) => {
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('canvas') ? h : 0; } });
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return (this as HTMLElement).classList.contains('canvas') ? 800 : 0; } });
+    return () => { delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight; delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth; void top; };
+  };
+
+  it('belowFold counts the cards whose top is under the visible part, by what they are doing, and names the first', async () => {
+    const { belowFold } = await import('./GraphView');
+    const nodes = [{ sessionId: 'A', y: 10, h: 150 }, { sessionId: 'B', y: 400, h: 150 }, { sessionId: 'C', y: 900, h: 150 }, { sessionId: 'D', y: 1100, h: 150 }];
+    const st = new Map([['A', 'working'], ['B', 'working'], ['C', 'approval'], ['D', 'working']] as const);
+    expect(belowFold(nodes, 0, 600, id => st.get(id as 'A')!)).toEqual({ count: 2, working: 1, needs: 1, firstY: 900 });
+    expect(belowFold(nodes, 600, 600, id => st.get(id as 'A')!)).toEqual({ count: 0, working: 0, needs: 0, firstY: null });
+  });
+
+  it('the pill shows while cards are below, says what they do, and scrolls to the next one', () => {
+    const restore = sized(0, 300);
+    try {
+      const { container } = render(<GraphView sessions={many} selected={null} onSelect={() => {}} events={[]} />);
+      const canvas = container.querySelector('.canvas') as HTMLElement;
+      fireEvent.scroll(canvas);
+      const pill = container.querySelector('button.gmore') as HTMLButtonElement;
+      expect(pill).not.toBeNull();
+      expect(pill.textContent).toMatch(/↓ \d+ more below/);
+      expect(pill.textContent).toMatch(/· \d+ working$/); // the ones that need you sit in the top group
+      expect(pill.getAttribute('aria-label')).toMatch(/Scroll to the next session below/);
+      fireEvent.click(pill);
+      expect(canvas.scrollTop).toBeGreaterThan(0);
+    } finally { restore(); }
+  });
+
+  it('no pill when everything fits', () => {
+    const restore = sized(0, 5000);
+    try {
+      const { container } = render(<GraphView sessions={many} selected={null} onSelect={() => {}} events={[]} />);
+      fireEvent.scroll(container.querySelector('.canvas')!);
+      expect(container.querySelector('button.gmore')).toBeNull();
+    } finally { restore(); }
+  });
+});

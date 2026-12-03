@@ -102,6 +102,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - idle and closed cards laid out in a grid;
   - stable order when a session starts agents;
   - search (`/`);
+  - sessions below the visible part: a pill at the bottom, "↓ N more below · N working · N needs you" (`belowFold`), scrolls to the next card with its folder label;
   - groups with divider lines.
 - **Side panel:**
   - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets);

@@ -1211,3 +1211,12 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .jbar>.btn{white-space:nowrap;flex:none}
 .cb-more:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:4px}
 .jr.prompt .jn{font-weight:500}
+
+/* Agents graph: sessions below the visible part — a pill at the bottom says how many and what they do, and scrolls there */
+#vD .canvas{scroll-behavior:smooth}
+#vD .gmore{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:4;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 32px);padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:500 var(--fs-xs)/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;box-shadow:0 6px 18px -6px var(--shadow);animation:gmorein .2s ease-out}
+#vD .gmore:hover{border-color:var(--run)}
+#vD .gmore:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+#vD .gmore.attn{border-color:color-mix(in srgb,var(--wait) 55%,var(--line));background:color-mix(in srgb,var(--waitbg) 70%,var(--panel))}
+@keyframes gmorein{from{opacity:0;transform:translate(-50%,6px)}}
+@media (prefers-reduced-motion:reduce){#vD .canvas{scroll-behavior:auto}#vD .gmore{animation:none}}
