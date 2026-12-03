@@ -19,7 +19,7 @@ import { greeting, tierName } from './format';
 import { Views, type Focus } from './Views';
 import { useTipHandlers } from './tipHandlers';
 import { useChatModels, useChatStatus } from './components/SessionChat';
-import { NewSession, PendingStart } from './components/NewSession';
+import { NEW_SESSION_EVENT, NewSession, PendingStart } from './components/NewSession';
 import type { LiveSession } from '@av/shared';
 import { TipToast } from './components/TipToast';
 import { SessionPicker } from './components/SessionPicker';
@@ -71,7 +71,15 @@ export default function App() {
   const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
   const [help, setHelp] = useState(false);
   // + New: the dialog, then the session that was just started until its card exists
-  const [newOpen, setNewOpen] = useState(false);
+  // the dialog, open with an optional folder (+ on a project)
+  const [newAt, setNewAt] = useState<{ cwd?: string } | null>(null);
+  const newOpen = !!newAt;
+  const setNewOpen = (on: boolean) => setNewAt(on ? {} : null);
+  useEffect(() => {
+    const h = (e: Event) => { if (!modalOpen()) setNewAt({ cwd: (e as CustomEvent<{ cwd?: string }>).detail?.cwd }); };
+    window.addEventListener(NEW_SESSION_EVENT, h);
+    return () => window.removeEventListener(NEW_SESSION_EVENT, h);
+  }, []);
   const [pendingNew, setPendingNew] = useState<{ id: string; cwd: string } | null>(null);
   // the version check (on by default): the header button and its dialog ("Later" is remembered per browser, per version)
   const upd = useUpdate(api);
@@ -196,7 +204,7 @@ export default function App() {
       e.preventDefault();
       if ('tab' in sc) goTabRef.current(sc.tab);
       else if (sc.action === 'help') setHelp(h => !h);
-      else if (sc.action === 'new') setNewOpen(true);
+      else if (sc.action === 'new') setNewAt({});
       else if (sc.action === 'kiosk') setKiosk(v => !v);
       // read the current settings from a ref: a save inside a state updater runs twice under StrictMode
       else if (sc.action === 'theme') { const s = settingsRef.current; if (s) void patch({ theme: s.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}); }
@@ -243,7 +251,7 @@ export default function App() {
     if (!o) { const next = new Set(attention.map(attKey)); setAttnSeen(next); try { localStorage.setItem('av.attnSeen', JSON.stringify([...next])); } catch { /* private mode */ } }
     return !o;
   });
-  const startedNew = (id: string, cwd: string) => { setNewOpen(false); setPendingNew({ id, cwd }); };
+  const backgroundNew = (id: string, cwd: string) => { setNewOpen(false); setPendingNew({ id, cwd }); };
   const showSession = (id: string) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); };
 
   return (
@@ -264,8 +272,9 @@ export default function App() {
       {settings.tips !== 'off' && <TipToast tips={live.snapshot?.tips} claim={tips.handlers.claim} onAct={tips.handlers.act} onMute={tips.handlers.mute} onAsk={tips.handlers.ask} askDisabled={tips.handlers.askDisabled} />}
       {tips.picking && <SessionPicker sessions={live.snapshot?.sessions ?? []} title={tips.picking.title} onPick={tips.pick} onClose={tips.cancelPick} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
-      {newOpen && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} browse={api.browseFolders} start={api.newSession} onStarted={startedNew} onClose={() => setNewOpen(false)} />}
-      <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true) }} />
+      {newAt && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} browse={api.browseFolders} start={api.newSession}
+        sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} initialCwd={newAt.cwd} onStarted={id => { setNewOpen(false); openNew(id); }} onBackground={backgroundNew} onClose={() => setNewOpen(false)} />}
+      <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true), newSession: () => setNewAt({}) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
       <div className="nudges">
         {pendingNew && <PendingStart id={pendingNew.id} cwd={pendingNew.cwd} sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} onReady={openNew} onDismiss={() => setPendingNew(null)} />}

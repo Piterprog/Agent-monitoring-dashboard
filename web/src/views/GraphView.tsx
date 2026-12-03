@@ -1,3 +1,4 @@
+import { NEW_SESSION_EVENT } from '../components/NewSession';
 import { ModelBadge, ForkBadge, PermBadge, BranchChip } from '../components/ModelBadge';
 import { schedulesLine, schedulesTip } from '../schedule';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -179,7 +180,8 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
         <div key={g.key} data-flip={`g:${g.key}`} className={`ggroup ${g.cls}`} style={{ top: g.y }} title={g.hint}>
           <span className="gi">{g.icon}</span><b>{g.label}</b><span className="gc">{g.count}</span><i />
         </div>))}
-      {L.labels.map(l =>  <div key={l.sessionId} data-flip={`l:${l.sessionId}`} className="sesslabel" style={{ left: l.x, top: l.y, maxWidth: RW }} title={l.text}><bdi dir="ltr">{shortPath(l.text)}</bdi></div>)}
+      {L.labels.map(l =>  <div key={l.sessionId} data-flip={`l:${l.sessionId}`} className="sesslabel" style={{ left: l.x, top: l.y, maxWidth: RW }} title={l.text}><span className="sl-t"><bdi dir="ltr">{shortPath(l.text)}</bdi></span>
+        <button type="button" className="sl-new" aria-label={`New session in ${shortPath(l.text)}`} title={`New session in ${shortPath(l.text)}`} onClick={e => { e.stopPropagation(); window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: { cwd: l.text } })); }}>+</button></div>)}
       {nodes.map(({ item: n, leaving }) => {
         const s = sess.get(n.sessionId);
         if (!s) return null;

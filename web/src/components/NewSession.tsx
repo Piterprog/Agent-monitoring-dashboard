@@ -3,6 +3,9 @@ import type { LiveSession } from '@av/shared';
 import { useEscape } from '../escStack';
 import type { ChatMode, ChatStatus } from './ChatBox';
 
+/** + on a project (or anything else) asks App to open New session; detail: { cwd?: string } */
+export const NEW_SESSION_EVENT = 'av:new-session';
+
 export interface Folder { cwd: string; name: string; lastUsed: number; sessions: number }
 /** one folder's sub-folders, from the chat helper (it alone sees your disk) */
 export interface FolderList { path: string; home: string; parent: string | null; dirs: { name: string; path: string; git: boolean; sessions: number }[]; more?: boolean }
@@ -10,15 +13,40 @@ export interface NewSessionProps {
   folders: () => Promise<Folder[]>;
   recipes: () => Promise<{ title: string; text: string }[]>;
   models: { id: string; label: string }[];
-  /** the model used most lately (preselected) */
+  /** the model used most lately (preselected when nothing is remembered) */
   defaultModel?: string;
   status: ChatStatus | null;
   /** list a folder's sub-folders (undefined = home) */
   browse?: (path?: string) => Promise<FolderList>;
   start: (b: { cwd: string; message: string; model: string; mode: ChatMode }) => Promise<{ sessionId: string }>;
+  /** the live sessions: the dialog waits until the new one is among them */
+  sessions: LiveSession[];
+  attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
+  /** a folder to start in (+ on a project), over the remembered / recent one */
+  initialCwd?: string;
+  /** the new session exists: open it */
   onStarted: (sessionId: string, cwd: string) => void;
+  /** Hide while it starts: it goes on, shown as a small notice */
+  onBackground: (sessionId: string, cwd: string) => void;
   onClose: () => void;
 }
+
+/** what each permission mode means, in one line */
+const MODE_HELP: Record<ChatMode, string> = {
+  ask: 'You approve each action here, with Allow / Deny — like the terminal.',
+  edits: 'File edits run without asking; commands still ask you.',
+  auto: 'Claude decides what is safe to run; risky actions still ask.',
+  plan: 'Claude reads and plans; it changes nothing.',
+};
+
+/** what the dialog remembers for next time, in this browser only */
+const KEY = 'av.newSession';
+interface Saved { cwd?: string; model?: string; mode?: ChatMode; draft?: string }
+const load = (): Saved => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved; } catch { return {}; } };
+const save = (s: Saved) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } };
+
+/** /Users/<you>/x or /home/<you>/x → ~/x (only for showing) */
+const homeish = (p: string) => p.replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, '~');
 
 /** the bridge's short reasons, said for a person */
 const WHY: Record<string, string> = {
@@ -42,41 +70,82 @@ function crumbs(p: string, home: string): { name: string; path: string }[] {
 const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
 /** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat. */
-export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, onStarted, onClose }: NewSessionProps) {
+export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, sessions, attach, initialCwd, onStarted, onBackground, onClose }: NewSessionProps) {
+  const saved = useRef(load()).current;
+  const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
   useEscape(onClose);
-  const listId = useId();
+  useEscape(() => setBr(null), !!br); // the browser first, then the dialog
+  const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [known, setKnown] = useState<Folder[]>([]);
-  const [cwd, setCwd] = useState('');
-  const [text, setText] = useState('');
-  const [model, setModel] = useState(defaultModel ?? models[0]?.id ?? '');
-  const [mode, setMode] = useState<ChatMode>('ask');
+  const [cwd, setCwd] = useState(initialCwd ?? saved.cwd ?? '');
+  const [text, setText] = useState(saved.draft ?? '');
+  const [model, setModel] = useState(saved.model ?? defaultModel ?? models[0]?.id ?? '');
+  const [mode, setMode] = useState<ChatMode>(saved.mode && MODE_HELP[saved.mode] ? saved.mode : 'ask');
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // the folder browser: open at a folder, or closed (null)
-  const [br, setBr] = useState<{ list: FolderList | null; err: string | null } | null>(null);
+  /** the run started; waiting for its session to exist */
+  const [run, setRun] = useState<{ id: string; cwd: string } | null>(null);
+  const filterRef = useRef<HTMLInputElement>(null);
+
   const openAt = async (p?: string) => {
-    setBr(b => ({ list: b?.list ?? null, err: null }));
-    try { const list = await browse!(p); setBr({ list, err: null }); }
-    catch (e) { const m = e instanceof Error ? e.message : String(e); setBr(b => ({ list: b?.list ?? null, err: WHY[m] ?? m })); }
+    setBr(b => ({ list: b?.list ?? null, err: null, q: '' }));
+    try { const list = await browse!(p); setBr({ list, err: null, q: '' }); }
+    catch (e) { const m = e instanceof Error ? e.message : String(e); setBr(b => ({ list: b?.list ?? null, err: WHY[m] ?? m, q: '' })); }
   };
+  // the filter takes the keys as soon as the browser opens or moves to another folder
+  const brOpen = !!br, brAt = br?.list?.path;
+  useEffect(() => { if (brOpen) filterRef.current?.focus(); }, [brOpen, brAt]);
   const tilde = (p: string, home: string) => (p === home ? '~' : p.startsWith(home + '/') ? '~' + p.slice(home.length) : p);
-  const touched = useRef(false);
 
   useEffect(() => {
     let live = true;
-    void folders().then(f => { if (!live) return; setKnown(f); if (!touched.current && f[0]) setCwd(f[0].cwd); }).catch(() => {});
+    void folders().then(f => { if (!live) return; setKnown(f); setCwd(c => c || f[0]?.cwd || ''); }).catch(() => {});
     void recipes().then(r => live && setIdeas(r.slice(0, 4))).catch(() => {});
     return () => { live = false; };
   }, [folders, recipes]);
-  useEffect(() => { if (!model && (defaultModel || models[0])) setModel(defaultModel ?? models[0]!.id); }, [models, defaultModel, model]);
+  useEffect(() => { if (!model || (models.length && !models.some(m => m.id === model))) { const m = defaultModel ?? models[0]?.id; if (m) setModel(m); } }, [models, defaultModel, model]);
+  // remember the choices and an unsent task
+  useEffect(() => { if (!run) save({ cwd, model, mode, draft: text }); }, [cwd, model, mode, text, run]);
   // focus moves in on open and back to the opener on close
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    ref.current?.querySelector<HTMLElement>('textarea')?.focus();
+    const t = ref.current?.querySelector<HTMLTextAreaElement>('textarea');
+    t?.focus(); t?.setSelectionRange(t.value.length, t.value.length);
     return () => { if (prev?.isConnected) prev.focus?.(); };
   }, []);
+  // the new session exists → hand it on
+  const here = !!run && sessions.some(x => x.id === run.id);
+  useEffect(() => { if (run && here) onStarted(run.id, run.cwd); }, [here, run, onStarted]);
+  // follow the run: Claude may stop before it writes anything (bad model, claude missing…) — say why here
+  useEffect(() => {
+    if (!run) return;
+    let live = true;
+    void (async () => {
+      const st = await attach(run.id).catch(() => null);
+      if (!st) return;
+      const rd = st.getReader(), dec = new TextDecoder();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await rd.read().catch(() => ({ value: undefined, done: true as const }));
+        if (done || !live) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, i); buf = buf.slice(i + 1);
+          let o: { type?: string; stderr?: string; code?: number } | null = null;
+          try { o = JSON.parse(line); } catch { /* not JSON */ }
+          if (o?.type === 'bridge_error' && live) {
+            setErr(`Claude stopped before it started: ${(o.stderr ?? '').trim().split('\n').slice(-3).join('\n') || `exit code ${o.code}`}`);
+            setRun(null); setBusy(false);
+          }
+        }
+      }
+    })();
+    return () => { live = false; };
+  }, [run, attach]);
+
   const trap = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || !ref.current) return;
     const f = [...ref.current.querySelectorAll<HTMLElement>('input,select,textarea,button')].filter(x => !(x as HTMLButtonElement).disabled);
@@ -94,22 +163,31 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
     try {
       const folder = cwd.trim().replace(/\/+$/, '') || '/';
       const r = await start({ cwd: folder, message: text, model, mode });
-      onStarted(r.sessionId, folder);
+      save({ cwd: folder, model, mode, draft: '' }); // the task is on its way: not a draft any more
+      setRun({ id: r.sessionId, cwd: folder });
     } catch (e) { const m = e instanceof Error ? e.message : String(e); setErr(WHY[m] ?? m); setBusy(false); }
   };
+  const addIdea = (t: string) => { setText(cur => (cur.trim() ? `${cur.replace(/\s+$/, '')}\n\n${t}` : t)); ref.current?.querySelector('textarea')?.focus(); };
+  const shown = br?.list ? br.list.dirs.filter(d => d.name.toLowerCase().includes(br.q.trim().toLowerCase())) : [];
+  const pick = (p: string) => { setCwd(p); setBr(null); };
 
   return (
-    <div className="modal-bg" onClick={onClose}>
-      <div className="modal ns" role="dialog" aria-modal="true" aria-labelledby="ns-h" tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
-        <h3 id="ns-h">New session</h3>
+    <div className="modal-bg" onClick={() => (run ? onBackground(run.id, run.cwd) : onClose())}>
+      <div className="modal ns" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
+        <h3 id={`${id}-h`}>New session</h3>
         <p className="sub">Claude Code starts on this computer in the folder you pick. You follow it here, in its Chat.</p>
         {off && <div className="ns-off" role="note"><b>Start the chat helper first.</b> It runs Claude Code and sees your folders on this computer (localhost only):
           <code className="mono">sh helper/bridge.sh</code></div>}
-        <div className="ns-f"><label htmlFor={`${listId}-in`}>Folder</label><div className="ns-frow">
-          <input id={`${listId}-in`} className="ns-in mono" list={listId} value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project"
-            onChange={e => { touched.current = true; setCwd(e.target.value); }} />
-          {browse && <button type="button" className="btn ns-brbtn" aria-expanded={!!br} disabled={off} title={off ? 'Needs the chat helper: it alone sees the folders of this computer' : 'Pick a folder of your home'} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
-        </div></div>
+        <div className="ns-f"><label htmlFor={`${id}-in`}>Folder</label>
+          {known.length > 0 && <div className="ns-recs" role="group" aria-label="Recent projects">
+            {known.slice(0, 5).map(f => <button type="button" key={f.cwd} className="ns-rec" aria-pressed={cwd === f.cwd} title={f.cwd} onClick={() => pick(f.cwd)}>
+              <b>{f.name}</b><span className="mono">{homeish(f.cwd)}</span></button>)}
+          </div>}
+          <div className="ns-frow">
+            <input id={`${id}-in`} className="ns-in mono" value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project" onChange={e => setCwd(e.target.value)} />
+            {browse && <button type="button" className="btn ns-brbtn" aria-expanded={!!br} disabled={off} title={off ? 'Needs the chat helper: it alone sees the folders of this computer' : 'Pick a folder of your home'} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
+          </div>
+        </div>
         {br && <div className="ns-br">
           <div className="ns-brh">
             <button type="button" className="btn ns-up" disabled={!br.list?.parent} onClick={() => br.list?.parent && void openAt(br.list.parent)} aria-label={br.list?.parent ? `Up to ${tilde(br.list.parent, br.list.home)}` : 'Up'}>↑ Up</button>
@@ -117,12 +195,18 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
               {i > 0 && <span className="ns-sep" aria-hidden="true">›</span>}
               {i === a.length - 1 ? <b aria-current="location">{c.name}</b> : <button type="button" className="ns-crb" onClick={() => void openAt(c.path)}>{c.name}</button>}
             </span>) : '…'}</nav>
-            <button type="button" className="btn pri ns-use" disabled={!br.list} onClick={() => { if (br.list) { touched.current = true; setCwd(br.list.path); setBr(null); } }}>Use this folder</button>
+            <button type="button" className="btn pri ns-use" disabled={!br.list} onClick={() => br.list && pick(br.list.path)}>Use this folder</button>
           </div>
+          <input ref={filterRef} className="ns-filt" aria-label="Filter folders" placeholder="Type to filter · Enter opens · ⌫ goes up" value={br.q} spellCheck={false}
+            onChange={e => setBr(b => (b ? { ...b, q: e.target.value } : b))}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && shown[0]) { e.preventDefault(); void openAt(shown[0].path); }
+              else if (e.key === 'Backspace' && !br.q && br.list?.parent) { e.preventDefault(); void openAt(br.list.parent); }
+            }} />
           {br.err && <p className="ns-err" role="alert">{br.err}</p>}
           {br.list && <div className="ns-brl" role="group" aria-label={`Folders in ${tilde(br.list.path, br.list.home)}`}>
-            {br.list.dirs.length === 0 && <p className="ns-bre">No folders here. Use this folder, or go up.</p>}
-            {br.list.dirs.map(d => <button type="button" key={d.path} className="ns-dir" onClick={() => void openAt(d.path)}>
+            {shown.length === 0 && <p className="ns-bre">{br.q ? 'No folder matches.' : 'No folders here. Use this folder, or go up.'}</p>}
+            {shown.map(d => <button type="button" key={d.path} className="ns-dir" onClick={() => void openAt(d.path)} onDoubleClick={() => pick(d.path)}>
               <span className="ns-dn">{d.name}</span>
               {d.git && <span className="ns-tag">git</span>}
               {d.sessions > 0 && <span className="ns-tag ses">{d.sessions} session{d.sessions === 1 ? '' : 's'}</span>}
@@ -131,29 +215,31 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             {br.list.more && <p className="ns-bre">Showing the first 500 folders.</p>}
           </div>}
         </div>}
-        {/* outside the label: its options' text would become part of the field's name */}
-        <datalist id={listId}>{known.map(f => <option key={f.cwd} value={f.cwd}>{`${f.name} · ${f.sessions} session${f.sessions === 1 ? '' : 's'}`}</option>)}</datalist>
         <label className="ns-f"><span>What should Claude do?</span>
-          <textarea className="ns-msg" rows={5} value={text} placeholder="Describe the task. Ctrl+Enter starts."
+          <textarea className="ns-msg" rows={5} value={text} placeholder="Describe the task. Ctrl+Enter starts." readOnly={!!run}
             onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void go(); } }} />
         </label>
-        {ideas.length > 0 && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
-          {ideas.map(r => <button type="button" key={r.title} className="ns-idea" title={r.text} onClick={() => setText(r.text)}>{r.title}</button>)}
+        {ideas.length > 0 && !run && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
+          {ideas.map(r => <button type="button" key={r.title} className="ns-idea" title={r.text} onClick={() => addIdea(r.text)}>{r.title}</button>)}
         </div>}
         <div className="ns-row">
           <label className="ns-f ns-s"><span>Model</span>
-            <select value={model} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+            <select value={model} disabled={!!run} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
           </label>
           <label className="ns-f ns-s"><span>Permissions</span>
-            <select value={mode} onChange={e => setMode(e.target.value as ChatMode)} title="Same rules as the terminal. Ask me: approve each action here. Allow edits: file edits run without asking. Auto mode: Claude decides what is safe. Plan only: no changes.">
+            <select value={mode} disabled={!!run} onChange={e => setMode(e.target.value as ChatMode)}>
               <option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="auto">Auto mode</option><option value="plan">Plan only</option>
             </select>
           </label>
         </div>
+        <p className="ns-modehelp">{MODE_HELP[mode]}</p>
         {err && <p className="ns-err" role="alert">{err}</p>}
         <div className="modal-f">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? 'Starting…' : 'Start'} <kbd>Ctrl ↩</kbd></button>
+          {run
+            ? <><span className="ns-starting" role="status"><span className="ns-spin" aria-hidden="true" />Starting Claude in {lastPart(run.cwd)}…</span>
+              <button type="button" className="btn" onClick={() => onBackground(run.id, run.cwd)}>Hide</button></>
+            : <><button type="button" className="btn" onClick={onClose}>Cancel</button>
+              <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? 'Starting…' : 'Start'} <kbd>Ctrl ↩</kbd></button></>}
         </div>
       </div>
     </div>

@@ -33,6 +33,8 @@ export interface PaletteActions {
   settings: (focus?: 'limits') => void;
   theme: () => void;
   help: () => void;
+  /** + New: start a session in a folder of yours */
+  newSession?: () => void;
 }
 
 interface Props {
@@ -61,7 +63,7 @@ export interface PaletteItem {
   id: string; group: Exclude<GroupKey, 'recent'>; label: string; sub?: string; dot?: string; meta?: string;
   fields: Field[];
   /** ordering among equal scores (lower first) */ rank: number;
-  /** what Enter does */ run: { kind: 'open'; sid: string; aid: string } | { kind: 'replay'; sid: string } | { kind: 'tab'; tab: Tab } | { kind: 'settings'; focus?: 'limits' } | { kind: 'theme' } | { kind: 'help' } | { kind: 'copy' }
+  /** what Enter does */ run: { kind: 'open'; sid: string; aid: string } | { kind: 'replay'; sid: string } | { kind: 'tab'; tab: Tab } | { kind: 'settings'; focus?: 'limits' } | { kind: 'theme' } | { kind: 'help' } | { kind: 'new' } | { kind: 'copy' }
     | { kind: 'hit'; hit: SearchHit } | { kind: 'all'; q: string };
   /** a conversation search hit: its highlighted snippet (escaped HTML) */ snippet?: string;
   /** the terminal command that continues this session (sessions only) */ resume?: string;
@@ -154,6 +156,7 @@ export function buildIndex({ sessions, history, theme, now }: { sessions: LiveSe
   items.push(
     { id: 'x:theme', group: 'actions', label: `Switch to ${next} theme`, fields: [{ t: `switch to ${next} theme`, w: 1, fuzzy: true }, { t: 'toggle theme dark light dim mode', w: 0.8, fuzzy: false }], rank: 1, run: { kind: 'theme' } },
     { id: 'x:limits', group: 'actions', label: 'Plan & limits', sub: 'Settings', fields: [{ t: 'plan & limits', w: 1, fuzzy: true }, { t: 'settings plan limits 5-hour weekly', w: 0.8, fuzzy: false }], rank: 2, run: { kind: 'settings', focus: 'limits' } },
+    { id: 'x:new', group: 'actions', label: 'New session', sub: 'start Claude Code in a folder of yours', fields: [{ t: 'new session', w: 1, fuzzy: true }, { t: 'start claude run task folder', w: 0.8, fuzzy: false }], rank: 4, run: { kind: 'new' } },
     { id: 'x:help', group: 'actions', label: 'Keyboard shortcuts', fields: [{ t: 'keyboard shortcuts', w: 1, fuzzy: true }, { t: 'help keys ?', w: 0.8, fuzzy: false }], rank: 3, run: { kind: 'help' } },
     { id: 'x:copy', group: 'actions', label: 'Copy resume command', fields: [{ t: 'copy resume command', w: 1, fuzzy: true }, { t: 'claude --resume terminal attach', w: 0.8, fuzzy: false }], rank: 4, run: { kind: 'copy' } },
   );
@@ -302,6 +305,7 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
     else if (r.kind === 'settings') a.settings(...(r.focus ? [r.focus] as const : []));
     else if (r.kind === 'theme') a.theme();
     else if (r.kind === 'help') a.help();
+    else if (r.kind === 'new') a.newSession?.();
   };
   const onKey = (e: React.KeyboardEvent) => {
     const n = flat.length;

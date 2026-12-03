@@ -1,7 +1,8 @@
+import { NEW_SESSION_EVENT } from '../components/NewSession';
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { LiveAgent, LiveSession } from '@av/shared';
 import { GraphView, statusLine } from './GraphView';
 
@@ -133,7 +134,16 @@ describe('GraphView closed card statusline', () => {
 describe('GraphView folder label', () => {
   it('shows the folder with ~ for the home folder', () => {
     const { container } = render(<GraphView sessions={[{ ...s, cwd: '/Users/alex/work/platform-ops/web-app' }]} selected={null} onSelect={() => {}} events={[]} />);
-    expect(container.querySelector('.sesslabel')!.textContent).toBe('~/work/platform-ops/web-app');
+    expect(container.querySelector('.sesslabel bdi')!.textContent).toBe('~/work/platform-ops/web-app');
+  });
+  it('+ starts a new session in that folder', () => {
+    const got: string[] = [];
+    const h = (e: Event) => got.push((e as CustomEvent<{ cwd: string }>).detail.cwd);
+    window.addEventListener(NEW_SESSION_EVENT, h);
+    render(<GraphView sessions={[{ ...s, cwd: '/Users/alex/work/web-app' }]} selected={null} onSelect={() => {}} events={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New session in ~/work/web-app' }));
+    window.removeEventListener(NEW_SESSION_EVENT, h);
+    expect(got).toEqual(['/Users/alex/work/web-app']);
   });
 });
 

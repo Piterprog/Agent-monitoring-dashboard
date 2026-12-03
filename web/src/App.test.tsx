@@ -379,12 +379,23 @@ describe('App: a new session', () => {
     await waitFor(() => expect(within(dlg).getByRole('button', { name: /Start/ })).toBeEnabled());
     fireEvent.click(within(dlg).getByRole('button', { name: /Start/ }));
     await waitFor(() => expect(api.newSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/u/app', message: 'Say hi', mode: 'ask' })));
+    // the dialog stays, saying it starts, until the session exists
     expect(await screen.findByText(/Starting Claude in app/)).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'New session' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'New session' })).toBeInTheDocument();
     mocks.live.snapshot = { sessions: [{ id: 'S1', name: 'new', cwd: '/Users/u/app', status: 'running', agents: [] }], kpis: {} };
     rerender(<App />);
     await waitFor(() => expect(mocks.views!.focusAgent).toEqual({ sessionId: 'S1', agentId: 'main', pane: 'chat' }));
     expect(screen.queryByText(/Starting Claude in app/)).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'New session' })).toBeNull();
     mocks.live.snapshot = null;
+  });
+
+  it('+ on a project opens New session in that folder', async () => {
+    setHash('#/graph');
+    render(<App />);
+    await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
+    act(() => { window.dispatchEvent(new CustomEvent('av:new-session', { detail: { cwd: '/Users/u/other' } })); });
+    const dlg = screen.getByRole('dialog', { name: 'New session' });
+    await waitFor(() => expect((within(dlg).getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/other'));
   });
 });

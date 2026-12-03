@@ -751,7 +751,8 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 .node.root .ruses .tchip{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .node.root .rk{order:9}
 /* folder label: one line; long paths lose their beginning, not their project name */
-.sesslabel{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.sesslabel{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.sesslabel .sl-t{min-width:0;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
 .errbox{margin:16px;padding:14px;border:1px solid var(--err);background:var(--errbg);border-radius:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 
 /* selection bar for History: always at the bottom of the screen, next to where you are ticking rows */
