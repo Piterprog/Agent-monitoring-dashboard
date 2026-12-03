@@ -1,7 +1,9 @@
 import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
 import { Tips } from './screens/Tips';
-import { Chats } from './screens/Chats';
+import { Chats, type FolderApi } from './screens/Chats';
+
+const chatFolders: FolderApi = { load: api.chatFolders, add: api.addChatFolder, update: api.updateChatFolder, remove: api.removeChatFolder, move: api.moveToChatFolder };
 import { CostVisibleContext, PerTokenContext, planDisplay } from './plan';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BUCKETS, bucketOf } from './sessionStatus';
@@ -81,7 +83,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         </>}
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
-        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} />}
+        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} />}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
         {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }} />}

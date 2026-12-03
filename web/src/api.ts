@@ -1,3 +1,4 @@
+import type { ChatFolder, ChatFolderColor, ChatFolders } from '@av/shared';
 import type { AvEvent, ClaudeCodeNews, LibraryReport, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
@@ -27,6 +28,12 @@ export const api = {
   tipsMuted: () => j<{ rules: { rule: string; title: string }[] }>('/api/tips/muted').then(r => r.rules),
   tipsPicked: () => j<{ picked: { rule: string; subject: string; at: number; text: string }[] }>('/api/tips/picked').then(r => r.picked),
   limitWarningShown: (key: string) => j<{ ok: true }>(`/api/limits/warnings/${encodeURIComponent(key)}/shown`, { method: 'POST' }).then(() => undefined).catch(() => undefined),
+  // the Chats screen's folders (dashboard DB only)
+  chatFolders: () => j<ChatFolders>('/api/chat-folders'),
+  addChatFolder: (name: string, color: ChatFolderColor) => j<ChatFolder>('/api/chat-folders', { method: 'POST', body: JSON.stringify({ name, color }) }),
+  updateChatFolder: (id: string, p: Partial<Pick<ChatFolder, 'name' | 'color'>>) => j<ChatFolder>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
+  removeChatFolder: (id: string) => j<{ ok: true }>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  moveToChatFolder: (sessionId: string, folderId: string | null) => j<{ ok: true }>(`/api/chat-folders/items/${encodeURIComponent(sessionId)}`, { method: 'PUT', body: JSON.stringify({ folderId }) }),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[] } | { available: false; reason: string }>('/api/chat/status'),
   chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan' }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {

@@ -55,3 +55,42 @@
 .drawer.page .dacts{order:1}
 .drawer.page .openterm{order:2;flex-basis:100%;margin:0}
 .drawer.page .openterm .cmd{display:none}
+
+/* your folders: a color each (one palette for both themes, readable on the list's background) */
+:root{--fc-red:#D64545;--fc-orange:#E07B2E;--fc-yellow:#C9A227;--fc-green:#3E9B54;--fc-teal:#14A098;--fc-blue:#3B7BE8;--fc-purple:#8B5CF6;--fc-pink:#D9468F;--fc-gray:#8A93A3}
+[data-theme=dim]{--fc-red:#F06D6D;--fc-orange:#F59A54;--fc-yellow:#E8C547;--fc-green:#5CC777;--fc-teal:#2DD4BF;--fc-blue:#6EA4FF;--fc-purple:#A98BFA;--fc-pink:#F472B6;--fc-gray:#A3ABB8}
+[data-color=red]{--fc:var(--fc-red)}[data-color=orange]{--fc:var(--fc-orange)}[data-color=yellow]{--fc:var(--fc-yellow)}[data-color=green]{--fc:var(--fc-green)}[data-color=teal]{--fc:var(--fc-teal)}
+[data-color=blue]{--fc:var(--fc-blue)}[data-color=purple]{--fc:var(--fc-purple)}[data-color=pink]{--fc:var(--fc-pink)}[data-color=gray]{--fc:var(--fc-gray)}
+.ch-fh{display:flex;align-items:center;justify-content:space-between;padding:8px 6px 2px 8px;font-size:var(--fs-2xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.ch-hint{margin:2px 8px 8px;color:var(--mut);font-size:var(--fs-xs);line-height:1.45}
+.ch-err{margin:4px 8px;padding:6px 8px;border-radius:8px;background:var(--errbg);color:var(--err-ink);font-size:var(--fs-xs)}
+.ch-fold{border-left:3px solid var(--fc);border-radius:4px 8px 8px 4px;background:color-mix(in srgb,var(--fc) 7%,transparent);padding-bottom:4px}
+.ch-fi{flex:none;width:14px;height:11px;border-radius:2px 3px 3px 3px;background:var(--fc);position:relative;margin-top:1px}
+.ch-fi::before{content:"";position:absolute;left:0;top:-3px;width:6px;height:4px;border-radius:2px 2px 0 0;background:var(--fc)}
+.ch-proj.drop{outline:2px dashed var(--fc,var(--run));outline-offset:-2px;background:color-mix(in srgb,var(--fc,var(--run)) 14%,transparent)}
+.ch-empty{padding:4px 14px 6px;color:var(--dim);font-size:var(--fs-xs);font-style:italic}
+.ch-li{position:relative;display:flex;align-items:center}
+.ch-li .ch-row{flex:1;min-width:0}
+.ch-mv{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:0;border-radius:6px;background:var(--panel2);color:var(--mut);font:inherit;line-height:1;cursor:pointer;opacity:0}
+.ch-li:hover .ch-mv,.ch-mv:focus-visible,.ch-li.menu .ch-mv{opacity:1}
+.ch-mv:hover{color:var(--txt)}
+.ch-mv:focus-visible{outline:2px solid var(--run);outline-offset:0}
+.ch-li:hover .ch-t,.ch-li:hover .ch-flag,.ch-li.menu .ch-t{visibility:hidden}
+.ch-row[draggable=true]{cursor:pointer}
+.ch-mw{position:relative;display:inline-flex}
+.ch-dots{font-size:13px}
+.ch-menu{position:absolute;z-index:30;right:0;top:calc(100% + 4px);min-width:200px;max-width:280px;display:flex;flex-direction:column;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 10px 28px var(--shadow)}
+.ch-menu [role=menuitem]{display:flex;align-items:center;gap:8px;padding:6px 10px;border:0;border-radius:7px;background:none;color:var(--txt);font:inherit;font-size:var(--fs-sm);text-align:left;cursor:pointer}
+.ch-menu [role=menuitem]:hover,.ch-menu [role=menuitem]:focus-visible{background:var(--tile);outline:none}
+.ch-menu .danger{color:var(--err-ink)}
+.ch-sw{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px}
+.ch-swc{width:20px;height:20px;border-radius:50%;border:2px solid transparent;background:var(--fc);cursor:pointer;padding:0;box-shadow:inset 0 0 0 2px var(--panel)}
+.ch-swc[aria-checked=true]{border-color:var(--txt)}
+.ch-swc:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+.ch-ff{margin:4px 4px 8px;padding:8px;border:1px solid var(--line);border-left:3px solid var(--fc);border-radius:8px;background:var(--panel);display:flex;flex-direction:column;gap:6px}
+.ch-ff .ch-sw{padding:2px 0}
+.ch-ffb{display:flex;justify-content:flex-end;gap:6px}
+.ch-ffb .btn{padding:3px 10px;font-size:var(--fs-xs)}
+@media (prefers-reduced-motion:no-preference){.ch-mv{transition:opacity var(--m-fast,.15s) var(--m-ease,ease)}}
+.ch-menu .danger{flex-direction:column;align-items:flex-start;gap:1px}
+.ch-menu .danger small{color:var(--mut);font-size:var(--fs-2xs)}

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import type { ChatFolders } from '@av/shared';
 import type { LiveSession } from '@av/shared';
 
 vi.mock('../api', () => ({ api: {
@@ -7,7 +8,7 @@ vi.mock('../api', () => ({ api: {
   get: vi.fn().mockResolvedValue({ models: [] }),
   chat: vi.fn(), chatStop: vi.fn(), chatAnswer: vi.fn(), chatAttach: vi.fn().mockResolvedValue(null), events: vi.fn().mockResolvedValue([]),
 } }));
-import { Chats, projectsOf } from './Chats';
+import { Chats, projectsOf, type FolderApi } from './Chats';
 import { NEW_SESSION_EVENT } from '../components/NewSession';
 
 const NOW = Date.now();
@@ -21,6 +22,8 @@ const list = [
   ses('a3', 'Add Stripe webhooks', '/Users/me/web-shop', 5 * 60_000, { status: 'waiting' }),
 ];
 const base = { events: [], loadEvents: async () => [] };
+/** the chat rows of a list (each also has its own ⋯ menu button) */
+const rows = (ul: HTMLElement) => within(ul).getAllByRole('button').filter(b => b.classList.contains('ch-row'));
 
 beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } });
 
@@ -42,21 +45,21 @@ describe('Chats screen', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     const nav = screen.getByRole('navigation', { name: 'Chats' });
     const web = within(nav).getByRole('list', { name: 'web-shop' });
-    expect(within(web).getAllByRole('button').map(b => b.textContent)).toEqual([
+    expect(rows(web).map(b => b.textContent)).toEqual([
       expect.stringContaining('Fix checkout totals'), expect.stringContaining('Add Stripe webhooks'), expect.stringContaining('Refactor cart store')]);
     expect(screen.getByRole('region', { name: 'Session Fix checkout totals' })).toBeInTheDocument();
-    expect(within(web).getByRole('button', { name: /Fix checkout totals/ })).toHaveAttribute('aria-current', 'true');
+    expect(within(web).getByRole('button', { name: /^Fix checkout totals/ })).toHaveAttribute('aria-current', 'true');
   });
 
   it('a chat waiting for you says so in the list', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
-    expect(screen.getByRole('button', { name: /Add Stripe webhooks/ }).textContent).toMatch(/Approval/);
+    expect(screen.getByRole('button', { name: /^Add Stripe webhooks/ }).textContent).toMatch(/Approval/);
   });
 
   it('a click opens that chat', () => {
     const onFocus = vi.fn();
     render(<Chats {...base} sessions={list} focus={null} onFocus={onFocus} />);
-    fireEvent.click(screen.getByRole('button', { name: /Per-tenant rate limits/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Per-tenant rate limits/ }));
     expect(onFocus).toHaveBeenCalledWith({ sessionId: 'b1', agentId: 'main', pane: 'chat' });
   });
 
@@ -85,9 +88,9 @@ describe('Chats screen', () => {
     const many = Array.from({ length: 8 }, (_, i) => ses(`m${i}`, `Chat ${i}`, '/Users/me/big', i * 60_000));
     render(<Chats {...base} sessions={many} focus={null} onFocus={() => {}} />);
     const big = screen.getByRole('list', { name: 'big' });
-    expect(within(big).getAllByRole('button')).toHaveLength(5);
+    expect(rows(big)).toHaveLength(5);
     fireEvent.click(screen.getByRole('button', { name: 'Show 3 more' }));
-    expect(within(big).getAllByRole('button')).toHaveLength(8);
+    expect(rows(big)).toHaveLength(8);
   });
 
   it('the Details column can be hidden, and stays hidden next time', () => {
@@ -110,5 +113,85 @@ describe('Chats screen', () => {
     window.removeEventListener(NEW_SESSION_EVENT, h);
     expect(screen.getByText(/No chats yet/)).toBeInTheDocument();
     expect(h).toHaveBeenCalled();
+  });
+});
+
+/** an in-memory folder store, as the server keeps it */
+function fakeFolders(init: ChatFolders = { folders: [], items: {} }) {
+  let st: ChatFolders = structuredClone(init), n = 0;
+  const api: FolderApi = {
+    load: vi.fn(async () => structuredClone(st)),
+    add: vi.fn(async (name, color) => { const f = { id: `f${++n}`, name, color }; st.folders.push(f); return f; }),
+    update: vi.fn(async (id, p) => { st.folders = st.folders.map(f => (f.id === id ? { ...f, ...p } : f)); }),
+    remove: vi.fn(async id => { st.folders = st.folders.filter(f => f.id !== id); st.items = Object.fromEntries(Object.entries(st.items).filter(([, v]) => v !== id)); }),
+    move: vi.fn(async (sid, fid) => { if (fid) st.items[sid] = fid; else delete st.items[sid]; }),
+  };
+  return api;
+}
+const sorted = { folders: [{ id: 'r', name: 'Release', color: 'green' as const }], items: { a1: 'r' } };
+
+describe('Chats screen: your folders', () => {
+  it('your folders come first, in their color; a chat in a folder leaves its project', async () => {
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} folders={fakeFolders(sorted)} />);
+    const rel = await screen.findByRole('list', { name: 'Release' });
+    expect(rel.closest('section')).toHaveAttribute('data-color', 'green');
+    expect(within(rel).getByRole('button', { name: /^Refactor cart store/ })).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'web-shop' })).queryByRole('button', { name: /^Refactor cart store/ })).toBeNull();
+    const names = [...document.querySelectorAll('.ch-proj ul')].map(u => u.getAttribute('aria-label'));
+    expect(names[0]).toBe('Release');
+  });
+
+  it('New folder: a name and a color', async () => {
+    const f = fakeFolders();
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} folders={f} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New folder' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Folder name' }), { target: { value: 'Bugs' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Red' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await waitFor(() => expect(f.add).toHaveBeenCalledWith('Bugs', 'red'));
+    expect(await screen.findByRole('list', { name: 'Bugs' })).toBeInTheDocument();
+  });
+
+  it('a chat moves into a folder from its menu, and back out', async () => {
+    const f = fakeFolders(sorted);
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} folders={f} />);
+    await screen.findByRole('list', { name: 'Release' });
+    fireEvent.click(screen.getByRole('button', { name: 'Move Per-tenant rate limits to a folder' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Release' }));
+    await waitFor(() => expect(f.move).toHaveBeenCalledWith('b1', 'r'));
+    fireEvent.click(screen.getByRole('button', { name: 'Move Refactor cart store to a folder' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Back to web-shop' }));
+    await waitFor(() => expect(f.move).toHaveBeenCalledWith('a1', null));
+  });
+
+  it('dragging a chat onto a folder puts it there', async () => {
+    const f = fakeFolders(sorted);
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} folders={f} />);
+    const rel = await screen.findByRole('list', { name: 'Release' });
+    const data = new Map<string, string>();
+    const dataTransfer = { setData: (k: string, v: string) => data.set(k, v), getData: (k: string) => data.get(k) ?? '', effectAllowed: '', dropEffect: '', types: ['text/x-av-session'] };
+    fireEvent.dragStart(screen.getByRole('button', { name: /^Per-tenant rate limits/ }), { dataTransfer });
+    fireEvent.dragOver(rel.closest('section')!, { dataTransfer });
+    fireEvent.drop(rel.closest('section')!, { dataTransfer });
+    await waitFor(() => expect(f.move).toHaveBeenCalledWith('b1', 'r'));
+  });
+
+  it('a folder can be renamed, recolored and removed (its chats go back to their projects)', async () => {
+    const f = fakeFolders(sorted);
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} folders={f} />);
+    await screen.findByRole('list', { name: 'Release' });
+    fireEvent.click(screen.getByRole('button', { name: 'Folder Release: actions' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Purple' }));
+    await waitFor(() => expect(f.update).toHaveBeenCalledWith('r', { color: 'purple' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Folder Release: actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }));
+    const box = screen.getByRole('textbox', { name: 'Folder name' });
+    fireEvent.change(box, { target: { value: 'Shipped' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(f.update).toHaveBeenCalledWith('r', { name: 'Shipped' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Folder Shipped: actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Delete folder/ }));
+    await waitFor(() => expect(f.remove).toHaveBeenCalledWith('r'));
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'web-shop' })).getByRole('button', { name: /^Refactor cart store/ })).toBeInTheDocument());
   });
 });

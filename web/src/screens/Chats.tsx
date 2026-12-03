@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { AvEvent, LiveSession } from '@av/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CHAT_FOLDER_COLORS, type AvEvent, type ChatFolder, type ChatFolderColor, type ChatFolders, type LiveSession } from '@av/shared';
 import { AgentDrawer } from '../components/AgentDrawer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { NEW_SESSION_EVENT } from '../components/NewSession';
+import { useEscape } from '../escStack';
 import { sessionState } from '../sessionStatus';
 import { agoShort } from '../format';
 import { useTick } from '../useTick';
@@ -14,15 +15,28 @@ const FIRST = 5;
 const SIDE_KEY = 'av.chats.side';
 /** the Details column needs room next to the chat */
 const WIDE = '(min-width: 1180px)';
+/** what a dragged chat carries */
+const DRAG = 'text/x-av-session';
+const COLOR_NAME: Record<ChatFolderColor, string> = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal', blue: 'Blue', purple: 'Purple', pink: 'Pink', gray: 'Gray' };
 
 export interface Project { cwd: string; name: string; last: number; sessions: LiveSession[] }
 
+/** the Chats screen's folders, on the server (the dashboard DB) */
+export interface FolderApi {
+  load: () => Promise<ChatFolders>;
+  add: (name: string, color: ChatFolderColor) => Promise<ChatFolder>;
+  update: (id: string, p: Partial<Pick<ChatFolder, 'name' | 'color'>>) => Promise<unknown>;
+  remove: (id: string) => Promise<unknown>;
+  move: (sessionId: string, folderId: string | null) => Promise<unknown>;
+}
+
 const folderName = (cwd: string) => cwd.replace(/\/+$/, '').split('/').pop() || cwd || 'No folder';
+const newest = (a: LiveSession, b: LiveSession) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0);
+const matcher = (q: string) => { const n = q.trim().toLowerCase(); return (s: LiveSession) => !n || [s.name, s.cwd, s.branch].some(v => (v ?? '').toLowerCase().includes(n)); };
 
 /** The sessions as projects (by folder): newest activity first, and the newest chat first inside each. */
 export function projectsOf(sessions: LiveSession[], q: string): Project[] {
-  const needle = q.trim().toLowerCase();
-  const hit = (s: LiveSession) => !needle || [s.name, s.cwd, s.branch].some(v => (v ?? '').toLowerCase().includes(needle));
+  const hit = matcher(q);
   const by = new Map<string, Project>();
   for (const s of sessions) {
     if (!hit(s)) continue;
@@ -31,14 +45,14 @@ export function projectsOf(sessions: LiveSession[], q: string): Project[] {
     by.set(s.cwd, p);
   }
   const out = [...by.values()];
-  for (const p of out) p.sessions.sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0));
+  for (const p of out) p.sessions.sort(newest);
   return out.sort((a, b) => b.last - a.last);
 }
 
 const newIn = (cwd?: string) => window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: cwd ? { cwd } : {} }));
 
 function useWide() {
-  const mq = typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(WIDE) : null;
+  const mq = useMemo(() => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(WIDE) : null), []);
   const [wide, setWide] = useState(() => mq?.matches ?? true);
   useEffect(() => {
     if (!mq) return;
@@ -49,6 +63,50 @@ function useWide() {
   return wide;
 }
 
+/** a small menu under its button: Esc or a click elsewhere closes it */
+function Menu({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  useEscape(onClose);
+  useEffect(() => {
+    box.current?.querySelector<HTMLElement>('[role^=menuitem]')?.focus();
+    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
+    document.addEventListener('pointerdown', out);
+    return () => document.removeEventListener('pointerdown', out);
+  }, [onClose]);
+  const keys = (e: React.KeyboardEvent) => {
+    const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+    if (!d) return;
+    e.preventDefault();
+    const items = [...(box.current?.querySelectorAll<HTMLElement>('[role^=menuitem]') ?? [])];
+    const i = items.indexOf(document.activeElement as HTMLElement);
+    items[(i + d + items.length) % items.length]?.focus();
+  };
+  return <div ref={box} className="ch-menu" role="menu" aria-label={label} onKeyDown={keys}>{children}</div>;
+}
+
+function Swatches({ value, onPick, item }: { value?: ChatFolderColor; onPick: (c: ChatFolderColor) => void; item?: boolean }) {
+  return <div className="ch-sw" role={item ? 'group' : 'radiogroup'} aria-label="Folder color">
+    {CHAT_FOLDER_COLORS.map(c => <button key={c} type="button" role={item ? 'menuitemradio' : 'radio'} aria-checked={value === c} aria-label={COLOR_NAME[c]} title={COLOR_NAME[c]} data-color={c} className="ch-swc" onClick={() => onPick(c)} />)}
+  </div>;
+}
+
+/** name + color, for a new folder or a rename */
+function FolderForm({ initial, onDone, onCancel }: { initial?: { name: string; color: ChatFolderColor }; onDone: (name: string, color: ChatFolderColor) => void; onCancel: () => void }) {
+  const [name, setName] = useState(initial?.name ?? '');
+  const [color, setColor] = useState<ChatFolderColor>(initial?.color ?? 'blue');
+  const ok = name.trim().length > 0 && name.trim().length <= 40;
+  useEscape(onCancel);
+  const done = () => { if (ok) onDone(name.trim(), color); };
+  return <div className="ch-ff" data-color={color}>
+    <input className="ch-q" aria-label="Folder name" placeholder="Folder name" maxLength={40} autoFocus value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); done(); } }} />
+    {!initial && <Swatches value={color} onPick={setColor} />}
+    <div className="ch-ffb">
+      <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      <button type="button" className="btn pri" disabled={!ok} onClick={done}>{initial ? 'Save' : 'Create'}</button>
+    </div>
+  </div>;
+}
+
 interface Props {
   sessions: LiveSession[]; events: AvEvent[];
   loadEvents: (q: { sessionId: string; agentId: string; limit: number }) => Promise<AvEvent[]>;
@@ -56,20 +114,46 @@ interface Props {
   focus: Focus | null; onFocus: (f: Focus) => void;
   /** open a chat in its own window */
   onChat?: (sessionId: string) => void;
+  /** your folders (absent: the list shows projects only) */
+  folders?: FolderApi;
 }
 
-/** `#/chats`: the projects and their chats on the left, the open one on the rest of the screen (the side panel as a page). */
-export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat }: Props) {
+type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string };
+
+/** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
+export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, folders }: Props) {
   const now = useTick(15_000);
   const [q, setQ] = useState('');
   const [more, setMore] = useState<Set<string>>(new Set());
   const [sidePref, setSidePref] = useState(() => { try { return localStorage.getItem(SIDE_KEY) !== 'off'; } catch { return true; } });
   const wide = useWide();
-  const projects = useMemo(() => projectsOf(sessions, q), [sessions, q]);
-  const newest = useMemo(() => projectsOf(sessions, '')[0]?.sessions[0], [sessions]);
-  const open = (focus && sessions.find(s => s.id === focus.sessionId)) || newest;
+  const [fold, setFold] = useState<ChatFolders>({ folders: [], items: {} });
+  const [err, setErr] = useState<string | null>(null);
+  const [making, setMaking] = useState<{ thenMove?: string } | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ kind: 'row' | 'folder'; id: string } | null>(null);
+  const [dropOn, setDropOn] = useState<string | null>(null);
+
+  const reload = useCallback(() => { if (folders) void folders.load().then(setFold).catch(() => {}); }, [folders]);
+  useEffect(() => { reload(); }, [reload]);
+  // folders live on the server and are shared by every open tab: pick up changes made elsewhere when this tab comes back
+  useEffect(() => { window.addEventListener('focus', reload); return () => window.removeEventListener('focus', reload); }, [reload]);
+  const act = (p: Promise<unknown>) => { setErr(null); void p.then(reload, (e: Error) => { setErr(`Could not save: ${e.message.replace(/^\d+ /, '')}`); reload(); }); };
+  const move = (sid: string, fid: string | null) => { setMenu(null); setFold(f => { const items = { ...f.items }; if (fid) items[sid] = fid; else delete items[sid]; return { ...f, items }; }); if (folders) act(folders.move(sid, fid)); };
+
+  const groups = useMemo(() => {
+    const hit = matcher(q), byId = new Map(fold.folders.map(f => [f.id, f]));
+    const inFolder = (s: LiveSession) => { const id = fold.items[s.id]; return id && byId.has(id) ? id : null; };
+    const out: Group[] = fold.folders.map(f => ({ key: `f:${f.id}`, name: f.name, title: `${f.name} — your folder`, folder: f, sessions: sessions.filter(s => inFolder(s) === f.id && hit(s)).sort(newest) }))
+      .filter(g => !q.trim() || g.sessions.length > 0);
+    for (const p of projectsOf(sessions.filter(s => !inFolder(s)), q)) out.push({ key: `p:${p.cwd}`, name: p.name, title: p.cwd, cwd: p.cwd, sessions: p.sessions });
+    return out;
+  }, [sessions, q, fold]);
+  const newestS = useMemo(() => [...sessions].sort(newest)[0], [sessions]);
+  const open = (focus && sessions.find(s => s.id === focus.sessionId)) || newestS;
   const agent = open && (open.agents.find(a => a.id === (focus?.sessionId === open.id ? focus.agentId : 'main')) ?? open.agents.find(a => a.id === 'main'));
   const toggleSide = () => setSidePref(v => { try { localStorage.setItem(SIDE_KEY, v ? 'off' : 'on'); } catch { /* private mode */ } return !v; });
+  const closeMenu = useCallback(() => setMenu(null), []);
 
   if (!sessions.length) return (
     <div className="chats empty">
@@ -81,6 +165,19 @@ export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat }: 
     </div>
   );
 
+  // drop a chat on a folder (in it) or on a project (back out of its folder)
+  const dropProps = (g: Group) => folders ? {
+    onDragOver: (e: React.DragEvent) => { if (![...(e.dataTransfer?.types ?? [])].includes(DRAG)) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'; setDropOn(g.key); },
+    onDragLeave: (e: React.DragEvent) => { if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node)) setDropOn(k => (k === g.key ? null : k)); },
+    onDrop: (e: React.DragEvent) => {
+      e.preventDefault(); setDropOn(null);
+      const sid = e.dataTransfer?.getData(DRAG); if (!sid) return;
+      const s = sessions.find(x => x.id === sid); if (!s) return;
+      if (g.folder) { if (fold.items[sid] !== g.folder.id) move(sid, g.folder.id); }
+      else if (g.cwd === s.cwd && fold.items[sid]) move(sid, null);
+    },
+  } : {};
+
   return (
     <div className="chats">
       <nav className="ch-list" aria-label="Chats">
@@ -89,28 +186,61 @@ export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat }: 
           <button type="button" className="btn ch-new" onClick={() => newIn()} title="New session (N)">+ New</button>
         </div>
         <div className="ch-projects">
-          {projects.length === 0 && <p className="ch-none">No chat matches “{q}”.</p>}
-          {projects.map(p => {
-            const all = more.has(p.cwd), shown = all ? p.sessions : p.sessions.slice(0, FIRST);
-            return <section key={p.cwd} className="ch-proj">
-              <div className="ch-ph">
-                <span className="ch-pn" title={p.cwd}>{p.name}</span>
-                <span className="ch-pc">{p.sessions.length}</span>
-                <button type="button" className="ch-plus" aria-label={`New session in ${p.name}`} title={`New session in ${p.cwd}`} onClick={() => newIn(p.cwd)}>+</button>
-              </div>
-              <ul aria-label={p.name}>
+          {folders && <div className="ch-fh">
+            <span>Folders</span>
+            <button type="button" className="ch-plus" aria-label="New folder" title="New folder: sort chats your way" onClick={() => setMaking({})}>+</button>
+          </div>}
+          {making && folders && <FolderForm onCancel={() => setMaking(null)} onDone={(name, color) => {
+            const then = making.thenMove; setMaking(null); setErr(null);
+            void folders.add(name, color).then(f => (then ? folders.move(then, f.id) : undefined)).then(reload, (e: Error) => setErr(`Could not save: ${e.message.replace(/^\d+ /, '')}`));
+          }} />}
+          {folders && !making && fold.folders.length === 0 && !q && <p className="ch-hint">Make folders to sort chats your way: drag a chat onto one, or use its ⋯ menu.</p>}
+          {err && <p className="ch-err" role="alert">{err}</p>}
+          {groups.length === 0 && <p className="ch-none">No chat matches “{q}”.</p>}
+          {groups.map(g => {
+            const all = more.has(g.key), shown = all ? g.sessions : g.sessions.slice(0, FIRST);
+            const f = g.folder;
+            return <section key={g.key} className={`ch-proj${f ? ' ch-fold' : ''}${dropOn === g.key ? ' drop' : ''}`} data-color={f?.color} {...dropProps(g)}>
+              {f && renaming === f.id
+                ? <FolderForm initial={{ name: f.name, color: f.color }} onCancel={() => setRenaming(null)} onDone={name => { setRenaming(null); if (name !== f.name) act(folders!.update(f.id, { name })); }} />
+                : <div className="ch-ph">
+                  {f && <span className="ch-fi" aria-hidden="true" />}
+                  <span className="ch-pn" title={g.title}>{g.name}</span>
+                  <span className="ch-pc">{g.sessions.length}</span>
+                  {f
+                    ? <span className="ch-mw"><button type="button" className="ch-plus ch-dots" aria-label={`Folder ${f.name}: actions`} aria-haspopup="menu" aria-expanded={menu?.kind === 'folder' && menu.id === f.id} onClick={() => setMenu(m => (m?.kind === 'folder' && m.id === f.id ? null : { kind: 'folder', id: f.id }))}>⋯</button>
+                      {menu?.kind === 'folder' && menu.id === f.id && <Menu label={`Folder ${f.name}`} onClose={closeMenu}>
+                        <button type="button" role="menuitem" onClick={() => { setMenu(null); setRenaming(f.id); }}>Rename</button>
+                        <Swatches item value={f.color} onPick={c => { setMenu(null); setFold(x => ({ ...x, folders: x.folders.map(y => (y.id === f.id ? { ...y, color: c } : y)) })); act(folders!.update(f.id, { color: c })); }} />
+                        <button type="button" role="menuitem" className="danger" title="The chats in it go back to their projects" onClick={() => { setMenu(null); act(folders!.remove(f.id)); }}>Delete folder<small>its chats go back to their projects</small></button>
+                      </Menu>}</span>
+                    : <button type="button" className="ch-plus" aria-label={`New session in ${g.name}`} title={`New session in ${g.cwd}`} onClick={() => newIn(g.cwd)}>+</button>}
+                </div>}
+              <ul aria-label={g.name}>
+                {f && g.sessions.length === 0 && <li className="ch-empty">Drag chats here</li>}
                 {shown.map(s => {
-                  const st = sessionState(s, now), cur = s.id === open?.id;
+                  const st = sessionState(s, now), cur = s.id === open?.id, inF = fold.items[s.id] && fold.folders.some(x => x.id === fold.items[s.id]) ? fold.items[s.id] : null;
                   const flag = st.key === 'approval' ? (s.job?.state === 'blocked' ? 'Needs you' : 'Approval') : null;
-                  return <li key={s.id}><button type="button" className={`ch-row ${st.key}`} aria-current={cur ? 'true' : undefined} onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}`}>
-                    <span className={`sd ${st.dot}`} aria-hidden="true" />
-                    <span className="ch-n">{s.name}</span>
-                    {flag ? <span className="ch-flag">{flag}</span> : <span className="ch-t">{st.key === 'working' ? 'now' : agoShort(Math.max(0, now - (s.lastEventAt ?? now)))}</span>}
-                  </button></li>;
+                  const mOpen = menu?.kind === 'row' && menu.id === s.id;
+                  return <li key={s.id} className={`ch-li${mOpen ? ' menu' : ''}`}>
+                    <button type="button" className={`ch-row ${st.key}`} aria-current={cur ? 'true' : undefined} draggable={!!folders}
+                      onDragStart={e => { e.dataTransfer?.setData(DRAG, s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
+                      onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f ? ` · ${folderName(s.cwd)}` : ''}`}>
+                      <span className={`sd ${st.dot}`} aria-hidden="true" />
+                      <span className="ch-n">{s.name}</span>
+                      {flag ? <span className="ch-flag">{flag}</span> : <span className="ch-t">{st.key === 'working' ? 'now' : agoShort(Math.max(0, now - (s.lastEventAt ?? now)))}</span>}
+                    </button>
+                    {folders && <button type="button" className="ch-mv" aria-label={`Move ${s.name} to a folder`} title="Move to a folder" aria-haspopup="menu" aria-expanded={mOpen} onClick={() => setMenu(m => (m?.kind === 'row' && m.id === s.id ? null : { kind: 'row', id: s.id }))}>⋯</button>}
+                    {mOpen && <Menu label={`Move ${s.name}`} onClose={closeMenu}>
+                      {fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
+                      <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}>New folder…</button>
+                      {inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}
+                    </Menu>}
+                  </li>;
                 })}
               </ul>
-              {p.sessions.length > FIRST && <button type="button" className="ch-more" onClick={() => setMore(m => { const n = new Set(m); if (all) n.delete(p.cwd); else n.add(p.cwd); return n; })}>
-                {all ? 'Show fewer' : `Show ${p.sessions.length - FIRST} more`}</button>}
+              {g.sessions.length > FIRST && <button type="button" className="ch-more" onClick={() => setMore(m => { const n = new Set(m); if (all) n.delete(g.key); else n.add(g.key); return n; })}>
+                {all ? 'Show fewer' : `Show ${g.sessions.length - FIRST} more`}</button>}
             </section>;
           })}
         </div>
