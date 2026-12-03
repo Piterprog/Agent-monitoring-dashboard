@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Icon } from './icons';
 import type { LiveSession } from '@av/shared';
 import { answerAsk, chatReduce, initialChat, type ChatState } from '../chatStream';
 import { modelLabel, usd } from '../format';
@@ -25,13 +27,20 @@ interface Props {
   onAsks?: (pending: number) => void;
   /** shown before the first message (a chat window's empty state) */
   empty?: React.ReactNode;
+  /** in the side panel's Chat tab: the transcript above is the history, the box (with its hint) goes into composeInto */
+  docked?: boolean;
+  composeInto?: HTMLElement | null;
+  /** docked: is this message already in the transcript? then its finished turn is not shown twice */
+  seen?: (message: string, at: number) => boolean;
+  /** docked: move the chat to a window of its own */
+  onPopOut?: () => void;
 }
 
 /** Write to an existing session from its panel; the turn is added to that same session. */
 /** Paths inside the session folder read as ./relative, so the file name stays visible in a narrow row. */
 export const relTo = (text: string, cwd: string) => (cwd ? text.split(cwd.replace(/\/+$/, '') + '/').join('./') : text);
 
-export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty }: Props) {
+export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, onPopOut }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
   const [model, setModel] = useState(opts[0]?.id ?? '');
@@ -45,6 +54,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   useEffect(() => { end.current?.scrollIntoView?.({ block: 'nearest' }); }, [turns]);
 
   const running = turns.some(t => t.running);
+  // docked: a finished turn the transcript already shows (the history above) is not shown twice
+  const shownTurns = docked && seen ? turns.filter(t => t.running || !(t.me && seen(t.me, t.at))) : turns;
   const asks = turns.reduce((n, t) => n + t.reply.parts.filter(p => p.kind === 'ask' && p.state === 'pending').length, 0);
   const asksFn = useRef(onAsks); asksFn.current = onAsks;
   useEffect(() => { asksFn.current?.(asks); }, [asks]);
@@ -123,16 +134,50 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     : session.pid ? `${session.kind === 'bg' ? 'Running in the background right now' : 'Open in a terminal right now'} — your message goes to a chat branch shown inside this card, with the full history (the ${session.kind === 'bg' ? 'background session' : 'terminal'} does not see it).`
     : null;
 
+  // docked in the panel: the same hint in one short line (the whole explanation is its tooltip)
+  const where = session.kind === 'bg' ? 'background session' : 'terminal';
+  const shortHint = !hint ? null
+    : branch ? `⑂ Continues in a chat branch (${branch.slice(0, 8)}); the ${where} is left as it is`
+    : session.resumeId && !busy && hint.startsWith('Your message continues') ? `Continues the chat branch (${session.resumeId.slice(0, 8)})`
+    : session.pid && !busy && session.hasConversation !== false ? `${session.kind === 'bg' ? 'In the background' : 'Open in a terminal'} — this goes to a chat branch; the ${where} won’t see it`
+    : hint;
+  const off = status && !status.available ? (
+    <div className="chat-off"><b>Chat helper is not running.</b> Start it once on this computer (localhost only, uses your own <code>claude</code>):
+      <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>) : null;
+  const bottom = <>
+      {hint && !(locked && busy) && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
+      {locked && !running ? (
+        // nothing to type into or click while it can't take a message: one calm line, no field, no selectors
+        <div className="chat-compose locked" role="status">
+          <span className="chat-wait">{busy
+            ? (session.status === 'waiting' ? 'Waiting for an approval in its terminal — you can reply when it is answered.' : 'Claude is working — you can reply when it finishes.')
+            : 'Chat is not available for this session right now.'}</span>
+          {onPopOut && <button type="button" className="cw-b chat-pop" aria-label="Open in a window" title="Open in a window" onClick={onPopOut}><Icon name="popout" /></button>}
+        </div>
+      ) : (
+      <div className="chat-compose">
+        <textarea aria-label="Message to this session" placeholder={locked ? '' : 'Write to this session…'} value={text} disabled={locked} rows={3}
+          onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); } }} />
+        <div className="chat-bar">
+          <span className="chat-sel"><select aria-label="Model" value={model} onChange={e => setModel(e.target.value)} disabled={running}>{opts.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></span>
+          <span className="chat-sel"><select aria-label="Permissions" value={mode} onChange={e => setMode(e.target.value as ChatMode)} disabled={running} title="Same rules as the terminal. Ask me: approve each action here. Allow edits: file edits run without asking. Auto mode: Claude decides what is safe. Plan: no changes.">
+            <option value="auto">Auto mode</option><option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="plan">Plan only</option></select></span>
+          <span style={{ flex: 1 }} />
+          {onPopOut && <button type="button" className="cw-b chat-pop" aria-label="Open in a window" title="Open in a window" onClick={onPopOut}><Icon name="popout" /></button>}
+          {running ? <button className="btn danger" onClick={onStop}>■ Stop</button>
+            : <button className="btn pri chat-send" disabled={locked || !text.trim()} onClick={() => void submit()} title="Send (Ctrl+Enter)">Send <kbd>Ctrl ↩</kbd></button>}
+        </div>
+      </div>)}
+  </>;
+
   return (
     <div className="chat">
-      <div className="chat-h"><b>Chat with this session</b><small>{session.pid || branch || session.resumeId ? 'continues this conversation in a dashboard chat branch' : 'your message is added to this same conversation'}</small></div>
-      {status && !status.available && (
-        <div className="chat-off"><b>Chat helper is not running.</b> Start it once on this computer (localhost only, uses your own <code>claude</code>):
-          <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>)}
-      {turns.length === 0 && empty && status?.available ? <div className="chat-empty">{empty}</div> : null}
-      {turns.length > 0 && (
+      {!docked && <div className="chat-h"><b>Chat with this session</b><small>{session.pid || branch || session.resumeId ? 'continues this conversation in a dashboard chat branch' : 'your message is added to this same conversation'}</small></div>}
+      {!docked && off}
+      {!docked && turns.length === 0 && empty && status?.available ? <div className="chat-empty">{empty}</div> : null}
+      {shownTurns.length > 0 && (
         <div className="chat-log">
-          {turns.map((t, i) => (
+          {shownTurns.map((t, i) => (
             <div key={i} className="turn">
               {t.me && <div className="me">{t.me}<time>{hhmm(t.at)}</time></div>}
               <div className="bot">
@@ -165,27 +210,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
             </div>))}
           <div ref={end} />
         </div>)}
-      {hint && !(locked && busy) && <small className="chat-hint">{hint}</small>}
-      {locked && !running ? (
-        // nothing to type into or click while it can't take a message: one calm line, no field, no selectors
-        <div className="chat-compose locked" role="status">
-          <span className="chat-wait">{busy
-            ? (session.status === 'waiting' ? 'Waiting for an approval in its terminal — you can reply when it is answered.' : 'Claude is working — you can reply when it finishes.')
-            : 'Chat is not available for this session right now.'}</span>
-        </div>
-      ) : (
-      <div className="chat-compose">
-        <textarea aria-label="Message to this session" placeholder={locked ? '' : 'Write to this session…'} value={text} disabled={locked} rows={3}
-          onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); } }} />
-        <div className="chat-bar">
-          <span className="chat-sel"><select aria-label="Model" value={model} onChange={e => setModel(e.target.value)} disabled={running}>{opts.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></span>
-          <span className="chat-sel"><select aria-label="Permissions" value={mode} onChange={e => setMode(e.target.value as ChatMode)} disabled={running} title="Same rules as the terminal. Ask me: approve each action here. Allow edits: file edits run without asking. Auto mode: Claude decides what is safe. Plan: no changes.">
-            <option value="auto">Auto mode</option><option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="plan">Plan only</option></select></span>
-          <span style={{ flex: 1 }} />
-          {running ? <button className="btn danger" onClick={onStop}>■ Stop</button>
-            : <button className="btn pri chat-send" disabled={locked || !text.trim()} onClick={() => void submit()} title="Send (Ctrl+Enter)">Send <kbd>Ctrl ↩</kbd></button>}
-        </div>
-      </div>)}
+      {!docked && bottom}
+      {docked && composeInto ? createPortal(<div className="chat docked">{off}{bottom}</div>, composeInto) : null}
     </div>
   );
 }

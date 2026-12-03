@@ -57,13 +57,14 @@ type Filter = 'chat' | 'all' | 'errors' | 'files' | 'narration';
 const ChatMark = ({ r }: { r: JRow }) => r.chat ? <span className="jchat" title="Done in a dashboard chat branch of this conversation (a copy Claude Code made) — a terminal resuming the original does not see it">⑂ chat</span> : null;
 
 /** homeSessionId: rows from any other session id (a dashboard chat branch folded into this conversation) get a "⑂ chat" mark */
-export function AgentJournal({ events, done, onExport, highlightId, homeSessionId }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string }) {
+/** view: the side panel shows the conversation ('chat') and the work ('activity') on tabs of their own; without it, both with a filter */
+export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity' }) {
   const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
   // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
-  const hasChat = rows.some(r => r.type === 'prompt');
+  const hasChat = view !== 'activity' && rows.some(r => r.type === 'prompt');
   // until you pick a tab it follows the events, which may load after the panel opens (Sessions, History)
   const [picked, setF] = useState<Filter | null>(null);
-  const f: Filter = picked ?? (hasChat ? 'chat' : 'all');
+  const f: Filter = view === 'chat' ? 'chat' : picked ?? (hasChat ? 'chat' : 'all');
   const [limit, setLimit] = useState(150);
   const chat = rows.filter(r => r.type === 'prompt' || r.type === 'narration');
   const allShown = f === 'chat' ? [] : rows.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
@@ -86,6 +87,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const files = new Map<string, { reads: number; writes: number; add: number; rem: number }>();
   for (const r of rows) if (r.type === 'tool' && r.target && ['Read', 'Edit', 'Write', 'NotebookEdit'].includes(r.tool)) { const x = files.get(r.target) ?? { reads: 0, writes: 0, add: 0, rem: 0 }; if (r.tool === 'Read') x.reads++; else x.writes++; x.add += r.added ?? 0; x.rem += r.removed ?? 0; files.set(r.target, x); }
   const errors = rows.filter(r => (r.type === 'tool' && r.ok === false) || r.type === 'denied').length;
+  if (view === 'chat') return <div className="journal"><ChatLog rows={chat} /></div>;
   return (
     <div className="journal">
       {result && result.type === 'narration' && <div className="jresult" data-testid="journal-result"><i>Result</i><Answer text={result.text} /></div>}

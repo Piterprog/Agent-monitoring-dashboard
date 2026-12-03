@@ -53,3 +53,43 @@ describe('AgentDrawer + dashboard chat', () => {
 });
 import { CostVisibleContext } from '../plan';
 
+
+describe('AgentDrawer: write from the Chat tab', () => {
+  const m = { sessionId: 'S', agentId: 'main' };
+  const talk = [
+    { ...m, id: 'p1', ts: 1000, kind: 'prompt' as const, target: 'Fix the flaky test' },
+    { ...m, id: 'n1', ts: 2000, kind: 'narration' as const, snippet: 'Found it.' },
+  ];
+  const idle = { ...session, status: 'idle' as const };
+  const open = (onChat = vi.fn()) => render(<AgentDrawer session={idle} agent={main} liveEvents={talk} loadEvents={async () => []} onClose={() => {}} onChat={onChat} />);
+
+  it('the Chat tab has the message box under the conversation, outside its scroll', async () => {
+    const { container } = open();
+    const box = await screen.findByLabelText('Message to this session');
+    expect(box.closest('#dpane-chat')).not.toBeNull();
+    expect(box.closest('.dscroll')).toBeNull();
+    expect(box.closest('.dcompose')).not.toBeNull();
+    expect(container.querySelector('#dpane-chat .dscroll')!.textContent).toContain('Fix the flaky test');
+  });
+
+  it('the header Chat button goes to the Chat tab and puts the cursor in the box (no window)', async () => {
+    const onChat = vi.fn();
+    open(onChat);
+    fireEvent.click(screen.getByRole('tab', { name: /Details/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Chat/ }));
+    expect(screen.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Message to this session')));
+    expect(onChat).not.toHaveBeenCalled();
+  });
+
+  it('while this chat is open in its own window, the tab says so instead of a second box', async () => {
+    const { openChatWindow, closeChatWindow } = await import('../chatDock');
+    openChatWindow('S');
+    try {
+      open();
+      expect(screen.queryByLabelText('Message to this session')).toBeNull();
+      expect(screen.getByText(/open in its own window/i)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Show it/ })).toBeInTheDocument();
+    } finally { closeChatWindow('S'); }
+  });
+});
