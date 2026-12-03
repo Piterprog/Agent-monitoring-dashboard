@@ -17,6 +17,8 @@ describe('polish helpers', () => {
     k.stop(); vi.useRealTimers();
   });
   it('shortcut map', () => {
+    expect(shortcutFor('n')).toEqual({ action: 'new' });
+    expect(shortcutFor('N')).toEqual({ action: 'new' });
     expect(shortcutFor('1')).toEqual({ tab: 'graph' });
     expect(shortcutFor('2')).toEqual({ tab: 'usage' });
     expect(shortcutFor('3')).toEqual({ tab: 'analysis' });

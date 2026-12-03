@@ -15,7 +15,7 @@ export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['sc
 
 interface Props {
   tab: Tab; onTab: (t: Tab) => void; snap: LiveSnapshot | null; settings: Settings; onTheme: (t: 'light' | 'dim') => void;
-  plan?: { tier: string; seat?: string; since?: string } | null; /** billed per token: $ is real spend */ perToken?: boolean; /** open Settings at Plan & limits */ onLimits?: () => void; onNeedsYou: () => void; /** open the keyboard shortcut list */ onHelp?: () => void; connected: boolean; /** false until the first live connection: then it is "Connecting…", not "Reconnecting…" */ everConnected?: boolean; onSettings: () => void;
+  plan?: { tier: string; seat?: string; since?: string } | null; /** billed per token: $ is real spend */ perToken?: boolean; /** open Settings at Plan & limits */ onLimits?: () => void; onNeedsYou: () => void; /** open the keyboard shortcut list */ onHelp?: () => void; connected: boolean; /** false until the first live connection: then it is "Connecting…", not "Reconnecting…" */ everConnected?: boolean; onSettings: () => void; /** start a new session (+ New); hidden when absent */ onNew?: () => void;
   attention: AttItem[]; attnOpen: boolean;
   /** attention items already seen in the bell's panel */
   attnSeen?: Set<string>;
@@ -28,7 +28,7 @@ interface Props {
   greeting?: string; userName?: string;
 }
 
-export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents }: Props) {
+export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents, onNew }: Props) {
   const k = snap?.kpis;
   return (
     <header>
@@ -79,6 +79,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
             return <div className="kpi kpi-lim"><button className={`limchip ${top >= 95 ? 'hot' : top >= 80 ? 'warn' : ''} ${l.stale ? 'stale' : ''}`} onClick={() => onTab('usage')} aria-label={`Plan limits: ${txt}`} title={`${full}\n— the same numbers as /usage${l.stale ? ' (not updated for a while)' : ''}`}>{rows.map((r, i) => <Fragment key={i}>{i > 0 && <span className="lsep"> · </span>}{r}</Fragment>)}</button></div>;
           })()}
       </div>
+      {onNew && <button className="newbtn" onClick={onNew} aria-label="New session" title="Start Claude Code in a folder of yours (N)"><span aria-hidden="true">+</span> New</button>}
       {update && <button className="updbtn" onClick={update.onOpen} title="A newer Agent Monitor release is out — see what changed"><span aria-hidden="true">⬆ </span>Update to v{update.version}</button>}
       {(() => { const dim = settings.theme === 'dim'; const next = dim ? 'light' : 'dim';
         return <button className="iconbtn" onClick={() => onTheme(next)} aria-label={`Switch to ${next} theme`} title={`${dim ? 'Light' : 'Dim'} theme (T)`}><Icon name={dim ? 'sun' : 'moon'} /></button>; })()}

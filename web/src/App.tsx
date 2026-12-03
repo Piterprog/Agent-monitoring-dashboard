@@ -18,7 +18,9 @@ import { Settings } from './screens/Settings';
 import { greeting, tierName } from './format';
 import { Views, type Focus } from './Views';
 import { useTipHandlers } from './tipHandlers';
-import { useChatStatus } from './components/SessionChat';
+import { useChatModels, useChatStatus } from './components/SessionChat';
+import { NewSession, PendingStart } from './components/NewSession';
+import type { LiveSession } from '@av/shared';
 import { TipToast } from './components/TipToast';
 import { SessionPicker } from './components/SessionPicker';
 import { ShortcutHelp } from './components/ShortcutHelp';
@@ -31,6 +33,7 @@ import { useRef } from 'react';
 import './styles/shell.css';
 import './styles/phone.css';
 import './styles/tips.css';
+import './styles/newsession.css';
 import { UpdateDialog } from './components/UpdateDialog';
 import { UpdateNudge } from './components/UpdateNudge';
 import { clearUpdateStarted, markAnnounced, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, updateToAnnounce, useUpdate, useUpdateProgress } from './update';
@@ -67,6 +70,9 @@ export default function App() {
   const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
   const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
   const [help, setHelp] = useState(false);
+  // + New: the dialog, then the session that was just started until its card exists
+  const [newOpen, setNewOpen] = useState(false);
+  const [pendingNew, setPendingNew] = useState<{ id: string; cwd: string } | null>(null);
   // the version check (on by default): the header button and its dialog ("Later" is remembered per browser, per version)
   const upd = useUpdate(api);
   const [skipped, setSkipped] = useState<string | null>(() => skippedVersion());
@@ -170,6 +176,9 @@ export default function App() {
   // smart tips: Ask Claude opens the session's chat with the prompt in the box (never sent by itself)
   const askTips = (live.snapshot?.tips ?? []).some(t => t.action.kind === 'prompt');
   const chatSt = useChatStatus(askTips || tab === 'tips'); // the Library's prompts ask too
+  const newChat = useChatStatus(newOpen);
+  const newModels = useChatModels(newOpen);
+  const openNew = useCallback((id: string) => { setPendingNew(null); setAttnOpen(false); goTabRef.current('graph'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); }, []);
   const tips = useTipHandlers({ chat: chatSt, open: (sessionId, t) => { goTabRef.current('graph'); setFocusAgent({ sessionId, agentId: 'main', pane: 'chat', draft: { id: `${t.key}@${Date.now()}`, text: t.action.text, tipKey: t.key } }); } });
   const goTabRef = useRef(goTab);
   goTabRef.current = goTab;
@@ -187,6 +196,7 @@ export default function App() {
       e.preventDefault();
       if ('tab' in sc) goTabRef.current(sc.tab);
       else if (sc.action === 'help') setHelp(h => !h);
+      else if (sc.action === 'new') setNewOpen(true);
       else if (sc.action === 'kiosk') setKiosk(v => !v);
       // read the current settings from a ref: a save inside a state updater runs twice under StrictMode
       else if (sc.action === 'theme') { const s = settingsRef.current; if (s) void patch({ theme: s.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}); }
@@ -233,6 +243,7 @@ export default function App() {
     if (!o) { const next = new Set(attention.map(attKey)); setAttnSeen(next); try { localStorage.setItem('av.attnSeen', JSON.stringify([...next])); } catch { /* private mode */ } }
     return !o;
   });
+  const startedNew = (id: string, cwd: string) => { setNewOpen(false); setPendingNew({ id, cwd }); };
   const showSession = (id: string) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); };
 
   return (
@@ -240,7 +251,7 @@ export default function App() {
       <Header greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('limits')}
         update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => { setUpdSnap(upd.status); setShowUpdate(true); } } : undefined}
         onAgents={() => { goTab('graph'); if (settings.sessionFilter !== 'work') void patch({ sessionFilter: 'work' }); }}
-        onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
+        onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} onNew={() => setNewOpen(true)} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
         <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={() => openSettings('limits')} detected={detected} onTab={goTab} />
@@ -253,9 +264,11 @@ export default function App() {
       {settings.tips !== 'off' && <TipToast tips={live.snapshot?.tips} claim={tips.handlers.claim} onAct={tips.handlers.act} onMute={tips.handlers.mute} onAsk={tips.handlers.ask} askDisabled={tips.handlers.askDisabled} />}
       {tips.picking && <SessionPicker sessions={live.snapshot?.sessions ?? []} title={tips.picking.title} onPick={tips.pick} onClose={tips.cancelPick} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
+      {newOpen && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} start={api.newSession} onStarted={startedNew} onClose={() => setNewOpen(false)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
       <div className="nudges">
+        {pendingNew && <PendingStart id={pendingNew.id} cwd={pendingNew.cwd} sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} onReady={openNew} onDismiss={() => setPendingNew(null)} />}
         <IndexProgress />
         <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />
         <NotifyNudge />
@@ -271,6 +284,15 @@ export default function App() {
     </>
   );
 }
+
+/** the model of the session used most recently, when the account offers it (New session preselects it) */
+function lastModel(sessions: LiveSession[], models: { id: string }[]): string | undefined {
+  const m = [...sessions].sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0)).map(x => x.model).find(Boolean);
+  return m && models.some(x => x.id === m) ? m : models[0]?.id;
+}
+
+/** a few ready prompts from the Tips library, to start from */
+const loadRecipes = () => api.tipLibrary().then(r => r.entries.filter(e => e.kind === 'recipe' && e.action?.kind === 'prompt').map(e => ({ title: e.title, text: e.action!.text })));
 
 /** The side panel's width (it can be dragged), so the chat windows dock left of it. */
 function drawerWidth() {

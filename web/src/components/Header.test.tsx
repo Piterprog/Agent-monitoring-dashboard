@@ -216,4 +216,13 @@ describe('Tips tab badge', () => {
     render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(screen.getByRole('button', { name: /Tips/ }).querySelector('.tabbadge')!.textContent).toBe('2');
   });
+
+  it('+ New starts a session (only when the page offers it)', () => {
+    const onNew = vi.fn();
+    const { rerender } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
+    rerender(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} onNew={onNew} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New session' }));
+    expect(onNew).toHaveBeenCalled();
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor, within } from '@testing-library/react';
 
 const settings = { retentionDays: 30, theme: 'light', view: 'wall', apiKeyMode: false, logOpen: false, logHeight: 240, sessionFilter: 'all', dailyBudgetUsd: null, notifyApproval: true, notifyFinished: true, notifySound: false, remindEveryMin: 0, customHost: null, plan: 'team', planPriceUsd: 200, planConfirmed: true, notifyLimits: true };
 const mocks = vi.hoisted(() => ({ live: { snapshot: null as unknown, events: [] as unknown[], connected: true }, views: null as null | Record<string, unknown> }));
@@ -13,6 +13,11 @@ vi.mock('./api', () => ({
     limitWarningShown: vi.fn(async () => undefined),
     events: vi.fn(async () => []),
     sessions: vi.fn(async () => []),
+    folders: vi.fn(async () => [{ cwd: '/Users/u/app', name: 'app', lastUsed: 1, sessions: 1 }]),
+    newSession: vi.fn(async () => ({ sessionId: 'S1' })),
+    chatStatus: vi.fn(async () => ({ available: true })),
+    chatAttach: vi.fn(async () => null),
+    tipLibrary: vi.fn(async () => ({ entries: [] })),
     get: vi.fn(async (url: string) => (url === '/api/account' ? { plan: { tier: 'default_claude_max_5x', seat: 'team_tier_1', since: null } } : url === '/api/health' ? { claudeDirOk: true, claudeDir: '/claude' } : {})),
   },
 }));
@@ -358,5 +363,28 @@ describe('App: the command palette (⌘K / Ctrl+K)', () => {
     expect(screen.getByRole('button', { name: /^Sessions/, current: 'page' })).toBeInTheDocument();
     expect(seen).toEqual(['cccc3333-0000-0000-0000-000000000003']);
     window.removeEventListener('av:open-replay', h);
+  });
+});
+
+describe('App: a new session', () => {
+  it('N opens New session; Start opens the new session on its Chat as soon as its card exists', async () => {
+    const { api } = await import('./api');
+    setHash('#/graph');
+    const { rerender } = render(<App />);
+    await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
+    fireEvent.keyDown(window, { key: 'n' });
+    const dlg = screen.getByRole('dialog', { name: 'New session' });
+    await waitFor(() => expect((within(dlg).getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/app'));
+    fireEvent.change(within(dlg).getByLabelText('What should Claude do?'), { target: { value: 'Say hi' } });
+    await waitFor(() => expect(within(dlg).getByRole('button', { name: /Start/ })).toBeEnabled());
+    fireEvent.click(within(dlg).getByRole('button', { name: /Start/ }));
+    await waitFor(() => expect(api.newSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/u/app', message: 'Say hi', mode: 'ask' })));
+    expect(await screen.findByText(/Starting Claude in app/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'New session' })).toBeNull();
+    mocks.live.snapshot = { sessions: [{ id: 'S1', name: 'new', cwd: '/Users/u/app', status: 'running', agents: [] }], kpis: {} };
+    rerender(<App />);
+    await waitFor(() => expect(mocks.views!.focusAgent).toEqual({ sessionId: 'S1', agentId: 'main', pane: 'chat' }));
+    expect(screen.queryByText(/Starting Claude in app/)).toBeNull();
+    mocks.live.snapshot = null;
   });
 });
