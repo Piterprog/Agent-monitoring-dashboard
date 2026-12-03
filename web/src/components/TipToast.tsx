@@ -8,22 +8,26 @@ import { TipCard, type TipAct } from './TipCard';
  * It says "shown" once, so no other tab pops it again; Esc or × closes it (the tip stays on its card and the Tips tab).
  */
 export function TipToast({ tips, onAct, onMute, onAsk, askDisabled }: { tips: Tip[] | undefined; onAct: TipAct; onMute: (rule: string) => void; onAsk?: (tip: Tip) => void; askDisabled?: (tip: Tip) => string | undefined }) {
-  const tip = (tips ?? []).find(t => t.popup);
+  // the server drops `popup` once a tab said "shown": hold the popped key until it is closed or leaves the snapshot
+  const [held, setHeld] = useState<string | null>(null);
   const [closed, setClosed] = useState<Set<string>>(new Set());
   const told = useRef(new Set<string>());
+  const list = tips ?? [];
+  const tip = (held ? list.find(t => t.key === held) : undefined) ?? list.find(t => t.popup && !closed.has(t.key));
   const show = tip && !closed.has(tip.key) ? tip : null;
+  // never over a dialog: it waits (and is not told shown) until the dialog closes
+  const blocked = typeof document !== 'undefined' && !!document.querySelector('[aria-modal="true"]');
   useEffect(() => {
-    if (!show || told.current.has(show.key)) return;
-    told.current.add(show.key); onAct(show.key, 'shown');
+    if (!show || blocked || told.current.has(show.key)) return;
+    told.current.add(show.key); setHeld(show.key); onAct(show.key, 'shown');
     // a hidden tab: the same tip as a desktop notification (only with permission already given)
     if (document.visibilityState === 'hidden' && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
       try { new Notification(`💡 ${show.title}`, { body: show.why, tag: `av-tip-${show.key}`, icon: '/favicon.svg' }); } catch { /* not allowed here */ }
     }
-  }, [show, onAct]);
-  const close = () => { if (show) setClosed(c => new Set(c).add(show.key)); };
-  useEscape(close, !!show);
-  // never over a dialog: it waits until the dialog closes
-  if (!show || document.querySelector('[aria-modal="true"]')) return null;
+  }, [show, blocked, onAct]);
+  const close = () => { if (show) { setClosed(c => new Set(c).add(show.key)); setHeld(null); } };
+  useEscape(close, !!show && !blocked);
+  if (!show || blocked) return null;
   const act: TipAct = (k, a) => { onAct(k, a); if (a !== 'shown') close(); };
   return (
     <div className="tiptoast" role="status" aria-live="polite">

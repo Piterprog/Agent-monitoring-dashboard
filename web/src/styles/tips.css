@@ -21,7 +21,8 @@
 .tipcard .linkbtn:hover{color:var(--txt)}
 .tipcard .linkbtn.quiet{margin-left:auto}
 .tipcard.compact .tc-links .linkbtn.quiet{display:none}
-.dtips{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.dtips{display:flex;flex-direction:column;gap:10px;margin:12px 0 14px}
+#set-tips .seg button{white-space:nowrap}
 .tiptoast{position:fixed;right:20px;bottom:20px;z-index:45;width:min(400px,calc(100vw - 32px));box-shadow:0 24px 48px -20px var(--shadow);border-radius:12px;animation:m-pop 300ms var(--m-ease) both}
 .tiptoast .tt-x{position:absolute;top:8px;right:8px;z-index:1;border:0;background:none;color:var(--dim);cursor:pointer;width:28px;height:28px;border-radius:8px}
 .tiptoast .tt-x:hover{background:var(--bg);color:var(--txt)}
