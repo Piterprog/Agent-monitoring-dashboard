@@ -153,6 +153,26 @@ Caps, enforced by the server:
 Visual: it reuses the brand color at low weight (the 💡 line in `--dim`, the title in `--brand-ink`). Motion is the
 existing entrance `m-pop`. AA contrast in both themes, keyboard reachable, `aria-live="polite"` for the toast.
 
+### "Ask Claude": your own Claude carries out the tip
+
+The dashboard already chats with sessions through the local bridge. So a tip whose action is a **prompt** gets a
+second button next to Copy: **Ask Claude**.
+
+- **On a session tip** (card line, side panel, toast), it opens that session's Chat tab with the prompt **already
+  typed into the message box**, the same way the box is pre-filled with Claude Code's suggested reply today. The
+  user reads it, edits it if they want, and presses Send. **Nothing is ever sent automatically.**
+- **On an account-wide tip** (create a skill, set up a searcher agent, `claude-code-setup`), a small picker asks
+  which session to use: open sessions first, newest first, with the session's folder shown. It then does the same:
+  Chat tab, prompt in the box.
+- A **command** (`/compact`, `/model sonnet`, `/plugin install …`) is not a prompt. It is written for the terminal
+  or the TUI, and the dashboard chat runs in its own mode, so it stays **Copy** with "Run this in the session's
+  terminal" (the panel's Open in terminal button is next to it). Pre-filling a slash command into the chat is only
+  for commands the bridge chat supports; the builder checks which ones (e.g. `/compact`) and lists them.
+- Sending counts as **acted** (the rule rests for that subject). The chat's normal rules stay: its permission mode
+  and Allow / Deny, never `bypassPermissions`.
+- This keeps the non-goal intact: the dashboard itself never calls a model. The user's own session does the work,
+  only after the user presses Send.
+
 ### Rule catalog (v1)
 
 Every rule shows its evidence in `why`. The thresholds are starting values for the builder to tune with the demo data.
@@ -315,7 +335,7 @@ and a `verified: '2026-12-03'` date, and a unit test fails when an entry has nei
    names and their use counts.
 6. **Scope: two PRs, built in this order.**
    - **PR 1, core:** engine, migration, snapshot, card line, side-panel block, Tips screen (For you now + Library),
-     urgent toast, Settings → Tips; rules `ctx-high`, `ctx-churn`, `ctx-mcp-weight`, `agents-cheap-search`,
+     urgent toast, Settings → Tips, **Ask Claude** (pre-filled chat); rules `ctx-high`, `ctx-churn`, `ctx-mcp-weight`, `agents-cheap-search`,
      `agents-parallel`, `model-limit-pressure`, `model-mix`, `plan-mode`, `tool-errors`, `allow-rule`,
      `mcp-failing`, `hook-failing`; Extensions "Recommended for your work" with `plugin-match`, `skills-none`,
      `skills-unused`, `skill-adopt`; demo data.
