@@ -1,9 +1,14 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { LiveSession, ScheduleInfo } from '@av/shared';
 import { Scheduled, allSchedules, scheduledCount } from './Scheduled';
+import { ringAt } from './Scheduled';
 
-const NOW = Date.now();
+// a fixed local noon: a run "in 5m" never crosses midnight (these tests failed between 23:55 and 00:00)
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 3, 12, 0)); });
+afterEach(() => { vi.useRealTimers(); });
+
+const NOW = new Date(2026, 11, 3, 12, 0).getTime(); // the same fixed noon as the clock below
 const job = (p: Partial<ScheduleInfo>): ScheduleInfo => ({ id: 'j', via: 'cron', recurring: true, createdAt: NOW - 3_600_000, fires: 0, ...p });
 const ses = (id: string, name: string, schedules?: ScheduleInfo[]): LiveSession => ({ id, name, cwd: '/Users/me/repo', branch: '', source: 'cli', status: 'idle', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0, agents: [], ...(schedules ? { schedules } : {}) });
 const sessions = [
@@ -110,5 +115,17 @@ describe('Scheduled tasks screen', () => {
     render(<Scheduled sessions={[ses('B', 'No tasks')]} onOpen={() => {}} />);
     expect(screen.getByText(/No scheduled tasks right now/)).toBeInTheDocument();
     expect(document.querySelector('.st-empty')!.textContent).toMatch(/every 10 minutes.*\/loop/);
+  });
+});
+
+describe('ringAt: the short time inside the clock ring (never a full date: it would spill out of the ring)', () => {
+  const at = (d: number, h: number, m: number) => new Date(2026, 11, d, h, m).getTime();
+  it('today: the time; tomorrow: tmrw; this week: the weekday; later: the date', () => {
+    const now = at(3, 23, 50);
+    expect(ringAt(at(3, 23, 58), now)).toBe('at 23:58');
+    expect(ringAt(at(4, 0, 6), now)).toBe('tmrw 00:06');
+    expect(ringAt(at(7, 9, 0), now)).toMatch(/^[A-Z][a-z]{2} 09:00$/);
+    expect(ringAt(at(12, 9, 0), now)).toMatch(/^Dec 12$/);
+    for (const t of [at(3, 23, 58), at(4, 0, 6), at(7, 9, 0), at(12, 9, 0)]) expect(ringAt(t, now).length).toBeLessThanOrEqual(10);
   });
 });

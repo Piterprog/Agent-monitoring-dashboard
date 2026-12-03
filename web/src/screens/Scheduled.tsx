@@ -24,6 +24,19 @@ export function countdown(ms: number): string {
 /** How much of the wait is over, 0–100: from the last run (or when the task was made) to the next. */
 export const ringPct = (next: number, from: number, now: number) => (next <= from ? 100 : Math.round(Math.min(1, Math.max(0, (now - from) / (next - from))) * 100));
 
+const two = (n: number) => String(n).padStart(2, '0');
+const dayStart = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+/** The short time inside the ring (10 characters at most): today "at 23:58", tomorrow "tmrw 00:06", this week "Fri 09:00", later "Dec 12".
+ *  The full date stays in the tooltip and the aria-label. */
+export function ringAt(t: number, now: number): string {
+  const d = new Date(t), hm = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  const days = Math.round((dayStart(t) - dayStart(now)) / 86_400_000);
+  if (days <= 0) return `at ${hm}`;
+  if (days === 1) return `tmrw ${hm}`;
+  if (days < 7) return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${hm}`;
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
 /** The clock of a task: a ring that fills up to the next run, the countdown in it, the clock time under it. */
 function Clock({ job, next, now, running }: { job: ScheduleInfo; next?: number; now: number; running: boolean }) {
   const R = 30, C = 2 * Math.PI * R;
@@ -34,7 +47,7 @@ function Clock({ job, next, now, running }: { job: ScheduleInfo; next?: number; 
       title={next !== undefined ? fmtWhen(next, now, true) : undefined}>
       <svg viewBox="0 0 72 72" aria-hidden="true"><circle className="st-track" cx="36" cy="36" r={R} /><circle className="st-arc" cx="36" cy="36" r={R} strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} transform="rotate(-90 36 36)" /></svg>
       <b className="st-cd mono">{next === undefined ? '—' : due ? 'now' : countdown(next - now)}</b>
-      <span className="st-at">{next === undefined ? 'next run' : due ? 'due' : `at ${fmtWhen(next, now)}`}</span>
+      <span className="st-at">{next === undefined ? 'next run' : due ? 'due' : ringAt(next, now)}</span>
     </div>
   );
 }
