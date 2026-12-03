@@ -1,0 +1,57 @@
+/* Chats screen (#/chats): projects and their chats on the left, the open one (the side panel as a page) on the rest */
+#vC{overflow:hidden}
+.chats{display:grid;grid-template-columns:clamp(220px,22vw,300px) minmax(0,1fr);height:100%;min-height:0}
+.chats.empty{display:block}
+.chats.empty p{margin:4px 0 14px}
+
+/* the list */
+.ch-list{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--hdr)}
+.ch-top{display:flex;gap:8px;padding:12px 12px 10px;border-bottom:1px solid var(--line2)}
+.ch-q{flex:1;min-width:0;font:inherit;font-size:var(--fs-sm);color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+.ch-q:focus{outline:2px solid color-mix(in srgb,var(--brand) 60%,transparent);outline-offset:0;border-color:var(--brand)}
+.ch-new{flex:none;padding:4px 10px;font-size:var(--fs-xs)}
+.ch-projects{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 6px 16px}
+.ch-none{color:var(--mut);font-size:var(--fs-sm);padding:12px 8px}
+.ch-proj{margin-top:6px}
+.ch-ph{display:flex;align-items:center;gap:6px;padding:6px 6px 4px 8px}
+.ch-pn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm);font-weight:600;color:var(--txt)}
+.ch-pc{color:var(--dim);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
+.ch-plus{flex:none;width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;background:none;color:var(--mut);font:inherit;font-size:14px;line-height:1;cursor:pointer}
+.ch-plus:hover,.ch-plus:focus-visible{color:var(--brand-ink);border-color:var(--brand)}
+.ch-proj ul{list-style:none;margin:0;padding:0}
+.ch-row{width:100%;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 14px;border:0;border-radius:7px;background:none;color:var(--soft);font:inherit;font-size:var(--fs-sm);text-align:left;cursor:pointer;position:relative}
+.ch-row:hover{background:var(--tile);color:var(--txt)}
+.ch-row[aria-current=true]{background:var(--panel2);color:var(--txt)}
+.ch-row[aria-current=true]::before{content:"";position:absolute;left:3px;top:6px;bottom:6px;width:3px;border-radius:2px;background:var(--brand)}
+.ch-row:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
+.ch-row .sd{animation:none}
+.ch-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-t{flex:none;color:var(--dim);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
+.ch-row.working .ch-t{color:var(--live-ink)}
+.ch-flag{flex:none;font-size:var(--fs-2xs);font-weight:600;color:var(--wait-ink);background:var(--waitbg);border-radius:999px;padding:1px 7px}
+.ch-more{display:block;margin:2px 0 0 14px;padding:3px 8px;border:0;background:none;color:var(--mut);font:inherit;font-size:var(--fs-xs);cursor:pointer;border-radius:6px}
+.ch-more:hover{color:var(--txt);background:var(--tile)}
+
+/* the open chat: the side panel, filling its place */
+.ch-conv{min-width:0;min-height:0;position:relative}
+.drawer.page{position:absolute;inset:0;width:auto;z-index:auto!important;animation:none;box-shadow:none;border-left:0;background:var(--bg)}
+.drawer.page .dhead{background:var(--bg)}
+.drawer.page .hd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.drawer.page .hd h3{flex:1 1 auto;min-width:0;order:0}
+.drawer.page .hd .sub{flex-basis:100%;order:3;margin-top:0}
+.drawer.page .dacts{display:flex;gap:6px}
+.ch-side[aria-pressed=true]{border-color:var(--brand);color:var(--brand-ink)}
+.drawer.page .dbody{flex:1;min-height:0;display:flex}
+.drawer.page .dmain{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.drawer.page .dmain>.dpane{flex:1;min-height:0}
+.drawer.page .dchat{display:flex;flex-direction:column}
+.drawer.page .dcompose{background:var(--bg)}
+/* the conversation reads best in a column, not across a wide screen */
+.drawer.page .dchat .dscroll>*,.drawer.page .dcompose>*{width:100%;max-width:860px;margin-left:auto;margin-right:auto}
+.drawer.page .dside{width:clamp(280px,26vw,360px);flex:none;border-left:1px solid var(--line);background:var(--drawer)}
+.drawer.page .dside .stats{grid-template-columns:repeat(2,1fr)}
+@media (max-width:760px){.chats{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}}
+/* the header stays short: name + Details on one line, then the terminal button (its command is in its tooltip), then the badges */
+.drawer.page .dacts{order:1}
+.drawer.page .openterm{order:2;flex-basis:100%;margin:0}
+.drawer.page .openterm .cmd{display:none}

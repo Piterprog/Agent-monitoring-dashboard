@@ -147,7 +147,7 @@ describe('Header tabs', () => {
     const onTab = vi.fn();
     render(<Header tab="graph" onTab={onTab} snap={null} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const nav = screen.getByRole('navigation', { name: 'Views' });
-    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Agents', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Agents', 'Chats', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
     fireEvent.click(screen.getByRole('button', { name: 'Analysis' }));
     expect(onTab).toHaveBeenCalledWith('analysis');
   });
@@ -156,7 +156,7 @@ describe('Header tabs', () => {
 describe('tab names', () => {
   it('Agents · Scheduled tasks · Tips · Usage · Analysis · Extensions · Sessions', async () => {
     const { TABS } = await import('./Header');
-    expect(TABS.map(t => t[1])).toEqual(['Agents', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    expect(TABS.map(t => t[1])).toEqual(['Agents', 'Chats', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
   });
 });
 
@@ -197,7 +197,7 @@ describe('left rail: project link', () => {
       sessions: [{ id: 'A', name: 'A', status: 'idle', agents: [], ...(n ? { schedules: Array.from({ length: n }, (_, k) => ({ ...job, id: 'j' + k })) } : {}) }] });
     const props = { tab: 'graph' as const, onTab, settings: { theme: 'light' } as never, onTheme: () => {}, plan: null, onNeedsYou: () => {}, connected: true, onSettings: () => {}, attention: [], attnOpen: false };
     const { container, rerender } = render(<Header {...props} snap={snap(2) as never} />);
-    expect([...container.querySelectorAll('nav.rail button')].map(b => b.getAttribute('data-label'))).toEqual(['Agents', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    expect([...container.querySelectorAll('nav.rail button')].map(b => b.getAttribute('data-label'))).toEqual(['Agents', 'Chats', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
     const b = container.querySelector('button[data-label="Scheduled tasks"]')!;
     expect(b.querySelector('.tabbadge')!.textContent).toBe('2');
     expect(b.getAttribute('title')).toBe('Scheduled tasks — 2 running on a schedule');

@@ -48,16 +48,25 @@ interface Props {
   pane?: PanelTab;
   /** Ask Claude: a prompt for the chat box, never sent by itself */
   draft?: { id: string; text: string; onSent?: () => void };
+  /** 'page': fills its place on the Chats screen (no Close, no resize, the page is not docked, Esc only steps back from a sub-agent) */
+  layout?: 'panel' | 'page';
+  /** page layout: Details is a column next to the chat instead of a tab */
+  side?: boolean;
+  /** page layout: extra buttons in the header (the Chats screen's Details toggle) */
+  actions?: React.ReactNode;
 }
 
-export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft }: Props) {
+export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, actions }: Props) {
+  const page = layout === 'page';
+  const Root = page ? 'section' : 'aside';
+  if (!page) side = false;
   const [hist, setHist] = useState<AvEvent[]>([]);
   const [width, setWidth] = useState(savedW);
   const now = useTick(1000);
   const chat = useChatStatus(agent.id === 'main');
   // docked: the page content shrinks so nothing hides behind the panel
-  useEffect(() => { document.body.classList.add('docked'); return () => document.body.classList.remove('docked'); }, []);
-  useEffect(() => { document.documentElement.style.setProperty('--drawerw', `${width}px`); }, [width]);
+  useEffect(() => { if (page) return; document.body.classList.add('docked'); return () => document.body.classList.remove('docked'); }, [page]);
+  useEffect(() => { if (!page) document.documentElement.style.setProperty('--drawerw', `${width}px`); }, [width, page]);
   const drag = useRef<{ x: number; w: number } | null>(null);
   // a drag ends on release, and also when the browser cancels it (screenshot shortcut, window switch, OS gesture),
   // the capture is lost, the window loses focus or the panel closes: otherwise the resize cursor stays on the page
@@ -69,7 +78,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const [loaded, setLoaded] = useState(false);
   useEffect(() => { let on = true; setLoaded(false); void loadEvents({ sessionId: evSession, agentId: agent.id, limit: 500 }).then(e => { if (on) { setHist(e); setLoaded(true); } }); return () => { on = false; }; }, [evSession, agent.id, loadEvents]);
   // Esc steps back like the ← link: a sub-agent returns to its parent, the session closes the panel
-  useEscape(() => { if (agent.id !== 'main' && onOpenAgent) onOpenAgent(agent.parentId ?? 'main'); else onClose(); });
+  useEscape(() => { if (agent.id !== 'main' && onOpenAgent) onOpenAgent(agent.parentId ?? 'main'); else onClose(); }, !page || agent.id !== 'main');
   const branchIds = (session.branches ?? []).map(b => b.id).join(' ');
   const events = useMemo(() => {
     const ids = new Set(agent.sessionId ? [agent.sessionId] : [session.id, ...branchIds.split(' ').filter(Boolean)]);
@@ -83,7 +92,9 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const hasChat = jrows.some(r => r.type === 'prompt');
   const [picked, setTab] = useState<PanelTab | null>(null);
   useEffect(() => { setTab(highlightId ? 'activity' : pane ?? null); }, [agent.id, highlightId, pane, draft?.id]);
-  const tab: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
+  const tab0: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
+  // with the side column, Details is always in view: the tabs are only the chat and the work
+  const tab: PanelTab = side && tab0 === 'details' ? (hasChat ? 'chat' : 'activity') : tab0;
   // write from the Chat tab: the box sits under the conversation (a slot outside its scroll); a chat open in its own
   // window keeps it there (one box per session). With a Chat tab the header has no Chat button (the tab is the chat);
   // without one (no conversation yet) the header's Chat button opens the chat in its own window
@@ -114,7 +125,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     return () => ro.disconnect();
   }, [agent.id, hasChat]);
   const unpin = () => { pinned.current = null; };
-  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ['details', 'Details'], ['activity', 'Activity', jrows.length]];
+  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.length]];
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
   const name = agent.id === 'main' ? session.name : agent.description || agent.id;
   // the original of a copy / the conversation this one continues, by name (as the card shows it); the id only until it is known
@@ -123,17 +134,18 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   // every sub-agent under this one, at any depth — the same count as the session card
   const descendants = (() => { const ids = new Set([agent.id]); let grew = true; while (grew) { grew = false; for (const a of session.agents) if (a.parentId && ids.has(a.parentId) && !ids.has(a.id)) { ids.add(a.id); grew = true; } } return ids.size - 1; })();
   return (
-    <aside className={`drawer ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={{ width: width }}>
-      <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize · double-click to reset"
+    <Root className={`drawer${page ? ' page' : ''}${side ? ' withside' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
+      {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize · double-click to reset"
         onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
         onPointerMove={e => { if (drag.current) { const w = clampW(drag.current.w + drag.current.x - e.clientX); setWidth(w); } }}
         onPointerUp={e => { if (!drag.current) return; const w = clampW(drag.current.w + drag.current.x - e.clientX); endDrag(); setWidth(w); }}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
-        onDoubleClick={() => setWidth(defaultW())} />
+        onDoubleClick={() => setWidth(defaultW())} />}
       <div className="dhead">
       <div className="hd">
-        <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>
+        {!page && <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>}
+        {actions && <div className="dacts">{actions}</div>}
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
         <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}{name}{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
@@ -162,6 +174,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           {label}{n !== undefined && <span className="n">{n}</span>}</button>)}
       </div>
       </div>
+      {(() => {
+      const chatPaneEl = <>
       {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
         <div ref={chatPane} className="dscroll" onWheel={unpin} onTouchMove={unpin} onKeyDown={unpin} onPointerDown={unpin}>
           <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} />
@@ -171,7 +185,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           {inWindow && <div className="dc-win" role="status"><span>This chat is open in its own window.</span><button type="button" className="btn" onClick={() => openChatWindow(session.id)}>Show it</button></div>}
         </div>}
       </div>}
-      <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>
+      </>;
+      const details = <>
       {agent.id === 'main' && !!tips?.length && onTipAct && <section className="dtips" aria-label="Tips for this session">
         {tips.map(t => <TipCard key={t.key} tip={t} onAct={onTipAct} onMute={r => onTipMute?.(r)} onAsk={onTipAsk} askDisabled={tipAskDisabled?.(t)} />)}
       </section>}
@@ -230,11 +245,17 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           {doneK.length > 0 && <details className="donefold"><summary>Finished sub-agents ({doneK.length})</summary>{doneK.map(x => item(x, false))}</details>}
         </div>;
       })()}
-      </div>
+            </>;
+      const activity = <>
       <div className="dscroll dpane" role="tabpanel" id="dpane-activity" aria-labelledby="dtab-activity" hidden={tab !== 'activity'}>
       <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
       </div>
-    </aside>
+      </>;
+      const detailsTab = side ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
+      if (!page) return <>{chatPaneEl}{detailsTab}{activity}</>;
+      return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{activity}</div>{side && <aside className="dscroll dside" aria-label="Details">{details}</aside>}</div>;
+      })()}
+    </Root>
   );
 }
 

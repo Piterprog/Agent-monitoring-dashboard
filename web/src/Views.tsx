@@ -1,6 +1,7 @@
 import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
 import { Tips } from './screens/Tips';
+import { Chats } from './screens/Chats';
 import { CostVisibleContext, PerTokenContext, planDisplay } from './plan';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BUCKETS, bucketOf } from './sessionStatus';
@@ -78,6 +79,9 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
           {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} tips={live.snapshot?.tips} onTip={t => t.sessionId && setFocusAgent({ sessionId: t.sessionId, agentId: 'main', pane: 'details' })} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
             onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} onChat={openChatWindow} />}
         </>}
+      </section>
+      <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
+        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} />}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
         {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }} />}

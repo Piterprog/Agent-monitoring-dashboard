@@ -186,9 +186,11 @@ export default function App() {
   const chatSt = useChatStatus(askTips || tab === 'tips'); // the Library's prompts ask too
   const newChat = useChatStatus(newOpen);
   const newModels = useChatModels(newOpen);
-  const openNew = useCallback((id: string) => { setPendingNew(null); setAttnOpen(false); goTabRef.current('graph'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); }, []);
+  const openNew = useCallback((id: string) => { setPendingNew(null); setAttnOpen(false); goTabRef.current(tabRef.current === 'chats' ? 'chats' : 'graph'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); }, []);
   const tips = useTipHandlers({ chat: chatSt, open: (sessionId, t) => { goTabRef.current('graph'); setFocusAgent({ sessionId, agentId: 'main', pane: 'chat', draft: { id: `${t.key}@${Date.now()}`, text: t.action.text, tipKey: t.key } }); } });
   const goTabRef = useRef(goTab);
+  const tabRef = useRef(tab);
+  tabRef.current = tab;
   goTabRef.current = goTab;
   const settingsRef = useRef(settings);
   settingsRef.current = settings;

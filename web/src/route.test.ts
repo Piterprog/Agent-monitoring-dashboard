@@ -9,6 +9,7 @@ describe('tab in the address', () => {
     expect(tabFromHash('#/history')).toBe('history');
     expect(tabFromHash('#/wall')).toBe('graph'); // the Wall was removed: old bookmarks land on the graph
     expect(tabFromHash('#/graph')).toBe('graph');
+    expect(tabFromHash('#/chats')).toBe('chats'); // the Chats screen
     expect(tabFromHash('#/scheduled')).toBe('scheduled');
     expect(tabFromHash('#/tips')).toBe('tips');
   });

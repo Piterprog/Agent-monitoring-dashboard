@@ -20,13 +20,14 @@ describe('polish helpers', () => {
     expect(shortcutFor('n')).toEqual({ action: 'new' });
     expect(shortcutFor('N')).toEqual({ action: 'new' });
     expect(shortcutFor('1')).toEqual({ tab: 'graph' });
+    expect(shortcutFor('8')).toEqual({ tab: 'chats' }); // a new screen takes the next free number: the others keep theirs
     expect(shortcutFor('2')).toEqual({ tab: 'usage' });
     expect(shortcutFor('3')).toEqual({ tab: 'analysis' });
     expect(shortcutFor('4')).toEqual({ tab: 'toolkit' });
     expect(shortcutFor('5')).toEqual({ tab: 'history' });
     expect(shortcutFor('6')).toEqual({ tab: 'scheduled' });
     expect(shortcutFor('7')).toEqual({ tab: 'tips' });
-    expect(shortcutFor('8')).toBeNull();
+    expect(shortcutFor('9')).toBeNull();
     expect(shortcutFor('f')).toEqual({ action: 'kiosk' });
     expect(shortcutFor('t')).toEqual({ action: 'theme' });
     expect(shortcutFor('?')).toEqual({ action: 'help' });
