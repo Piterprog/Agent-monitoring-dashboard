@@ -105,13 +105,15 @@ Live-state rules (`server/src/live/liveState.ts`):
   - sessions below the visible part: a pill at the bottom, "↓ N more below · N working · N needs you" (`belowFold`), scrolls to the next card with its folder label;
   - groups with divider lines.
 - **Side panel:**
-  - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets);
+  - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets); the Agents graph re-flows into the width left of it (never under it), and the selected card scrolls into view;
   - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;
   - journal with full agent answers (up to 8000 chars, markdown and tables, Show full answer);
-  - a conversation's journal opens on **Chat**: your prompts on the right (whole text up to 8000 chars, kept as `snippet` of long `prompt` events), Claude's answers on the left, oldest first, in the panel's one scroll (no scroll of its own) with a sticky "↓ Newest" jump; reading at the end, new messages keep you there; no tool calls. All / Errors / Files / Narration stay; a sub-agent opens on All; until you pick a tab the choice follows events loaded later;
+  - a fixed header (name, status, Open in terminal / Chat, badges, what needs you) over tabs **Chat · Details · Activity**, each its own scroll (`.dscroll.dpane`, hidden panes stay mounted): a conversation opens on Chat (at its newest message), a sub-agent on Details (its task), an exact event on Activity; Details = stats, context, token mix, recap, Working with, last prompt, files, sub-agents; Activity = the journal (All / Errors / Files / Narration);
+  - the Chat tab has the message box under the conversation (`ChatBox docked`, portaled into `.dcompose`, outside the scroll; a finished turn the transcript already shows is not repeated); the header's Chat button goes there; a chat open in its own window keeps the box there ("Show it"); the chat stays pinned to the newest message while its history loads, until you scroll it;
+  - the Chat tab's history: your prompts on the right (whole text up to 8000 chars, kept as `snippet` of long `prompt` events), Claude's answers on the left, oldest first, in the panel's one scroll (no scroll of its own) with a sticky "↓ Newest" jump; reading at the end, new messages keep you there; no tool calls. until you pick a tab the choice follows events loaded later;
   - a search hit or notification can open one exact event, scrolled to and highlighted;
   - wrapped in an error boundary.
-- **Chat with a session:**
+- **Chat with a session** (in the side panel's Chat tab, or popped out to a window / `#/chat/<id>`):
   - uses the session's own mode by default;
   - questions show as compact Allow / Deny, with Allow all;
   - survives dropped connections (bridge buffers, `/attach`);
