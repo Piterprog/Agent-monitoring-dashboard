@@ -132,6 +132,36 @@
 .cs-t{flex:none;font-weight:600}
 .cs-x{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut)}
 .cs-m{margin-left:auto;flex:none;display:inline-flex;gap:6px;align-items:center}
-.cworking{display:flex;align-items:center;gap:8px;margin:6px 0 4px;padding:6px 12px;border-radius:10px;background:var(--tile);color:var(--soft);font-size:var(--fs-sm);max-width:min(720px,100%);min-width:0}
-.cworking b{flex:none}
-.cworking .sub{margin-left:auto;flex:none}
+/* each step: the call, and under it (⎿) the first line of what it printed — opened, the whole of it */
+.cs-l li.cs-s,.cs-l li.cs-th{flex-direction:column;align-items:stretch;gap:1px}
+.cs-r{display:flex;align-items:center;gap:7px;min-width:0;width:100%;padding:1px 4px;margin:0 -4px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cs-r:disabled{cursor:default}
+.cs-r:not(:disabled):hover{background:var(--tile)}
+.cs-r:focus-visible,.ct-h:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+.cs-o{margin:0 0 2px 22px;padding:0 0 0 14px;position:relative;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mut);font-size:var(--fs-2xs);line-height:1.45;max-height:16em;overflow:auto}
+.cs-o::before{content:'⎿';position:absolute;left:0;top:0;color:var(--dim)}
+.cs-s:not(.open) .cs-o{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cs-s.bad .cs-o{color:var(--err-ink)}
+.cs-d{margin:0 0 4px 36px;display:flex;flex-direction:column;gap:2px;color:var(--dim);font-size:var(--fs-2xs)}
+.cs-full{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--mut)}
+.cs-k{color:var(--dim);flex:none}
+/* Claude's thinking: quiet, italic, the ∴ Claude Code uses */
+.cthink{min-width:0;font-size:var(--fs-xs)}
+.csteps.only{display:flex;flex-direction:column;gap:2px}
+.ct-h{display:flex;align-items:baseline;gap:7px;min-width:0;max-width:100%;padding:1px 4px;margin:0 -4px;border:0;border-radius:6px;background:none;color:var(--mut);font:inherit;text-align:left;cursor:pointer}
+.ct-h:disabled{cursor:default}
+.ct-h:not(:disabled):hover{background:var(--tile)}
+.ct-h b{flex:none;font-weight:600;color:var(--soft)}
+.ct-i{flex:none;width:10px;color:var(--brand-ink)}
+.ct-1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:italic;color:var(--mut)}
+.ct-b{margin:2px 0 4px 18px;padding-left:10px;border-left:2px solid var(--line2);font-style:italic;color:var(--mut);font-size:var(--fs-xs)}
+.ct-b p{margin:.2em 0}
+/* while Claude works: Claude Code's status line — what it does (and for how long), the step under it */
+.cworking{display:flex;flex-direction:column;gap:2px;margin:6px 0 4px;padding:6px 12px;border-radius:10px;background:var(--tile);color:var(--soft);font-size:var(--fs-sm);max-width:min(720px,100%);min-width:0}
+.cw-1,.cw-2{display:flex;align-items:center;gap:8px;min-width:0}
+.cw-1 b{flex:none;color:var(--brand-ink)}
+.cw-2{padding-left:4px;font-size:var(--fs-xs);color:var(--mut)}
+.cw-2>span:first-child{color:var(--dim)}
+.cw-2 b{flex:none}
+.cw-2 .sub{margin-left:auto;flex:none}
+.ccompact span{color:var(--mut)}

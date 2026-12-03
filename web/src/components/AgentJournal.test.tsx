@@ -285,3 +285,65 @@ describe('the chat shows what Claude does between its messages', () => {
     expect(screen.queryByRole('status', { name: 'Claude is working' })).toBeNull();
   });
 });
+
+describe('the chat reads like Claude Code: thinking, step output, compaction', () => {
+  const m = { sessionId: 'S', agentId: 'main' };
+  const talk: AvEvent[] = [
+    { ...m, id: 'p1', ts: 1000, kind: 'prompt', target: 'Fix the flaky test' },
+    { ...m, id: 'k1', ts: 1500, kind: 'thinking', snippet: 'I should read a.ts first.\nThen run the tests.' },
+    { ...m, id: 'c1', ts: 4500, kind: 'tool_call', tool: 'Read', target: 'src/a.ts', callId: 'u1' },
+    { ...m, id: 'r1', ts: 4600, kind: 'tool_result', callId: 'u1', ok: true, output: 'Read 12 lines' },
+    { ...m, id: 'c2', ts: 5000, kind: 'tool_call', tool: 'Bash', target: 'npm test', callId: 'u2' },
+    { ...m, id: 'r2', ts: 5500, kind: 'tool_result', callId: 'u2', ok: true, output: 'PASS a.test.ts\nPASS b.test.ts\nTests: 2 passed' },
+    { ...m, id: 'n1', ts: 6000, kind: 'narration', snippet: 'Fixed it.' },
+  ];
+  const open = () => fireEvent.click(screen.getByRole('button', { name: /2 steps/ }));
+
+  it('Claude’s thinking sits in the steps as "Thought for Ns": its first line, the whole text when opened', () => {
+    render(<AgentJournal view="chat" events={talk} />);
+    expect(screen.getByRole('button', { name: /2 steps/ }).textContent).toMatch(/Thought/);
+    open();
+    const t = screen.getByRole('button', { name: /Thought for 3s/ });
+    expect(t.textContent).toMatch(/I should read a\.ts first\./);
+    expect(screen.queryByText(/Then run the tests/)).toBeNull();
+    fireEvent.click(t);
+    expect(t).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Then run the tests/)).toBeInTheDocument();
+  });
+
+  it('only a thought between your message and the answer: the line is the thought itself', () => {
+    render(<AgentJournal view="chat" events={[talk[0], talk[1], { ...m, id: 'n0', ts: 3500, kind: 'narration', snippet: 'Hi.' }]} />);
+    expect(screen.queryByRole('button', { name: /step/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Thought for 2s/ })).toBeInTheDocument();
+  });
+
+  it('each step shows the first line of what it printed; opened, the rest', () => {
+    render(<AgentJournal view="chat" events={talk} />);
+    open();
+    expect(screen.getByText('Read 12 lines')).toBeInTheDocument();
+    expect(screen.getByText(/PASS a\.test\.ts/)).toBeInTheDocument();
+    expect(screen.queryByText(/Tests: 2 passed/)).toBeNull();
+    const row = screen.getByRole('button', { name: /Bash.*npm test/ });
+    fireEvent.click(row);
+    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText(/Tests: 2 passed/)).toBeInTheDocument();
+  });
+
+  it('a compaction is a line across the chat with what it kept', () => {
+    render(<AgentJournal view="chat" events={[...talk, { ...m, id: 'x1', ts: 7000, kind: 'compact', tool: 'Compact', target: 'auto', snippet: 'auto · 400.0k → 30.0k tokens' }]} />);
+    const sep = screen.getAllByRole('separator').find(s => /compacted/i.test(s.textContent!))!;
+    expect(sep.textContent).toMatch(/Conversation compacted · auto · 400\.0k → 30\.0k tokens/);
+  });
+
+  it('while it thinks, the live line says so with the newest line of its thinking', () => {
+    render(<AgentJournal view="chat" events={talk.slice(0, 2)} working />);
+    const live = screen.getByRole('status', { name: 'Claude is working' });
+    expect(live.textContent).toMatch(/Thinking…/);
+    expect(live.textContent).toMatch(/Then run the tests\./);
+  });
+
+  it('the Activity tab keeps to the work: no thoughts there', () => {
+    render(<AgentJournal view="activity" events={talk} />);
+    expect(screen.queryByText(/I should read a\.ts/)).toBeNull();
+  });
+});
