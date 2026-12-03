@@ -354,3 +354,23 @@ and a `verified: '2026-12-03'` date, and a unit test fails when an entry has nei
 - Where hook asks are counted for `allow-rule` (in memory with a small persisted counter is fine).
 - The final copy of each tip, written in the product's voice: short, imperative, no exclamation marks.
 - Demo data in `scripts/demo` so screenshots show a card line, the Tips screen and the Library.
+
+## Library v2 (after the first preview: "the Library is weak")
+
+The first Library was 22 one-line reference cards: what exists, not how to work better, and blind to the user.
+v2 teaches, and knows the user.
+
+- **Three levels** for guides: Basics, Daily habits, Power user. Each entry: a one-line summary, then a "How" disclosure
+  with steps and an example; an action (Copy / Ask Claude / open a screen) and its docs link.
+- **Recipes**: ready prompts for real workflows (interview me first, explore → plan → code → commit, fan out sub-agents,
+  review my diff, debug with a failing test, turn this session into a skill…). Copy or Ask Claude (pre-fills, never sends).
+- **Write a skill**: its own guide: when a skill pays off, where it lives, a SKILL.md template, what makes a description
+  trigger, how to check it fires, skill-creator; plus the user's own skill numbers from the toolkit scan.
+- **Habits (the brain)**: each guide may name a habit the dashboard can see in the user's own data (manual compaction,
+  plan mode, sub-agents, parallel sub-agents, custom agents, model mix, skills, own skills, plugins, MCP, hooks, scheduled
+  tasks, scripted runs, tests as a check, Claude asking questions, git through Claude). The server computes
+  `doing` + evidence over the retention window; nothing is guessed for what cannot be seen (no badge).
+- **Next for you**: the three not-yet-used habits that pay off most for this user (ranked by level and by the user's own
+  signals, with the reason in words). **Progress**: habits in use per level.
+- **Tips link to the Library**: a live tip names the entry that teaches it ("Learn how →" opens and expands it).
+- Same rules as before: bundled, verified against code.claude.com/docs, no outbound requests, nothing sent by itself.
