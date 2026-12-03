@@ -15,4 +15,10 @@ describe('Scheduled tasks: one row per task', () => {
     // a compact list: no wide empty middle between the text and the session
     expect(rule('.stasks')).toContain('max-width:820px');
   });
+
+  it('a closed row has one line of the grid: the text and the session sit level with the middle of the clock', () => {
+    expect(css).toMatch(/\.stask\{[^}]*grid-template-areas:"clock main side"[;}]/);
+    expect(css).toContain('.stask.open{grid-template-areas:"clock main side" ". prompt prompt"}');
+    expect(css).not.toMatch(/\.st-clock\{[^}]*align-self:start/);
+  });
 });

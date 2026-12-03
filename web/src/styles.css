@@ -1271,9 +1271,10 @@ header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9
 #vS{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain}
 #vS .hf{align-items:flex-end;margin:0 0 20px;padding-bottom:16px;border-bottom:1px solid var(--line2)}
 .stasks{display:flex;flex-direction:column;gap:10px;max-width:820px}
-.stask{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"clock main side" "clock prompt prompt";column-gap:18px;row-gap:10px;align-items:center;padding:14px 18px;transition:border-color .2s ease}
+.stask{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"clock main side";column-gap:18px;row-gap:10px;align-items:center;padding:14px 18px;transition:border-color .2s ease}
+.stask.open{grid-template-areas:"clock main side" ". prompt prompt"}
 .stask.running{border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
-.st-clock{grid-area:clock;align-self:start;position:relative;width:76px;height:76px;display:grid;place-items:center;align-content:center}
+.st-clock{grid-area:clock;position:relative;width:76px;height:76px;display:grid;place-items:center;align-content:center}
 .st-clock svg{position:absolute;inset:0;width:76px;height:76px}
 .st-track{fill:none;stroke:color-mix(in srgb,var(--txt) 14%,transparent);stroke-width:5}
 .st-arc{fill:none;stroke:var(--run);stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset 1s linear,stroke .3s ease}
@@ -1302,7 +1303,7 @@ header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9
 .st-empty{padding:18px 20px;display:flex;flex-direction:column;gap:6px;max-width:720px}
 .tabbadge.sched{background:var(--soft)}
 /* narrow: the session and the prompt button go under the text */
-@media (max-width:760px){.stask{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"clock main" "clock side" "prompt prompt";column-gap:14px;padding:12px 14px}.st-side{width:auto}}
+@media (max-width:760px){.stask{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"clock main" "clock side";column-gap:14px;padding:12px 14px}.stask.open{grid-template-areas:"clock main" "clock side" "prompt prompt"}.st-side{width:auto}}
 @media (prefers-reduced-motion:reduce){.st-arc{transition:none}.st-clock.running svg{animation:none}}
 /* Agents graph: sessions below the visible part — a pill at the bottom says how many and what they do, and scrolls there */
 #vD .canvas{scroll-behavior:smooth}
