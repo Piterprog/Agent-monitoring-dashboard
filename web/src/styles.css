@@ -1270,7 +1270,7 @@ header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9
    each row stands on its own: opening its prompt only moves the rows under it */
 #vS{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain}
 #vS .hf{align-items:flex-end;margin:0 0 20px;padding-bottom:16px;border-bottom:1px solid var(--line2)}
-.stasks{display:flex;flex-direction:column;gap:10px;max-width:1080px}
+.stasks{display:flex;flex-direction:column;gap:10px;max-width:820px}
 .stask{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"clock main side" "clock prompt prompt";column-gap:18px;row-gap:10px;align-items:center;padding:14px 18px;transition:border-color .2s ease}
 .stask.running{border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
 .st-clock{grid-area:clock;align-self:start;position:relative;width:76px;height:76px;display:grid;place-items:center;align-content:center}
@@ -1291,7 +1291,7 @@ header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9
 .st-sub{font-size:var(--fs-xs);color:var(--soft);font-variant-numeric:tabular-nums;cursor:help}
 .st-model{display:inline-flex}
 .st-why{font-size:var(--fs-xs);color:var(--soft)}
-.st-side{grid-area:side;display:flex;align-items:center;gap:8px;min-width:0;width:340px}.st-side .st-s{flex:1}
+.st-side{grid-area:side;display:flex;align-items:center;gap:8px;min-width:0;width:280px}.st-side .st-s{flex:1}
 .st-s{all:unset;box-sizing:border-box;display:inline-flex;flex:0 1 auto;align-items:center;gap:7px;min-height:30px;max-width:100%;padding:0 10px;border-radius:7px;border:1px solid var(--line2);font-size:var(--fs-xs);color:var(--txt);cursor:pointer;min-width:0}
 .st-s:hover{background:color-mix(in srgb,var(--txt) 6%,transparent)}.st-s:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .st-sn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.st-go{color:var(--mut)}
