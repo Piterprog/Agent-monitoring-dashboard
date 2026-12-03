@@ -103,6 +103,24 @@ describe('Tips screen', () => {
     expect(within(lib()).getByText(/No skills of your own yet/)).toBeInTheDocument();
   });
 
+  it('the Library tabs work like tabs: one Tab stop, arrows and Home / End move and select', async () => {
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    await within(lib()).findByText('Compact at a breakpoint you choose');
+    const [g, r, k] = within(lib()).getAllByRole('tab');
+    expect([g!.tabIndex, r!.tabIndex, k!.tabIndex]).toEqual([0, -1, -1]);
+    g!.focus();
+    fireEvent.keyDown(g!, { key: 'ArrowRight' });
+    expect(r!.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(r);
+    expect([g!.tabIndex, r!.tabIndex]).toEqual([-1, 0]);
+    fireEvent.keyDown(r!, { key: 'End' });
+    expect(document.activeElement).toBe(k);
+    fireEvent.keyDown(k!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(g);
+    fireEvent.keyDown(g!, { key: 'ArrowLeft' });
+    expect(k!.getAttribute('aria-selected')).toBe('true');
+  });
+
   it('search and "Only new for me" narrow the guides', async () => {
     render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
     await within(lib()).findByText('Compact at a breakpoint you choose');
@@ -138,6 +156,13 @@ describe('Tips screen', () => {
     fireEvent.click(within(r).getByRole('button', { name: /all 5 changes/ }));
     expect(within(r).getByText('Fixed c')).toBeInTheDocument();
     expect(within(r).getByRole('link', { name: /Full changelog/ }).getAttribute('href')).toBe('https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md');
+  });
+
+  it('what needs you now comes before the news', async () => {
+    render(<Tips tips={[tip({ key: 'a', sessionId: 'S' })]} sessions={[sess]} handlers={h} onOpenSession={() => {}} />);
+    const news = await screen.findByRole('region', { name: /What.s new in Claude Code/ });
+    const now = screen.getByRole('region', { name: 'For you now' });
+    expect(now.compareDocumentPosition(news) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('a lower bound reads "N+ releases behind"', async () => {

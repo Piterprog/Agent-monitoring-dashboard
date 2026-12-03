@@ -101,6 +101,16 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
   useEffect(() => { if (current) cards.current.get(current)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, [current, kind]);
 
   const shown = useMemo(() => filterLibrary(entries, { kind, q, onlyNew, habits }), [entries, kind, q, onlyNew, habits]);
+  /** the tabs pattern: one Tab stop; arrows (wrapping), Home and End move the focus and select */
+  const tabKeys = (ev: React.KeyboardEvent) => {
+    const i = TABS.findIndex(t => t[0] === kind), last = TABS.length - 1;
+    const to = ev.key === 'ArrowRight' ? (i === last ? 0 : i + 1) : ev.key === 'ArrowLeft' ? (i === 0 ? last : i - 1) : ev.key === 'Home' ? 0 : ev.key === 'End' ? last : -1;
+    if (to < 0) return;
+    ev.preventDefault();
+    const id = TABS[to]![0];
+    setKind(id); setCurrent(null);
+    document.getElementById(`lib-tab-${id}`)?.focus();
+  };
   const toggle = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const libCard = (e: LibraryEntry, forceOpen = false) => <LibraryCard key={e.id} e={e} report={report!} open={forceOpen || open.has(e.id)} current={current === e.id} onToggle={() => toggle(e.id)} handlers={handlers}
     cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />;
@@ -147,7 +157,6 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
         </div>}
 
         <div className="tips-left">
-        {news && <ClaudeCodeNews news={news} />}
         <section className="tips-now" aria-labelledby="tips-now-h">
           <h3 id="tips-now-h">For you now</h3>
           {!g.sessions.length && !g.account.length && <p className="tips-empty">{EMPTY_NOW}</p>}
@@ -162,12 +171,13 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h4>Habits picked up</h4>
             <ul>{picked.map(p => <li key={`${p.rule}:${p.subject}`}><span aria-hidden="true">✓</span> {p.text}</li>)}</ul></div>}
         </section>
+        {news && <ClaudeCodeNews news={news} />}
         </div>
 
         <section className="tips-lib" aria-labelledby="tips-lib-h">
           <h3 id="tips-lib-h">Library</h3>
-          <div className="lib-tabs" role="tablist" aria-label="Library sections">
-            {TABS.map(([id, label, hint]) => <button key={id} type="button" role="tab" id={`lib-tab-${id}`} aria-controls="lib-panel" aria-selected={kind === id} className={kind === id ? 'on' : ''} title={hint}
+          <div className="lib-tabs" role="tablist" aria-label="Library sections" onKeyDown={tabKeys}>
+            {TABS.map(([id, label, hint]) => <button key={id} type="button" role="tab" id={`lib-tab-${id}`} aria-controls="lib-panel" aria-selected={kind === id} tabIndex={kind === id ? 0 : -1} className={kind === id ? 'on' : ''} title={hint}
               onClick={() => { setKind(id); setCurrent(null); }}>{label} <span className="lt-n">{entries.filter(e => e.kind === id).length}</span></button>)}
           </div>
           <div id="lib-panel" role="tabpanel" aria-labelledby={`lib-tab-${kind}`}>

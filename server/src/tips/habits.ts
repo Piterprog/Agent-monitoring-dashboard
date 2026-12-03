@@ -83,7 +83,9 @@ export function habits(repo: Repo, now: number, retentionDays: number, tk: Toolk
 }
 
 /** What makes a not-yet-used habit worth more for this user now. */
-export interface NextSignals { opusShare: number; autoCompactions: number; friction: number; edits: number; explore: number; prompts: number; subagents: number }
+export interface NextSignals { opusShare: number; autoCompactions: number; friction: number; edits: number; explore: number; prompts: number; subagents: number;
+  /** prompts per session that had any (rounded) */ promptsPerSession: number;
+  /** tool runs you stopped (Esc) */ interrupts: number }
 
 export function nextSignals(repo: Repo, now: number, retentionDays: number): NextSignals {
   const db = repo.raw, from = now - retentionDays * DAY;
@@ -98,10 +100,40 @@ export function nextSignals(repo: Repo, now: number, retentionDays: number): Nex
     explore: c("SELECT COUNT(*) AS c FROM agents WHERE started_at >= ? AND type = 'Explore'"),
     prompts: c("SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'prompt'"),
     subagents: c("SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'agent_spawn'"),
+    promptsPerSession: Math.round(n((db.prepare("SELECT AVG(c) AS c FROM (SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'prompt' GROUP BY session_id)").get(from) as Row).c)),
+    interrupts: c("SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'tool_result' AND json_extract(extra, '$.interrupted') = 1"),
   };
 }
 
 const LEVEL_WEIGHT: Record<LibraryLevel, number> = { basics: 3, daily: 2, power: 1 };
+/** why each habit pays off, when the user's data gives no sharper reason (never one sentence for all) */
+const WHY: Record<string, string> = {
+  'compact-manual': 'Compacting at a clean point, with a focus, keeps the plan and drops the noise',
+  clear: 'A fresh context for each new task: fewer mix-ups, and your limits last longer',
+  context: '/context shows what fills the window, so you know what to trim before it fills up',
+  rewind: 'Every prompt is a checkpoint: a wrong turn costs one key, not a rewrite',
+  resume: 'Yesterday\'s session is one command away, with its whole conversation',
+  'claude-md': 'A short CLAUDE.md saves you repeating the same rules every session',
+  modes: 'Shift+Tab switches how much Claude asks: fewer prompts for safe edits, plan mode for risky ones',
+  'plan-mode': 'For fuzzy or risky work, a plan you approve beats undoing changes',
+  usage: '/usage shows where your limits went, so you can adjust before you run out',
+  review: 'A second look in a fresh context catches what the author missed',
+  tests: 'A check Claude can run itself is the biggest quality win',
+  'model-mix': 'Sonnet and Haiku do most everyday work for a fraction of your limits',
+  'ask-questions': 'Letting Claude ask before it builds avoids building the wrong thing',
+  git: 'A commit per verified step makes every change easy to review and undo',
+  subagents: 'A sub-agent explores in its own context and hands back only the answer',
+  'parallel-agents': 'Independent jobs in parallel finish sooner and keep your context small',
+  'custom-agents': 'Your own agent on a lighter model does the routine searching for less',
+  skills: 'Skills load know-how only when the task needs it',
+  'own-skill': 'Write a procedure down once; Claude follows it the same way every time',
+  plugins: 'Plugins add ready skills, agents and language servers in one install',
+  mcp: 'MCP connects Claude to the tools you already use',
+  hooks: 'A hook runs every time, without Claude having to remember',
+  worktrees: 'Parallel sessions in worktrees never edit the same files',
+  schedules: 'Recurring checks run by themselves while you work on something else',
+  headless: 'claude -p runs Claude from scripts and CI, no chat needed',
+};
 const DEFAULT_REASON: Record<LibraryLevel, string> = {
   basics: 'A basic most good sessions rely on, and you have not used it yet',
   daily: 'A habit that makes everyday sessions smoother, new for you',
@@ -119,6 +151,9 @@ function boost(habit: string, s: NextSignals): [number, string] | null {
     case 'custom-agents': return s.explore >= 5 ? [4, `${s.explore} Explore searches ran on your main model. Your own searcher on Haiku costs far less`] : null;
     case 'parallel-agents': return s.subagents >= 3 ? [3, 'You already use sub-agents, one at a time. Several at once finish sooner and keep your context small'] : null;
     case 'own-skill': return s.prompts >= 50 ? [3, `${s.prompts} prompts lately: instructions you keep repeating belong in a skill`] : null;
+    case 'clear': return s.promptsPerSession >= 12 ? [4, `Your sessions run ${s.promptsPerSession} prompts on average: /clear between tasks keeps each one sharp and cheaper`] : null;
+    case 'rewind': return s.interrupts >= 3 ? [4, `You stopped Claude ${s.interrupts} times lately: /rewind takes the code and the conversation back to before the wrong turn`] : null;
+    case 'context': return s.autoCompactions >= 1 ? [2, 'Your context filled up lately: /context shows what takes the room'] : null;
     case 'hooks': return s.edits >= 30 ? [2, `${s.edits} edits lately: a hook can format or check every one, every time`] : null;
     default: return null;
   }
@@ -129,7 +164,7 @@ export function nextForYou(entries: LibraryEntry[], h: Record<string, HabitState
   const seen = new Set<string>();
   return entries
     .filter(e => e.habit && h[e.habit] && !h[e.habit]!.doing && (e.kind === 'guide' || e.kind === 'skill'))
-    .map((e, i) => { const b = boost(e.habit!, s); return { id: e.id, habit: e.habit!, score: LEVEL_WEIGHT[e.level] + (b?.[0] ?? 0), reason: b?.[1] ?? DEFAULT_REASON[e.level], i }; })
+    .map((e, i) => { const b = boost(e.habit!, s); return { id: e.id, habit: e.habit!, score: LEVEL_WEIGHT[e.level] + (b?.[0] ?? 0), reason: b?.[1] ?? WHY[e.habit!] ?? DEFAULT_REASON[e.level], i }; })
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .filter(x => (seen.has(x.habit) ? false : (seen.add(x.habit), true)))
     .slice(0, 3)

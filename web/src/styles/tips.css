@@ -96,9 +96,9 @@
 .ll-h{margin:0 0 10px;font-size:var(--fs-md, 14px);display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .ll-hint{font-weight:400;font-size:var(--fs-xs);color:var(--dim)}
 .libcard .lc-h{display:flex;align-items:flex-start;gap:8px;justify-content:space-between}
-.lc-chip{flex:none;font-size:10px;font-weight:700;letter-spacing:.03em;padding:2px 7px;border-radius:999px;white-space:nowrap;cursor:help}
-.lc-chip.doing{background:color-mix(in srgb,var(--ok) 15%,transparent);color:var(--ok-ink)}
-.lc-chip.new{background:color-mix(in srgb,var(--brand) 13%,transparent);color:var(--brand-ink)}
+.lc-chip{flex:none;font-size:11px;font-weight:700;letter-spacing:.03em;padding:2px 7px;border-radius:999px;white-space:nowrap;cursor:help}
+.lc-chip.doing{background:color-mix(in srgb,var(--ok) 15%,transparent);color:color-mix(in srgb,var(--ok-ink) 75%,var(--txt))}
+.lc-chip.new{background:color-mix(in srgb,var(--brand) 13%,transparent);color:color-mix(in srgb,var(--brand-ink) 70%,var(--txt))}
 .libcard{transition:border-color var(--m-fast) var(--m-ease),box-shadow var(--m-fast) var(--m-ease)}
 .libcard.current{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
 .libcard .tc-links .linkbtn{border:0;background:none;padding:0;font:inherit;color:var(--txt);cursor:pointer;font-weight:600}
@@ -116,7 +116,7 @@
 /* What's new in Claude Code */
 .tips-left{min-width:0;display:flex;flex-direction:column;gap:20px}
 .ccnews{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);display:flex;flex-direction:column;gap:10px}
-.ccnews.behind{border-color:color-mix(in srgb,#7C3AED 40%,var(--line));background:linear-gradient(160deg,color-mix(in srgb,#7C3AED 8%,var(--panel)),var(--panel) 65%)}
+.ccnews.behind{box-shadow:inset 3px 0 0 #7C3AED}
 .ccn-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
 .ccnews .ccn-head h3{margin:0}
 .ccn-st{font-size:var(--fs-sm, 13px);color:var(--dim)}.ccn-st b{color:var(--txt)}
@@ -132,3 +132,4 @@
 .ccn-rel.shut h4{display:flex;align-items:baseline;gap:10px;margin:0}
 .ccn-rel.shut h4 .linkbtn{margin:0;font-weight:400;color:var(--dim);text-decoration:underline;text-underline-offset:2px}
 .ccn-list{gap:8px}
+.lib-tabs button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:6px 6px 0 0}

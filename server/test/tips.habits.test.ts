@@ -3,7 +3,7 @@ import type { LibraryEntry } from '@av/shared';
 import { openDb } from '../src/db/db.js';
 import { Repo } from '../src/db/repo.js';
 import type { ToolkitReport } from '../src/ingest/toolkit.js';
-import { habits, nextForYou, ownSkills } from '../src/tips/habits.js';
+import { habits, nextForYou, nextSignals, ownSkills } from '../src/tips/habits.js';
 import { LIBRARY } from '../src/tips/catalog.js';
 
 const NOW = Date.parse('2026-12-03T12:00:00Z');
@@ -77,6 +77,15 @@ describe('habits', () => {
     for (const id of ['clear', 'context', 'rewind', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, false]);
   });
 
+  it('next signals: prompts per session and how often you stopped Claude', () => {
+    const { repo, ev } = db();
+    repo.insertEvents([...Array.from({ length: 6 }, () => ev({ kind: 'prompt', target: 'x' })), ...Array.from({ length: 2 }, () => ev({ kind: 'prompt', target: 'y' }, 's2')),
+      ev({ kind: 'tool_result', interrupted: true })]);
+    const s = nextSignals(repo, NOW, 14);
+    expect(s.promptsPerSession).toBe(4);
+    expect(s.interrupts).toBe(1);
+  });
+
   it('only counts the retention window', () => {
     const { repo, ev } = db();
     repo.insertEvents([ev({ kind: 'tool_call', tool: 'ExitPlanMode' }, 's1', NOW - 20 * DAY)]);
@@ -103,13 +112,23 @@ describe('nextForYou', () => {
   const off = (evidence = 'not seen yet') => ({ doing: false, evidence });
   it('three not-yet-used habits; basics first; never one in use or without a habit; the user’s own signal wins', () => {
     const h = { 'compact-manual': off(), 'plan-mode': off(), 'custom-agents': off(), 'model-mix': off('97% of your requests ran on Opus'), git: { doing: true, evidence: 'x' } };
-    const n = nextForYou(lib, h, { opusShare: 0.97, autoCompactions: 0, friction: 0, edits: 0, explore: 0, prompts: 0, subagents: 0 });
+    const n = nextForYou(lib, h, { opusShare: 0.97, autoCompactions: 0, friction: 0, edits: 0, explore: 0, prompts: 0, subagents: 0, promptsPerSession: 0, interrupts: 0 });
     expect(n.map(x => x.id)).toEqual(['g-models', 'g-basic', 'g-daily']);
     expect(n[0]!.reason).toMatch(/97%/);
   });
+  it('each habit has its own reason, never the same sentence twice; long sessions push /clear, interruptions push /rewind', () => {
+    const basics: LibraryEntry[] = ['clear', 'rewind', 'context', 'resume'].map(h => ({ id: h, kind: 'guide', level: 'basics', topic: 'workflow', title: h, body: '', habit: h, docUrl: '', verified: '' }));
+    const h = Object.fromEntries(['clear', 'rewind', 'context', 'resume'].map(x => [x, off()]));
+    const plain = nextForYou(basics, h, { opusShare: 0, autoCompactions: 0, friction: 0, edits: 0, explore: 0, prompts: 0, subagents: 0, promptsPerSession: 0, interrupts: 0 });
+    expect(new Set(plain.map(x => x.reason)).size).toBe(plain.length);
+    const n = nextForYou(basics, h, { opusShare: 0, autoCompactions: 0, friction: 0, edits: 0, explore: 0, prompts: 0, subagents: 0, promptsPerSession: 24, interrupts: 6 });
+    expect(n.map(x => x.id).slice(0, 2).sort()).toEqual(['clear', 'rewind']);
+    expect(n.find(x => x.id === 'clear')!.reason).toMatch(/24 prompts/);
+    expect(n.find(x => x.id === 'rewind')!.reason).toMatch(/6 times/);
+  });
   it('nothing to suggest when every habit is in use', () => {
     const h = Object.fromEntries(lib.filter(e => e.habit).map(e => [e.habit!, { doing: true, evidence: '' }]));
-    expect(nextForYou(lib, h, { opusShare: 0, autoCompactions: 0, friction: 0, edits: 0, explore: 0, prompts: 0, subagents: 0 })).toEqual([]);
+    expect(nextForYou(lib, h, { opusShare: 0, autoCompactions: 0, friction: 0, edits: 0, explore: 0, prompts: 0, subagents: 0, promptsPerSession: 0, interrupts: 0 })).toEqual([]);
   });
 });
 

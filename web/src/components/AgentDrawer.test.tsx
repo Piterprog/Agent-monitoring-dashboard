@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { onTestFinished, describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { AgentDrawer } from './AgentDrawer';
@@ -338,6 +338,9 @@ describe('AgentDrawer resize grip', () => {
   });
 
   it('Details lists the jobs that run on their own in the session: what, next run, runs, why and the prompt', () => {
+    // a fixed local noon: "in 10m" never crosses midnight (then the time would carry a date)
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 3, 12, 0));
+    onTestFinished(() => { vi.useRealTimers(); });
     const now = Date.now();
     const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' };
     const sched = { ...session, status: 'idle' as const, agents: [main], schedules: [
