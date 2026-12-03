@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
-FROM node:24-bookworm-slim AS build
+# the build stage runs once on the builder's own platform (no QEMU for arm64): its output is plain JS, and the
+# production dependencies have no native code, so the same node_modules work on every platform below
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY shared/package.json shared/
