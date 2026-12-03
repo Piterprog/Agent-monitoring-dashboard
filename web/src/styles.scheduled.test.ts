@@ -9,7 +9,7 @@ describe('Scheduled tasks: one row per task', () => {
   it('a list, one task under another: opening the prompt of one task never stretches another', () => {
     expect(rule('.stasks')).toContain('flex-direction:column');
     expect(rule('.stasks')).not.toContain('align-items:stretch');
-    expect(rule('.st-t')).toContain('text-overflow:ellipsis');
+    expect(rule('.st-t')).toContain('-webkit-line-clamp:2');
     // every row's session button starts at the same place (one fixed column on the right)
     expect(css).toMatch(/\.st-side\{grid-area:side;[^}]*width:280px/);
     // a compact list: no wide empty middle between the text and the session
@@ -20,5 +20,10 @@ describe('Scheduled tasks: one row per task', () => {
     expect(css).toMatch(/\.stask\{[^}]*grid-template-areas:"clock main side"[;}]/);
     expect(css).toContain('.stask.open{grid-template-areas:"clock main side" ". prompt prompt"}');
     expect(css).not.toMatch(/\.st-clock\{[^}]*align-self:start/);
+  });
+
+  it('the countdown digits stay in the text colour (AA); only the ring takes the state colour', () => {
+    expect(css).not.toMatch(/\.st-clock\.soon \.st-cd\{color/);
+    expect(css).not.toMatch(/\.st-clock\.running \.st-at\{color/);
   });
 });

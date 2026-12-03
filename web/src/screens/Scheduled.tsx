@@ -6,10 +6,10 @@ import { ModelBadge } from '../components/ModelBadge';
 
 export type SchedItem = { session: LiveSession; job: ScheduleInfo; next?: number };
 
-/** Every task of every open session (the server lists only live ones), the soonest run first. */
+/** Every task of every open session (the server lists only live ones), oldest first: a steady order, so a row never jumps under the pointer after a run. */
 export function allSchedules(sessions: LiveSession[], now: number): SchedItem[] {
   return sessions.flatMap(session => (session.schedules ?? []).map(job => ({ session, job, next: nextRun(job, now) })))
-    .sort((a, b) => (a.next ?? Infinity) - (b.next ?? Infinity));
+    .sort((a, b) => a.job.createdAt - b.job.createdAt);
 }
 
 export const scheduledCount = (sessions: LiveSession[] | undefined) => (sessions ?? []).reduce((n, s) => n + (s.schedules?.length ?? 0), 0);
@@ -30,11 +30,11 @@ function Clock({ job, next, now, running }: { job: ScheduleInfo; next?: number; 
   const pct = next === undefined ? 0 : ringPct(next, Math.max(job.lastFireAt ?? 0, job.createdAt), now);
   const due = next !== undefined && next <= now, soon = !due && next !== undefined && next - now <= 60_000;
   return (
-    <div className={`st-clock${due ? ' due' : ''}${soon ? ' soon' : ''}${running ? ' running' : ''}`} role="timer" aria-label={running ? 'A run is going on now' : next === undefined ? 'Next run not known yet' : due ? 'Due now' : `Next run at ${fmtWhen(next, now)}, in ${duration(next - now)}`}
+    <div className={`st-clock${due ? ' due' : ''}${soon ? ' soon' : ''}${running ? ' running' : ''}`} role="timer" aria-label={next === undefined ? 'Next run not known yet' : due ? 'Due now' : `Next run at ${fmtWhen(next, now)}, in ${duration(next - now)}`}
       title={next !== undefined ? fmtWhen(next, now, true) : undefined}>
       <svg viewBox="0 0 72 72" aria-hidden="true"><circle className="st-track" cx="36" cy="36" r={R} /><circle className="st-arc" cx="36" cy="36" r={R} strokeDasharray={C} strokeDashoffset={C * (1 - pct / 100)} transform="rotate(-90 36 36)" /></svg>
       <b className="st-cd mono">{next === undefined ? '—' : due ? 'now' : countdown(next - now)}</b>
-      <span className="st-at">{running ? 'running' : next === undefined ? 'next run' : due ? 'due' : `at ${fmtWhen(next, now)}`}</span>
+      <span className="st-at">{next === undefined ? 'next run' : due ? 'due' : `at ${fmtWhen(next, now)}`}</span>
     </div>
   );
 }
@@ -93,13 +93,14 @@ function TaskCard({ s, j, next, now, onOpen }: { s: LiveSession; j: ScheduleInfo
       <div className="st-main">
         <b className="st-t" title={(j.prompt ?? '').replace(/^\/loop\s+/, '').split('\n')[0].trim() || title}>{title}</b>
         <div className="st-line">
+          {running && <span className="st-run" title="Its session is working on the last run">Running now</span>}
           <span className="st-sub" title={tip}>{scheduleWhat(j)} · {runs(j, now)}</span>
           {s.model && <span className="st-model" title="Each run of a scheduled task runs in its session, with the session's model at that moment"><ModelBadge model={s.model} fast={s.fast} effort={s.statusline?.effort} /></span>}
         </div>
         {j.reason && <span className="st-why">Why: {j.reason}</span>}
       </div>
       <div className="st-side">
-        <button type="button" className="st-s" onClick={() => onOpen(s.id)} aria-label={`Open session ${s.name}`} title={`Open this session · ${shortPath(s.cwd)}`}>
+        <button type="button" className="st-s" onClick={() => onOpen(s.id)} aria-label={`Open session ${s.name}`} title={`${s.name}\nOpen this session · ${shortPath(s.cwd)}`}>
           <span className={`st-dot ${s.status}`} aria-hidden="true" /><span className="st-sn">{s.name}</span><span className="st-go" aria-hidden="true">›</span></button>
         {long && <button type="button" className="st-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide prompt' : 'Show prompt'}</button>}
       </div>

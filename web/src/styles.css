@@ -1278,16 +1278,16 @@ header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9
 .st-clock svg{position:absolute;inset:0;width:76px;height:76px}
 .st-track{fill:none;stroke:color-mix(in srgb,var(--txt) 14%,transparent);stroke-width:5}
 .st-arc{fill:none;stroke:var(--run);stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset 1s linear,stroke .3s ease}
-.st-clock.soon .st-arc{stroke:var(--wait)}.st-clock.soon .st-cd{color:var(--wait)}
+.st-clock.soon .st-arc{stroke:var(--wait)}
 .st-clock.due .st-arc,.st-clock.running .st-arc{stroke:var(--ok)}
 /* a run going on: the ring turns slowly, like a working spinner */
 .st-clock.running svg{animation:st-spin 2.4s linear infinite}
 @keyframes st-spin{to{transform:rotate(360deg)}}
 .st-cd{position:relative;font-size:var(--fs-lg);font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums;line-height:1}
 .st-at{position:relative;font-size:var(--fs-2xs);color:var(--soft);margin-top:4px;font-variant-numeric:tabular-nums}
-.st-clock.running .st-at{color:var(--ok);font-weight:600}
 .st-main{grid-area:main;min-width:0;display:flex;flex-direction:column;gap:5px}
-.st-t{font-size:var(--fs-md);font-weight:600;color:var(--txt);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-t{font-size:var(--fs-md);font-weight:600;color:var(--txt);line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+.st-run{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-xs);font-weight:600;color:var(--txt)}.st-run::before{content:'';width:7px;height:7px;border-radius:50%;background:var(--ok);animation:pulse3 1.6s ease-in-out infinite}
 .st-line{display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap}
 .st-sub{font-size:var(--fs-xs);color:var(--soft);font-variant-numeric:tabular-nums;cursor:help}
 .st-model{display:inline-flex}
@@ -1304,7 +1304,7 @@ header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9
 .tabbadge.sched{background:var(--soft)}
 /* narrow: the session and the prompt button go under the text */
 @media (max-width:760px){.stask{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"clock main" "clock side";column-gap:14px;padding:12px 14px}.stask.open{grid-template-areas:"clock main" "clock side" "prompt prompt"}.st-side{width:auto}}
-@media (prefers-reduced-motion:reduce){.st-arc{transition:none}.st-clock.running svg{animation:none}}
+@media (prefers-reduced-motion:reduce){.st-arc{transition:none}.st-run::before{animation:none}.st-clock.running svg{animation:none}}
 /* Agents graph: sessions below the visible part — a pill at the bottom says how many and what they do, and scrolls there */
 #vD .canvas{scroll-behavior:smooth}
 #vD .gmore{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:4;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 32px);padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:500 var(--fs-xs)/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;box-shadow:0 6px 18px -6px var(--shadow);animation:gmorein .2s ease-out}
