@@ -1211,3 +1211,15 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .jbar>.btn{white-space:nowrap;flex:none}
 .cb-more:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:4px}
 .jr.prompt .jn{font-weight:500}
+
+/* side panel: a fixed header (name, status, badges, what needs you) over tabs — Chat · Details · Activity — each its own scroll */
+.drawer .dhead{flex:none;border-bottom:1px solid var(--line);background:var(--drawer)}
+.drawer .dhead .hd{border-bottom:0;padding-bottom:10px}
+.drawer .dhead .permbox{margin:0 18px 10px}
+.drawer .dpane[hidden]{display:none!important}
+.dtabs{display:flex;gap:2px;padding:0 12px}
+.dtabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:9px 10px 8px;color:var(--mut);font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer;display:inline-flex;align-items:baseline;gap:6px;border-radius:6px 6px 0 0}
+.dtabs button:hover{color:var(--txt);background:var(--tile)}
+.dtabs button[aria-selected="true"]{color:var(--txt);border-bottom-color:var(--run)}
+.dtabs button:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
+.dtabs .n{color:var(--dim);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}

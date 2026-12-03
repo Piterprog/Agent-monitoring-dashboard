@@ -107,7 +107,8 @@ Live-state rules (`server/src/live/liveState.ts`):
   - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets);
   - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;
   - journal with full agent answers (up to 8000 chars, markdown and tables, Show full answer);
-  - a conversation's journal opens on **Chat**: your prompts on the right (whole text up to 8000 chars, kept as `snippet` of long `prompt` events), Claude's answers on the left, oldest first, in the panel's one scroll (no scroll of its own) with a sticky "↓ Newest" jump; reading at the end, new messages keep you there; no tool calls. All / Errors / Files / Narration stay; a sub-agent opens on All; until you pick a tab the choice follows events loaded later;
+  - a fixed header (name, status, Open in terminal / Chat, badges, what needs you) over tabs **Chat · Details · Activity**, each its own scroll (`.dscroll.dpane`, hidden panes stay mounted): a conversation opens on Chat (at its newest message), a sub-agent on Details (its task), an exact event on Activity; Details = stats, context, token mix, recap, Working with, last prompt, files, sub-agents; Activity = the journal (All / Errors / Files / Narration);
+  - the Chat tab: your prompts on the right (whole text up to 8000 chars, kept as `snippet` of long `prompt` events), Claude's answers on the left, oldest first, in the panel's one scroll (no scroll of its own) with a sticky "↓ Newest" jump; reading at the end, new messages keep you there; no tool calls. until you pick a tab the choice follows events loaded later;
   - a search hit or notification can open one exact event, scrolled to and highlighted;
   - wrapped in an error boundary.
 - **Chat with a session:**

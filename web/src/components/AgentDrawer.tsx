@@ -17,7 +17,9 @@ import { ToolChips } from './ToolChips';
 import { dotFor, sessionState } from '../sessionStatus';
 import { ago, failureText, ktok, usd } from '../format';
 import { useCostVisible } from '../plan';
-import { AgentJournal, journalToMarkdown } from './AgentJournal';
+import { AgentJournal, buildJournal, journalToMarkdown } from './AgentJournal';
+
+type PanelTab = 'chat' | 'details' | 'activity';
 import { download } from '../download';
 import { useTick } from '../useTick';
 import { attachCommand, resumeCommand } from '../resume';
@@ -63,6 +65,23 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     for (const e of [...liveEvents.filter(e => ids.has(e.sessionId) && e.agentId === agent.id), ...hist]) if (!seen.has(e.id)) { seen.add(e.id); out.push(e); }
     return out.sort((a, b) => b.ts - a.ts);
   }, [liveEvents, hist, session.id, agent.id, agent.sessionId, branchIds]);
+  // tabs: the conversation, the session's details, the work. A conversation opens on Chat, a sub-agent on Details;
+  // until you pick one the choice follows the events (they may load after the panel opens); an exact event opens Activity
+  const jrows = useMemo(() => buildJournal(events, agent.sessionId ? undefined : session.id), [events, agent.sessionId, session.id]);
+  const hasChat = jrows.some(r => r.type === 'prompt');
+  const [picked, setTab] = useState<PanelTab | null>(null);
+  useEffect(() => { setTab(highlightId ? 'activity' : null); }, [agent.id, highlightId]);
+  const tab: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
+  // the chat opens at its newest message (once per agent, when it is first shown; later ones keep you at the end from ChatLog)
+  const chatPane = useRef<HTMLDivElement>(null);
+  const chatOpened = useRef<string | null>(null);
+  useEffect(() => {
+    const el = chatPane.current;
+    if (tab !== 'chat' || !el || chatOpened.current === agent.id) return;
+    chatOpened.current = agent.id;
+    el.scrollTop = el.scrollHeight;
+  }, [tab, hasChat, agent.id]);
+  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ['details', 'Details'], ['activity', 'Activity', jrows.length]];
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
   const name = agent.id === 'main' ? session.name : agent.description || agent.id;
   // the original of a copy / the conversation this one continues, by name (as the card shows it); the id only until it is known
@@ -79,7 +98,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
         onDoubleClick={() => setWidth(defaultW())} />
-      <div className="dscroll">
+      <div className="dhead">
       <div className="hd">
         <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
@@ -92,6 +111,23 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           ? (session.branch ? <span className="mono"> ⎇ {session.branch}</span> : null)
           : <> {agent.type} · in {session.name}{agent.sessionId && agent.sessionId !== session.id ? <> <span className="forkbadge" title={`Ran in a dashboard chat branch of this conversation (session ${agent.sessionId})`}>⑂ chat</span></> : null}{parent && parent.id !== 'main' ? ` · child of ${parent.description || parent.id}` : ''}</>}</div>
       </div>
+      {agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
+        ? <div className="permbox"><b>Waiting for your answer</b>{session.job.needs ? <><br />“{session.job.needs}”</> : null}{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : <br />}Answer it in its terminal: <code>{attachCommand(session.id)}</code>.</div>
+        : <div className="permbox"><b>{agent.id === 'main' && session.permissionAsk ? `Claude needs your permission to use ${session.permissionAsk.tool}` : 'Waiting for your permission'}</b>{agent.id === 'main' && session.permissionAsk?.target ? <code className="askt">{session.permissionAsk.target}</code> : null}<br />{(() => { // a background session has no terminal of its own: it is reached with claude attach
+          let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }
+          return attach ? <>Approve or deny with <code>{attach}</code>.</> : 'Switch to the terminal to approve or deny.'; })()}</div>)}
+      {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
+      <div className="dtabs" role="tablist" aria-label="Panel">
+        {tabList.map(([k, label, n]) => <button key={k} type="button" role="tab" id={`dtab-${k}`} aria-controls={`dpane-${k}`} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
+          onClick={() => setTab(k)} onKeyDown={e => { const i = tabList.findIndex(t => t[0] === k), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            if (!d) return; e.preventDefault(); const nk = tabList[(i + d + tabList.length) % tabList.length][0]; setTab(nk); document.getElementById(`dtab-${nk}`)?.focus(); }}>
+          {label}{n !== undefined && <span className="n">{n}</span>}</button>)}
+      </div>
+      </div>
+      {hasChat && <div ref={chatPane} className="dscroll dpane" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
+        <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} />
+      </div>}
+      <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>
       <div className="stats">
         {(() => { // a woken sub-agent is running again; anything left in a closed session stopped when it closed
           const end = agent.status === 'running' ? undefined : agent.endedAt ?? (session.status === 'ended' ? session.lastEventAt : undefined);
@@ -121,12 +157,6 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         ? <div className="task"><i title={session.lastPrompt ? fmtWhen(session.lastPrompt.ts, now, true) : undefined}>{session.lastPrompt ? `Last prompt · ${agoShort(now - session.lastPrompt.ts)}${session.lastTurn && session.lastTurn.ts >= session.lastPrompt.ts && session.status !== 'running' ? ` · took ${ago(session.lastTurn.ms)}` : ''}` : 'Task'}</i>{session.lastPrompt?.text || agent.task || 'Main conversation'}</div>
         : <TaskBox text={agent.task || agent.description || ''} />}
       {agent.id === 'main' && session.job?.inFlight && <div className="jobfl">{`${session.job.inFlight.tasks} task${session.job.inFlight.tasks === 1 ? '' : 's'} running${session.job.inFlight.queued ? ` · ${session.job.inFlight.queued} queued` : ''}`}</div>}
-      {agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
-        ? <div className="permbox"><b>Waiting for your answer</b>{session.job.needs ? <><br />“{session.job.needs}”</> : null}{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : <br />}Answer it in its terminal: <code>{attachCommand(session.id)}</code>.</div>
-        : <div className="permbox"><b>{agent.id === 'main' && session.permissionAsk ? `Claude needs your permission to use ${session.permissionAsk.tool}` : 'Waiting for your permission'}</b>{agent.id === 'main' && session.permissionAsk?.target ? <code className="askt">{session.permissionAsk.target}</code> : null}<br />{(() => { // a background session has no terminal of its own: it is reached with claude attach
-          let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }
-          return attach ? <>Approve or deny with <code>{attach}</code>.</> : 'Switch to the terminal to approve or deny.'; })()}</div>)}
-      {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
       <FileChanges sessionId={agent.sessionId ?? session.id} {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />
       {session.agents.some(a => a.parentId === agent.id) && (() => {
         // every level, like the card's Running / Done: newest direct one first, each nested one right under its parent
@@ -152,7 +182,9 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           {doneK.length > 0 && <details className="donefold"><summary>Finished sub-agents ({doneK.length})</summary>{doneK.map(x => item(x, false))}</details>}
         </div>;
       })()}
-      <AgentJournal highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
+      </div>
+      <div className="dscroll dpane" role="tabpanel" id="dpane-activity" aria-labelledby="dtab-activity" hidden={tab !== 'activity'}>
+      <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
       </div>
     </aside>
   );

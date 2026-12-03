@@ -39,3 +39,14 @@ describe('journal chat', () => {
     expect(css).toMatch(/\.jbar>\.btn\{[^}]*white-space:nowrap[^}]*flex:none/); // "⬇ .md" stays one line
   });
 });
+
+describe('side panel tabs', () => {
+  it('a hidden pane is gone even though .dscroll is a flex box; the header never scrolls away', () => {
+    expect(css).toMatch(/\.drawer \.dpane\[hidden\]\{display:none!important\}/);
+    expect(css).toMatch(/\.drawer \.dhead\{[^}]*flex:none/);
+  });
+  it('tabs read as tabs: the selected one underlined in the accent, the count quieter', () => {
+    expect(css).toMatch(/\.dtabs button\[aria-selected="true"\]\{[^}]*border-bottom-color:var\(--run\)/);
+    expect(css).toMatch(/\.dtabs \.n\{[^}]*color:var\(--dim\)/);
+  });
+});
