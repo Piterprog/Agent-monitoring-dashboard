@@ -1211,3 +1211,35 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .jbar>.btn{white-space:nowrap;flex:none}
 .cb-more:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:4px}
 .jr.prompt .jn{font-weight:500}
+
+/* side panel: a fixed header (name, status, badges, what needs you) over tabs — Chat · Details · Activity — each its own scroll */
+.drawer .dhead{flex:none;border-bottom:1px solid var(--line);background:var(--drawer)}
+.drawer .dhead .hd{border-bottom:0;padding-bottom:10px}
+.drawer .dhead .permbox{margin:0 18px 10px}
+.drawer .dpane[hidden]{display:none!important}
+.dtabs{display:flex;gap:2px;padding:0 12px}
+.dtabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:9px 10px 8px;color:var(--mut);font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer;display:inline-flex;align-items:baseline;gap:6px;border-radius:6px 6px 0 0}
+.dtabs button:hover{color:var(--txt);background:var(--tile)}
+.dtabs button[aria-selected="true"]{color:var(--txt);border-bottom-color:var(--run)}
+.dtabs button:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
+.dtabs .n{color:var(--dim);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
+
+/* the Chat tab: the conversation scrolls; the message box stays under it */
+.drawer .dchat{flex:1;min-height:0;display:flex;flex-direction:column}
+.drawer .dchat>.dscroll{flex:1}
+.drawer .dcompose{flex:none;padding:10px 14px 12px;border-top:1px solid var(--line);background:var(--drawer)}
+.drawer .dcompose:empty{display:none}
+.dcompose .chat.docked{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;border:0;background:none}
+.dcompose .chat-hint{font-size:var(--fs-2xs);color:var(--mut);line-height:var(--lh-ui);padding:0 4px 0 8px;border-left:2px solid var(--line)}
+.dcompose .chat .chat-compose textarea{min-height:40px}
+.dcompose .chat-compose.locked{padding:10px 12px}
+.dcompose .chat-compose.locked .chat-pop{margin-left:auto}
+.dc-win{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:var(--fs-sm)}
+.dc-win .btn{margin-left:auto}
+/* live turns (sent from here, still streaming) look like the history bubbles above them */
+.dchat .chat:not(.docked){margin:0;padding:0 18px 16px;border:0;background:none}
+.dchat .chat-log{max-height:none;overflow:visible;gap:12px;padding:0}
+.dchat .turn{display:flex;flex-direction:column;gap:10px}
+.dchat .turn .me{align-self:flex-end;max-width:min(80%,60ch);display:flex;flex-direction:column;gap:3px;padding:8px 12px;border-radius:16px 16px 4px 16px;background:color-mix(in srgb,var(--run) 17%,var(--bubble));white-space:pre-wrap;font-size:var(--fs-sm);line-height:var(--lh-text)}
+.dchat .turn .bot{align-self:flex-start;max-width:min(88%,72ch);display:flex;flex-direction:column;gap:6px;padding:9px 12px;border-radius:4px 16px 16px 16px;background:var(--bubble);font-size:var(--fs-sm);line-height:var(--lh-text)}
+.dchat .turn .bot .ask{padding:7px 8px 7px 10px;border:1px solid color-mix(in srgb,var(--wait) 35%,var(--line));border-left:3px solid var(--wait);border-radius:8px;background:color-mix(in srgb,var(--waitbg) 60%,var(--panel))}
