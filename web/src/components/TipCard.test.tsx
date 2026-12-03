@@ -56,4 +56,8 @@ describe('TipCard', () => {
     expect(screen.getByText('typescript-lsp')).toBeInTheDocument();
     expect(screen.getByText('TypeScript language server')).toBeInTheDocument();
   });
+  it('a tip that a Library entry teaches links to it: Learn how', () => {
+    render(<TipCard tip={tip({ learn: 'compact' })} onAct={() => {}} onMute={() => {}} />);
+    expect(screen.getByRole('link', { name: /Learn how/ }).getAttribute('href')).toBe('#/tips/compact');
+  });
 });

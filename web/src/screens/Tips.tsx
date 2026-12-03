@@ -1,58 +1,149 @@
-import { useEffect, useMemo, useState } from 'react';
-import type { LibraryEntry, LiveSession, Tip, TipTopic } from '@av/shared';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LIBRARY_LEVELS, type LibraryEntry, type LibraryKind, type LibraryReport, type LiveSession, type Tip } from '@av/shared';
 import { api } from '../api';
 import { TipCard } from '../components/TipCard';
 import { CopyButton } from '../components/CopyButton';
 import { tipsBySession } from '../tips';
 import type { TipHandlers } from '../tipHandlers';
 import { shortPath } from '../format';
+import { filterLibrary, habitProgress } from '../library';
+import { learnFromHash } from '../route';
 
-const TOPICS: [TipTopic | 'all', string][] = [['all', 'All'], ['context', 'Context'], ['models', 'Models'], ['agents', 'Agents'], ['skills', 'Skills'], ['workflow', 'Workflow'], ['permissions', 'Permissions'], ['plugins', 'Plugins']];
 export const EMPTY_NOW = 'Nothing to fix right now. Tips appear here when your sessions show a habit worth changing.';
+const LEVEL_LABEL = Object.fromEntries(LIBRARY_LEVELS.map(l => [l.id, l.label]));
+const TABS: [LibraryKind, string, string][] = [
+  ['guide', 'Guides', 'How each feature makes you better, step by step'],
+  ['recipe', 'Recipes', 'Ready prompts for real work: read, edit, send'],
+  ['skill', 'Write a skill', 'Write a procedure down once; Claude uses it every time'],
+];
 
 /** a Library entry as a tip, for Ask Claude (no rule, no session: the picker asks which session) */
 const asTip = (e: LibraryEntry): Tip => ({ key: `lib:${e.id}`, rule: 'library', level: 'idea', topic: e.topic, subject: '*', title: e.title, why: e.body, action: e.action!, docUrl: e.docUrl, firedAt: 0 });
 
-function LibraryCard({ e, handlers }: { e: LibraryEntry; handlers: TipHandlers }) {
+function Actions({ e, handlers }: { e: LibraryEntry; handlers: TipHandlers }) {
   const a = e.action;
+  if (!a || a.kind === 'open') return null;
+  const off = a.kind === 'prompt' ? handlers.askDisabled(asTip(e)) : undefined;
   return (
-    <article className="libcard" aria-label={e.title}>
-      <h4>{e.title}</h4>
+    <div className="tc-act">
+      <code className={`tc-code${a.kind === 'prompt' ? ' prompt' : ''}`}>{a.text}</code>
+      <div className="tc-btns">
+        {a.kind === 'prompt' && <button type="button" className="btn tiny primary" onClick={() => handlers.ask(asTip(e))} disabled={!!off} title={off ?? 'Put this prompt in a session\'s chat: read it, edit it, then send'}>Ask Claude</button>}
+        <CopyButton text={a.text} label={a.kind === 'prompt' ? 'Copy prompt' : 'Copy command'} />
+      </div>
+    </div>
+  );
+}
+
+function LibraryCard({ e, report, open, current, onToggle, handlers, cardRef }: { e: LibraryEntry; report: LibraryReport; open: boolean; current: boolean; onToggle: () => void; handlers: TipHandlers; cardRef?: (el: HTMLElement | null) => void }) {
+  const h = e.habit ? report.habits[e.habit] : undefined;
+  const how = !!(e.steps?.length || e.example);
+  return (
+    <article ref={cardRef} className={`libcard${current ? ' current' : ''}${open ? ' open' : ''}`} aria-label={e.title} aria-current={current ? 'true' : undefined} data-entry={e.id}>
+      <div className="lc-h">
+        <h4>{e.title}</h4>
+        {h && (h.doing
+          ? <span className="lc-chip doing" title={h.evidence}>You do this</span>
+          : <span className="lc-chip new" title={h.evidence}>New for you</span>)}
+      </div>
       <p>{e.body}</p>
-      {a && a.kind !== 'open' && <div className="tc-act">
-        <code className={`tc-code${a.kind === 'prompt' ? ' prompt' : ''}`}>{a.text}</code>
-        <div className="tc-btns">
-          {a.kind === 'prompt' && <button type="button" className="btn tiny primary" onClick={() => handlers.ask(asTip(e))} disabled={!!handlers.askDisabled(asTip(e))} title={handlers.askDisabled(asTip(e)) ?? 'Put this prompt in a session\'s chat: read it, edit it, then send'}>Ask Claude</button>}
-          <CopyButton text={a.text} label={a.kind === 'prompt' ? 'Copy prompt' : 'Copy command'} />
-        </div>
+      {open && how && <div className="lc-how">
+        {!!e.steps?.length && <ol>{e.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
+        {e.example && <pre className="lc-ex">{e.example}</pre>}
       </div>}
-      <div className="tc-links">{a?.kind === 'open' && a.route && <a href={a.route}>{a.text} →</a>}<a href={e.docUrl} target="_blank" rel="noopener noreferrer">Docs ↗</a></div>
+      <Actions e={e} handlers={handlers} />
+      <div className="tc-links">
+        {how && <button type="button" className="linkbtn lc-toggle" aria-expanded={open} onClick={onToggle}>{open ? 'Hide steps' : 'How'}</button>}
+        {e.action?.kind === 'open' && e.action.route && <a href={e.action.route}>{e.action.text} →</a>}
+        <a href={e.docUrl} target="_blank" rel="noopener noreferrer">Docs ↗</a>
+      </div>
     </article>
   );
 }
 
 /**
- * Tips: what your own sessions call for now (For you now), habits picked up, and the Library of everything worth
- * knowing about Claude Code (verified against the docs, searchable).
+ * Tips: what your sessions call for now, your habits (what your own data shows you already do), the next habits that
+ * pay off most for you, and the Library — guides on three levels, ready recipes, and how to write your own skill.
+ * Everything is bundled and checked against the Claude Code docs; nothing leaves this computer.
  */
 export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] | undefined; sessions: LiveSession[]; handlers: TipHandlers; onOpenSession: (id: string) => void }) {
-  const [library, setLibrary] = useState<LibraryEntry[]>([]);
+  const [report, setReport] = useState<LibraryReport | null>(null);
   const [picked, setPicked] = useState<{ rule: string; subject: string; at: number; text: string }[]>([]);
+  const [kind, setKind] = useState<LibraryKind>('guide');
   const [q, setQ] = useState('');
-  const [topic, setTopic] = useState<TipTopic | 'all'>('all');
-  useEffect(() => { let on = true; void api.tipLibrary().then(l => { if (on) setLibrary(l); }).catch(() => {}); void api.tipsPicked().then(p => { if (on) setPicked(p); }).catch(() => {}); return () => { on = false; }; }, []);
+  const [onlyNew, setOnlyNew] = useState(false);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const [current, setCurrent] = useState<string | null>(null);
+  const cards = useRef(new Map<string, HTMLElement>());
+  useEffect(() => { let on = true; void api.tipLibrary().then(r => { if (on) setReport(r); }).catch(() => {}); void api.tipsPicked().then(p => { if (on) setPicked(p); }).catch(() => {}); return () => { on = false; }; }, []);
   const g = useMemo(() => tipsBySession(tips ?? []), [tips]);
   const byId = useMemo(() => new Map(sessions.map(s => [s.id, s])), [sessions]);
-  const shown = useMemo(() => {
-    const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    return library.filter(e => (topic === 'all' || e.topic === topic) && words.every(w => `${e.title} ${e.body} ${e.action?.text ?? ''}`.toLowerCase().includes(w)));
-  }, [library, q, topic]);
+  const entries = report?.entries ?? [];
+  const habits = report?.habits ?? {};
+  const progress = useMemo(() => habitProgress(entries, habits), [entries, habits]);
+
+  /** open one entry: its tab, no filter hiding it, steps shown, scrolled to and marked */
+  const show = useCallback((id: string) => {
+    const e = entries.find(x => x.id === id);
+    if (!e) return;
+    setKind(e.kind); setQ(''); setOnlyNew(false);
+    setOpen(o => new Set(o).add(id)); setCurrent(id);
+  }, [entries]);
+  useEffect(() => {
+    if (!report) return;
+    const fromHash = () => { const id = learnFromHash(window.location.hash); if (id) show(id); };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+  }, [report, show]);
+  useEffect(() => { if (current) cards.current.get(current)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, [current, kind]);
+
+  const shown = useMemo(() => filterLibrary(entries, { kind, q, onlyNew, habits }), [entries, kind, q, onlyNew, habits]);
+  const toggle = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const libCard = (e: LibraryEntry, forceOpen = false) => <LibraryCard key={e.id} e={e} report={report!} open={forceOpen || open.has(e.id)} current={current === e.id} onToggle={() => toggle(e.id)} handlers={handlers}
+    cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />;
   const card = (t: Tip) => <TipCard key={t.key} tip={t} onAct={handlers.act} onMute={handlers.mute} onAsk={handlers.ask} askDisabled={handlers.askDisabled(t)} />;
+  const next = (report?.next ?? []).map(n => ({ ...n, e: entries.find(x => x.id === n.id) })).filter((n): n is { id: string; reason: string; e: LibraryEntry } => !!n.e);
+  const ownSkill = habits['own-skill'];
+
   return (
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Tips</h2>
         <div className="psub">Habits worth changing, from your own sessions · every command checked against the Claude Code docs · nothing leaves this computer</div></div></div>
       <div className="tipsview">
+        {report && progress.total > 0 && <div className="tips-top">
+          <div className="habits" role="group" aria-label="Your habits">
+            <div className="hb-head">
+              <span className="hb-k">Your habits</span>
+              <span className="hb-n"><b>{progress.doing}</b> of {progress.total} habits</span>
+              <span className="hb-sub">seen in your own sessions</span>
+            </div>
+            <div className="hb-bar" aria-hidden="true"><i style={{ width: `${Math.round(100 * progress.doing / progress.total)}%` }} /></div>
+            <ul className="hb-levels">
+              {LIBRARY_LEVELS.map(l => { const c = progress.levels[l.id]; return (
+                <li key={l.id} data-level={l.id} title={l.hint}>
+                  <span className="hb-l">{l.label}</span>
+                  <span className="hb-c">{c.doing}/{c.total}</span>
+                  <span className="hb-mini" aria-hidden="true"><i style={{ width: c.total ? `${Math.round(100 * c.doing / c.total)}%` : '0' }} /></span>
+                </li>); })}
+            </ul>
+          </div>
+          <section className="nextup" aria-labelledby="tips-next-h">
+            <h3 id="tips-next-h">Next for you</h3>
+            {next.length ? <ol className="nx-list">{next.map((n, i) => (
+              <li key={n.id} className="nx">
+                <span className="nx-i" aria-hidden="true">{i + 1}</span>
+                <div className="nx-b">
+                  <span className="nx-lv">{LEVEL_LABEL[n.e.level]}</span>
+                  <h4>{n.e.title}</h4>
+                  <p>{n.reason}</p>
+                </div>
+                <button type="button" className="btn tiny" onClick={() => show(n.id)}>Show me how</button>
+              </li>))}</ol>
+              : <p className="tips-empty">You already use every habit the dashboard can see. The Recipes and Write a skill tabs have more.</p>}
+          </section>
+        </div>}
+
         <section className="tips-now" aria-labelledby="tips-now-h">
           <h3 id="tips-now-h">For you now</h3>
           {!g.sessions.length && !g.account.length && <p className="tips-empty">{EMPTY_NOW}</p>}
@@ -67,16 +158,40 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h4>Habits picked up</h4>
             <ul>{picked.map(p => <li key={`${p.rule}:${p.subject}`}><span aria-hidden="true">✓</span> {p.text}</li>)}</ul></div>}
         </section>
+
         <section className="tips-lib" aria-labelledby="tips-lib-h">
           <h3 id="tips-lib-h">Library</h3>
-          <div className="lib-bar">
-            <input type="search" className="lib-q" aria-label="Search the Library" placeholder="Search: compact, sub-agents, plugins…" value={q} onChange={e => setQ(e.target.value)} />
-            <div className="lib-topics" role="group" aria-label="Topics">
-              {TOPICS.map(([id, label]) => <button key={id} type="button" className={`chip${topic === id ? ' on' : ''}`} aria-pressed={topic === id} onClick={() => setTopic(id)}>{label}</button>)}
-            </div>
+          <div className="lib-tabs" role="tablist" aria-label="Library sections">
+            {TABS.map(([id, label, hint]) => <button key={id} type="button" role="tab" id={`lib-tab-${id}`} aria-controls="lib-panel" aria-selected={kind === id} className={kind === id ? 'on' : ''} title={hint}
+              onClick={() => { setKind(id); setCurrent(null); }}>{label} <span className="lt-n">{entries.filter(e => e.kind === id).length}</span></button>)}
           </div>
-          {shown.length ? <div className="lib-grid">{shown.map(e => <LibraryCard key={e.id} e={e} handlers={handlers} />)}</div>
-            : library.length ? <p className="tips-empty">No entry matches. Try another word or topic.</p> : null}
+          <div id="lib-panel" role="tabpanel" aria-labelledby={`lib-tab-${kind}`}>
+            {kind !== 'skill' && <div className="lib-bar">
+              <input type="search" className="lib-q" aria-label="Search the Library" placeholder={kind === 'guide' ? 'Search: compact, sub-agents, hooks…' : 'Search: debug, review, tests…'} value={q} onChange={e => setQ(e.target.value)} />
+              {kind === 'guide' && <label className="lib-new"><input type="checkbox" checked={onlyNew} onChange={e => setOnlyNew(e.target.checked)} /> Only new for me</label>}
+            </div>}
+            {kind === 'guide' && LIBRARY_LEVELS.map(l => {
+              const list = shown.filter(e => e.level === l.id);
+              if (!list.length) return null;
+              const c = progress.levels[l.id];
+              return <div key={l.id} className="lib-level">
+                <h4 className="ll-h">{l.label} <span className="ll-hint">{l.hint}{c.total ? ` · you do ${c.doing} of ${c.total}` : ''}</span></h4>
+                <div className="lib-grid">{list.map(e => libCard(e))}</div>
+              </div>;
+            })}
+            {kind === 'recipe' && !!shown.length && <div className="lib-grid">{shown.map(e => libCard(e))}</div>}
+            {kind === 'skill' && <div className="lib-skill">
+              <div className="sk-stats">
+                <span className="sk-ev">{ownSkill?.evidence ?? 'Your own skills show here once Extensions has scanned them'}</span>
+                {report?.skills && <span className="sk-n">{report.skills.used} skills used in your sessions{report.skills.ownUnused ? ` · ${report.skills.ownUnused} of yours never used: check their description` : ''}</span>}
+              </div>
+              {shown.map(e => <div key={e.id} className="sk-guide">
+                {libCard(e, true)}
+                {e.example && <div className="sk-tpl"><span>Template</span><CopyButton text={e.example} label="Copy the template" /></div>}
+              </div>)}
+            </div>}
+            {report && kind !== 'skill' && !shown.length && <p className="tips-empty">{onlyNew ? 'You already do every habit here. Clear "Only new for me" to see them all.' : 'No entry matches. Try another word.'}</p>}
+          </div>
         </section>
       </div>
     </>

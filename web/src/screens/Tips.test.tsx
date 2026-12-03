@@ -1,52 +1,126 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
-import type { LibraryEntry, LiveSession, Tip } from '@av/shared';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import type { LibraryEntry, LibraryReport, LiveSession, Tip } from '@av/shared';
 
-const library: LibraryEntry[] = [
-  { id: 'compact', topic: 'context', title: 'Compact with a focus', body: '/compact summarises the conversation to free context.', action: { kind: 'command', text: '/compact' }, docUrl: 'https://code.claude.com/docs/en/context-window', verified: '2026-12-03' },
-  { id: 'parallel', topic: 'agents', title: 'Run sub-agents in parallel', body: 'Ask for separate sub-agents per area.', action: { kind: 'prompt', text: 'Use parallel sub-agents' }, docUrl: 'https://code.claude.com/docs/en/sub-agents', verified: '2026-12-03' },
-  { id: 'plugins', topic: 'plugins', title: 'Plugins from the official marketplace', body: '/plugin opens the manager.', docUrl: 'https://code.claude.com/docs/en/plugins/install', verified: '2026-12-03' },
+const D = 'https://code.claude.com/docs/en/';
+const entries: LibraryEntry[] = [
+  { id: 'compact', kind: 'guide', level: 'basics', topic: 'context', title: 'Compact at a breakpoint you choose', body: 'Compacting yourself keeps what matters.', steps: ['Finish a step.', 'Run /compact with a focus.'], action: { kind: 'command', text: '/compact keep the plan' }, habit: 'compact-manual', docUrl: D + 'context-window', verified: 'v' },
+  { id: 'plan-mode', kind: 'guide', level: 'daily', topic: 'workflow', title: 'Plan first for fuzzy or risky work', body: 'Nothing changes until you approve.', steps: ['Shift+Tab to plan mode.', 'Approve the plan.'], habit: 'plan-mode', docUrl: D + 'permission-modes', verified: 'v' },
+  { id: 'hooks', kind: 'guide', level: 'power', topic: 'workflow', title: 'Hooks: what must happen every time', body: 'A hook always runs.', steps: ['Add a PostToolUse hook.', 'Check with /hooks.'], example: '"matcher": "Edit|Write"', habit: 'hooks', docUrl: D + 'hooks-guide', verified: 'v' },
+  { id: 'r-debug', kind: 'recipe', level: 'daily', topic: 'workflow', title: 'Debug to the root cause', body: 'Reproduce, find the cause, fix it with a test.', action: { kind: 'prompt', text: 'Reproduce it first.' }, docUrl: D + 'common-workflows', verified: 'v' },
+  { id: 'write-skill', kind: 'skill', level: 'power', topic: 'skills', title: 'Write your own skill', body: 'Write a procedure down once.', steps: ['Pick a procedure.', 'Create SKILL.md.'], example: '---\nname: release-notes\n---', action: { kind: 'prompt', text: 'Turn what we just did into a skill' }, habit: 'own-skill', docUrl: D + 'skills', verified: 'v' },
 ];
-vi.mock('../api', () => ({ api: { tipLibrary: vi.fn(() => Promise.resolve(library)), tipsPicked: vi.fn(() => Promise.resolve([{ rule: 'plugin-match', subject: 'typescript-lsp', at: 1, text: 'Installed typescript-lsp' }])) } }));
+const report: LibraryReport = {
+  entries,
+  habits: { 'compact-manual': { doing: true, evidence: 'You compacted by hand 3 times in the last 14 days' }, 'plan-mode': { doing: false, evidence: 'Not seen in the last 14 days' }, hooks: { doing: false, evidence: 'No hooks configured' }, 'own-skill': { doing: false, evidence: 'No skills of your own yet' } },
+  next: [{ id: 'plan-mode', reason: '5 denied actions lately: agreeing on a plan first saves the back-and-forth' }],
+  skills: { own: 0, ownUnused: 0, used: 2 },
+};
+vi.mock('../api', () => ({ api: { tipLibrary: vi.fn(() => Promise.resolve(report)), tipsPicked: vi.fn(() => Promise.resolve([{ rule: 'plugin-match', subject: 'typescript-lsp', at: 1, text: 'Installed typescript-lsp' }])) } }));
 import { Tips } from './Tips';
 
-const tip = (o: Partial<Tip>): Tip => ({ key: 'k', rule: 'ctx-high', level: 'tip', topic: 'context', subject: '*', title: 'Compact at this breakpoint', why: 'w', action: { kind: 'command', text: '/compact' }, docUrl: 'https://code.claude.com/docs/en/x', firedAt: 1, ...o });
+const tip = (o: Partial<Tip>): Tip => ({ key: 'k', rule: 'ctx-high', level: 'tip', topic: 'context', subject: '*', title: 'Compact at this breakpoint', why: 'w', action: { kind: 'command', text: '/compact' }, docUrl: D + 'x', firedAt: 1, ...o });
 const sess = { id: 'S', name: 'Fix login', cwd: '/w/app', status: 'idle', startedAt: 0, agents: [] } as unknown as LiveSession;
 const h = { act: vi.fn(), mute: vi.fn(), ask: vi.fn(), askDisabled: () => undefined, claim: vi.fn() };
+const lib = () => screen.getByRole('region', { name: 'Library' });
+
+beforeEach(() => { history.replaceState(null, '', '#/tips'); });
 
 describe('Tips screen', () => {
-  it('nothing to fix: the empty state, the Library still there', async () => {
+  it('nothing to fix: a calm line, and the Library is still there', async () => {
     render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
-    expect(screen.getByText('Nothing to fix right now. Tips appear here when your sessions show a habit worth changing.')).toBeInTheDocument();
-    expect(await screen.findByText('Compact with a focus')).toBeInTheDocument();
+    expect(screen.getByText(/Nothing to fix right now/)).toBeInTheDocument();
+    expect(await screen.findByText('Compact at a breakpoint you choose')).toBeInTheDocument();
   });
-  it('For you now groups tips by session (its name opens it) and across sessions', () => {
+
+  it('For you now groups live tips by session (its name opens it) and across sessions', () => {
     const onOpen = vi.fn();
     render(<Tips tips={[tip({ key: 'a', sessionId: 'S' }), tip({ key: 'b', title: 'Pick the model per task', rule: 'model-mix' })]} sessions={[sess]} handlers={h} onOpenSession={onOpen} />);
     const now = screen.getByRole('region', { name: 'For you now' });
     fireEvent.click(within(now).getByRole('button', { name: /Fix login/ }));
     expect(onOpen).toHaveBeenCalledWith('S');
     expect(within(now).getByText('Across your sessions')).toBeInTheDocument();
-    expect(within(now).getByText('Pick the model per task')).toBeInTheDocument();
   });
-  it('the Library: search and topic chips narrow it', async () => {
+
+  it('your habits: progress in use, out of what the dashboard can see', async () => {
     render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
-    const lib = screen.getByRole('region', { name: 'Library' });
-    await within(lib).findByText('Compact with a focus');
-    fireEvent.change(within(lib).getByRole('searchbox', { name: /Search the Library/ }), { target: { value: 'parallel' } });
-    expect(within(lib).queryByText('Compact with a focus')).toBeNull();
-    expect(within(lib).getByText('Run sub-agents in parallel')).toBeInTheDocument();
-    fireEvent.change(within(lib).getByRole('searchbox', { name: /Search the Library/ }), { target: { value: '' } });
-    fireEvent.click(within(lib).getByRole('button', { name: 'Plugins' }));
-    expect(within(lib).getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Plugins from the official marketplace']);
+    const p = await screen.findByRole('group', { name: 'Your habits' });
+    expect(p.textContent).toMatch(/1 of 4 habits/);
+    expect(within(p).getByText('Basics').closest('[data-level]')!.textContent).toMatch(/1\/1/);
   });
-  it('a Library prompt can go to Claude too', async () => {
+
+  it('Next for you: the habit that pays off most, with the reason from your data; Show me how opens it', async () => {
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    const next = await screen.findByRole('region', { name: 'Next for you' });
+    expect(within(next).getByText('Plan first for fuzzy or risky work')).toBeInTheDocument();
+    expect(within(next).getByText(/5 denied actions lately/)).toBeInTheDocument();
+    fireEvent.click(within(next).getByRole('button', { name: /Show me how/ }));
+    const card = within(lib()).getByRole('article', { name: 'Plan first for fuzzy or risky work' });
+    expect(within(card).getByText('Shift+Tab to plan mode.')).toBeVisible();
+    expect(card.getAttribute('aria-current')).toBe('true');
+  });
+
+  it('guides by level, each with what your data says: You do this / New for you', async () => {
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    const done = await within(lib()).findByRole('article', { name: 'Compact at a breakpoint you choose' });
+    expect(within(done).getByText('You do this').getAttribute('title')).toMatch(/compacted by hand 3 times/);
+    const fresh = within(lib()).getByRole('article', { name: 'Plan first for fuzzy or risky work' });
+    expect(within(fresh).getByText('New for you')).toBeInTheDocument();
+    expect(within(lib()).getByRole('heading', { name: /Basics/ })).toBeInTheDocument();
+    expect(within(lib()).getByRole('heading', { name: /Power user/ })).toBeInTheDocument();
+  });
+
+  it('How opens the steps and the example', async () => {
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    const card = await within(lib()).findByRole('article', { name: 'Hooks: what must happen every time' });
+    expect(within(card).queryByText('Add a PostToolUse hook.')).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: /How/ }));
+    expect(within(card).getByText('Add a PostToolUse hook.')).toBeInTheDocument();
+    expect(within(card).getByText('"matcher": "Edit|Write"')).toBeInTheDocument();
+  });
+
+  it('Recipes: ready prompts that go to Claude (pre-filled, never sent) or the clipboard', async () => {
     const ask = vi.fn();
     render(<Tips tips={[]} sessions={[]} handlers={{ ...h, ask }} onOpenSession={() => {}} />);
-    const card = (await screen.findByText('Run sub-agents in parallel')).closest('article')!;
-    fireEvent.click(within(card as HTMLElement).getByRole('button', { name: 'Ask Claude' }));
-    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'Run sub-agents in parallel', action: { kind: 'prompt', text: 'Use parallel sub-agents' } }));
+    await within(lib()).findByText('Compact at a breakpoint you choose');
+    fireEvent.click(within(lib()).getByRole('tab', { name: /Recipes/ }));
+    const card = within(lib()).getByRole('article', { name: 'Debug to the root cause' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Ask Claude' }));
+    expect(ask).toHaveBeenCalledWith(expect.objectContaining({ title: 'Debug to the root cause', action: { kind: 'prompt', text: 'Reproduce it first.' } }));
+    expect(within(card).getByRole('button', { name: 'Copy prompt' })).toBeInTheDocument();
   });
+
+  it('Write a skill: the guide, the template to copy, your own skill numbers', async () => {
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    await within(lib()).findByText('Compact at a breakpoint you choose');
+    fireEvent.click(within(lib()).getByRole('tab', { name: /Write a skill/ }));
+    expect(within(lib()).getByText('Create SKILL.md.')).toBeInTheDocument();
+    expect(within(lib()).getByText(/name: release-notes/)).toBeInTheDocument();
+    expect(within(lib()).getByRole('button', { name: 'Copy the template' })).toBeInTheDocument();
+    expect(within(lib()).getByText(/No skills of your own yet/)).toBeInTheDocument();
+  });
+
+  it('search and "Only new for me" narrow the guides', async () => {
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    await within(lib()).findByText('Compact at a breakpoint you choose');
+    fireEvent.change(within(lib()).getByRole('searchbox', { name: /Search the Library/ }), { target: { value: 'hook' } });
+    expect(within(lib()).getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Hooks: what must happen every time']);
+    fireEvent.change(within(lib()).getByRole('searchbox', { name: /Search the Library/ }), { target: { value: '' } });
+    fireEvent.click(within(lib()).getByRole('checkbox', { name: /Only new for me/ }));
+    expect(within(lib()).getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Plan first for fuzzy or risky work', 'Hooks: what must happen every time']);
+  });
+
+  it('#/tips/<entry> opens that entry (a tip’s "Learn how")', async () => {
+    history.replaceState(null, '', '#/tips/r-debug');
+    render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    const card = await within(lib()).findByRole('article', { name: 'Debug to the root cause' });
+    expect(card.getAttribute('aria-current')).toBe('true');
+    await act(async () => { history.replaceState(null, '', '#/tips/hooks'); window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    const hooks = within(lib()).getByRole('article', { name: 'Hooks: what must happen every time' });
+    expect(hooks.getAttribute('aria-current')).toBe('true');
+    expect(within(hooks).getByText('Add a PostToolUse hook.')).toBeInTheDocument();
+  });
+
   it('habits picked up are noted once, quietly', async () => {
     render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
     expect(await screen.findByText('Installed typescript-lsp')).toBeInTheDocument();

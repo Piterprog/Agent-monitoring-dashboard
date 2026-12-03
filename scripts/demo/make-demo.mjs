@@ -59,6 +59,8 @@ class Tx {
   /** A run of a scheduled job: Claude Code sends the job's prompt by itself. */
   fire(t, jobId, text) { this.base('user', t, { isMeta: true, wakeupSource: 'schedule_wakeup', scheduledTaskId: jobId, message: { role: 'user', content: text } }); }
   say(t, text, opts) { this.reply(t, [{ type: 'text', text }], { stop: 'end_turn', ...opts }); }
+  /** Claude Code compacted the context (auto = on its own, mid-task) */
+  compact(t, trigger, pre, post) { this.base('system', t, { subtype: 'compact_boundary', content: 'Conversation compacted', compactMetadata: { trigger, preTokens: pre, postTokens: post } }); }
   turnDone(t, ms) { this.base('system', t, { subtype: 'turn_duration', durationMs: ms, messageCount: 12, isMeta: false }); }
 }
 
@@ -154,6 +156,8 @@ function finish(tx, title, mode) {
   for (let i = 0; i < 8; i++) {
     tx.tool(t0 + 60_000 + i * 90_000, pick(['Read', 'Edit', 'Bash', 'Grep']), { file_path: `${cwd}/src/sync/queue.ts`, command: 'npm test', pattern: 'navigator.onLine' });
     if (i === 3) tx.fire(NOW - 42 * MIN, 'c1m0b5ya', CI);
+    // the context filled up twice mid-task and Claude Code compacted on its own (Tips → Next for you: compact by hand)
+    if (i === 2 || i === 6) tx.compact(t0 + 100_000 + i * 90_000, 'auto', 955_000, 48_000);
   }
   tx.tool(NOW - 27 * MIN, 'mcp__github__create_pull_request', { title: 'Offline sync queue' });
   tx.say(NOW - 25 * MIN, 'Offline edits now queue locally and sync on reconnect. PR #318 is open; all 142 tests pass.');

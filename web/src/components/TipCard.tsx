@@ -46,6 +46,7 @@ export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessi
       </div>}
       {a.kind === 'open' && a.route && <div className="tc-act"><a className="btn tiny" href={a.route} onClick={() => onAct(tip.key, 'acted')}>{a.text}</a></div>}
       <div className="tc-links">
+        {tip.learn && <a href={`#/tips/${tip.learn}`} title="How this works, step by step, in the Library">Learn how →</a>}
         <a href={tip.docUrl} target="_blank" rel="noopener noreferrer">Docs ↗</a>
         <button type="button" className="linkbtn" onClick={() => onAct(tip.key, 'snooze')}>Not now</button>
         <button type="button" className="linkbtn" onClick={() => onAct(tip.key, 'dismiss')}>Got it</button>

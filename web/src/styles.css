@@ -1288,3 +1288,6 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .node.root .tipline .tl-i{font-size:11px;flex:none;filter:saturate(.8)}
 .node.root .tipline .tl-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;font-weight:600}
 .node.root .tipline.urgent .tl-t{color:var(--wait-ink)}
+/* the Tips count: violet (an idea, not a status: orange = working, amber = needs you), and no ping — a tip is never urgent */
+.tabs .tabbadge.tips{background:linear-gradient(180deg,#A78BFA,#7C3AED);color:#fff}
+.tabs .tabbadge.tips::after{display:none}

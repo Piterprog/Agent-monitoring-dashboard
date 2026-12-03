@@ -6,6 +6,7 @@ const TABS: Tab[] = ['graph', 'scheduled', 'tips', 'usage', 'analysis', 'toolkit
  *  `#/wall` (the Wall view was removed) opens the graph, so old bookmarks keep working. */
 export function tabFromHash(hash: string): Tab | null {
   const t = hash.replace(/^#\/?/, '');
+  if (t.startsWith('tips/')) return 'tips';
   if (t === 'wall') return 'graph';
   const alias = ALIAS[t];
   if (alias) return alias;
@@ -15,6 +16,12 @@ export function tabFromHash(hash: string): Tab | null {
 /** Shown names: Toolkit is "Extensions", History is "Sessions" (their old addresses still work). */
 const NAME: Partial<Record<Tab, string>> = { toolkit: 'extensions', history: 'sessions' };
 const ALIAS: Record<string, Tab> = { extensions: 'toolkit', sessions: 'history' };
+
+/** `#/tips/<entry>`: the Tips screen with one Library entry open (a tip's "Learn how"). */
+export function learnFromHash(hash: string): string | null {
+  const m = /^#\/tips\/([a-z0-9-]+)$/.exec(hash);
+  return m ? m[1]! : null;
+}
 
 export const hashForTab = (t: Tab) => `#/${NAME[t] ?? t}`;
 
