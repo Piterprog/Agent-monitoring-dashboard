@@ -667,3 +667,20 @@ describe('more sessions below the fold', () => {
     } finally { restore(); }
   });
 });
+
+describe('GraphView tip line', () => {
+  const tip = { key: 'ctx-high:S:0', rule: 'ctx-high', level: 'tip' as const, topic: 'context' as const, sessionId: 'S', subject: 'S', title: 'Compact at this breakpoint', why: 'Context 82% full', action: { kind: 'command' as const, text: '/compact' }, docUrl: 'https://code.claude.com/docs/en/context-window', firedAt: NOW };
+  it('a session card shows its tip in one line, the reason in its tooltip; a click opens the tip', () => {
+    const onTip = vi.fn();
+    const { container } = render(<GraphView sessions={[{ ...s, status: 'idle' }]} selected={null} onSelect={() => {}} events={[]} tips={[tip]} onTip={onTip} />);
+    const line = container.querySelector('.node.root .tipline')!;
+    expect(line.textContent).toContain('Compact at this breakpoint');
+    expect(line.getAttribute('title')).toContain('Context 82% full');
+    fireEvent.click(line);
+    expect(onTip).toHaveBeenCalledWith(tip);
+  });
+  it('no tip line while the session needs you', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, status: 'waiting' }]} selected={null} onSelect={() => {}} events={[]} tips={[tip]} onTip={() => {}} />);
+    expect(container.querySelector('.tipline')).toBeNull();
+  });
+});

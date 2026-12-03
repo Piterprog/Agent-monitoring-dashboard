@@ -16,7 +16,7 @@ import { Header, type Tab } from './components/Header';
 import { Onboarding } from './screens/Onboarding';
 import { Settings } from './screens/Settings';
 import { greeting, tierName } from './format';
-import { Views } from './Views';
+import { Views, type Focus } from './Views';
 import { ShortcutHelp } from './components/ShortcutHelp';
 import { CommandPalette, REPLAY_EVENT } from './components/CommandPalette';
 import { KioskIdle, setFavicon, shortcutFor, titleFor } from './kiosk';
@@ -105,7 +105,7 @@ export default function App() {
   const live = useLive();
   const [plan, setPlan] = useState<{ tier: string; seat?: string; since?: string } | null>(null);
   useEffect(() => { void api.get<{ plan: { tier: string | null; seat: string | null; since: string | null } | null }>('/api/account').then(a => (setDetected(detectPlan(a.plan?.tier ?? null, a.plan?.seat ?? null)), setPlan(a.plan ? { tier: tierName(a.plan.tier), ...(a.plan.seat ? { seat: tierName(a.plan.seat) } : {}), ...(a.plan.since ? { since: a.plan.since } : {}) } : { tier: 'API key' }))).catch(() => {}); }, []);
-  const [focusAgent, setFocusAgent] = useState<{ sessionId: string; agentId: string; eventId?: string } | null>(null);
+  const [focusAgent, setFocusAgent] = useState<Focus | null>(null);
 
   useEffect(() => { void Promise.all([api.getProfile(), api.getSettings()]).then(([p, s]) => { setProfile(p); setSettings(s); setTab(tabFromHash(location.hash) ?? 'graph'); /* the graph is the one live view (a saved 'wall' from before it was removed opens it too) */ applyTheme(s.theme); }).catch(() => setProfile(null)); }, []);
   const patch = useCallback(async (p: Partial<S>) => { const s = await api.updateSettings(p); setSettings(s); if (p.theme) applyTheme(s.theme); return s; }, []);

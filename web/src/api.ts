@@ -1,4 +1,4 @@
-import type { AvEvent, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
+import type { AvEvent, LibraryEntry, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   // content-type only with a body: Fastify rejects an empty JSON body (DELETE without body)
@@ -17,6 +17,12 @@ export const api = {
   events: (q: { sessionId?: string; agentId?: string; kind?: string; q?: string; before?: number; limit?: number }) => j<AvEvent[]>('/api/events?' + qs(q)),
   sessions: (q: { from?: number; to?: number; cwd?: string; branch?: string; limit?: number } = {}) => j<SessionSummary[]>('/api/sessions?' + qs(q)),
   session: (id: string) => j<{ summary: SessionSummary; agents: LiveAgent[] }>(`/api/sessions/${encodeURIComponent(id)}`),
+  // smart tips: the user's choices (each POST pushes a fresh snapshot)
+  tipAct: (key: string, action: 'dismiss' | 'snooze' | 'acted' | 'shown') => j<{ ok: true }>(`/api/tips/${encodeURIComponent(key)}/${action}`, { method: 'POST' }).then(() => undefined),
+  tipMute: (rule: string, on = true) => j<{ ok: true }>(`/api/tips/rules/${encodeURIComponent(rule)}/${on ? 'mute' : 'unmute'}`, { method: 'POST' }).then(() => undefined),
+  tipLibrary: () => j<{ entries: LibraryEntry[] }>('/api/tips/library').then(r => r.entries),
+  tipsMuted: () => j<{ rules: { rule: string; title: string }[] }>('/api/tips/muted').then(r => r.rules),
+  tipsPicked: () => j<{ picked: { rule: string; subject: string; at: number; text: string }[] }>('/api/tips/picked').then(r => r.picked),
   limitWarningShown: (key: string) => j<{ ok: true }>(`/api/limits/warnings/${encodeURIComponent(key)}/shown`, { method: 'POST' }).then(() => undefined).catch(() => undefined),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[] } | { available: false; reason: string }>('/api/chat/status'),

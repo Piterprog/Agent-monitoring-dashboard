@@ -21,13 +21,16 @@ import { openChatWindow } from './chatDock';
 
 export interface ViewProps {
   tab: Tab; live: ReturnType<typeof useLive>; settings: Settings; patch: (p: Partial<Settings>) => Promise<Settings>;
-  focusAgent: { sessionId: string; agentId: string; eventId?: string } | null; setFocusAgent: (f: { sessionId: string; agentId: string; eventId?: string } | null) => void;
+  focusAgent: Focus | null; setFocusAgent: (f: Focus | null) => void;
   onSettings?: () => void;
   /** the plan detected from the account (the default when none is chosen); null while the account is unknown */
   detected?: PlanId | null;
   /** switch tabs (from App: closes the old tab's panels like a click) */
   onTab?: (t: Tab) => void;
 }
+
+/** what the side panel opens on: a session or agent, optionally one exact event, a tab, or a chat draft (Ask Claude) */
+export interface Focus { sessionId: string; agentId: string; eventId?: string; pane?: 'chat' | 'details' | 'activity'; draft?: string; tipKey?: string }
 
 export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, onTab }: ViewProps) {
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
@@ -68,7 +71,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
           <div className="sbar"><SessionFilter sessions={all} query={q} value={settings.sessionFilter} onChange={v => void patch({ sessionFilter: v })} /><SessionSearch value={q} onChange={setQ} /></div>
           {q && !sessions.length && <NoMatch q={q} filter={settings.sessionFilter} inAll={filterSessions(all, 'all', Date.now(), q).length} onAll={() => void patch({ sessionFilter: 'all' })} onClear={() => setQ('')} />}
           {!q && !sessions.length && all.length > 0 && <EmptyFilter filter={settings.sessionFilter} counts={counts} onPick={f => void patch({ sessionFilter: f })} />}
-          {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
+          {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} tips={live.snapshot?.tips} onTip={t => t.sessionId && setFocusAgent({ sessionId: t.sessionId, agentId: 'main', pane: 'details' })} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
             onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} onChat={openChatWindow} />}
         </>}
       </section>
