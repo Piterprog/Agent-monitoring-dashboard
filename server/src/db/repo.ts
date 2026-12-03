@@ -3,6 +3,9 @@ import type { Db } from './db.js';
 import type { FileChange, FileChangesResponse, FileSummary } from '@av/shared';
 import type { FileCall, FileResult } from '../ingest/fileChanges.js';
 
+export interface TipStateRow { rule: string; state: 'dismissed' | 'snoozed' | 'acted' | 'shown'; until: number | null; firstAt: number; shownAt: number | null; actedAt: number | null }
+export interface TipRestRow { rule: string; subject: string; until: number | null; reason: 'acted' | 'adopted' | 'muted' }
+
 export const DEFAULT_SETTINGS: Settings = {
   retentionDays: 14,
   theme: 'light',
@@ -360,6 +363,38 @@ export class Repo {
 
   setOffset(path: string, offset: number, size: number): void {
     this.db.prepare('INSERT INTO file_offsets (path, offset, size) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET offset = excluded.offset, size = excluded.size').run(path, offset, size);
+  }
+
+  // ---------- smart tips ----------
+  tipStates(): Map<string, TipStateRow> {
+    const m = new Map<string, TipStateRow>();
+    for (const r of this.db.prepare('SELECT * FROM tip_state').all() as Row[]) m.set(String(r.key), { rule: String(r.rule), state: r.state as TipStateRow['state'], until: r.until == null ? null : Number(r.until), firstAt: Number(r.first_at), shownAt: r.shown_at == null ? null : Number(r.shown_at), actedAt: r.acted_at == null ? null : Number(r.acted_at) });
+    return m;
+  }
+  /** upsert one tip's state; 'shown' only stamps shown_at (it never replaces a dismiss or snooze) */
+  setTipState(key: string, rule: string, state: TipStateRow['state'], now: number, until: number | null = null): void {
+    if (state === 'shown') {
+      this.db.prepare(`INSERT INTO tip_state (key, rule, state, first_at, shown_at) VALUES (?, ?, 'shown', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET shown_at = COALESCE(shown_at, excluded.shown_at)`).run(key, rule, now, now);
+      return;
+    }
+    this.db.prepare(`INSERT INTO tip_state (key, rule, state, until, first_at, acted_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET state = excluded.state, until = excluded.until, acted_at = COALESCE(excluded.acted_at, acted_at)`)
+      .run(key, rule, state, until, now, state === 'acted' ? now : null);
+  }
+  tipRests(): TipRestRow[] {
+    return (this.db.prepare('SELECT rule, subject, until, reason FROM tip_rest ORDER BY rule, subject').all() as Row[])
+      .map(r => ({ rule: String(r.rule), subject: String(r.subject), until: r.until == null ? null : Number(r.until), reason: r.reason as TipRestRow['reason'] }));
+  }
+  setTipRest(rule: string, subject: string, until: number | null, reason: TipRestRow['reason']): void {
+    this.db.prepare('INSERT INTO tip_rest (rule, subject, until, reason) VALUES (?, ?, ?, ?) ON CONFLICT(rule, subject) DO UPDATE SET until = excluded.until, reason = excluded.reason').run(rule, subject, until, reason);
+  }
+  clearTipRest(rule: string, subject: string): void { this.db.prepare('DELETE FROM tip_rest WHERE rule = ? AND subject = ?').run(rule, subject); }
+  /** finished rows older than 90 days go; mutes (no until) and rows still in force stay */
+  pruneTipState(now: number): void {
+    const old = now - 90 * 86_400_000;
+    this.db.prepare('DELETE FROM tip_state WHERE first_at < ? AND (until IS NULL OR until < ?)').run(old, now);
+    this.db.prepare('DELETE FROM tip_rest WHERE until IS NOT NULL AND until < ?').run(old);
   }
 
   purgeBefore(ts: number): { events: number; usage: number; sessions: number } {

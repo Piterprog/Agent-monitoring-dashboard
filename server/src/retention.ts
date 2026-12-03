@@ -10,6 +10,7 @@ export const WEEKLY_WINDOWS_KEPT = 8;
 export function purgeExpired(repo: Repo, now: number = Date.now()) {
   const keepMs = repo.getSettings().retentionDays * DAY;
   repo.pruneLimitSamples(now - Math.max(LIMIT_SAMPLES_KEEP_MS, keepMs), now - WEEKLY_WINDOWS_KEPT * 7 * DAY);
+  repo.pruneTipState(now);
   return repo.purgeBefore(now - keepMs);
 }
 

@@ -86,6 +86,15 @@ export const MIGRATIONS: readonly Migration[] = [
     name: 'request effort',
     up: db => addColumn(db, 'usage', 'effort', 'TEXT'),
   },
+  {
+    // smart tips: the user's choices (dismiss, snooze, acted, shown) and rule rests — not transcript data, so the
+    // retention purge leaves them alone (pruneTipState drops finished rows after 90 days)
+    version: 5,
+    name: 'tips',
+    up: db => db.exec(`CREATE TABLE IF NOT EXISTS tip_state (key TEXT PRIMARY KEY, rule TEXT NOT NULL, state TEXT NOT NULL, until INTEGER,
+        first_at INTEGER NOT NULL, shown_at INTEGER, acted_at INTEGER);
+      CREATE TABLE IF NOT EXISTS tip_rest (rule TEXT NOT NULL, subject TEXT NOT NULL, until INTEGER, reason TEXT NOT NULL, PRIMARY KEY (rule, subject));`),
+  },
 ];
 
 /** the schema version this build writes */
