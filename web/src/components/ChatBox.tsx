@@ -34,20 +34,26 @@ interface Props {
   seen?: (message: string, at: number) => boolean;
   /** docked: move the chat to a window of its own */
   onPopOut?: () => void;
+  /** Ask Claude: a prompt put in the box for the user to read, edit and send (never sent by itself); a new id puts it again */
+  draft?: { id: string; text: string; onSent?: () => void };
 }
 
 /** Write to an existing session from its panel; the turn is added to that same session. */
 /** Paths inside the session folder read as ./relative, so the file name stays visible in a narrow row. */
 export const relTo = (text: string, cwd: string) => (cwd ? text.split(cwd.replace(/\/+$/, '') + '/').join('./') : text);
 
-export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, onPopOut }: Props) {
+export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, onPopOut, draft }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
   const [model, setModel] = useState(opts[0]?.id ?? '');
   // same mode as the session itself (auto mode stays auto mode); bypass is never offered
   const [mode, setMode] = useState<ChatMode>(fromSession(session.permissionMode));
   // a background job waiting on a question: start from the reply Claude Code suggests (editable)
-  const [text, setText] = useState(() => (session.job?.state === 'blocked' ? session.job.suggestedReply ?? '' : ''));
+  const [text, setText] = useState(() => draft?.text ?? (session.job?.state === 'blocked' ? session.job.suggestedReply ?? '' : ''));
+  // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
+  const pendingDraft = useRef(draft ?? null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => { if (!draft) return; pendingDraft.current = draft; setText(draft.text); box.current?.focus(); }, [draft?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [turns, setTurns] = useState<Turn[]>([]);
   const abort = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -108,6 +114,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     const msg = text.trim();
     if (!msg || locked) return;
     setText('');
+    if (pendingDraft.current) { pendingDraft.current.onSent?.(); pendingDraft.current = null; }
     setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now() }]);
     const ac = new AbortController(); abort.current = ac;
     try {
@@ -156,7 +163,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         </div>
       ) : (
       <div className="chat-compose">
-        <textarea aria-label="Message to this session" placeholder={locked ? '' : 'Write to this session…'} value={text} disabled={locked} rows={3}
+        <textarea ref={box} aria-label="Message to this session" placeholder={locked ? '' : 'Write to this session…'} value={text} disabled={locked} rows={3}
           onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); } }} />
         <div className="chat-bar">
           <span className="chat-sel"><select aria-label="Model" value={model} onChange={e => setModel(e.target.value)} disabled={running}>{opts.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></span>

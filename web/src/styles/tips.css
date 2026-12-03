@@ -1,0 +1,34 @@
+/* smart tips — card (panel, Tips tab, toast), toast, session picker */
+.tipcard{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}
+.tipcard.lv-urgent{border-color:color-mix(in srgb,var(--wait) 55%,var(--line));box-shadow:inset 3px 0 0 var(--wait)}
+.tipcard .tc-h{display:flex;align-items:center;gap:8px;font-size:var(--fs-xs);color:var(--dim)}
+.tipcard .tc-i{font-size:12px}
+.tipcard .tc-lv{font-weight:700;letter-spacing:.04em;text-transform:uppercase;font-size:10px;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand-ink)}
+.tipcard .tc-lv.lv-urgent{background:color-mix(in srgb,var(--wait) 16%,transparent);color:var(--wait-ink)}
+.tipcard .tc-lv.lv-idea{background:color-mix(in srgb,var(--dim) 14%,transparent);color:var(--dim)}
+.tipcard .tc-s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-left:auto}
+.tipcard .tc-t{margin:0;font-size:var(--fs-md, 14px);line-height:1.3;color:var(--txt)}
+.tipcard .tc-why{margin:0;font-size:var(--fs-sm, 13px);line-height:1.45;color:var(--dim)}
+.tipcard .tc-plug{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:var(--fs-sm, 13px)}
+.tipcard .tc-plug span{color:var(--dim)}
+.tipcard .tc-act{display:flex;gap:8px;align-items:flex-start;min-width:0}
+.tipcard .tc-code{flex:1;min-width:0;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--txt)}
+.tipcard .tc-code.prompt{font-family:inherit}
+.tipcard .tc-btns{display:flex;flex-direction:column;gap:6px;flex:none}
+.tipcard .tc-links{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fs-xs);align-items:center}
+.tipcard .tc-links a{color:var(--run-ink)}
+.tipcard .linkbtn{border:0;background:none;padding:0;font:inherit;color:var(--dim);cursor:pointer;text-decoration:underline;text-underline-offset:2px;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent)}
+.tipcard .linkbtn:hover{color:var(--txt)}
+.tipcard .linkbtn.quiet{margin-left:auto}
+.tipcard.compact .tc-links .linkbtn.quiet{display:none}
+.dtips{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.tiptoast{position:fixed;right:20px;bottom:20px;z-index:45;width:min(400px,calc(100vw - 32px));box-shadow:0 24px 48px -20px var(--shadow);border-radius:12px;animation:m-pop 300ms var(--m-ease) both}
+.tiptoast .tt-x{position:absolute;top:8px;right:8px;z-index:1;border:0;background:none;color:var(--dim);cursor:pointer;width:28px;height:28px;border-radius:8px}
+.tiptoast .tt-x:hover{background:var(--bg);color:var(--txt)}
+.tiptoast .tipcard{padding-right:36px}
+.spick .spick-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
+.spick .spick-b{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;font:inherit;color:var(--txt)}
+.spick .spick-b:hover,.spick .spick-b:focus-visible{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 6%,var(--panel))}
+.spick .spick-m{font-size:var(--fs-xs);color:var(--dim)}
+.spick .modal-f{display:flex;justify-content:flex-end}
+@media (prefers-reduced-motion:reduce){.tiptoast{animation:none}}

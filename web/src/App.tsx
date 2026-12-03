@@ -17,6 +17,10 @@ import { Onboarding } from './screens/Onboarding';
 import { Settings } from './screens/Settings';
 import { greeting, tierName } from './format';
 import { Views, type Focus } from './Views';
+import { useTipHandlers } from './tipHandlers';
+import { useChatStatus } from './components/SessionChat';
+import { TipToast } from './components/TipToast';
+import { SessionPicker } from './components/SessionPicker';
 import { ShortcutHelp } from './components/ShortcutHelp';
 import { CommandPalette, REPLAY_EVENT } from './components/CommandPalette';
 import { KioskIdle, setFavicon, shortcutFor, titleFor } from './kiosk';
@@ -26,6 +30,7 @@ import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
 import './styles/phone.css';
+import './styles/tips.css';
 import { UpdateDialog } from './components/UpdateDialog';
 import { UpdateNudge } from './components/UpdateNudge';
 import { clearUpdateStarted, markAnnounced, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, updateToAnnounce, useUpdate, useUpdateProgress } from './update';
@@ -162,6 +167,10 @@ export default function App() {
     setTab(t);
     if (t === 'graph' && settings && settings.view !== t) void patch({ view: t });
   };
+  // smart tips: Ask Claude opens the session's chat with the prompt in the box (never sent by itself)
+  const askTips = (live.snapshot?.tips ?? []).some(t => t.action.kind === 'prompt');
+  const chatSt = useChatStatus(askTips);
+  const tips = useTipHandlers({ chat: chatSt, open: (sessionId, t) => { goTabRef.current('graph'); setFocusAgent({ sessionId, agentId: 'main', pane: 'chat', draft: { id: `${t.key}@${Date.now()}`, text: t.action.text, tipKey: t.key } }); } });
   const goTabRef = useRef(goTab);
   goTabRef.current = goTab;
   const settingsRef = useRef(settings);
@@ -234,13 +243,15 @@ export default function App() {
         onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
-        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} onSettings={() => openSettings('limits')} detected={detected} onTab={goTab} />
+        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={() => openSettings('limits')} detected={detected} onTab={goTab} />
       </main>
       {/* floating chat windows, one per session (not modal: the graph stays usable) */}
       <ErrorBoundary label="chat windows"><PerTokenContext.Provider value={perToken}><CostVisibleContext.Provider value={planDisplay(settings, detected).showCost}>
         <ChatDock sessions={live.snapshot?.sessions ?? []} reserveRight={tab === 'graph' && focusAgent ? drawerWidth() : 0} />
       </CostVisibleContext.Provider></PerTokenContext.Provider></ErrorBoundary>
       {health && !health.claudeDirOk && <div className="banner err" role="alert">Can't read Claude Code data at {health.claudeDir} — check the ~/.claude volume in docker-compose.yml</div>}
+      {settings.tips !== 'off' && <TipToast tips={live.snapshot?.tips} onAct={tips.handlers.act} onMute={tips.handlers.mute} onAsk={tips.handlers.ask} askDisabled={tips.handlers.askDisabled} />}
+      {tips.picking && <SessionPicker sessions={live.snapshot?.sessions ?? []} title={tips.picking.title} onPick={tips.pick} onClose={tips.cancelPick} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}

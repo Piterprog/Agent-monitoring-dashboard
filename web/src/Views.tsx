@@ -18,6 +18,7 @@ import { AgentDrawer } from './components/AgentDrawer';
 import { SessionFilter, SessionSearch, filterSessions, EmptyFilter } from './components/SessionFilter';
 import { REPLAY_EVENT, readReplayDetail, type ReplayFocus } from './components/CommandPalette';
 import { openChatWindow } from './chatDock';
+import type { TipHandlers } from './tipHandlers';
 
 export interface ViewProps {
   tab: Tab; live: ReturnType<typeof useLive>; settings: Settings; patch: (p: Partial<Settings>) => Promise<Settings>;
@@ -27,12 +28,14 @@ export interface ViewProps {
   detected?: PlanId | null;
   /** switch tabs (from App: closes the old tab's panels like a click) */
   onTab?: (t: Tab) => void;
+  /** smart tips: what a tip's buttons do (App owns them: the toast and the Tips tab use them too) */
+  tipHandlers?: TipHandlers;
 }
 
 /** what the side panel opens on: a session or agent, optionally one exact event, a tab, or a chat draft (Ask Claude) */
-export interface Focus { sessionId: string; agentId: string; eventId?: string; pane?: 'chat' | 'details' | 'activity'; draft?: string; tipKey?: string }
+export interface Focus { sessionId: string; agentId: string; eventId?: string; pane?: 'chat' | 'details' | 'activity'; /** Ask Claude */ draft?: { id: string; text: string; tipKey: string } }
 
-export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, onTab }: ViewProps) {
+export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, onTab, tipHandlers }: ViewProps) {
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
   const plan = planDisplay(settings, detected);
   const all = live.snapshot?.sessions ?? [];
@@ -90,7 +93,9 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
         {tab === 'toolkit' && <Toolkit loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
-      {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })} onChat={openChatWindow} /></ErrorBoundary>}
+      {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })} onChat={openChatWindow}
+          tips={live.snapshot?.tips?.filter(t => t.sessionId === fs.id)} onTipAct={tipHandlers?.act} onTipMute={tipHandlers?.mute} onTipAsk={tipHandlers?.ask} tipAskDisabled={tipHandlers?.askDisabled}
+          pane={focusAgent?.pane} draft={focusAgent?.draft ? { id: focusAgent.draft.id, text: focusAgent.draft.text, onSent: () => tipHandlers?.act(focusAgent.draft!.tipKey, 'acted') } : undefined} /></ErrorBoundary>}
     </CostVisibleContext.Provider></PerTokenContext.Provider>
   );
 }

@@ -199,3 +199,16 @@ describe('ChatBox docked in the Chat tab', () => {
     slot.remove();
   });
 });
+
+describe('ChatBox draft (Ask Claude)', () => {
+  it('puts the prompt in the box, sends nothing by itself, and reports the send', async () => {
+    const send = vi.fn().mockResolvedValue(streamOf([{ type: 'result', is_error: false }]));
+    const onSent = vi.fn();
+    render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} draft={{ id: 'd1', text: 'Write the plan to PROGRESS.md', onSent }} />);
+    expect((screen.getByLabelText('Message to this session') as HTMLTextAreaElement).value).toBe('Write the plan to PROGRESS.md');
+    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ message: 'Write the plan to PROGRESS.md' }), expect.anything());
+    expect(onSent).toHaveBeenCalledTimes(1);
+  });
+});

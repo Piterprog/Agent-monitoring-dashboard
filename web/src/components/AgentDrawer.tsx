@@ -29,6 +29,8 @@ import { openChatWindow, useChatWindows } from '../chatDock';
 import { FileChanges } from './FileChanges';
 import { Icon } from './icons';
 import { api } from '../api';
+import { TipCard, type TipAct } from './TipCard';
+import type { Tip } from '@av/shared';
 
 /** what a not-finished sub-agent is doing, in the panel's list */
 const SUB_STATE: Record<string, string> = { running: 'running', waiting: 'waiting', stale: 'no response', ended: 'unfinished', idle: 'idle' };
@@ -39,9 +41,15 @@ interface Props {
   onClose: () => void; closing?: boolean; onOpenAgent?: (agentId: string) => void; highlightId?: string;
   /** open this session's chat in its own floating window (sessions only: a sub-agent cannot be chatted with) */
   onChat?: (sessionId: string) => void;
+  /** smart tips of this session (Details shows them first) and what they do */
+  tips?: Tip[]; onTipAct?: TipAct; onTipMute?: (rule: string) => void; onTipAsk?: (tip: Tip) => void; tipAskDisabled?: (tip: Tip) => string | undefined;
+  /** open on this tab (a tip opens Details; Ask Claude opens Chat) */
+  pane?: PanelTab;
+  /** Ask Claude: a prompt for the chat box, never sent by itself */
+  draft?: { id: string; text: string; onSent?: () => void };
 }
 
-export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat }: Props) {
+export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft }: Props) {
   const [hist, setHist] = useState<AvEvent[]>([]);
   const [width, setWidth] = useState(savedW);
   const now = useTick(1000);
@@ -72,7 +80,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const jrows = useMemo(() => buildJournal(events, agent.sessionId ? undefined : session.id), [events, agent.sessionId, session.id]);
   const hasChat = jrows.some(r => r.type === 'prompt');
   const [picked, setTab] = useState<PanelTab | null>(null);
-  useEffect(() => { setTab(highlightId ? 'activity' : null); }, [agent.id, highlightId]);
+  useEffect(() => { setTab(highlightId ? 'activity' : pane ?? null); }, [agent.id, highlightId, pane, draft?.id]);
   const tab: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
   // write from the Chat tab: the box sits under the conversation (a slot outside its scroll); a chat open in its own
   // window keeps it there (one box per session). With a Chat tab the header has no Chat button (the tab is the chat);
@@ -150,13 +158,16 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
         <div ref={chatPane} className="dscroll" onWheel={unpin} onTouchMove={unpin} onKeyDown={unpin} onPointerDown={unpin}>
           <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} />
-          {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
+          {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} draft={draft} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
         </div>
         {canWrite && <div className="dcompose" ref={setSlot}>
           {inWindow && <div className="dc-win" role="status"><span>This chat is open in its own window.</span><button type="button" className="btn" onClick={() => openChatWindow(session.id)}>Show it</button></div>}
         </div>}
       </div>}
       <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>
+      {agent.id === 'main' && !!tips?.length && onTipAct && <section className="dtips" aria-label="Tips for this session">
+        {tips.map(t => <TipCard key={t.key} tip={t} onAct={onTipAct} onMute={r => onTipMute?.(r)} onAsk={onTipAsk} askDisabled={tipAskDisabled?.(t)} />)}
+      </section>}
       <div className="stats">
         {(() => { // a woken sub-agent is running again; anything left in a closed session stopped when it closed
           const end = agent.status === 'running' ? undefined : agent.endedAt ?? (session.status === 'ended' ? session.lastEventAt : undefined);
