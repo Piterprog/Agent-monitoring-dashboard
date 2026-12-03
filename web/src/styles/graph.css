@@ -27,10 +27,10 @@
 .canvas .node.root .rnow.recapline .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}.canvas .node.root .rnow .rcp{color:var(--mut);flex:none}
 /* the fold button: always there, quiet, above the arrow's start (not on it) */
 .canvas .collapse{opacity:1;top:10px;transform:none;font-family:var(--sans);gap:4px}
-.spill.stuck{--stc:var(--wait)}.canvas .node .stuckt{color:var(--wait)}
+.spill.stuck{--stc:var(--wait)}.canvas .node .stuckt{color:var(--wait-ink)}
 .canvas .node.root .rmeta .slb{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 var(--fs-2xs)/16px var(--sans);color:var(--mut);white-space:nowrap}
-.canvas .node.root .rnow.ask .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--wait-ink)}.canvas .node.root .rnow.fail{color:var(--err)}.canvas .node.root .rnow.fail .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.canvas .node.root .rmeta .conflict{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 var(--fs-2xs)/16px var(--sans);color:var(--wait)}
+.canvas .node.root .rnow.ask .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--wait-ink)}.canvas .node.root .rnow.fail{color:var(--err-ink)}.canvas .node.root .rnow.fail .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.root .rmeta .conflict{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 var(--fs-2xs)/16px var(--sans);color:var(--wait-ink)}
 /* crisp edges and traces at any zoom */
 .canvas svg path{vector-effect:non-scaling-stroke}
 /* compacting: an indeterminate bar running along the bottom of the "now" line */
@@ -65,8 +65,8 @@
 .canvas .node.agtile .tl2 .tg{flex:0 1 auto!important;min-width:0;max-width:64px;overflow:hidden;text-overflow:ellipsis;margin:0;font:500 var(--fs-2xs)/16px var(--sans);padding:0;border:0;color:var(--mut)}
 .canvas .node.agtile .tl2 .prose{flex:1 1 0;min-width:72px;overflow:hidden;text-overflow:ellipsis}
 .canvas .node.agtile .tl2 .toolico{flex:none}
-.canvas .node.agtile.done .tmark,.canvas .node.agtile.ended .tmark{color:var(--ok);background:color-mix(in srgb,var(--ok) 14%,transparent)}
-.canvas .node.agtile.waiting .tmark{color:var(--wait);background:color-mix(in srgb,var(--wait) 16%,transparent)}
+.canvas .node.agtile.done .tmark,.canvas .node.agtile.ended .tmark{color:var(--ok-ink);background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.canvas .node.agtile.waiting .tmark{color:var(--wait-ink);background:color-mix(in srgb,var(--wait) 16%,transparent)}
 /* a running tile: a thin strip along its top with a soft light sweeping across (like the session card) */
 .canvas .node.agtile.running::before{content:"";position:absolute;top:0;left:10px;right:10px;height:2px;border-radius:0 0 2px 2px;
   background:linear-gradient(90deg,transparent,var(--live) 18%,var(--live) 82%,transparent);opacity:.85}

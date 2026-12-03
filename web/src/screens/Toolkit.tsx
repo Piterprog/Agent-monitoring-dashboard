@@ -103,7 +103,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub">plan, models, MCP servers, skills, plugins, hooks & agents your Claude Code sessions use · last 30 days · <span className={`nowrap${now - updated < 2500 ? ' fresh' : ''}`}>updated {ago(now - updated)} ago</span>{err && <span className="tk-stale"> · refresh failed ({err}) — showing the last scan <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}</div></div></div>
       <div className="ugrid">
         <div className="card ktiles" style={{ gridColumn: 'span 12', display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 10 }}>
-          <div><h4>MCP connected</h4><div className="big mono" style={{ color: 'var(--ok)' }}>{cnt('connected')}</div></div>
+          <div><h4>MCP connected</h4><div className="big mono" style={{ color: 'var(--ok-ink)' }}>{cnt('connected')}</div></div>
           <div><h4>MCP failed</h4><div className="big mono" style={{ color: cnt('failed') ? 'var(--err)' : undefined }}>{cnt('failed')}</div></div>
           <div><h4 title="MCP servers that ask you to sign in (authenticate) again">MCP needs sign-in</h4><div className="big mono" style={{ color: cnt('needs auth') ? 'var(--wait)' : undefined }}>{cnt('needs auth')}</div></div>
           <div><h4>MCP available</h4><div className="big mono" title="Connectors and plugin servers that were never connected">{cnt('available')}</div></div>

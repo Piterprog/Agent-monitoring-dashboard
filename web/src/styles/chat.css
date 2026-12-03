@@ -17,14 +17,14 @@ body.docked .chatwin{width:min(360px,calc(100vw - var(--drawerw,480px) - 32px))}
 /* header: who you are talking to, and what it is doing */
 .cw-h{flex:none;display:flex;align-items:flex-start;gap:8px;padding:10px 8px 10px 12px;border-bottom:1px solid var(--line);background:var(--panel);min-width:0}
 .chatwin.min .cw-h{border-bottom:0;cursor:pointer;align-items:center;padding:8px 6px 8px 10px}
-.cw-i{color:var(--brand);opacity:1;margin-top:2px}
+.cw-i{color:var(--brand-ink);opacity:1;margin-top:2px}
 .cw-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .cw-t b{font-size:var(--fs-md);font-weight:600;line-height:var(--lh-tight);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chatwin.min .cw-t b{font-size:var(--fs-sm)}
 .cw-st{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
 .cw-st .spill{white-space:nowrap;flex:none}
 .cw-meta{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut);font-size:var(--fs-xs)}
-.cw-asks{flex:none;font:600 var(--fs-2xs)/16px var(--sans);color:var(--wait)}
+.cw-asks{flex:none;font:600 var(--fs-2xs)/16px var(--sans);color:var(--wait-ink)}
 .cw-b{flex:none;width:26px;height:26px;display:grid;place-items:center;border:1px solid transparent;border-radius:7px;background:none;color:var(--mut);cursor:pointer;transition:color .15s,background .15s}
 .cw-b:hover{color:var(--txt);background:var(--panel2)}
 .cw-b:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
@@ -32,7 +32,7 @@ body.docked .chatwin{width:min(360px,calc(100vw - var(--drawerw,480px) - 32px))}
 /* a session that needs you, or a chat question waiting for Allow / Deny: the bar says so even when minimized */
 .chatwin.cw-attn{border-color:color-mix(in srgb,var(--wait) 55%,var(--line))}
 .chatwin.cw-attn .cw-h{background:color-mix(in srgb,var(--waitbg) 70%,var(--panel))}
-.chatwin.cw-attn .cw-i{color:var(--wait)}
+.chatwin.cw-attn .cw-i{color:var(--wait-ink)}
 
 /* body: the conversation sits on a slightly recessed surface; the composer stays at the bottom */
 .cw-body{flex:1;min-height:0;display:flex;flex-direction:column;background:color-mix(in srgb,var(--panel2) 45%,var(--panel))}
