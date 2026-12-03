@@ -13,6 +13,7 @@ import '../styles/chats.css';
 /** chats a project shows before "Show N more" */
 const FIRST = 5;
 const SIDE_KEY = 'av.chats.side';
+const LIST_KEY = 'av.chats.list';
 /** the Details column needs room next to the chat */
 const WIDE = '(min-width: 1180px)';
 /** what a dragged chat carries */
@@ -116,16 +117,20 @@ interface Props {
   onChat?: (sessionId: string) => void;
   /** your folders (absent: the list shows projects only) */
   folders?: FolderApi;
+  /** Ask Claude: a prompt for the open chat's box, never sent by itself */
+  draft?: { id: string; text: string; onSent?: () => void };
 }
 
 type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string };
 
 /** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
-export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, folders }: Props) {
+export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, folders, draft }: Props) {
   const now = useTick(15_000);
   const [q, setQ] = useState('');
   const [more, setMore] = useState<Set<string>>(new Set());
-  const [sidePref, setSidePref] = useState(() => { try { return localStorage.getItem(SIDE_KEY) !== 'off'; } catch { return true; } });
+  const [sidePref, setSidePref] = useState(() => { try { return localStorage.getItem(SIDE_KEY) === 'on'; } catch { return false; } });
+  const [listOpen, setListOpen] = useState(() => { try { return localStorage.getItem(LIST_KEY) !== 'off'; } catch { return true; } });
+  const toggleList = () => setListOpen(v => { try { localStorage.setItem(LIST_KEY, v ? 'off' : 'on'); } catch { /* private mode */ } return !v; });
   const wide = useWide();
   const [fold, setFold] = useState<ChatFolders>({ folders: [], items: {} });
   const [err, setErr] = useState<string | null>(null);
@@ -179,9 +184,13 @@ export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, fo
   } : {};
 
   return (
-    <div className="chats">
-      <nav className="ch-list" aria-label="Chats">
+    <div className={`chats${listOpen ? '' : ' folded'}`}>
+      {!listOpen ? <nav className="ch-list ch-strip" aria-label="Chats">
+        <button type="button" className="ch-plus ch-tog" aria-label="Show chat list" title="Show the chat list" aria-expanded="false" onClick={toggleList}>»</button>
+        <button type="button" className="ch-plus" aria-label="New session" title="New session (N)" onClick={() => newIn()}>+</button>
+      </nav> : <nav className="ch-list" aria-label="Chats">
         <div className="ch-top">
+          <button type="button" className="ch-plus ch-tog" aria-label="Hide chat list" title="Hide the chat list" aria-expanded="true" onClick={toggleList}>«</button>
           <input type="search" className="ch-q" data-search aria-label="Search chats" placeholder="Search chats…  /" value={q} onChange={e => setQ(e.target.value)} />
           <button type="button" className="btn ch-new" onClick={() => newIn()} title="New session (N)">+ New</button>
         </div>
@@ -244,11 +253,11 @@ export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, fo
             </section>;
           })}
         </div>
-      </nav>
+      </nav>}
       <div className="ch-conv">
         {open && agent && <ErrorBoundary key={`eb-${open.id}/${agent.id}`} label="chat">
           <AgentDrawer key={`${open.id}/${agent.id}`} layout="page" side={sidePref && wide} session={open} agent={agent} liveEvents={events} loadEvents={loadEvents}
-            onClose={() => {}} onChat={onChat} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined}
+            onClose={() => {}} onChat={onChat} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onHideSide={toggleSide}
             actions={wide ? <button type="button" className="btn ch-side" aria-pressed={sidePref} onClick={toggleSide} title={sidePref ? 'Hide the Details column' : 'Show the Details column'}>Details</button> : null} />
         </ErrorBoundary>}
       </div>

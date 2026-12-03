@@ -24,9 +24,9 @@ describe('AgentDrawer tips', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ask Claude' }));
     expect(onTipAsk).toHaveBeenCalledWith(tip);
   });
-  it('a draft opens on Chat with the prompt in the box, unsent', async () => {
+  it('a draft opens on Chat (in Chats) with the prompt in the box, unsent', async () => {
     const onSent = vi.fn();
-    render(<AgentDrawer session={session} agent={main} liveEvents={[prompt]} loadEvents={async () => []} onClose={() => {}} pane="chat" draft={{ id: 'd', text: 'Write the plan to PROGRESS.md', onSent }} />);
+    render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={[prompt]} loadEvents={async () => []} onClose={() => {}} pane="chat" draft={{ id: 'd', text: 'Write the plan to PROGRESS.md', onSent }} />);
     await waitFor(() => expect((screen.getByLabelText('Message to this session') as HTMLTextAreaElement).value).toBe('Write the plan to PROGRESS.md'));
     expect(onSent).not.toHaveBeenCalled();
   });

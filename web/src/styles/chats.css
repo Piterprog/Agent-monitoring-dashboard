@@ -40,7 +40,6 @@
 .drawer.page .hd h3{flex:1 1 auto;min-width:0;order:0}
 .drawer.page .hd .sub{flex-basis:100%;order:3;margin-top:0}
 .drawer.page .dacts{display:flex;gap:6px}
-.ch-side[aria-pressed=true]{border-color:var(--brand);color:var(--brand-ink)}
 .drawer.page .dbody{flex:1;min-height:0;display:flex}
 .drawer.page .dmain{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
 .drawer.page .dmain>.dpane{flex:1;min-height:0}
@@ -51,10 +50,17 @@
 .drawer.page .dside{width:clamp(280px,26vw,360px);flex:none;border-left:1px solid var(--line);background:var(--drawer)}
 .drawer.page .dside .stats{grid-template-columns:repeat(2,1fr)}
 @media (max-width:760px){.chats{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}}
-/* the header stays short: name + Details on one line, then the terminal button (its command is in its tooltip), then the badges */
+/* the header stays short: name, status and two quiet buttons on one line, the badges under it */
 .drawer.page .dacts{order:1}
-.drawer.page .openterm{order:2;flex-basis:100%;margin:0}
-.drawer.page .openterm .cmd{display:none}
+.drawer.page .dacts .ch-side[aria-pressed=true]{border-color:var(--brand);color:var(--brand-ink)}
+/* the Details column: what the chat does not already show (the last prompt is right there in the chat) */
+.drawer.page .dside .task{display:none}
+/* a quiet list: a group's + and ⋯ show when you point at it (always on touch screens) */
+.ch-ph .ch-plus{opacity:0}
+.ch-ph:hover .ch-plus,.ch-ph:focus-within .ch-plus,.ch-ph .ch-plus[aria-expanded=true]{opacity:1}
+@media (hover:none){.ch-ph .ch-plus{opacity:1}}
+.ch-fh .ch-plus{opacity:.7}.ch-fh .ch-plus:hover,.ch-fh .ch-plus:focus-visible{opacity:1}
+.ch-proj+.ch-proj{margin-top:10px}
 
 /* your folders: a color each (one palette for both themes, readable on the list's background) */
 :root{--fc-red:#D64545;--fc-orange:#E07B2E;--fc-yellow:#C9A227;--fc-green:#3E9B54;--fc-teal:#14A098;--fc-blue:#3B7BE8;--fc-purple:#8B5CF6;--fc-pink:#D9468F;--fc-gray:#8A93A3}
@@ -64,7 +70,6 @@
 .ch-fh{display:flex;align-items:center;justify-content:space-between;padding:8px 6px 2px 8px;font-size:var(--fs-2xs);font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
 .ch-hint{margin:2px 8px 8px;color:var(--mut);font-size:var(--fs-xs);line-height:1.45}
 .ch-err{margin:4px 8px;padding:6px 8px;border-radius:8px;background:var(--errbg);color:var(--err-ink);font-size:var(--fs-xs)}
-.ch-fold{border-left:3px solid var(--fc);border-radius:4px 8px 8px 4px;background:color-mix(in srgb,var(--fc) 7%,transparent);padding-bottom:4px}
 .ch-fi{flex:none;width:14px;height:11px;border-radius:2px 3px 3px 3px;background:var(--fc);position:relative;margin-top:1px}
 .ch-fi::before{content:"";position:absolute;left:0;top:-3px;width:6px;height:4px;border-radius:2px 2px 0 0;background:var(--fc)}
 .ch-proj.drop{outline:2px dashed var(--fc,var(--run));outline-offset:-2px;background:color-mix(in srgb,var(--fc,var(--run)) 14%,transparent)}
@@ -94,3 +99,20 @@
 @media (prefers-reduced-motion:no-preference){.ch-mv{transition:opacity var(--m-fast,.15s) var(--m-ease,ease)}}
 .ch-menu .danger{flex-direction:column;align-items:flex-start;gap:1px}
 .ch-menu .danger small{color:var(--mut);font-size:var(--fs-2xs)}
+/* folding: the chat list to a thin strip, the Details column from its own edge */
+.chats.folded{grid-template-columns:44px minmax(0,1fr)}
+.ch-strip{align-items:center;gap:8px;padding-top:12px}
+.ch-top .ch-tog{align-self:center}
+.ch-tog{font-size:13px}
+.drawer.page .dside{position:relative}
+.dside-x{position:absolute;top:8px;right:8px;z-index:1;width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;background:var(--drawer);color:var(--mut);font:inherit;font-size:14px;line-height:1;cursor:pointer}
+.dside-x:hover{color:var(--txt)}
+.dside-x:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+@media (max-width:760px){.chats.folded{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.ch-strip{flex-direction:row;padding:8px}}
+.drawer.page .dside{padding-top:30px}
+/* the side panel on Agents: the same quiet Terminal / Open in Chats buttons; replying is one button to Chats */
+.drawer .hd .dacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.drawer.page .hd .dacts{margin-top:0}
+.drawer .dacts .btn{padding:4px 10px;font-size:var(--fs-xs);background:none;border-color:var(--line);color:var(--mut)}
+.drawer .dacts .btn:hover{color:var(--txt);border-color:var(--hover)}
+.drawer .dcompose.dreply{display:flex;justify-content:center}

@@ -52,3 +52,42 @@ describe('AgentDrawer as a page (the Chats screen)', () => {
     expect(document.body.classList.contains('docked')).toBe(true);
   });
 });
+
+describe('the side panel on Agents: watch here, talk in Chats', () => {
+  it('a short header: a quiet Terminal button, no resume block or warning', () => {
+    render(<AgentDrawer session={{ ...session, status: 'running' }} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Terminal' })).toHaveAttribute('title', expect.stringContaining('claude --resume'));
+    expect(screen.queryByRole('button', { name: /Copy resume command/ })).toBeNull();
+    expect(screen.queryByText(/open in another terminal/)).toBeNull();
+  });
+
+  it('the Chat tab reads the conversation; replying happens in Chats', async () => {
+    const onReply = vi.fn();
+    render(<AgentDrawer session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onReply={onReply} />);
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.queryByLabelText('Message to this session')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Reply in Chats/ }));
+    expect(onReply).toHaveBeenCalledWith('S');
+  });
+
+  it('the header opens the session in Chats too (also before there is a conversation)', () => {
+    const onReply = vi.fn();
+    render(<AgentDrawer session={session} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onReply={onReply} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open in Chats' }));
+    expect(onReply).toHaveBeenCalledWith('S');
+  });
+
+  it('a sub-agent has neither (it cannot be chatted with)', () => {
+    const sub = { ...main, id: 'A1', parentId: 'main', type: 'Explore', description: 'Research' };
+    render(<AgentDrawer session={{ ...session, agents: [main, sub] }} agent={sub} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onReply={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Open in Chats' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
+  });
+
+  it('in Chats (page) the message box stays', async () => {
+    render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onReply={vi.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText('Message to this session')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /Reply in Chats/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open in Chats' })).toBeNull();
+  });
+});

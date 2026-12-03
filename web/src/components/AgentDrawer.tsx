@@ -54,9 +54,13 @@ interface Props {
   side?: boolean;
   /** page layout: extra buttons in the header (the Chats screen's Details toggle) */
   actions?: React.ReactNode;
+  /** the side panel: open this session on the Chats screen (replying happens there) */
+  onReply?: (sessionId: string) => void;
+  /** page layout: fold the Details column from its own edge */
+  onHideSide?: () => void;
 }
 
-export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, actions }: Props) {
+export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, actions, onReply, onHideSide }: Props) {
   const page = layout === 'page';
   const Root = page ? 'section' : 'aside';
   if (!page) side = false;
@@ -98,7 +102,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   // write from the Chat tab: the box sits under the conversation (a slot outside its scroll); a chat open in its own
   // window keeps it there (one box per session). With a Chat tab the header has no Chat button (the tab is the chat);
   // without one (no conversation yet) the header's Chat button opens the chat in its own window
-  const canWrite = agent.id === 'main' && hasChat;
+  // the side panel only reads the conversation: replying happens on the Chats screen (the page layout)
+  const canWrite = page && agent.id === 'main' && hasChat;
   const models = useChatModels(canWrite);
   const inWindow = useChatWindows().some(w => w.id === session.id);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
@@ -145,11 +150,12 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       <div className="dhead">
       <div className="hd">
         {!page && <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>}
-        {actions && <div className="dacts">{actions}</div>}
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
         <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}{name}{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
-        {agent.id === 'main' && <OpenInTerminal session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} onChat={onChat && !canWrite ? () => onChat(session.id) : undefined} />}
+        {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && <TermButton session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} />}
+          {agent.id === 'main' && !page && onReply && <button type="button" className="btn" onClick={() => onReply(session.id)} title="Talk to this session on the Chats screen">Open in Chats</button>}{actions}</div>}
+        {agent.id === 'main' && session.hasConversation === false && <NoConversation session={session} />}
         <div className="sub"><ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />{agent.id === 'main' && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
           ? <a key={b.text} className="slbit" href={b.href} target="_blank" rel="noreferrer noopener" title={b.tip}>{b.text}</a>
           : <span key={b.text} className="slbit" title={b.tip}>{b.text}</span>)}{agent.id === 'main' && session.forkOf ? <span className="forkbadge" title={`Fork made by the dashboard chat, of session ${session.forkOf}`}>⑂ fork of {otherName(session.forkOf)}</span> : null}{agent.id === 'main' && session.continuesFrom && !session.forkOf ? <span className="forkbadge" title={`Same conversation, continued under a new id (for example after it was moved to the background). The old entry (${session.continuesFrom}) is hidden.`}>↪ continues {otherName(session.continuesFrom)}</span> : null}{agent.id === 'main'
@@ -181,6 +187,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} />
           {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} draft={draft} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
         </div>
+        {!page && agent.id === 'main' && onReply && <div className="dcompose dreply"><button type="button" className="btn pri" onClick={() => onReply(session.id)}>Reply in Chats →</button></div>}
         {canWrite && <div className="dcompose" ref={setSlot}>
           {inWindow && <div className="dc-win" role="status"><span>This chat is open in its own window.</span><button type="button" className="btn" onClick={() => openChatWindow(session.id)}>Show it</button></div>}
         </div>}
@@ -253,7 +260,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       </>;
       const detailsTab = side ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
       if (!page) return <>{chatPaneEl}{detailsTab}{activity}</>;
-      return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{activity}</div>{side && <aside className="dscroll dside" aria-label="Details">{details}</aside>}</div>;
+      return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{activity}</div>{side && <aside className="dscroll dside" aria-label="Details">{onHideSide && <button type="button" className="dside-x" aria-label="Hide details" title="Hide the Details column" onClick={onHideSide}>›</button>}{details}</aside>}</div>;
       })()}
     </Root>
   );
@@ -348,39 +355,29 @@ const ChatButton = ({ onChat }: { onChat: () => void }) => (
   <button className="btn chatbtn" onClick={onChat} title="Chat with this session in its own window — the graph stays usable"><Icon name="chat" /> Chat</button>
 );
 
-function OpenInTerminal({ session, viaChat, onChat }: { session: LiveSession; viaChat?: boolean; onChat?: () => void }) {
+/** the page layout's quiet way back to the terminal: one small button that copies the resume / attach command */
+function TermButton({ session, viaChat }: { session: LiveSession; viaChat?: boolean }) {
   const [copied, setCopied] = useState(false);
-  if (session.hasConversation === false) {
-    const find = session.pid ? `ps -o tty= -p ${session.pid}` : '';
-    return (
-      <div className="openterm noconv">
-        <b>No conversation yet — can't be resumed</b>
-        {onChat && <ChatButton onChat={onChat} />}
-        <small>This session is still on its first screen{session.waitingFor ? ` (${session.waitingFor})` : ''} in a terminal window that is open right now. Switch to that window to continue.</small>
-        {find && <><small>Which terminal tab? This prints its TTY (e.g. <code>ttys006</code>, shown in the tab title):</small><code className="cmd">{find}</code></>}
-      </div>
-    );
-  }
+  if (session.hasConversation === false) return null;
   let cmd = '';
   const bg = session.kind === 'bg' && !!session.pid;
-  // a conversation with chat branches is resumed from its newest part; a background session is attached by its own id
-  try { cmd = bg ? attachCommand(session.id) : resumeCommand(session.cwd, session.resumeId ?? session.id); } catch { return onChat ? <div className="openterm"><div className="ot-acts"><ChatButton onChat={onChat} /></div></div> : null; }
+  try { cmd = bg ? attachCommand(session.id) : resumeCommand(session.cwd, session.resumeId ?? session.id); } catch { return null; }
   const live = session.status === 'running' || session.status === 'waiting';
-  const copy = async () => {
-    if (!(await copyText(cmd))) return;
-    setCopied(true); setTimeout(() => setCopied(false), 2500);
-  };
+  const note = bg ? 'Running in the background: this opens it (like Enter in claude agents).'
+    : viaChat ? "Running from this dashboard's chat: wait for the reply before opening it in a terminal."
+    : live ? 'Open in another terminal right now: switch to that window; a second copy may conflict.' : '';
+  const copy = async () => { if (!(await copyText(cmd))) return; setCopied(true); setTimeout(() => setCopied(false), 2000); };
+  return <button type="button" className="btn dterm" aria-label="Terminal" title={`Copy the command to open it in a terminal:\n${cmd}${note ? `\n\n${note}` : ''}`} onClick={() => void copy()}>{copied ? '✓ Copied' : '⧉ Terminal'}</button>;
+}
+
+/** a session still on its first screen has nothing to resume yet: say where it is */
+function NoConversation({ session }: { session: LiveSession }) {
+  const find = session.pid ? `ps -o tty= -p ${session.pid}` : '';
   return (
-    <div className="openterm">
-      <div className="ot-acts">
-        {/* it copies a command; while the session is open in another terminal, that window is the way back, not a second copy */}
-        <button className={live && !bg && !viaChat ? 'btn' : 'btn pri'} onClick={copy} title={cmd}>{copied ? '✓ Copied — paste it in your terminal' : bg ? '⧉ Copy attach command' : '⧉ Copy resume command'}</button>
-        {onChat && <ChatButton onChat={onChat} />}
-      </div>
-      <code className="cmd" title="Resume this session">{cmd}</code>
-      {bg ? <small>Running in the background — this opens it (like Enter in <code>claude agents</code>).</small>
-        : viaChat ? <small>Running from this dashboard's chat — wait for the reply before opening it in a terminal.</small>
-        : live && <small>This session is open in another terminal right now — switch to that window; a second copy may conflict.</small>}
+    <div className="openterm noconv">
+      <b>No conversation yet — can't be resumed</b>
+      <small>This session is still on its first screen{session.waitingFor ? ` (${session.waitingFor})` : ''} in a terminal window that is open right now. Switch to that window to continue.</small>
+      {find && <><small>Which terminal tab? This prints its TTY (e.g. <code>ttys006</code>, shown in the tab title):</small><code className="cmd">{find}</code></>}
     </div>
   );
 }

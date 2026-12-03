@@ -100,7 +100,7 @@ describe('HistorySession', () => {
     expect(ll('from the terminal').textContent).not.toContain('⑂ chat');
     Element.prototype.scrollIntoView = vi.fn();
     fireEvent.click(ll('from the chat'));
-    await waitFor(() => expect(container.querySelector('.openterm .cmd')!.textContent).toBe("cd '/w' && claude --resume BRANCH01-x"));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Terminal' }).title).toContain("cd '/w' && claude --resume BRANCH01-x"));
     expect(container.querySelector('.branches')!.textContent).toContain('BRANCH01');
     // the clicked branch event is found in the panel's journal, marked as chat
     expect(container.querySelector('.journal .jr.hl')!.textContent).toContain('⑂ chat');

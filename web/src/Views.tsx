@@ -62,6 +62,10 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
   const fs = focusAgent ? all.find(s => s.id === focusAgent.sessionId) : undefined;
   const fa = fs?.agents.find(a => a.id === focusAgent!.agentId);
   const live3 = tab === 'graph';
+  // Ask Claude: a prompt for the chat box (in Chats), never sent by itself
+  const draft = focusAgent?.draft ? { id: focusAgent.draft.id, text: focusAgent.draft.text, onSent: () => { const k = focusAgent.draft!.tipKey; if (!k.startsWith('lib:')) tipHandlers?.act(k, 'acted'); setFocusAgent({ ...focusAgent, draft: undefined }); } } : undefined;
+  // the side panel only reads: replying opens the session on the Chats screen
+  const reply = (id: string) => { onTab?.('chats'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); };
   // clicking empty space next to the panel closes it (clicks on nodes/controls switch or act instead)
   const counts = { you: 0, work: 0, quiet: 0, all: all.length } as Record<Settings['sessionFilter'], number>;
   for (const x of all) counts[bucketOf(x, Date.now())]++;
@@ -83,7 +87,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         </>}
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
-        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} />}
+        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} draft={draft} />}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
         {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }} />}
@@ -105,7 +109,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
       </section>
       {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })} onChat={openChatWindow}
           tips={live.snapshot?.tips?.filter(t => t.sessionId === fs.id)} onTipAct={tipHandlers?.act} onTipMute={tipHandlers?.mute} onTipAsk={tipHandlers?.ask} tipAskDisabled={tipHandlers?.askDisabled}
-          pane={focusAgent?.pane} draft={focusAgent?.draft ? { id: focusAgent.draft.id, text: focusAgent.draft.text, onSent: () => { const k = focusAgent.draft!.tipKey; if (!k.startsWith('lib:')) tipHandlers?.act(k, 'acted'); setFocusAgent({ ...focusAgent, draft: undefined }); } } : undefined} /></ErrorBoundary>}
+          pane={focusAgent?.pane} draft={draft} onReply={reply} /></ErrorBoundary>}
     </CostVisibleContext.Provider></PerTokenContext.Provider>
   );
 }

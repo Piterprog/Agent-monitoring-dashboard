@@ -93,15 +93,41 @@ describe('Chats screen', () => {
     expect(rows(big)).toHaveLength(8);
   });
 
-  it('the Details column can be hidden, and stays hidden next time', () => {
+  it('the Details column is off at first (the chat gets the room); turned on, it stays on next time', () => {
     const { unmount } = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     const t = screen.getByRole('button', { name: 'Details' });
-    expect(t).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
-    fireEvent.click(t);
+    expect(t).toHaveAttribute('aria-pressed', 'false');
     expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
+    fireEvent.click(t);
+    expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
     unmount();
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('the header is short: a quiet Terminal button instead of the resume block', () => {
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Terminal' })).toHaveAttribute('title', expect.stringContaining('claude --resume'));
+    expect(screen.queryByRole('button', { name: /Copy resume command/ })).toBeNull();
+    expect(screen.queryByText(/open in another terminal/)).toBeNull();
+  });
+
+  it('the chat list folds to a thin strip and back, and stays as you left it', () => {
+    const { unmount } = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide chat list' }));
+    expect(screen.queryByRole('searchbox', { name: 'Search chats' })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Session Fix checkout totals' })).toBeInTheDocument();
+    unmount();
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show chat list' }));
+    expect(screen.getByRole('searchbox', { name: 'Search chats' })).toBeInTheDocument();
+  });
+
+  it('the Details column folds from its own edge too', () => {
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
+    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Details' })).toHaveAttribute('aria-pressed', 'false');
   });
 

@@ -25,7 +25,8 @@ describe('AgentDrawer', () => {
     expect(screen.getByText(/Waiting for your answer/)).toBeInTheDocument();
     expect(screen.queryByText(/Waiting for your permission/)).toBeNull();
     expect(screen.getAllByText(/claude attach /).length).toBeGreaterThan(0);
-    expect(screen.getByText(/running in the background/i)).toBeInTheDocument();
+    // the Terminal button attaches it, and says why in its tooltip
+    expect(screen.getByRole('button', { name: 'Terminal' }).title).toMatch(/claude attach[\s\S]*running in the background/i);
   });
   it('the session panel shows the whole session: its tokens incl. sub-agents, no "· –" filler, and the last prompt as task', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', task: '', description: '', tokens: 100_000 };
@@ -48,13 +49,16 @@ describe('AgentDrawer', () => {
     expect(d.textContent).toMatch(/^1h/);
     expect(d.getAttribute('title')).toBe('running');
   });
-  it('the terminal button says what it does — it copies a command — and is not the primary action while the session is open elsewhere', () => {
+  it('the Terminal button copies the command (in its tooltip), never loud; while the session is open elsewhere the tooltip says so', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 0 };
     render(<AgentDrawer session={{ ...session, status: 'idle', agents: [main] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    expect(screen.getByRole('button', { name: /Copy resume command/ }).className).toMatch(/\bpri\b/);
+    const b = screen.getByRole('button', { name: 'Terminal' });
+    expect(b.className).not.toMatch(/\bpri\b/);
+    expect(b.title).toMatch(/claude --resume/);
+    expect(b.title).not.toMatch(/another terminal/);
     cleanup();
     render(<AgentDrawer session={{ ...session, status: 'running', agents: [main] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    expect(screen.getByRole('button', { name: /Copy resume command/ }).className).not.toMatch(/\bpri\b/);
+    expect(screen.getByRole('button', { name: 'Terminal' }).title).toMatch(/another terminal/);
   });
   it('an unfinished sub-agent of a closed session does not keep ticking', () => {
     const t0 = Date.now();
