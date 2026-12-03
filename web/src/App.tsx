@@ -22,7 +22,6 @@ import { CommandPalette, REPLAY_EVENT } from './components/CommandPalette';
 import { KioskIdle, setFavicon, shortcutFor, titleFor } from './kiosk';
 import { alertChanges, alertTitle, attentionChanges, attentionList, notDismissed, chime, presenceReport, sendPresence } from './attention';
 import { AttentionPanel, attKey } from './components/AttentionPanel';
-import { SchedulePanel } from './components/SchedulePanel';
 import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
@@ -94,7 +93,6 @@ export default function App() {
   const [health, setHealth] = useState<{ claudeDirOk: boolean; claudeDir: string } | null>(null);
   const [everConnected, setEverConnected] = useState(false);
   const [attnOpen, setAttnOpen] = useState(false);
-  const [schedOpen, setSchedOpen] = useState(false);
   // finished turns the viewer cleared from the bell (per browser); a new turn has a new key and shows again
   const [attnCleared, setAttnCleared] = useState<Set<string>>(() => { try { return new Set(JSON.parse(localStorage.getItem('av.attnCleared') ?? '[]') as string[]); } catch { return new Set(); } });
   // the bell counts only what is new since it was last opened (kept per browser)
@@ -222,11 +220,11 @@ export default function App() {
   if (intro) return <Onboarding api={api} detected={detected} onCancel={closeIntro} initial={profile ? { name: profile.name, retentionDays: settings.retentionDays, plan: { plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd }, checkUpdates: settings.checkUpdates } : undefined} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); closeIntro(); }} />;
   if (!profile) return <Onboarding api={api} detected={detected} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); }} />;
 
-  const needsYou = () => (setSchedOpen(false), attnOpen) ? void window.dispatchEvent(new Event('av:attn-close')) : setAttnOpen(o => {
+  const needsYou = () => attnOpen ? void window.dispatchEvent(new Event('av:attn-close')) : setAttnOpen(o => {
     if (!o) { const next = new Set(attention.map(attKey)); setAttnSeen(next); try { localStorage.setItem('av.attnSeen', JSON.stringify([...next])); } catch { /* private mode */ } }
     return !o;
   });
-  const showSession = (id: string) => { setAttnOpen(false); setSchedOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); };
+  const showSession = (id: string) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); };
 
   return (
     <>
@@ -234,7 +232,6 @@ export default function App() {
         update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => { setUpdSnap(upd.status); setShowUpdate(true); } } : undefined}
         onAgents={() => { goTab('graph'); if (settings.sessionFilter !== 'work') void patch({ sessionFilter: 'work' }); }}
         onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
-        schedOpen={schedOpen} onSched={() => { setAttnOpen(false); setSchedOpen(o => !o); }} schedPanel={schedOpen ? <SchedulePanel sessions={live.snapshot?.sessions ?? []} onShow={showSession} onClose={() => setSchedOpen(false)} /> : null}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
         <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} onSettings={() => openSettings('limits')} detected={detected} onTab={goTab} />

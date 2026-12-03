@@ -1230,3 +1230,26 @@ header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9
 .schedp .sp-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.schedp .sp-n{font-size:var(--fs-xs);color:var(--soft)}
 .schedp .sp-p{font-size:var(--fs-xs);color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .schedp .attn-row{box-shadow:inset 3px 0 0 var(--line2)}.schedp .attn-k{color:var(--soft)}
+/* Scheduled tasks screen: a card per task, with a clock that counts down to its next run */
+#vS{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain}
+#vS .hf{align-items:flex-end;margin:0 0 20px;padding-bottom:16px;border-bottom:1px solid var(--line2)}
+.stasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:14px}
+.stask{display:flex;gap:18px;align-items:flex-start;padding:16px 18px}
+.st-clock{position:relative;flex:none;width:96px;height:96px;display:grid;place-items:center;align-content:center}
+.st-clock svg{position:absolute;inset:0;width:96px;height:96px}
+.st-track{fill:none;stroke:var(--line2);stroke-width:5}
+.st-arc{fill:none;stroke:var(--run);stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset 1s linear}
+.st-clock.due .st-arc{stroke:var(--ok)}
+.st-cd{position:relative;font-size:var(--fs-xl);font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums;line-height:1}
+.st-at{position:relative;font-size:var(--fs-2xs);color:var(--mut);margin-top:4px;font-variant-numeric:tabular-nums}
+.st-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.st-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.st-w{font-size:var(--fs-lg);color:var(--txt)}
+.st-runs{margin-left:auto;font-size:var(--fs-xs);color:var(--mut)}
+.st-s{all:unset;cursor:pointer;color:var(--brand);font-size:var(--fs-sm);font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-s:hover .st-sn{text-decoration:underline}.st-s:focus-visible{outline:2px solid var(--brand);outline-offset:2px;border-radius:4px}
+.st-why{font-size:var(--fs-xs);color:var(--soft)}
+.st-p{font-size:var(--fs-sm);color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;line-height:var(--lh-text,1.45)}
+.st-meta{font-size:var(--fs-2xs)!important;color:var(--mut)}
+.st-empty{padding:18px 20px;display:flex;flex-direction:column;gap:6px;max-width:720px}
+.tabbadge.sched{background:var(--soft)}
+@media (prefers-reduced-motion:reduce){.st-arc{transition:none}}

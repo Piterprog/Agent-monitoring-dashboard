@@ -5,13 +5,13 @@ import { REPO_URL } from '../repo';
 import { Icon } from './icons';
 import { ktok, usd } from '../format';
 import { AttentionChip } from './AttentionPanel';
-import { SchedChip } from './SchedulePanel';
+import { scheduledCount } from '../screens/Scheduled';
 import type { AttItem } from '../attention';
 import '../styles/header.css';
 import { limitRows, pctShown } from './LimitsBar';
 
-export type Tab = 'graph' | 'usage' | 'analysis' | 'toolkit' | 'history';
-export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
+export type Tab = 'graph' | 'scheduled' | 'usage' | 'analysis' | 'toolkit' | 'history';
+export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['scheduled', 'Scheduled tasks', 'scheduled'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
 
 interface Props {
   tab: Tab; onTab: (t: Tab) => void; snap: LiveSnapshot | null; settings: Settings; onTheme: (t: 'light' | 'dim') => void;
@@ -25,12 +25,10 @@ interface Props {
   update?: { version: string; onOpen: () => void };
   /** the bell's panel, shown under it */
   attnPanel?: React.ReactNode;
-  /** the Scheduled jobs button and its panel */
-  schedOpen?: boolean; onSched?: () => void; schedPanel?: React.ReactNode;
   greeting?: string; userName?: string;
 }
 
-export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, schedOpen = false, onSched, schedPanel, greeting, userName, update, onAgents }: Props) {
+export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents }: Props) {
   const k = snap?.kpis;
   return (
     <header>
@@ -38,9 +36,11 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
       <nav className="tabs rail" aria-label="Views">
         {(() => {
           const working = (snap?.sessions ?? []).filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
+          const sched = scheduledCount(snap?.sessions);
           return TABS.map(([id, label, ic]) => (
-            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : label}><Icon name={ic} />{label}
-              {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}</button>
+            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : id === 'scheduled' && sched > 0 ? `${label} — ${sched} running on a schedule` : label}><Icon name={ic} />{label}
+              {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}
+              {id === 'scheduled' && sched > 0 && <span className="tabbadge sched" aria-hidden="true">{sched}</span>}</button>
           ));
         })()}
         <a className="railgh" href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="Agent Monitor on GitHub" data-label="Agent Monitor on GitHub">
@@ -78,7 +78,6 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
           })()}
       </div>
       {update && <button className="updbtn" onClick={update.onOpen} title="A newer Agent Monitor release is out — see what changed"><span aria-hidden="true">⬆ </span>Update to v{update.version}</button>}
-      {onSched && <span className="bellwrap schedwrap"><SchedChip sessions={snap?.sessions ?? []} open={schedOpen} onToggle={onSched} />{schedPanel}</span>}
       {(() => { const dim = settings.theme === 'dim'; const next = dim ? 'light' : 'dim';
         return <button className="iconbtn" onClick={() => onTheme(next)} aria-label={`Switch to ${next} theme`} title={`${dim ? 'Light' : 'Dim'} theme (T)`}><Icon name={dim ? 'sun' : 'moon'} /></button>; })()}
       <span className="bellwrap"><AttentionChip items={attention} seen={attnSeen} open={attnOpen} onToggle={onNeedsYou} />{attnPanel}</span>

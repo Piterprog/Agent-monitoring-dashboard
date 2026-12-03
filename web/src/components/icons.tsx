@@ -4,6 +4,7 @@ const P: Record<string, string> = {
   usage: '<path d="M2.5 13.5h11"/><rect class="u-b1" x="3.5" y="8" width="2.2" height="5.5" rx=".6"/><rect class="u-b2" x="7" y="4.5" width="2.2" height="9" rx=".6"/><rect class="u-b3" x="10.5" y="6.5" width="2.2" height="7" rx=".6"/>',
   analysis: '<path d="M2.5 13.5h11"/><path class="a-line" pathLength="1" d="M3 11l3-3.5 2.8 2.2L13 4.5"/><circle class="a-dot" cx="13" cy="4.5" r=".9" fill="currentColor"/>',
   toolkit: '<g class="t-plug"><path d="M6 2v3M10 2v3"/><path d="M4 5h8v2.5a4 4 0 0 1-8 0z"/></g><path d="M8 11.5V14"/>',
+  scheduled: '<circle cx="8" cy="8.5" r="5.5"/><path class="s-hand" d="M8 5.5v3l2 1.3"/><path d="M6.5 1.5h3"/>',
   history: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2.5v2.2h2.2"/><path class="h-hand" d="M8 5v3.2l2.2 1.4"/>',
   settings: '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/><circle class="k1" cx="10.25" cy="4" r="1.7" fill="currentColor"/><circle class="k2" cx="5.75" cy="8" r="1.7" fill="currentColor"/><circle class="k3" cx="8.75" cy="12" r="1.7" fill="currentColor"/>',
   term: '<path d="M3 4.5l3 3-3 3"/><path d="M8 11.5h5"/>',
