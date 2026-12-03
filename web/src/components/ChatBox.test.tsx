@@ -151,3 +151,51 @@ describe('ChatBox', () => {
     expect((screen.getByLabelText('Message to this session') as HTMLTextAreaElement).value).toBe('yes, go ahead');
   });
 });
+
+// docked in the side panel's Chat tab: the history above is the transcript; the composer sits in a slot under the scroll
+describe('ChatBox docked in the Chat tab', () => {
+  const slotted = () => { const slot = document.createElement('div'); slot.className = 'slot'; document.body.appendChild(slot); return slot; };
+
+  it('the composer, its hint and the helper notice go to the slot; no "Chat with this session" heading, no empty state', () => {
+    const slot = slotted();
+    const { container } = render(<ChatBox docked composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} empty={<p>Say hi</p>} />);
+    expect(slot.querySelector('textarea[aria-label="Message to this session"]')).not.toBeNull();
+    expect(container.querySelector('.chat-compose')).toBeNull();
+    expect(screen.queryByText('Chat with this session')).toBeNull();
+    expect(screen.queryByText('Say hi')).toBeNull();
+    slot.remove();
+  });
+
+  it('a finished message that the transcript already shows is not shown twice; a running one stays', async () => {
+    const slot = slotted();
+    const send = vi.fn().mockResolvedValue(streamOf([{ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Done it' } } }, { type: 'result', is_error: false }]));
+    const seen = vi.fn().mockReturnValue(false);
+    const { rerender } = render(<ChatBox docked composeInto={slot} seen={seen} session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    fireEvent.change(within(slot).getByLabelText('Message to this session'), { target: { value: 'ship it' } });
+    fireEvent.click(within(slot).getByRole('button', { name: /Send/ }));
+    expect(await screen.findByText('Done it')).toBeInTheDocument();
+    seen.mockImplementation((t: string) => t === 'ship it');
+    rerender(<ChatBox docked composeInto={slot} seen={seen} session={sess({ lastEventAt: 1 })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.queryByText('Done it')).toBeNull();
+    expect(screen.queryByText('ship it')).toBeNull();
+    slot.remove();
+  });
+
+  it('the hint over the box is one short line; the full explanation is its tooltip', () => {
+    const slot = slotted();
+    render(<ChatBox docked composeInto={slot} session={sess({ pid: 42 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const hint = slot.querySelector('.chat-hint') as HTMLElement;
+    expect(hint.textContent).toBe('Open in a terminal — this goes to a chat branch; the terminal won’t see it');
+    expect(hint.title).toMatch(/with the full history/);
+    slot.remove();
+  });
+
+  it('"Open in a window" pops the chat out', () => {
+    const slot = slotted();
+    const onPopOut = vi.fn();
+    render(<ChatBox docked composeInto={slot} onPopOut={onPopOut} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    fireEvent.click(within(slot).getByRole('button', { name: /Open in a window/ }));
+    expect(onPopOut).toHaveBeenCalled();
+    slot.remove();
+  });
+});

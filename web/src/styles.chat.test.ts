@@ -50,3 +50,14 @@ describe('side panel tabs', () => {
     expect(css).toMatch(/\.dtabs \.n\{[^}]*color:var\(--dim\)/);
   });
 });
+
+describe('writing from the Chat tab', () => {
+  it('the Chat tab is a column: the conversation scrolls, the box stays under it', () => {
+    expect(css).toMatch(/\.drawer \.dchat\{[^}]*display:flex[^}]*flex-direction:column/);
+    expect(css).toMatch(/\.drawer \.dcompose\{[^}]*flex:none/);
+  });
+  it('live turns read like the history bubbles: yours on the right, Claude on the left', () => {
+    expect(css).toMatch(/\.dchat \.turn \.me\{[^}]*align-self:flex-end/);
+    expect(css).toMatch(/\.dchat \.turn \.bot\{[^}]*align-self:flex-start/);
+  });
+});

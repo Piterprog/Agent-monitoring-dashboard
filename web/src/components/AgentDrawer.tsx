@@ -23,7 +23,8 @@ type PanelTab = 'chat' | 'details' | 'activity';
 import { download } from '../download';
 import { useTick } from '../useTick';
 import { attachCommand, resumeCommand } from '../resume';
-import { useChatStatus } from './SessionChat';
+import { SessionChat, useChatModels, useChatStatus } from './SessionChat';
+import { openChatWindow, useChatWindows } from '../chatDock';
 import { FileChanges } from './FileChanges';
 import { Icon } from './icons';
 import { api } from '../api';
@@ -72,15 +73,40 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const [picked, setTab] = useState<PanelTab | null>(null);
   useEffect(() => { setTab(highlightId ? 'activity' : null); }, [agent.id, highlightId]);
   const tab: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
-  // the chat opens at its newest message (once per agent, when it is first shown; later ones keep you at the end from ChatLog)
+  // write from the Chat tab: the box sits under the conversation (a slot outside its scroll); a chat open in its own
+  // window keeps it there (one box per session), and the header's Chat button comes here instead of opening a window
+  const canWrite = agent.id === 'main' && hasChat;
+  const models = useChatModels(canWrite);
+  const inWindow = useChatWindows().some(w => w.id === session.id);
+  const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  const norm = (t: string) => t.replace(/\s+/g, ' ').trim().slice(0, 190);
+  const seen = (msg: string, at: number) => jrows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && norm(r.text) === norm(msg));
+  const goChat = () => {
+    if (inWindow) { openChatWindow(session.id); return; }
+    setTab('chat');
+    setTimeout(() => slot?.querySelector<HTMLTextAreaElement>('textarea:not(:disabled)')?.focus({ preventScroll: true }), 0);
+  };
+  // the chat opens at its newest message and stays pinned there while its history loads, until you scroll it yourself
+  // (later messages then keep you at the end only when you read at the end — ChatLog does that)
   const chatPane = useRef<HTMLDivElement>(null);
-  const chatOpened = useRef<string | null>(null);
+  const pinned = useRef<string | null>(null);
+  useEffect(() => { pinned.current = agent.id; }, [agent.id]);
+  const chatLen = jrows.length;
   useEffect(() => {
     const el = chatPane.current;
-    if (tab !== 'chat' || !el || chatOpened.current === agent.id) return;
-    chatOpened.current = agent.id;
+    if (tab !== 'chat' || !el || pinned.current !== agent.id) return;
     el.scrollTop = el.scrollHeight;
-  }, [tab, hasChat, agent.id]);
+  }, [tab, hasChat, agent.id, chatLen]);
+  // late layout (formatting, fonts, the composer's hint) grows the chat after that scroll: follow it while pinned
+  useEffect(() => {
+    const el = chatPane.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { if (pinned.current === agent.id && !el.closest('[hidden]')) el.scrollTop = el.scrollHeight; });
+    for (const c of Array.from(el.children)) ro.observe(c);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [agent.id, hasChat]);
+  const unpin = () => { pinned.current = null; };
   const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ['details', 'Details'], ['activity', 'Activity', jrows.length]];
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
   const name = agent.id === 'main' ? session.name : agent.description || agent.id;
@@ -104,7 +130,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
         <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}{name}{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
-        {agent.id === 'main' && <OpenInTerminal session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} onChat={onChat ? () => onChat(session.id) : undefined} />}
+        {agent.id === 'main' && <OpenInTerminal session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} onChat={onChat ? () => (canWrite ? goChat() : onChat(session.id)) : undefined} />}
         <div className="sub"><ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />{agent.id === 'main' && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
           ? <a key={b.text} className="slbit" href={b.href} target="_blank" rel="noreferrer noopener" title={b.tip}>{b.text}</a>
           : <span key={b.text} className="slbit" title={b.tip}>{b.text}</span>)}{agent.id === 'main' && session.forkOf ? <span className="forkbadge" title={`Fork made by the dashboard chat, of session ${session.forkOf}`}>⑂ fork of {otherName(session.forkOf)}</span> : null}{agent.id === 'main' && session.continuesFrom && !session.forkOf ? <span className="forkbadge" title={`Same conversation, continued under a new id (for example after it was moved to the background). The old entry (${session.continuesFrom}) is hidden.`}>↪ continues {otherName(session.continuesFrom)}</span> : null}{agent.id === 'main'
@@ -124,8 +150,14 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           {label}{n !== undefined && <span className="n">{n}</span>}</button>)}
       </div>
       </div>
-      {hasChat && <div ref={chatPane} className="dscroll dpane" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
-        <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} />
+      {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
+        <div ref={chatPane} className="dscroll" onWheel={unpin} onTouchMove={unpin} onKeyDown={unpin} onPointerDown={unpin}>
+          <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} />
+          {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
+        </div>
+        {canWrite && <div className="dcompose" ref={setSlot}>
+          {inWindow && <div className="dc-win" role="status"><span>This chat is open in its own window.</span><button type="button" className="btn" onClick={() => openChatWindow(session.id)}>Show it</button></div>}
+        </div>}
       </div>}
       <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>
       <div className="stats">

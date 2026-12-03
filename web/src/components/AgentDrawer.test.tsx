@@ -377,7 +377,7 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
 
   it('each tab scrolls on its own, under the fixed header', () => {
     const { container } = open();
-    expect(pane().classList.contains('dscroll')).toBe(true);
+    expect(pane().querySelector(':scope > .dscroll')).not.toBeNull();
     expect(container.querySelector('.dscroll .hd')).toBeNull();
   });
 
@@ -398,8 +398,24 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => 900 });
     try {
       const { container } = open();
-      expect((container.querySelector('#dpane-chat') as HTMLElement).scrollTop).toBe(900);
+      expect((container.querySelector('#dpane-chat .dscroll') as HTMLElement).scrollTop).toBe(900);
       expect((container.querySelector('#dpane-details') as HTMLElement).scrollTop).toBe(0);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  it('history that loads after opening keeps the chat at the newest message, until you scroll it yourself', () => {
+    let h = 900;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    try {
+      const { container, rerender } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      h = 1500;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n2', ts: 3000, kind: 'narration', snippet: 'More.' }]} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(1500);
+      fireEvent.wheel(sc);
+      sc.scrollTop = 200; h = 2000;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n3', ts: 4000, kind: 'narration', snippet: 'Even more.' }]} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(200);
     } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 
