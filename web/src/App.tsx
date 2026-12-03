@@ -169,7 +169,7 @@ export default function App() {
   };
   // smart tips: Ask Claude opens the session's chat with the prompt in the box (never sent by itself)
   const askTips = (live.snapshot?.tips ?? []).some(t => t.action.kind === 'prompt');
-  const chatSt = useChatStatus(askTips);
+  const chatSt = useChatStatus(askTips || tab === 'tips'); // the Library's prompts ask too
   const tips = useTipHandlers({ chat: chatSt, open: (sessionId, t) => { goTabRef.current('graph'); setFocusAgent({ sessionId, agentId: 'main', pane: 'chat', draft: { id: `${t.key}@${Date.now()}`, text: t.action.text, tipKey: t.key } }); } });
   const goTabRef = useRef(goTab);
   goTabRef.current = goTab;
@@ -250,7 +250,7 @@ export default function App() {
         <ChatDock sessions={live.snapshot?.sessions ?? []} reserveRight={tab === 'graph' && focusAgent ? drawerWidth() : 0} />
       </CostVisibleContext.Provider></PerTokenContext.Provider></ErrorBoundary>
       {health && !health.claudeDirOk && <div className="banner err" role="alert">Can't read Claude Code data at {health.claudeDir} — check the ~/.claude volume in docker-compose.yml</div>}
-      {settings.tips !== 'off' && <TipToast tips={live.snapshot?.tips} onAct={tips.handlers.act} onMute={tips.handlers.mute} onAsk={tips.handlers.ask} askDisabled={tips.handlers.askDisabled} />}
+      {settings.tips !== 'off' && <TipToast tips={live.snapshot?.tips} claim={tips.handlers.claim} onAct={tips.handlers.act} onMute={tips.handlers.mute} onAsk={tips.handlers.ask} askDisabled={tips.handlers.askDisabled} />}
       {tips.picking && <SessionPicker sessions={live.snapshot?.sessions ?? []} title={tips.picking.title} onPick={tips.pick} onClose={tips.cancelPick} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true) }} />

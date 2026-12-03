@@ -12,7 +12,7 @@ import { Tips } from './Tips';
 
 const tip = (o: Partial<Tip>): Tip => ({ key: 'k', rule: 'ctx-high', level: 'tip', topic: 'context', subject: '*', title: 'Compact at this breakpoint', why: 'w', action: { kind: 'command', text: '/compact' }, docUrl: 'https://code.claude.com/docs/en/x', firedAt: 1, ...o });
 const sess = { id: 'S', name: 'Fix login', cwd: '/w/app', status: 'idle', startedAt: 0, agents: [] } as unknown as LiveSession;
-const h = { act: vi.fn(), mute: vi.fn(), ask: vi.fn(), askDisabled: () => undefined };
+const h = { act: vi.fn(), mute: vi.fn(), ask: vi.fn(), askDisabled: () => undefined, claim: vi.fn() };
 
 describe('Tips screen', () => {
   it('nothing to fix: the empty state, the Library still there', async () => {

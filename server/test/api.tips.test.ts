@@ -37,6 +37,18 @@ describe('tips API', () => {
     expect(changed()).toBe(4);
   });
 
+  it('POST shown says whether this tab was first (the pop-up is shown once across tabs)', async () => {
+    const { app } = await setup();
+    const k = encodeURIComponent('ctx-high:s1:0');
+    expect((await app.inject({ method: 'POST', url: `/api/tips/${k}/shown`, headers: ORIGIN })).json()).toEqual({ ok: true, first: true });
+    expect((await app.inject({ method: 'POST', url: `/api/tips/${k}/shown`, headers: ORIGIN })).json()).toEqual({ ok: true, first: false });
+  });
+
+  it('a key of an unknown rule is a 404', async () => {
+    const { app } = await setup();
+    expect((await app.inject({ method: 'POST', url: '/api/tips/nope:x:0/acted', headers: ORIGIN })).statusCode).toBe(404);
+  });
+
   it('an unknown action is a 400', async () => {
     const { app } = await setup();
     expect((await app.inject({ method: 'POST', url: '/api/tips/k/explode', headers: ORIGIN })).statusCode).toBe(400);

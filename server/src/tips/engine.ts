@@ -1,5 +1,5 @@
 import { TIP_LEVEL_RANK, type Limits, type LiveSession, type Tip } from '@av/shared';
-import type { Repo, TipStateRow } from '../db/repo.js';
+import type { Repo, TipRestRow, TipStateRow } from '../db/repo.js';
 import type { ToolkitReport } from '../ingest/toolkit.js';
 import { readPluginCatalog, type CatalogPlugin } from '../ingest/pluginCatalog.js';
 import { RULES } from './catalog.js';
@@ -10,16 +10,22 @@ import { toolkitRules } from './rules/toolkit.js';
 import { pluginRules } from './rules/plugins.js';
 
 const MIN = 60_000, DAY = 86_400_000;
-const REFRESH_MS = 10 * MIN;
+/** how often index.ts refreshes the DB aggregates (outside the snapshot path) */
+export const TIPS_REFRESH_MS = 10 * MIN;
 const ACTED_REST = 7 * DAY, ADOPTED_REST = 30 * DAY, SNOOZE = DAY;
 const TOAST_GAP = 30 * MIN, TOASTS_PER_DAY = 3, NEW_PER_DAY = 5;
 const startOfDay = (t: number) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const cheap = (m?: string) => !!m && /haiku|sonnet/i.test(m);
 
-/** "npm test -- --run x" → "npm test"; a flag second word keeps one word ("ls -la" → "ls") */
+/** never suggested as an allow rule: shells, interpreters, runners, privilege, deletion, network, pushes, cd */
+const RISKY = /^(bash|sh|zsh|fish|dash|ksh|python\d*(\.\d+)?|node|deno|bun|ruby|perl|php|npx|bunx|pnpx|env|eval|exec|xargs|source|\.|sudo|doas|su|rm|rmdir|dd|mkfs|chmod|chown|curl|wget|ssh|scp|nc|cd|kill|pkill)$/;
+const CHAINED = /&&|\|\||[;|`]|\$\(/;
+
+/** "npm test -- --run x" → "npm test"; a flag second word keeps one word ("ls -la" → "ls"); '' for a command never worth allowing */
 export function commandPrefix(cmd: string): string {
+  if (CHAINED.test(cmd)) return '';
   const w = cmd.trim().split(/\s+/).filter(Boolean);
-  if (!w.length) return '';
+  if (!w.length || RISKY.test(w[0]!) || (w[0] === 'git' && w[1] === 'push')) return '';
   return w.length > 1 && !w[1]!.startsWith('-') && /^[\w.:@/-]+$/.test(w[1]!) ? `${w[0]} ${w[1]}` : w[0]!;
 }
 
@@ -34,7 +40,6 @@ export class TipEngine {
   private catalog: CatalogPlugin[] | null = null;
   private slow: TipHit[] = [];
   private sessionCount = 0;
-  private lastRefresh = -Infinity;
   private openIds: string[] = [];
   private asks = new Map<string, { prefix: string; ts: number }>();
   private seen = new Map<string, number>();
@@ -48,7 +53,6 @@ export class TipEngine {
 
   /** DB aggregates, the plugin catalog and the toolkit-based hits: at most every 10 minutes */
   refreshHistory(now: number): void {
-    this.lastRefresh = now;
     const retention = this.o.repo.getSettings().retentionDays;
     try { this.history = historyFacts(this.o.repo, now, retention, this.openIds); } catch (e) { console.error('[tips]', e); this.history = null; }
     this.catalog = readPluginCatalog(this.o.claudeDir);
@@ -75,12 +79,12 @@ export class TipEngine {
     const settings = this.o.repo.getSettings();
     if (settings.tips === 'off') return [];
     this.openIds = sessions.filter(isOpen).map(s => s.id);
-    if (now - this.lastRefresh >= REFRESH_MS) this.refreshHistory(now);
     const c = this.ctx(sessions, limits, now);
-    this.adopt(c);
+    let restRows = this.o.repo.tipRests();
+    if (this.adopt(c, restRows)) restRows = this.o.repo.tipRests();
     const hits = [...liveRules(c), ...historyRules(c), ...this.slow];
     const states = this.o.repo.tipStates();
-    const rests = new Map(this.o.repo.tipRests().map(r => [`${r.rule}|${r.subject}`, r]));
+    const rests = new Map(restRows.map(r => [`${r.rule}|${r.subject}`, r]));
     const byId = new Map(sessions.map(s => [s.id, s]));
     const tips: Tip[] = [];
     for (const h of hits) {
@@ -126,26 +130,38 @@ export class TipEngine {
   }
 
   /** habits that stuck: the rule rests 30 days for that subject, and the Tips screen notes it once */
-  private adopt(c: TipContext): void {
+  /** true when it rested something (the caller re-reads the rests) */
+  private adopt(c: TipContext, rows: TipRestRow[]): boolean {
+    let wrote = false;
     const seenSubject = (rule: string, subject: string) => [...this.subjects.values()].some(x => x.rule === rule && x.subject === subject);
-    const rested = new Set(this.o.repo.tipRests().map(r => `${r.rule}|${r.subject}`));
-    const rest = (rule: string, subject: string) => { if (!rested.has(`${rule}|${subject}`)) { this.o.repo.setTipRest(rule, subject, c.now + ADOPTED_REST, 'adopted'); rested.add(`${rule}|${subject}`); } };
+    const rested = new Set(rows.map(r => `${r.rule}|${r.subject}`));
+    const rest = (rule: string, subject: string) => { if (!rested.has(`${rule}|${subject}`)) { this.o.repo.setTipRest(rule, subject, c.now + ADOPTED_REST, 'adopted'); rested.add(`${rule}|${subject}`); wrote = true; } };
     for (const s of c.sessions) {
       if (s.compaction?.trigger === 'manual' && seenSubject('ctx-high', s.id)) rest('ctx-high', s.id);
       const first = Math.min(...[...this.seen].filter(([k]) => k.startsWith(`agents-cheap-search:${s.id}:`)).map(([, t]) => t));
       if (Number.isFinite(first) && s.agents.some(a => /explore|search/i.test(a.type) && cheap(a.model) && a.startedAt > first)) rest('agents-cheap-search', s.id);
     }
     for (const p of c.toolkit?.plugins ?? []) { const name = p.name.split('@')[0]!; if (seenSubject('plugin-match', name)) rest('plugin-match', name); }
+    return wrote;
+  }
+
+  /** the pop-up goes to the first tab that claims it: true once per key, false for every later tab */
+  claim(key: string, now: number): boolean {
+    if (this.o.repo.tipStates().get(key)?.shownAt) return false;
+    this.act(key, 'shown', now);
+    return true;
   }
 
   act(key: string, action: 'dismiss' | 'snooze' | 'acted' | 'shown', now: number): void {
     const known = this.subjects.get(key);
     const rule = known?.rule ?? key.split(':')[0]!;
+    // rule:subject:episode — a subject may hold ':' (an MCP server, a plugin), an episode does not
+    const subject = known?.subject ?? (key.split(':').length >= 3 ? key.slice(rule.length + 1, key.lastIndexOf(':')) : '*');
     if (action === 'shown') return this.o.repo.setTipState(key, rule, 'shown', now);
     if (action === 'dismiss') return this.o.repo.setTipState(key, rule, 'dismissed', now);
     if (action === 'snooze') return this.o.repo.setTipState(key, rule, 'snoozed', now, now + SNOOZE);
     this.o.repo.setTipState(key, rule, 'acted', now);
-    this.o.repo.setTipRest(rule, known?.subject ?? key.split(':')[1] ?? '*', now + ACTED_REST, 'acted');
+    this.o.repo.setTipRest(rule, subject, now + ACTED_REST, 'acted');
   }
 
   mute(rule: string): void { this.o.repo.setTipRest(rule, '*', null, 'muted'); }

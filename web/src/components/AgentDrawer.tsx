@@ -30,6 +30,7 @@ import { FileChanges } from './FileChanges';
 import { Icon } from './icons';
 import { api } from '../api';
 import { TipCard, type TipAct } from './TipCard';
+import { CopyButton } from './CopyButton';
 import type { Tip } from '@av/shared';
 
 /** what a not-finished sub-agent is doing, in the panel's list */
@@ -65,7 +66,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   useEffect(() => { window.addEventListener('blur', endDrag); return () => { window.removeEventListener('blur', endDrag); endDrag(); }; }, [endDrag]);
   // a sub-agent that ran in a dashboard chat branch has its events under that branch's session id; the main journal includes the branches
   const evSession = agent.sessionId ?? session.id;
-  useEffect(() => { let on = true; void loadEvents({ sessionId: evSession, agentId: agent.id, limit: 500 }).then(e => { if (on) setHist(e); }); return () => { on = false; }; }, [evSession, agent.id, loadEvents]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { let on = true; setLoaded(false); void loadEvents({ sessionId: evSession, agentId: agent.id, limit: 500 }).then(e => { if (on) { setHist(e); setLoaded(true); } }); return () => { on = false; }; }, [evSession, agent.id, loadEvents]);
   // Esc steps back like the ← link: a sub-agent returns to its parent, the session closes the panel
   useEscape(() => { if (agent.id !== 'main' && onOpenAgent) onOpenAgent(agent.parentId ?? 'main'); else onClose(); });
   const branchIds = (session.branches ?? []).map(b => b.id).join(' ');
@@ -148,6 +150,11 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }
           return attach ? <>Approve or deny with <code>{attach}</code>.</> : 'Switch to the terminal to approve or deny.'; })()}</div>)}
       {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
+      {/* Ask Claude: a prompt that cannot go into the chat here is never dropped silently */}
+      {draft && agent.id === 'main' && (inWindow || (loaded && !hasChat)) && <div className="ddraft" role="status">
+        <span>{inWindow ? 'This chat is open in its own window: paste the prompt there.' : 'This session has no chat to continue here yet: copy the prompt and paste it into Claude Code.'}</span>
+        <div className="tc-act"><code className="tc-code prompt">{draft.text}</code><CopyButton text={draft.text} label="Copy prompt" /></div>
+      </div>}
       <div className="dtabs" role="tablist" aria-label="Panel">
         {tabList.map(([k, label, n]) => <button key={k} type="button" role="tab" id={`dtab-${k}`} aria-controls={`dpane-${k}`} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
           onClick={() => setTab(k)} onKeyDown={e => { const i = tabList.findIndex(t => t[0] === k), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;

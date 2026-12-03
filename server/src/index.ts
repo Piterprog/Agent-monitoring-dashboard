@@ -6,7 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, type Config } from './config.js';
 import { openDb } from './db/db.js';
-import { TipEngine } from './tips/engine.js';
+import { TipEngine, TIPS_REFRESH_MS } from './tips/engine.js';
 import { Repo } from './db/repo.js';
 import { Ingester } from './ingest/ingester.js';
 import { LiveState } from './live/liveState.js';
@@ -96,6 +96,10 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   // smart tips: rules over the live cards, the DB, the toolkit scan and the local plugin catalog
   const tips = new TipEngine({ repo, claudeDir: cfg.claudeDir });
   live.tipsFor = (sessions, limits, now) => tips.evaluate(sessions, limits, now);
+  // the DB aggregates run on their own timer, never inside a snapshot (a large DB must not stall a request)
+  const refreshTips = () => { try { tips.refreshHistory(Date.now()); } catch (e) { console.error('[tips]', e); } dirty = true; };
+  setTimeout(refreshTips, 3000).unref();
+  setInterval(refreshTips, TIPS_REFRESH_MS).unref();
   setInterval(() => { for (const u of hookFiles.poll()) { live.setHookState(u.sessionId, u.state); if (u.state.ask) tips.noteAsk(u.state.ask.tool, u.state.ask.target, u.state.ask.ts); dirty = true; } }, cfg.pollMs).unref();
   let dirty = true;
   ingester.on('registry', r => { live.applyRegistry(r); dirty = true; });

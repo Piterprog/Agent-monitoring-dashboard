@@ -18,6 +18,8 @@ export const api = {
   sessions: (q: { from?: number; to?: number; cwd?: string; branch?: string; limit?: number } = {}) => j<SessionSummary[]>('/api/sessions?' + qs(q)),
   session: (id: string) => j<{ summary: SessionSummary; agents: LiveAgent[] }>(`/api/sessions/${encodeURIComponent(id)}`),
   // smart tips: the user's choices (each POST pushes a fresh snapshot)
+  /** the pop-up claim: true only for the first tab to ask (the server answers first: false to the rest) */
+  tipClaim: (key: string) => j<{ ok: true; first?: boolean }>(`/api/tips/${encodeURIComponent(key)}/shown`, { method: 'POST' }).then(r => r.first === true),
   tipAct: (key: string, action: 'dismiss' | 'snooze' | 'acted' | 'shown') => j<{ ok: true }>(`/api/tips/${encodeURIComponent(key)}/${action}`, { method: 'POST' }).then(() => undefined),
   tipMute: (rule: string, on = true) => j<{ ok: true }>(`/api/tips/rules/${encodeURIComponent(rule)}/${on ? 'mute' : 'unmute'}`, { method: 'POST' }).then(() => undefined),
   tipLibrary: () => j<{ entries: LibraryEntry[] }>('/api/tips/library').then(r => r.entries),

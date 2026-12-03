@@ -141,6 +141,32 @@ describe('TipEngine', () => {
   });
 });
 
+describe('TipEngine fixes from review', () => {
+  it('never suggests an allow rule for shells, interpreters, sudo, rm, network or chained commands', () => {
+    const { engine } = setup();
+    const risky = ['rm -rf build', 'bash -c "x"', 'sh script.sh', 'python3 -c "print(1)"', 'node -e 1', 'npx something', 'sudo apt install x', 'curl https://x', 'wget x', 'git push origin main', 'env FOO=1 make', 'eval x', 'npm test && rm -rf x', 'cat a | sh', 'make; rm x', 'cd /tmp'];
+    for (const cmd of risky) for (let i = 0; i < 6; i++) engine.noteAsk('Bash', `${cmd} ${i}`, NOW - i * MIN);
+    expect(engine.evaluate([], null, NOW).filter(x => x.rule === 'allow-rule')).toEqual([]);
+  });
+  it('evaluate never runs the DB refresh itself (it runs on its own timer)', () => {
+    const { engine } = setup({ toolkit: tk({ mcp: [{ name: 'github', status: 'failed', calls: 2, errors: 0, denied: 0, source: 'user', type: null, p50ms: null, sessions: 1, lastUsed: null, statusAt: null, tools: [] }] as never }) });
+    expect(engine.evaluate([], null, NOW)).toEqual([]);
+    engine.refreshHistory(NOW);
+    expect(engine.evaluate([], null, NOW).map(t => t.rule)).toEqual(['mcp-failing']);
+  });
+  it('claim: only the first tab to say shown wins the pop-up', () => {
+    const { engine } = setup();
+    expect(engine.claim('ctx-high:s1:0', NOW)).toBe(true);
+    expect(engine.claim('ctx-high:s1:0', NOW + 10)).toBe(false);
+    expect(engine.evaluate([urgentCtx()], null, NOW + 20)[0]!.popup).toBeFalsy();
+  });
+  it('an acted key with a colon in its subject rests that subject', () => {
+    const { engine, repo } = setup();
+    engine.act('mcp-failing:plugin:x:y:0', 'acted', NOW);
+    expect(repo.tipRests()).toEqual([expect.objectContaining({ rule: 'mcp-failing', subject: 'plugin:x:y' })]);
+  });
+});
+
 describe('the snapshot', () => {
   it('carries tips when an engine is attached', () => {
     const live = new LiveState(600_000);

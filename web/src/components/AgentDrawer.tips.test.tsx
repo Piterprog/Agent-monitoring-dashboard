@@ -30,4 +30,10 @@ describe('AgentDrawer tips', () => {
     await waitFor(() => expect((screen.getByLabelText('Message to this session') as HTMLTextAreaElement).value).toBe('Write the plan to PROGRESS.md'));
     expect(onSent).not.toHaveBeenCalled();
   });
+  it('a draft for a session with no chat here says why and offers Copy (never lost silently)', async () => {
+    render(<AgentDrawer session={session} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} pane="chat" draft={{ id: 'd', text: 'Write the plan to PROGRESS.md' }} />);
+    const note = await screen.findByText(/no chat to continue here/);
+    expect(note.closest('.ddraft')!.querySelector('code')!.textContent).toBe('Write the plan to PROGRESS.md');
+    expect(screen.getByRole('button', { name: /Copy prompt/ })).toBeInTheDocument();
+  });
 });

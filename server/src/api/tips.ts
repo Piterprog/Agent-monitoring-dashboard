@@ -35,6 +35,8 @@ export function registerTips(app: FastifyInstance, o: { tips: TipEngine; now: ()
     const { key, action } = req.params as { key: string; action: string };
     if (!ACTIONS.has(action as Action)) return reply.code(400).send({ error: 'action must be dismiss, snooze, acted or shown' });
     if (!key || key.length > 400) return reply.code(400).send({ error: 'bad key' });
+    if (!RULES[key.split(':')[0]!]) return reply.code(404).send({ error: 'unknown rule' });
+    if (action === 'shown') { const first = o.tips.claim(key, o.now()); o.onChange(); return { ok: true, first }; }
     o.tips.act(key, action as Action, o.now());
     o.onChange();
     return { ok: true };

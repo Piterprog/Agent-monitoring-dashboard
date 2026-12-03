@@ -99,7 +99,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
       </section>
       {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })} onChat={openChatWindow}
           tips={live.snapshot?.tips?.filter(t => t.sessionId === fs.id)} onTipAct={tipHandlers?.act} onTipMute={tipHandlers?.mute} onTipAsk={tipHandlers?.ask} tipAskDisabled={tipHandlers?.askDisabled}
-          pane={focusAgent?.pane} draft={focusAgent?.draft ? { id: focusAgent.draft.id, text: focusAgent.draft.text, onSent: () => tipHandlers?.act(focusAgent.draft!.tipKey, 'acted') } : undefined} /></ErrorBoundary>}
+          pane={focusAgent?.pane} draft={focusAgent?.draft ? { id: focusAgent.draft.id, text: focusAgent.draft.text, onSent: () => { const k = focusAgent.draft!.tipKey; if (!k.startsWith('lib:')) tipHandlers?.act(k, 'acted'); setFocusAgent({ ...focusAgent, draft: undefined }); } } : undefined} /></ErrorBoundary>}
     </CostVisibleContext.Provider></PerTokenContext.Provider>
   );
 }
