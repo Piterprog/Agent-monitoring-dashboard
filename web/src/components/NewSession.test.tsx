@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
-import type { LiveSession } from '@av/shared';
+import type { LiveSession, SessionSummary } from '@av/shared';
 import { NewSession, PendingStart, type NewSessionProps } from './NewSession';
 
 afterEach(() => { cleanup(); try { localStorage.clear(); } catch { /* */ } });
@@ -15,7 +15,7 @@ function setup(p: Partial<NewSessionProps> = {}) {
     browse: vi.fn(async (p?: string) => (p === '/Users/u/work'
       ? { path: '/Users/u/work', home: '/Users/u', parent: '/Users/u', dirs: [{ name: 'app', path: '/Users/u/work/app', git: true, sessions: 3 }, { name: 'notes', path: '/Users/u/work/notes', git: false, sessions: 0 }] }
       : { path: '/Users/u', home: '/Users/u', parent: null, dirs: [{ name: 'work', path: '/Users/u/work', git: false, sessions: 0 }] })),
-    status: { available: true }, start: vi.fn(async () => ({ sessionId: 'S1' })), sessions: [], attach: vi.fn(async () => null), onStarted: vi.fn(), onBackground: vi.fn(), onClose: vi.fn(), ...p,
+    status: { available: true }, start: vi.fn(async () => ({ sessionId: 'S1' })), sessions: [], attach: vi.fn(async () => null), history: vi.fn(async () => []), send: vi.fn(async () => new ReadableStream<Uint8Array>()), onOpen: vi.fn(), onStarted: vi.fn(), onBackground: vi.fn(), onClose: vi.fn(), ...p,
   };
   const view = render(<NewSession {...props} />);
   return Object.assign(props, { rerender: (q: Partial<NewSessionProps>) => view.rerender(<NewSession {...props} {...q} />) });
@@ -161,6 +161,66 @@ describe('NewSession', () => {
 
 const sess = (id: string) => ({ id, name: 'x', cwd: '/w', status: 'running', agents: [] }) as unknown as LiveSession;
 const stream = (lines: object[]) => new ReadableStream<Uint8Array>({ start(c) { for (const l of lines) c.enqueue(new TextEncoder().encode(JSON.stringify(l) + '\n')); c.close(); } });
+
+const NOW = Date.now();
+const live = (id: string, name: string, cwd: string, status: string, ago: number) => ({ id, name, cwd, status, lastEventAt: NOW - ago, startedAt: NOW - ago - 1000, agents: [{ id: 'main', status: status === 'running' ? 'running' : 'done' }] }) as unknown as LiveSession;
+const past = (id: string, name: string, cwd: string, ago: number) => ({ id, name, cwd, branch: '', source: 'cli', startedAt: NOW - ago - 1000, endedAt: NOW - ago, lastEventAt: NOW - ago, agents: 1, tokens: 0, costUsd: 0 }) as unknown as SessionSummary;
+
+describe("NewSession: the folder's sessions", () => {
+  const APP = '/Users/u/work/app';
+  const many = () => ({
+    sessions: [live('L1', 'Fix checkout totals', APP, 'running', 60_000), live('X', 'Elsewhere', '/Users/u/site', 'running', 1000)],
+    history: vi.fn(async (cwd: string) => (cwd === APP ? [past('L1', 'Fix checkout totals', APP, 60_000), past('H1', 'Add Stripe webhooks', APP, 7_200_000), past('H2', 'Refactor cart', APP, 90_000_000)] : [])),
+  });
+
+  it("lists the picked folder's sessions: live ones first with Open, older ones with Continue, each once", async () => {
+    const p = setup(many());
+    const list = await screen.findByRole('list', { name: 'Sessions in app' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map(r => r.querySelector('b')!.textContent)).toEqual(['Fix checkout totals', 'Add Stripe webhooks', 'Refactor cart']);
+    expect(within(rows[0]!).getByRole('button', { name: 'Open Fix checkout totals' })).toBeInTheDocument();
+    expect(within(rows[1]!).getByRole('button', { name: 'Continue Add Stripe webhooks' })).toBeInTheDocument();
+    expect(p.history).toHaveBeenCalledWith(APP);
+    expect(rows[1]!.textContent).toMatch(/2h ago(?! ago)/);
+    fireEvent.click(within(rows[0]!).getByRole('button', { name: 'Open Fix checkout totals' }));
+    expect(p.onOpen).toHaveBeenCalledWith('L1');
+  });
+
+  it('a parent that re-renders (a new history function each time) keeps the list, never blanks it', async () => {
+    const m = many();
+    const p = setup(m);
+    const list = await screen.findByRole('list', { name: 'Sessions in app' });
+    await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
+    p.rerender({ history: (c: string) => m.history(c) });
+    expect(within(screen.getByRole('list', { name: 'Sessions in app' })).getAllByRole('listitem')).toHaveLength(3);
+    expect(m.history).toHaveBeenCalledTimes(1);
+  });
+
+  it('Continue: the task becomes the next message of that session; Send writes to it, then opens it', async () => {
+    const p = setup(many());
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue Add Stripe webhooks' }));
+    expect(screen.getByRole('note', { name: 'Continuing' })).toHaveTextContent('Add Stripe webhooks');
+    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Now add retries' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
+    await waitFor(() => expect(p.send).toHaveBeenCalledWith({ sessionId: 'H1', message: 'Now add retries', model: 'claude-haiku-5-5', mode: 'ask' }, expect.anything()));
+    expect(p.start).not.toHaveBeenCalled();
+    expect(await screen.findByRole('status')).toHaveTextContent('Continuing Add Stripe webhooks…');
+    p.rerender({ sessions: [...many().sessions, live('H1', 'Add Stripe webhooks', APP, 'running', 0)] });
+    await waitFor(() => expect(p.onStarted).toHaveBeenCalledWith('H1', APP));
+  });
+
+  it('✕ goes back to a new session, and so does picking another folder', async () => {
+    setup(many());
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue Add Stripe webhooks' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new session instead' }));
+    expect(screen.queryByRole('note', { name: 'Continuing' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Start/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Continue Add Stripe webhooks' }));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Recent projects' })).getByRole('button', { name: /site/ }));
+    expect(screen.queryByRole('note', { name: 'Continuing' })).toBeNull();
+  });
+});
 
 describe('NewSession: browse folders', () => {
   it('Browse opens at home; a folder opens into it; Up goes back; Use this folder picks it', async () => {

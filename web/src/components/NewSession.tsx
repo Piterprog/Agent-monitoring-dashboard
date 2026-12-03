@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import type { LiveSession } from '@av/shared';
+import type { LiveSession, SessionSummary } from '@av/shared';
+import { sessionState } from '../sessionStatus';
+import { agoShort } from '../format';
 import { useEscape } from '../escStack';
-import type { ChatMode, ChatStatus } from './ChatBox';
+import type { ChatMode, ChatRequest, ChatStatus } from './ChatBox';
 
 /** + on a project (or anything else) asks App to open New session; detail: { cwd?: string } */
 export const NEW_SESSION_EVENT = 'av:new-session';
@@ -22,6 +24,12 @@ export interface NewSessionProps {
   /** the live sessions: the dialog waits until the new one is among them */
   sessions: LiveSession[];
   attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
+  /** the folder's past sessions (History), to continue one instead */
+  history: (cwd: string) => Promise<SessionSummary[]>;
+  /** write the next message to an existing session (Continue) */
+  send: (r: ChatRequest, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
+  /** open a live session's chat */
+  onOpen: (sessionId: string) => void;
   /** a folder to start in (+ on a project), over the remembered / recent one */
   initialCwd?: string;
   /** the new session exists: open it */
@@ -70,7 +78,7 @@ function crumbs(p: string, home: string): { name: string; path: string }[] {
 const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
 /** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat. */
-export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, sessions, attach, initialCwd, onStarted, onBackground, onClose }: NewSessionProps) {
+export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, sessions, attach, history, send, onOpen, initialCwd, onStarted, onBackground, onClose }: NewSessionProps) {
   const saved = useRef(load()).current;
   const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
   useEscape(onClose);
@@ -85,8 +93,22 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  /** the run started; waiting for its session to exist */
-  const [run, setRun] = useState<{ id: string; cwd: string } | null>(null);
+  /** the run started; waiting for its session to exist (a Continue brings its own stream) */
+  const [run, setRun] = useState<{ id: string; cwd: string; name?: string; stream?: ReadableStream<Uint8Array> } | null>(null);
+  /** Continue: the task goes to this session instead of a new one */
+  const [cont, setCont] = useState<{ id: string; name: string } | null>(null);
+  const [past, setPast] = useState<SessionSummary[]>([]);
+  const folderNow = cwd.trim().replace(/\/+$/, '');
+  // reloaded only when the folder changes (the parent hands a new function on every render)
+  const historyRef = useRef(history);
+  historyRef.current = history;
+  useEffect(() => {
+    setPast([]);
+    if (!folderNow.startsWith('/')) return;
+    let live = true;
+    const t = setTimeout(() => { void historyRef.current(folderNow).then(h => live && setPast(Array.isArray(h) ? h : [])).catch(() => {}); }, 200);
+    return () => { live = false; clearTimeout(t); };
+  }, [folderNow]);
   const filterRef = useRef<HTMLInputElement>(null);
 
   const openAt = async (p?: string) => {
@@ -123,7 +145,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
     if (!run) return;
     let live = true;
     void (async () => {
-      const st = await attach(run.id).catch(() => null);
+      const st = run.stream ?? await attach(run.id).catch(() => null);
       if (!st) return;
       const rd = st.getReader(), dec = new TextDecoder();
       let buf = '';
@@ -137,7 +159,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
           let o: { type?: string; stderr?: string; code?: number } | null = null;
           try { o = JSON.parse(line); } catch { /* not JSON */ }
           if (o?.type === 'bridge_error' && live) {
-            setErr(`Claude stopped before it started: ${(o.stderr ?? '').trim().split('\n').slice(-3).join('\n') || `exit code ${o.code}`}`);
+            setErr(`Claude stopped${run.name ? '' : ' before it started'}: ${(o.stderr ?? '').trim().split('\n').slice(-3).join('\n') || `exit code ${o.code}`}`);
             setRun(null); setBusy(false);
           }
         }
@@ -162,14 +184,28 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
     setBusy(true); setErr(null);
     try {
       const folder = cwd.trim().replace(/\/+$/, '') || '/';
+      if (cont) {
+        // the next message of an existing session; the stream is read here until the run ends (nobody else follows it yet)
+        const stream = await send({ sessionId: cont.id, message: text, model, mode }, new AbortController().signal);
+        save({ cwd: folder, model, mode, draft: '' });
+        setRun({ id: cont.id, cwd: folder, name: cont.name, stream });
+        return;
+      }
       const r = await start({ cwd: folder, message: text, model, mode });
       save({ cwd: folder, model, mode, draft: '' }); // the task is on its way: not a draft any more
       setRun({ id: r.sessionId, cwd: folder });
     } catch (e) { const m = e instanceof Error ? e.message : String(e); setErr(WHY[m] ?? m); setBusy(false); }
   };
+  // the folder's sessions: live ones first (newest), then older ones from History — each once, five at most
+  const liveHere = sessions.filter(x => x.cwd.replace(/\/+$/, '') === folderNow).sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0));
+  const liveIds = new Set(liveHere.map(x => x.id));
+  const rows: { id: string; name: string; when: string; live: boolean; working: boolean }[] = [
+    ...liveHere.map(x => { const st = sessionState(x, Date.now()); return { id: x.id, name: x.name, when: `${st.label} · ${agoShort(Date.now() - st.since)}`, live: true, working: st.key === 'working' }; }),
+    ...past.filter(x => !liveIds.has(x.id)).sort((a, b) => b.lastEventAt - a.lastEventAt).map(x => ({ id: x.id, name: x.name, when: agoShort(Date.now() - x.lastEventAt), live: false, working: false })),
+  ].slice(0, 5);
   const addIdea = (t: string) => { setText(cur => (cur.trim() ? `${cur.replace(/\s+$/, '')}\n\n${t}` : t)); ref.current?.querySelector('textarea')?.focus(); };
   const shown = br?.list ? br.list.dirs.filter(d => d.name.toLowerCase().includes(br.q.trim().toLowerCase())) : [];
-  const pick = (p: string) => { setCwd(p); setBr(null); };
+  const pick = (p: string) => { setCwd(p); setCont(null); setBr(null); };
 
   return (
     <div className="modal-bg" onClick={() => (run ? onBackground(run.id, run.cwd) : onClose())}>
@@ -184,7 +220,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
               <b>{f.name}</b><span className="mono">{homeish(f.cwd)}</span></button>)}
           </div>}
           <div className="ns-frow">
-            <input id={`${id}-in`} className="ns-in mono" value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project" onChange={e => setCwd(e.target.value)} />
+            <input id={`${id}-in`} className="ns-in mono" value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project" onChange={e => { setCwd(e.target.value); setCont(null); }} />
             {browse && <button type="button" className="btn ns-brbtn" aria-expanded={!!br} disabled={off} title={off ? 'Needs the chat helper: it alone sees the folders of this computer' : 'Pick a folder of your home'} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
           </div>
         </div>
@@ -215,11 +251,22 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             {br.list.more && <p className="ns-bre">Showing the first 500 folders.</p>}
           </div>}
         </div>}
+        {rows.length > 0 && !run && <ul className="ns-sess" aria-label={`Sessions in ${lastPart(folderNow)}`}>
+          {rows.map(r => <li key={r.id} className={cont?.id === r.id ? 'on' : ''}>
+            <span className={`ns-dot${r.working ? ' run' : r.live ? ' live' : ''}`} aria-hidden="true" />
+            <b title={r.name}>{r.name}</b><span className="ns-when">{r.when}</span>
+            {r.live
+              ? <button type="button" className="btn ns-go" aria-label={`Open ${r.name}`} onClick={() => onOpen(r.id)}>Open</button>
+              : <button type="button" className="btn ns-go" aria-label={`Continue ${r.name}`} aria-pressed={cont?.id === r.id} onClick={() => { setCont({ id: r.id, name: r.name }); ref.current?.querySelector('textarea')?.focus(); }}>Continue</button>}
+          </li>)}
+        </ul>}
+        {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>
+          <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
         <label className="ns-f"><span>What should Claude do?</span>
-          <textarea className="ns-msg" rows={5} value={text} placeholder="Describe the task. Ctrl+Enter starts." readOnly={!!run}
+          <textarea className="ns-msg" rows={5} value={text} placeholder={cont ? `Your next message to ${cont.name}. Ctrl+Enter sends.` : 'Describe the task. Ctrl+Enter starts.'} readOnly={!!run}
             onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void go(); } }} />
         </label>
-        {ideas.length > 0 && !run && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
+        {ideas.length > 0 && !run && !cont && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
           {ideas.map(r => <button type="button" key={r.title} className="ns-idea" title={r.text} onClick={() => addIdea(r.text)}>{r.title}</button>)}
         </div>}
         <div className="ns-row">
@@ -236,10 +283,10 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         {err && <p className="ns-err" role="alert">{err}</p>}
         <div className="modal-f">
           {run
-            ? <><span className="ns-starting" role="status"><span className="ns-spin" aria-hidden="true" />Starting Claude in {lastPart(run.cwd)}…</span>
+            ? <><span className="ns-starting" role="status"><span className="ns-spin" aria-hidden="true" />{run.name ? `Continuing ${run.name}…` : `Starting Claude in ${lastPart(run.cwd)}…`}</span>
               <button type="button" className="btn" onClick={() => onBackground(run.id, run.cwd)}>Hide</button></>
             : <><button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? 'Starting…' : 'Start'} <kbd>Ctrl ↩</kbd></button></>}
+              <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? (cont ? 'Sending…' : 'Starting…') : cont ? 'Send' : 'Start'} <kbd>Ctrl ↩</kbd></button></>}
         </div>
       </div>
     </div>

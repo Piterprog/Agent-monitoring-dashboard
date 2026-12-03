@@ -63,3 +63,17 @@
 .ns-filt:focus{outline:2px solid color-mix(in srgb,var(--brand) 60%,transparent);border-color:var(--brand)}
 .ns-modehelp{margin:-6px 0 0;font-size:var(--fs-xs);color:var(--dim)}
 .ns-starting{flex:1;display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-sm,13px);color:var(--txt)}
+.ns-sess{list-style:none;margin:-4px 0 0;padding:4px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg) 45%,var(--panel))}
+.ns-sess li{display:flex;align-items:center;gap:10px;min-width:0;padding:5px 6px 5px 10px;border-radius:8px}
+.ns-sess li.on{background:color-mix(in srgb,var(--brand) 10%,var(--panel))}
+.ns-sess b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
+.ns-when{flex:none;font-size:var(--fs-xs);color:var(--dim)}
+.ns-dot{flex:none;width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--dim) 45%,transparent)}
+.ns-dot.live{background:var(--ok)}
+.ns-dot.run{background:var(--run);box-shadow:0 0 0 3px color-mix(in srgb,var(--run) 25%,transparent)}
+.ns-go{flex:none;padding:2px 10px;font-size:var(--fs-xs)}
+.ns-go[aria-pressed=true]{border-color:var(--brand);color:var(--brand-ink)}
+.ns-cont{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--brand) 45%,var(--line));background:color-mix(in srgb,var(--brand) 8%,var(--panel));font-size:var(--fs-sm,13px)}
+.ns-cont span{flex:1;min-width:0}
+.ns-x{flex:none;border:0;background:none;color:var(--dim);font:inherit;cursor:pointer;padding:2px 6px;border-radius:6px}
+.ns-x:hover,.ns-x:focus-visible{color:var(--txt);background:color-mix(in srgb,var(--dim) 15%,transparent)}
