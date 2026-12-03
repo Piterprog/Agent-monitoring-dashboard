@@ -65,7 +65,8 @@ describe('chat bridge', () => {
     expect(claudeArgs({ ...ok(), mode: 'auto' })).toContain('auto');
     expect(claudeArgs({ ...ok(), mode: 'plan' })).toContain('plan');
     expect(validate({ ...ok(), message: ' ' }, claudeDir)).toMatch(/message/);
-    expect(claudeArgs({ ...ok(), mode: 'edits' })).toEqual(['-p', '--resume', SID, '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']);
+    expect(claudeArgs({ ...ok(), mode: 'edits' })).toEqual(['-p', '--resume', SID, '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--thinking-display', 'summarized']);
+    // as in the terminal: Claude's thinking comes as a readable summary (headless runs leave it out by default)
     expect(claudeArgs(ok())).toContain('manual');
     expect(claudeArgs(ok()).join(' ')).not.toMatch(/bypass/);
     // a session that is open elsewhere (terminal / background) gets a copy instead

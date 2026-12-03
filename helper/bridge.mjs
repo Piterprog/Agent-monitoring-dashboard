@@ -105,7 +105,9 @@ export function claudeArgs(b) {
   // Never resume an open session in place: both processes append to the same transcript from their own in-memory history,
   // the file forks inside (two children of one message) and the next --resume follows only the newest leaf.
   return ['-p', ...(b.new ? ['--session-id', b.sessionId] : ['--resume', b.sessionId, ...(b.fork ? ['--fork-session'] : [])]), ...(b.model ? ['--model', b.model] : []), ...(b.effort ? ['--effort', b.effort] : []), '--permission-mode', MODES[b.mode],
-    '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages'];
+    '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+    // headless runs leave Claude's thinking out; the terminal shows a summary of it, and so does the dashboard
+    '--thinking-display', 'summarized'];
 }
 
 /** this checkout: the bridge runs from <repo>/helper */
