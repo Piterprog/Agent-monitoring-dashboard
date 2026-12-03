@@ -23,14 +23,14 @@ describe('ChatBox', () => {
     expect(await screen.findByText(/\$0\.01/)).toBeInTheDocument();
     expect(screen.getByText('hello')).toBeInTheDocument(); // my message stays visible
   });
-  it('a tidy composer: field, model and mode pickers and Send with its Ctrl ↩ hint in one box; each message has a quiet time', async () => {
+  it('a tidy composer: field, model, mode and effort pickers and Send with its ↩ hint in one box; each message has a quiet time', async () => {
     const send = vi.fn().mockResolvedValue(streamOf([{ type: 'result', is_error: false, total_cost_usd: 0.01 }]));
     const { container } = render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} empty={<p>Say hi</p>} />);
     expect(screen.getByText('Say hi')).toBeInTheDocument();
     const box = container.querySelector('.chat-compose')!;
     expect(box.querySelector('textarea')).not.toBeNull();
-    expect(box.querySelectorAll('.chat-sel select').length).toBe(2);
-    expect(within(box as HTMLElement).getByRole('button', { name: /Send/ }).querySelector('kbd')!.textContent).toBe('Ctrl ↩');
+    expect(box.querySelectorAll('.chat-sel select').length).toBe(3);
+    expect(within(box as HTMLElement).getByRole('button', { name: /Send/ }).querySelector('kbd')!.textContent).toBe('↩');
     fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'hello' } });
     fireEvent.click(screen.getByRole('button', { name: /Send/ }));
     await screen.findByText('hello');
@@ -50,15 +50,13 @@ describe('ChatBox', () => {
     expect(container.querySelector('.meta')!.textContent).not.toContain('$');
   });
 
-  it('locked while the session works; explains how to start the helper when it is off', () => {
+  it('while the session works you can still write: the message waits in a queue; the helper being off is explained', () => {
     const { rerender, container } = render(<ChatBox session={sess({ status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
-    // nothing to click or type into while it works: no field, no selectors, no Send — one calm line instead
-    expect(screen.queryByLabelText('Message to this session')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Send/ })).toBeNull();
-    expect(screen.queryByLabelText('Model')).toBeNull();
-    expect(container.querySelector('.chat-compose.locked')!.textContent).toMatch(/Claude is working — you can reply when it finishes/);
+    expect(screen.getByLabelText('Message to this session')).not.toBeDisabled();
+    expect(screen.getByLabelText('Message to this session')).toHaveAttribute('placeholder', expect.stringMatching(/goes when Claude finishes/));
+    expect(screen.getByRole('button', { name: /Queue/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
     expect(container.querySelector('.chat-hint')).toBeNull();
-    // once it awaits a reply the field is back
     rerender(<ChatBox session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.getByLabelText('Message to this session')).not.toBeDisabled();
     rerender(<ChatBox session={sess()} status={{ available: false, reason: 'not-running' }} models={models} send={vi.fn()} stop={vi.fn()} />);
@@ -210,5 +208,70 @@ describe('ChatBox draft (Ask Claude)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Send/ }));
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ message: 'Write the plan to PROGRESS.md' }), expect.anything());
     expect(onSent).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
+  const type = (v: string) => fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: v } });
+  const enter = (o: object = {}) => fireEvent.keyDown(screen.getByLabelText('Message to this session'), { key: 'Enter', ...o });
+  const done = () => streamOf([{ type: 'result', is_error: false }]);
+
+  it('effort: the session default unless you pick a level; the level goes with the message', async () => {
+    const send = vi.fn().mockResolvedValue(done());
+    render(<ChatBox session={sess({ id: 'E1' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    const eff = screen.getByLabelText('Effort') as HTMLSelectElement;
+    expect([...eff.options].map(o => o.text)).toEqual(['Default effort', 'Low effort', 'Medium effort', 'High effort', 'Extra high effort', 'Max effort']);
+    type('first'); enter();
+    expect(send.mock.calls[0][0]).not.toHaveProperty('effort');
+    await screen.findByText('first');
+    fireEvent.change(eff, { target: { value: 'xhigh' } });
+    type('second'); enter();
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1][0]).toMatchObject({ message: 'second', effort: 'xhigh' });
+  });
+
+  it('Enter sends; Shift+Enter is a new line; Enter while composing (an input method) does not send', () => {
+    const send = vi.fn().mockResolvedValue(done());
+    render(<ChatBox session={sess({ id: 'E2' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('hi'); enter({ shiftKey: true }); enter({ isComposing: true });
+    expect(send).not.toHaveBeenCalled();
+    enter();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('a message written while Claude works waits in the queue and goes when it finishes (several go as one)', async () => {
+    const send = vi.fn().mockResolvedValue(done());
+    const { rerender } = render(<ChatBox session={sess({ id: 'Q1', status: 'running' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('then run the tests'); enter();
+    type('and commit'); fireEvent.click(screen.getByRole('button', { name: /Queue/ }));
+    expect(send).not.toHaveBeenCalled();
+    const q = screen.getByRole('list', { name: 'Queued messages' });
+    expect(within(q).getAllByRole('listitem').map(li => li.textContent)).toEqual([expect.stringContaining('then run the tests'), expect.stringContaining('and commit')]);
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('');
+    rerender(<ChatBox session={sess({ id: 'Q1', status: 'idle' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0][0].message).toBe('then run the tests\n\nand commit');
+    expect(screen.queryByRole('list', { name: 'Queued messages' })).toBeNull();
+  });
+
+  it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
+    render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    type('one'); enter(); type('two'); enter();
+    fireEvent.keyDown(screen.getByLabelText('Message to this session'), { key: 'ArrowUp' });
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('two');
+    expect(within(screen.getByRole('list', { name: 'Queued messages' })).getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove queued message: one' }));
+    expect(screen.queryByRole('list', { name: 'Queued messages' })).toBeNull();
+  });
+
+  it('the queue survives switching chats; back on a chat that is free by now, it waits in the box instead of going by itself', () => {
+    const send = vi.fn().mockResolvedValue(done());
+    const a = render(<ChatBox session={sess({ id: 'Q3', status: 'running' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('later please'); enter();
+    a.unmount();
+    render(<ChatBox session={sess({ id: 'Q3', status: 'idle' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('later please');
   });
 });

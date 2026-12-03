@@ -32,7 +32,7 @@ describe('ChatDock', () => {
     for (const n of ['Minimize', 'Close', 'Open in new window']) expect(within(a).getByRole('button', { name: new RegExp(n) })).toBeInTheDocument();
     await vi.waitFor(() => expect(within(a).getByLabelText('Message to this session')).not.toBeDisabled());
     // a running session keeps its own words
-    expect(within(b).getByText(/Claude is working — you can reply when it finishes/)).toBeInTheDocument();
+    expect(within(b).getByLabelText('Message to this session')).toHaveAttribute('placeholder', expect.stringMatching(/Claude is working — write now, it goes when Claude finishes/));
     // newest first = rightmost (the dock lays out row-reverse)
     expect([...document.querySelectorAll('.chatwin')].map(e => e.getAttribute('data-sid'))).toEqual(['B', 'A']);
   });

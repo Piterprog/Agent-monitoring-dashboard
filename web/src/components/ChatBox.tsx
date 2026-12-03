@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
-import type { LiveSession } from '@av/shared';
+import type { ChatEffort, LiveSession } from '@av/shared';
 import { answerAsk, chatReduce, initialChat, type ChatState } from '../chatStream';
 import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
-export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode }
+export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort }
+const EFFORTS: [ChatEffort | '', string][] = [['', 'Default effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort'], ['xhigh', 'Extra high effort'], ['max', 'Max effort']];
+/** messages written while Claude works, per conversation: they outlive this box when you switch chats */
+const queues = new Map<string, string[]>();
 const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
 export type ChatStatus = { available: true; running?: string[] } | { available: false; reason: string };
 interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number }
@@ -48,6 +51,9 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const [model, setModel] = useState(opts[0]?.id ?? '');
   // same mode as the session itself (auto mode stays auto mode); bypass is never offered
   const [mode, setMode] = useState<ChatMode>(fromSession(session.permissionMode));
+  const [effort, setEffort] = useState<ChatEffort | ''>('');
+  const [queue, setQueueState] = useState<string[]>(() => queues.get(session.id) ?? []);
+  const setQueue = (q: string[]) => { if (q.length) queues.set(session.id, q); else queues.delete(session.id); setQueueState(q); };
   // a background job waiting on a question: start from the reply Claude Code suggests (editable)
   const [text, setText] = useState(() => draft?.text ?? (session.job?.state === 'blocked' ? session.job.suggestedReply ?? '' : ''));
   // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
@@ -110,15 +116,33 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     }
   }, [status?.available, (status as { running?: string[] } | null)?.running?.join()]);
 
-  const submit = async () => {
+  /** Claude works (here or in its terminal): what you write now waits in the queue and goes when it finishes */
+  const blocked = !status?.available || session.hasConversation === false;
+  const queueing = !blocked && (busy || running);
+  const submit = () => {
     const msg = text.trim();
-    if (!msg || locked) return;
+    if (!msg) return;
+    if (queueing) { setQueue([...queue, msg]); setText(''); return; }
+    if (locked) return;
     setText('');
+    void sendNow(msg);
+  };
+  // it finished while you watched: the queue goes, as one message (as Claude Code sends what you typed meanwhile)
+  const wasQueueing = useRef(queueing);
+  useEffect(() => {
+    const was = wasQueueing.current; wasQueueing.current = queueing;
+    if (queueing || locked || !queue.length) return;
+    const all = queue.join('\n\n');
+    setQueue([]);
+    // back on a chat that is free by now: the queue waits in the box for you (it never goes long after you wrote it)
+    if (was) void sendNow(all); else setText(t => (t ? `${all}\n\n${t}` : all));
+  }, [queueing, locked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const sendNow = async (msg: string) => {
     if (pendingDraft.current) { pendingDraft.current.onSent?.(); pendingDraft.current = null; }
     setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now() }]);
     const ac = new AbortController(); abort.current = ac;
     try {
-      const body = await send({ sessionId: session.id, message: msg, model, mode }, ac.signal);
+      const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}) }, ac.signal);
       let finished = false;
       try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
       if (!finished && !ac.signal.aborted && !(await reattach())) update(t => ({ ...t, reply: { ...t.reply, error: t.reply.done ? undefined : 'Connection lost — the reply may still be in the journal below.' } }));
@@ -152,27 +176,41 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     <div className="chat-off"><b>Chat helper is not running.</b> Start it once on this computer (localhost only, uses your own <code>claude</code>):
       <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>) : null;
   const bottom = <>
-      {hint && !(locked && busy) && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
-      {locked && !running ? (
-        // nothing to type into or click while it can't take a message: one calm line, no field, no selectors
+      {hint && !busy && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
+      {blocked ? (
+        // nothing to type into while it cannot take a message: one calm line, no field, no selectors
         <div className="chat-compose locked" role="status">
-          <span className="chat-wait">{busy
-            ? (session.status === 'waiting' ? 'Waiting for an approval in its terminal — you can reply when it is answered.' : 'Claude is working — you can reply when it finishes.')
-            : 'Chat is not available for this session right now.'}</span>
+          <span className="chat-wait">Chat is not available for this session right now.</span>
           {onPopOut && <button type="button" className="cw-b chat-pop" aria-label="Open in a window" title="Open in a window" onClick={onPopOut}><Icon name="popout" /></button>}
         </div>
       ) : (
       <div className="chat-compose">
-        <textarea ref={box} aria-label="Message to this session" placeholder={locked ? '' : 'Write to this session…'} value={text} disabled={locked} rows={3}
-          onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void submit(); } }} />
+        {queue.length > 0 && <>
+          <ul className="chat-queue" aria-label="Queued messages">
+            {queue.map((q, i) => <li key={i}><span className="cq-l">Queued</span><span className="cq-t" title={q}>{q}</span>
+              <button type="button" className="cq-x" aria-label={`Remove queued message: ${q}`} title="Remove" onClick={() => setQueue(queue.filter((_, j) => j !== i))}>×</button></li>)}
+          </ul>
+          <small className="cq-h">Goes when Claude finishes · <kbd>↑</kbd> to edit the last one</small>
+        </>}
+        <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={3}
+          onChange={e => setText(e.target.value)}
+          onKeyDown={e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); return; }
+            // like Claude Code: ↑ in an empty box takes the last queued message back to edit
+            if (e.key === 'ArrowUp' && !text && queue.length) { e.preventDefault(); setText(queue[queue.length - 1]); setQueue(queue.slice(0, -1)); }
+          }} />
         <div className="chat-bar">
           <span className="chat-sel"><select aria-label="Model" value={model} onChange={e => setModel(e.target.value)} disabled={running}>{opts.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></span>
           <span className="chat-sel"><select aria-label="Permissions" value={mode} onChange={e => setMode(e.target.value as ChatMode)} disabled={running} title="Same rules as the terminal. Ask me: approve each action here. Allow edits: file edits run without asking. Auto mode: Claude decides what is safe. Plan: no changes.">
             <option value="auto">Auto mode</option><option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="plan">Plan only</option></select></span>
+          <span className="chat-sel"><select aria-label="Effort" value={effort} onChange={e => setEffort(e.target.value as ChatEffort | '')} disabled={running} title="How hard Claude thinks before it answers (claude --effort). Default keeps the session's own setting; higher thinks longer and uses more of your limits.">
+            {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></span>
           <span style={{ flex: 1 }} />
           {onPopOut && <button type="button" className="cw-b chat-pop" aria-label="Open in a window" title="Open in a window" onClick={onPopOut}><Icon name="popout" /></button>}
-          {running ? <button className="btn danger" onClick={onStop}>■ Stop</button>
-            : <button className="btn pri chat-send" disabled={locked || !text.trim()} onClick={() => void submit()} title="Send (Ctrl+Enter)">Send <kbd>Ctrl ↩</kbd></button>}
+          {running && <button className="btn danger" onClick={onStop}>■ Stop</button>}
+          {queueing
+            ? <button className="btn chat-send" disabled={!text.trim()} onClick={submit} title="Queue it: it goes when Claude finishes (Enter)">Queue <kbd>↩</kbd></button>
+            : <button className="btn pri chat-send" disabled={locked || !text.trim()} onClick={submit} title="Send (Enter) · new line: Shift+Enter">Send <kbd>↩</kbd></button>}
         </div>
       </div>)}
   </>;
