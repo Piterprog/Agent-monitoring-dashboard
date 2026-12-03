@@ -28,6 +28,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 ## Features
 
 - 🕸 **Live agents graph** — one card per session: status in Claude Code's own words, permission mode, model, git branch, what it is doing right now, context left; its sub-agents hang off it as tiles.
+- ⏰ **Scheduled tasks** — every `CronCreate` job and `/loop` in your open sessions, with a countdown to the next run, how often it ran, its session and the model each run uses.
 - 🔔 **Who needs you** — questions and permission prompts stand out, with a bell, browser notifications and optional desktop alerts.
 - 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; bypass-permissions is never offered.
 - ⏱ **Plan limits like `/usage`** — the 5-hour session and weekly limits straight from Claude Code, a forecast of whether you run out before the reset, warnings at 80 % and 95 %.
@@ -61,11 +62,13 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 
 ## Screenshots
 
-| **Session panel** — journal, usage, the command to reopen it | **Dim theme** — a session waiting for approval |
+| **Session panel** — details, usage, scheduled tasks, the command to reopen it | **Dim theme** — a session waiting for approval |
 |---|---|
 | ![Session panel](docs/screenshots/panel.png) | ![Agents in the dim theme](docs/screenshots/agents-dim.png) |
 | **Usage** — tokens by day and model, plan limits like `/usage` | **Analysis** — will you run out before the reset, where the week went |
 | ![Usage](docs/screenshots/usage.png) | ![Analysis](docs/screenshots/analysis.png) |
+| **Scheduled tasks** — `CronCreate` jobs and `/loop`, each with its next run | **Extensions** — MCP servers, models, skills and plugins |
+| ![Scheduled tasks](docs/screenshots/scheduled.png) | ![Extensions](docs/screenshots/extensions.png) |
 | **Sessions** — the day in review, history, replay | **First start** |
 | ![Sessions](docs/screenshots/sessions.png) | ![Welcome](docs/screenshots/welcome.jpg) |
 
@@ -79,6 +82,7 @@ tokens per minute, your plan limits) and a bell.
 | View | What it shows |
 |---|---|
 | **Agents** | One card per session: title, status and for how long, permission mode (auto, plan, accept edits …), model, git branch, what it is doing right now, skills and MCP servers used, tokens and how much context is left. Sub-agents hang off their session — as small tiles, each with its own line from the session, when a session runs several at once. Filters **Needs input / Working / Completed / All**; `/` searches. Several busy sessions sit side by side. |
+| **Scheduled tasks** | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends. A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
 | **Usage** | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
 | **Analysis** | Will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
 | **Extensions** | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
@@ -94,7 +98,7 @@ ago) · **Idle** (open, 2 h or more) · **Closed** (the Claude Code process has 
 output for a while shows **No output · 12m**; one that is compacting shows **Compacting…** with a running bar.
 
 The **bell** counts what is new since you last opened it — green for finished turns, amber when someone needs you —
-and the browser can notify you. Keyboard: `1`–`5` views, `/` search, `Ctrl K` jump anywhere, `T` theme,
+and the browser can notify you. Keyboard: `1`–`6` views, `/` search, `Ctrl K` jump anywhere, `T` theme,
 `F` kiosk mode, `Esc` close; the full list is in ⚙ Settings → Keyboard shortcuts (or press `?`).
 
 ## Privacy
