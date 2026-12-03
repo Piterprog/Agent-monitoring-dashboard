@@ -201,7 +201,7 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 html.theming *,html.theming *::before,html.theming *::after{transition:background-color .35s ease,color .35s ease,border-color .35s ease,fill .35s ease,stroke .35s ease,box-shadow .35s ease!important}
 .card,.row{transition:background-color .2s,border-color .25s,opacity .3s,transform .2s}
 
-@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 .tabs button{display:inline-flex;align-items:center;gap:6px}.ti{width:15px;height:15px;flex:none;opacity:.75;transition:opacity .2s,transform .2s}.tabs button:hover .ti{opacity:1}.tabs button.on .ti{opacity:1;color:var(--brand)}
 
 .pill{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;padding:2px 9px;border-radius:10px;border:1px solid var(--line);white-space:nowrap}
