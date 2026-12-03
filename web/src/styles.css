@@ -57,7 +57,7 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 .sd.idle{background:transparent;border:1.5px solid var(--dim)}
 @keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--live) 55%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
 @keyframes pulse3{50%{opacity:.3}}
-@keyframes spawn{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
+
 @keyframes dash{to{stroke-dashoffset:-18}}
 @keyframes slidein{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
 @keyframes attnin{from{opacity:0;transform:translateX(-50%) translateY(-6px)}to{opacity:1;transform:translateX(-50%)}}
@@ -113,25 +113,11 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 
 
 
-.row{display:flex;align-items:center;gap:9px;padding:9px 16px;cursor:pointer;border-bottom:1px solid var(--line2);font-size:13px}
-.row:hover{background:var(--panel2)}
-.row.new{animation:fadein .4s}
-.row .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.row .now{color:var(--mut);font-size:11.5px;margin-left:auto;white-space:nowrap;max-width:45%;overflow:hidden;text-overflow:ellipsis}
 
 
 
 
 
-.row.isopen{background:color-mix(in srgb,var(--brand) 6%,var(--panel));box-shadow:inset 3px 0 0 var(--brand)}
-.row:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
-
-.row.done{opacity:.5}
-.inline{background:var(--inl);border-bottom:1px solid var(--line2);padding:6px 8px 10px;max-height:220px;overflow:auto;animation:fadein .25s}
-
-/* ===== F: WALL ===== */
-
-.focus{position:absolute;inset:0;background:var(--scrim);backdrop-filter:blur(6px);z-index:10;display:flex;animation:fadein .2s}
 
 
 
@@ -194,12 +180,10 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 .edge{transition:d .5s cubic-bezier(.2,.8,.2,1),stroke .3s,opacity .4s}.edge.leaving{opacity:0}
 .sesslabel{transition:top .5s cubic-bezier(.2,.8,.2,1),opacity .3s}
 @keyframes slideout{to{transform:translateX(40px);opacity:0}}
-.drawer{animation:slidein .3s cubic-bezier(.2,.8,.2,1)}.drawer.closing{animation:slideout .22s ease-in forwards}
-.inline{animation:none}.inline.opening{animation:fadein .3s cubic-bezier(.2,.8,.2,1)}
-.focus.closing{animation:fadeout .2s forwards}@keyframes fadeout{to{opacity:0}}
-.focus{animation:fadein .28s cubic-bezier(.2,.8,.2,1)}
+.drawer{animation:slidein .3s cubic-bezier(.2,.8,.2,1)}.drawer.closing{animation:slideout .22s ease-in forwards}.inline.opening{animation:fadein .3s cubic-bezier(.2,.8,.2,1)}
+
 html.theming *,html.theming *::before,html.theming *::after{transition:background-color .35s ease,color .35s ease,border-color .35s ease,fill .35s ease,stroke .35s ease,box-shadow .35s ease!important}
-.card,.row{transition:background-color .2s,border-color .25s,opacity .3s,transform .2s}
+.card{transition:background-color .2s,border-color .25s,opacity .3s,transform .2s}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 .tabs button{display:inline-flex;align-items:center;gap:6px}.ti{width:15px;height:15px;flex:none;opacity:.75;transition:opacity .2s,transform .2s}.tabs button:hover .ti{opacity:1}.tabs button.on .ti{opacity:1;color:var(--brand)}
@@ -235,13 +219,8 @@ html.theming *,html.theming *::before,html.theming *::after{transition:backgroun
 .tnm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto}
 .node .t .tg{flex:none}
 .sd{position:relative;z-index:1}
-@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--live) 55%,transparent)}100%{box-shadow:0 0 0 6px transparent}}
+@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--live) 55%,transparent)}100%{box-shadow:0 0 0 6px transparent}}.row .sd{margin-top:3px}
 
-.row{align-items:flex-start}.row .sd{margin-top:3px}
-
-.row .nm{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
-
-.row .now{margin-left:0!important;max-width:none!important;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
 
 
@@ -255,13 +234,8 @@ html.theming *,html.theming *::before,html.theming *::after{transition:backgroun
 
 .cbar{width:46px;height:5px;border-radius:3px;background:var(--panel2);overflow:hidden;display:block}.cbar span{display:block;height:100%;background:var(--run);border-radius:3px}
 
-.tico{width:15px;height:15px;flex:none;color:var(--mut)}.tico.live{color:var(--live)}
-
-.tf b{display:block;font-size:var(--fs-lg);font-weight:600;color:var(--txt);font-variant-numeric:tabular-nums}.tf i{font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color)}
+.tico{width:15px;height:15px;flex:none;color:var(--mut)}.tico.live{color:var(--live)}.tf i{font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color)}
 .spark{width:100%;height:24px;justify-self:end;max-width:150px}.spark rect{fill:color-mix(in srgb,var(--stc,var(--run)) 70%,transparent)}
-
-/* focus-mode fixes */
-.focus{background:var(--bg)!important;backdrop-filter:none!important}
 
 
 
@@ -270,9 +244,6 @@ html.theming *,html.theming *::before,html.theming *::after{transition:backgroun
 .node:hover{z-index:5}.node .t .tnm{overflow:hidden;text-overflow:ellipsis}
 .node .m .tg{margin:0 4px 0 0;padding:0 4px;max-width:none}
 
-/* ===== Onboarding ===== */
-
-.greet{font-size:var(--fs-xs);color:var(--mut);margin-left:4px;white-space:nowrap}
 .iconbtn{background:none;border:1px solid transparent;color:var(--mut);border-radius:8px;width:30px;height:30px;display:grid;place-items:center;cursor:pointer}
 .iconbtn:hover{border-color:var(--line);color:var(--txt)}.iconbtn .ti{width:16px;height:16px;opacity:1}
 .conn{width:8px;height:8px;border-radius:50%;flex:none}.conn.ok{background:var(--live)}.conn.down{background:var(--wait);animation:pulse3 1s infinite}
@@ -297,7 +268,7 @@ main>.drawer{top:0}
 .tico{width:15px;height:15px;color:var(--mut)}.tico.live{color:var(--live)}
 .linkbtn{background:none;border:0;padding:0 2px;font:inherit;color:var(--mut);text-decoration:underline dotted;cursor:pointer}
 .linkbtn:hover{color:var(--txt)}
-.row .now{display:flex;align-items:center;gap:5px}.row .now .toolico .tico{width:13px;height:13px}
+.row .now .toolico .tico{width:13px;height:13px}
 .drawer{z-index:12!important}
 #vH{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px}
 .hgraph{position:relative;height:46vh;min-height:280px;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-bottom:16px;overflow:hidden}
@@ -421,13 +392,12 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 .drawer .dscroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:flex;flex-direction:column}
 .drawer .dscroll>*{flex:none}
 .dgrip{top:0;bottom:0;height:auto}
-.inline{overflow-x:hidden!important}
-.ifr{display:grid;grid-template-columns:58px minmax(0,1fr) 16px;gap:8px;align-items:center;padding:4px 8px;border-radius:5px;font-size:11.5px}
-.ifr:hover{background:var(--panel2)}.ifr.bad{background:color-mix(in srgb,var(--err) 6%,transparent)}
-.ifl{display:flex;align-items:center;gap:6px;min-width:0}
-.ifl b{font-weight:500;color:var(--run2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;max-width:55%}
-.ift{color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 auto}
-.ifl .tico{width:13px;height:13px}
+
+
+.ifr.bad{background:color-mix(in srgb,var(--err) 6%,transparent)}
+
+
+
 .node.summary{border-style:dashed}.node.summary:hover{border-color:var(--brand);opacity:1}.node.summary .tnm{color:var(--brand)}.node.summary.open{opacity:.85}
 /* one indicator per state, everywhere */
 .sd{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
@@ -601,8 +571,8 @@ body.docked.dragging-x main>.view.on{transition:none}
 .node.root .rnow{display:flex;align-items:center;gap:6px;font-size:var(--fs-2xs);line-height:16px;color:var(--txt);background:var(--tile);border:1px solid var(--line2);border-radius:7px;padding:4px 8px;min-width:0}
 .node.root .rnow .lastact{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .node.root .rnow .ago{flex:none;color:var(--dim);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
-.node.root .rprompt{font-size:var(--fs-2xs);color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.node.root .rprompt b{font-weight:600;color:var(--brand);margin-right:6px}
+
+
 .node.root .rk{justify-content:space-between;gap:6px;padding-top:8px}
 .node.root .rk span{display:flex;flex-direction:column;align-items:flex-start;gap:1px}
 .node.root .rk b{font-size:var(--fs-sm);line-height:16px;font-variant-numeric:tabular-nums}.node.root .rk b.live{color:var(--live-ink,var(--live))}
@@ -642,10 +612,10 @@ body.docked.dragging-x main>.view.on{transition:none}
 .typing{display:flex;gap:4px;padding:4px 0}.typing i{width:6px;height:6px;border-radius:50%;background:var(--mut);animation:pulse3 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
 
 .turn .bot .ask{border:1px solid var(--wait);background:var(--waitbg);border-radius:9px;padding:8px 10px;display:flex;flex-direction:column;gap:5px}
-.turn .bot .ask-h{font-size:var(--label-size);font-weight:var(--label-weight);color:var(--wait)}
+
 .turn .bot .ask-c{font:var(--fs-xs) var(--mono);white-space:pre-wrap;word-break:break-all;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
 .turn .bot .ask small{font-size:var(--fs-2xs);color:var(--mut)}
-.turn .bot .ask-b{display:flex;gap:8px}.turn .bot .ask-b .btn{padding:4px 14px}
+.turn .bot .ask-b .btn{padding:4px 14px}
 .turn .bot .ask.allowed{border-color:var(--live);background:transparent}.turn .bot .ask.denied{border-color:var(--line);background:transparent;opacity:.75}
 .turn .bot .ask-r{font-weight:600}
 .md p{margin:0 0 6px}.md p:last-child{margin-bottom:0}.md ul{margin:0 0 6px;padding-left:18px}.md code{font:var(--fs-xs) var(--mono);background:var(--panel);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
@@ -1069,9 +1039,9 @@ header .iconbtn:hover .ti .k3{transform:translateX(-4px)}
 header .iconbtn .ti.i-moon,header .iconbtn .ti.i-sun{transition:transform .45s cubic-bezier(.2,.8,.2,1)}
 header .iconbtn:hover .ti.i-moon{transform:rotate(-24deg)}
 header .iconbtn:hover .ti.i-sun{transform:rotate(45deg)}
-header .kbdbtn{transition:transform .2s cubic-bezier(.2,.8,.2,1),color .15s ease,background-color .15s ease}
-header .kbdbtn:hover{transform:translateY(-1px) scale(1.06)}
-@media (prefers-reduced-motion:reduce){header .iconbtn .ti,header .iconbtn .ti *,header .kbdbtn{transition:none!important;animation:none!important;transform:none!important}}
+
+
+@media (prefers-reduced-motion:reduce){header .iconbtn .ti,header .iconbtn .ti *{transition:none!important;animation:none!important;transform:none!important}}
 /* the lit bell already shows it is open: no extra focus ring around it */
 header .bell[aria-expanded=true]{outline:none}
 /* "Clear all": a quiet text button on the right, next to ✕ */
@@ -1138,9 +1108,7 @@ nav.tabs.rail .railgh::after{content:attr(data-label);position:absolute;left:cal
   font:500 var(--fs-xs)/1 var(--sans);color:var(--bg);background:var(--txt);padding:6px 9px;border-radius:6px;transition:opacity .15s ease,transform .15s ease;z-index:9}
 nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{opacity:1;transform:translate(0,-50%)}
 @media (prefers-reduced-motion:reduce){nav.tabs.rail .railgh:hover svg{animation:none}}
-/* Extensions: the MCP status legend is one quiet line next to the title (each pill explains itself on hover) */
-.tk-legend-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-left:8px}
-.tk-legend-row .pill{cursor:help;font-size:var(--fs-2xs)}
+
 /* all available skills fill their card instead of a small scroll box */
 .card:has(>.skillcloud){display:flex;flex-direction:column}
 .card>.chips.skillcloud{flex:1;min-height:0;align-content:flex-start;overflow:auto;max-height:520px}
@@ -1259,13 +1227,11 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 /* a run of a scheduled job: on your side (it is a prompt), but drawn as sent by the schedule, not typed */
 .cg.me.auto .cb-b{background:var(--bubble);border:1px dashed var(--line2);color:var(--soft)}
 .cg.me.auto .cg-h{color:var(--soft)}
-/* the header's Scheduled tasks button (only while some open session has one) and its list */
-header .schedchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:none;color:var(--soft);font:500 var(--fs-xs)/1 var(--sans);cursor:pointer;white-space:nowrap}
-header .schedchip:hover,header .schedchip[aria-expanded=true]{color:var(--txt);border-color:var(--line);background:var(--panel2)}
-header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--panel2);color:var(--txt);font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
-.schedp .sp-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.schedp .sp-n{font-size:var(--fs-xs);color:var(--soft)}
-.schedp .sp-p{font-size:var(--fs-xs);color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.schedp .attn-row{box-shadow:inset 3px 0 0 var(--line2)}.schedp .attn-k{color:var(--soft)}
+
+
+
+.schedp .sp-n{font-size:var(--fs-xs);color:var(--soft)}
+.schedp .attn-k{color:var(--soft)}
 /* Scheduled tasks screen: one row per task (a list, soonest first) — the clock, what and how often, then its session;
    each row stands on its own: opening its prompt only moves the rows under it */
 #vS{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain}

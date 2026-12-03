@@ -43,13 +43,13 @@
 .uchart .pline.thin,svg .pline.thin{stroke-width:1.5}
 .uchart .wash{fill:var(--a-line);opacity:.1}
 .uchart .ftail,.plegend .ftail{stroke:var(--a-line);stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
-.uchart .pend,.uchart .pdot{fill:var(--a-line);stroke:var(--panel);stroke-width:2}
+.uchart .pend{fill:var(--a-line);stroke:var(--panel);stroke-width:2}
 .uchart .phit{fill:transparent;stroke:none}
 .uchart [data-mark]{outline:none;cursor:default}
 .uchart .phit:focus-visible,.uchart .phit:hover{fill:color-mix(in srgb,var(--a-line) 18%,transparent)}
 .uchart rect[data-mark]:hover,.uchart rect[data-mark]:focus-visible{stroke:var(--txt);stroke-width:1.5}
 .uchart .burn{fill:var(--a-line)}
-.uchart .endlbl{fill:var(--txt);font-weight:600}
+
 .uchart .hm.s0,.hmkey .hm.s0{fill:var(--panel2);background:var(--panel2)}
 .hm.s1{fill:var(--hm1);background:var(--hm1)}.hm.s2{fill:var(--hm2);background:var(--hm2)}.hm.s3{fill:var(--hm3);background:var(--hm3)}
 .hm.s4{fill:var(--hm4);background:var(--hm4)}.hm.s5{fill:var(--hm5);background:var(--hm5)}

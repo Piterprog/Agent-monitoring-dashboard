@@ -21,13 +21,11 @@
 
 /* empty states: say what is missing instead of an empty grid */
 .tk-empty{padding:12px 16px;line-height:var(--lh-text)}
+/* what each MCP status means{padding:4px 16px 8px;font-size:var(--fs-xs)}
 
-/* what each MCP status means, folded under the table */
-.tk-legend{padding:4px 16px 8px;font-size:var(--fs-xs)}
-.tk-legend summary{cursor:pointer;color:var(--mut);width:max-content}
-.tk-legend dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 12px;margin:8px 0 4px;align-items:center}
-.tk-legend dd{margin:0;color:var(--soft)}
-.tk-legend p{margin:8px 0 0;color:var(--mut);max-width:90ch;line-height:var(--lh-text)}
+
+
+
 
 /* sessions where a server failed to start */
 .tk-fails{margin-top:10px}
