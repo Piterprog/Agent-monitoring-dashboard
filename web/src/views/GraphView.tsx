@@ -8,7 +8,7 @@ import { StatusDot } from '../components/StatusDot';
 import { ToolIcon } from '../components/ToolIcon';
 import { ToolChips } from '../components/ToolChips';
 import { ago, cardTitle, contextHint, duration, failureText, fmtDay, ktok, shortPath, stateTime, tokTitle, usd } from '../format';
-import { sessionState, statusSections } from '../sessionStatus';
+import { sessionState, statusSections, type StateKey } from '../sessionStatus';
 import { useTick } from '../useTick';
 import { costWords, useCostVisible, usePerToken } from '../plan';
 import '../styles/motion.css';
@@ -68,6 +68,13 @@ const usdDelta = (d: number) => (d >= 0.01 ? `+${usd(d)}` : null);
 const pctText = (n: number) => `${Math.round(n)}%`;
 /** a finished sub-agent's card shows ✓, then fades (the layout already dropped it) */
 export const EXIT_MS = 1100;
+
+/** cards whose top is under the visible part of the canvas (one showing less than its top 48 px counts as below) */
+export function belowFold(nodes: { sessionId: string; y: number; h: number }[], top: number, height: number, stateOf: (sessionId: string) => StateKey) {
+  const edge = top + height - 48;
+  const below = nodes.filter(n => n.y > edge).sort((a, b) => a.y - b.y);
+  return { count: below.length, working: below.filter(n => stateOf(n.sessionId) === 'working').length, needs: below.filter(n => stateOf(n.sessionId) === 'approval').length, firstY: below[0]?.y ?? null };
+}
 
 export function GraphView({ sessions, selected, onSelect, events, alerts = [] }: Props) {
   const cw = costWords(usePerToken()); // the card's $: API-equivalent on a plan, real spend with an API key
@@ -129,12 +136,22 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
     box.current?.querySelector<HTMLElement>(`.node[data-key="${CSS.escape(prev)}"]`)?.focus({ preventScroll: true });
   }, [selected]);
 
+  // what is below the visible part: a pill at the bottom says so (nothing that runs gets missed) and scrolls to it
+  const [fold, setFold] = useState({ top: 0, h: 0 });
+  const readFold = () => { const el = box.current; if (el) setFold(f => (f.top === el.scrollTop && f.h === el.clientHeight ? f : { top: el.scrollTop, h: el.clientHeight })); };
+  useEffect(readFold, [width, L.H]);
+  const below = fold.h ? belowFold(L.nodes.filter(n => n.root), fold.top, fold.h, id => { const x = sess.get(id); return x ? sessionState(x, now).key : 'closed'; }) : null;
+  const moreText = below && below.count ? [`↓ ${below.count} more below`, ...(below.working ? [`${below.working} working`] : []), ...(below.needs ? [`${below.needs} needs you`] : [])].join(' · ') : '';
+  // the next card lands with its folder label above it (and room for the page zoom)
+  const toNext = () => { const el = box.current; if (el && below?.firstY != null) { el.scrollTop = Math.max(0, below.firstY - 110); readFold(); } };
+
   const toggle = (key: string) => setCollapsed(c => { const n = new Set(c); n.has(key) ? n.delete(key) : n.add(key); return n; });
 
   if (!sessions.length) return <div className="view-empty"><div><h3>No sessions here</h3>Start <code>claude</code> in any terminal — it will appear within a second.</div></div>;
 
   return (
-    <div className={`canvas${intro ? ' m-intro' : ''}${visible ? '' : ' m-paused'}`} ref={box} role="region" aria-label="Agents: sessions and their sub-agents">
+    <>
+    <div className={`canvas${intro ? ' m-intro' : ''}${visible ? '' : ' m-paused'}`} ref={box} role="region" aria-label="Agents: sessions and their sub-agents" onScroll={readFold}>
       <svg width={L.W} height={L.H} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }}>
         <defs>{['running', 'waiting', 'done', 'idle', 'stale', 'ended'].map(k => (
           <marker key={k} id={`arr-${k}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" className={`arrowhead ${k}`} /></marker>))}</defs>
@@ -261,5 +278,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
         );
       })}
     </div>
+    {moreText && <button type="button" className={`gmore${below!.needs ? ' attn' : ''}`} onClick={toNext} aria-label={`Scroll to the next session below (${moreText.slice(2)})`}>{moreText}</button>}
+    </>
   );
 }

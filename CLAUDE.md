@@ -103,6 +103,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - idle and closed cards laid out in a grid;
   - stable order when a session starts agents;
   - search (`/`);
+  - sessions below the visible part: a pill at the bottom, "↓ N more below · N working · N needs you" (`belowFold`), scrolls to the next card with its folder label;
   - groups with divider lines.
   - a session with scheduled jobs (CronCreate, /loop) shows `⏱ <next run>` on its card (every job, its prompt and runs in the tooltip); the side panel lists them under **Scheduled tasks**, the **Scheduled tasks** screen (`#/scheduled`, second in the rail with a count badge, key 6; `screens/Scheduled.tsx`) shows every task of every open session as a card with a countdown clock to its next run, soonest first, and opens its session; each run shows in the chat as a `⏱ Scheduled` message.
 - **Side panel:**
