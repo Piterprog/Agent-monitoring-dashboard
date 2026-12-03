@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.7.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.7.1...v0.7.2) (2026-12-02)
+
+
+### Fixed
+
+* the journal chat scrolls with the panel, with a jump to the newest message ([#63](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/63)) ([d6dc4c4](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/d6dc4c4dd2937176f0d66df5e9229c6aa56d7bd6))
+
 ## [0.7.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.7.0...v0.7.1) (2026-12-02)
 
 
