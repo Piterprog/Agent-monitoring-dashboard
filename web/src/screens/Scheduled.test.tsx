@@ -9,7 +9,7 @@ const ses = (id: string, name: string, schedules?: ScheduleInfo[]): LiveSession 
 const sessions = [
   ses('A', 'GitHub watch', [job({ id: 'g', human: 'Every 30 minutes', cron: '0 0 1 1 *', fires: 65, lastFireAt: NOW - 18 * 60_000, prompt: 'Check the public repo for anything new' })]),
   ses('B', 'No tasks'),
-  ses('C', 'OTel', [job({ id: 'loop', via: 'loop', nextAt: NOW + 5 * 60_000 + 5000, reason: 'waiting for the rollout', prompt: '/loop watch collectors' })]),
+  ses('C', 'OTel', [job({ id: 'loop', via: 'loop', createdAt: NOW - 7_200_000, nextAt: NOW + 5 * 60_000 + 5000, reason: 'waiting for the rollout', prompt: '/loop watch collectors' })]),
 ];
 
 describe('countdown', () => {
@@ -26,8 +26,9 @@ describe('countdown', () => {
 });
 
 describe('Scheduled tasks screen', () => {
-  it('every task of every open session, the soonest first; the rail counts them', () => {
-    expect(allSchedules(sessions, NOW).map(x => [x.session.name, x.job.id])).toEqual([['OTel', 'loop'], ['GitHub watch', 'g']]);
+  it('every task of every open session, in a steady order (oldest first: a row never jumps after a run); the rail counts them', () => {
+    const steady = [ses('A', 'Newer', [job({ id: 'n', createdAt: NOW - 1000, nextAt: NOW + 10_000, via: 'loop' })]), ses('B', 'Older', [job({ id: 'o', createdAt: NOW - 9000, nextAt: NOW + 99_000, via: 'loop' })])];
+    expect(allSchedules(steady, NOW).map(x => x.job.id)).toEqual(['o', 'n']);
     expect(scheduledCount(sessions)).toBe(2);
   });
 
@@ -49,16 +50,27 @@ describe('Scheduled tasks screen', () => {
     expect(cards[0].querySelector('.st-sub')!.textContent).toBe('/loop · not run yet');
     expect(cards[0].querySelector('.st-why')!.textContent).toBe('Why: waiting for the rollout');
     expect(cards[1].querySelector('.st-t')!.textContent).toBe('Check the public repo for anything new');
-    // one line on the card (cards keep one height); the whole first line of the prompt is its tooltip
+    // at most two lines on the card; the whole first line of the prompt is its tooltip
     expect(cards[1].querySelector('.st-t')!.getAttribute('title')).toBe('Check the public repo for anything new');
     expect(cards[1].querySelector('.st-sub')!.textContent).toBe('Every 30 minutes · ran 65× · last 18m ago');
     // a task whose next run is not known yet still has its clock, without a countdown
     expect(cards[1].querySelector('.st-cd')!.textContent).toBe('—');
-    // the details are in the tooltip, not on the card
-    expect(cards[1].getAttribute('title')).toMatch(/cron 0 0 1 1 \* \(local time\)/);
-    expect(cards[1].getAttribute('title')).toMatch(/Ends when its session closes/);
+    // the details are in the tooltip of the schedule line (not of the whole card)
+    expect(cards[1].getAttribute('title')).toBeNull();
+    expect(cards[1].querySelector('.st-sub')!.getAttribute('title')).toMatch(/cron 0 0 1 1 \* \(local time\)/);
+    expect(cards[1].querySelector('.st-sub')!.getAttribute('title')).toMatch(/Ends when its session closes/);
+    // a long session name is cut on the button: its whole name is in the tooltip
+    expect(within(cards[1] as HTMLElement).getByRole('button', { name: /Open session GitHub watch/ }).getAttribute('title')).toMatch(/^GitHub watch\n/);
     fireEvent.click(within(cards[1] as HTMLElement).getByRole('button', { name: /Open session GitHub watch/ }));
     expect(onOpen).toHaveBeenCalledWith('A');
+  });
+
+  it('each run uses its session\'s model: the card shows it (with a non-default effort)', () => {
+    const withModel = { ...ses('A', 'S', [job({ id: 'x', human: 'Every 5 minutes' })]), model: 'claude-opus-5-5', statusline: { effort: 'high' } } as LiveSession;
+    const { container } = render(<Scheduled sessions={[withModel]} onOpen={() => {}} />);
+    const m = container.querySelector('.st-model')!;
+    expect(m.textContent).toBe('Opus 5.5 · high');
+    expect(m.getAttribute('title')).toMatch(/runs in its session, with the session's model/);
   });
 
   it('a long prompt is folded; "Show prompt" opens it', () => {
@@ -75,7 +87,9 @@ describe('Scheduled tasks screen', () => {
   it('a run going on now: the clock says so; the last minute is marked', () => {
     const busy = { ...ses('A', 'S', [job({ id: 'x', human: 'Every 5 minutes', cron: '*/5 * * * *', fires: 3, lastFireAt: NOW - 20_000 })]), status: 'running' as const };
     const { container, unmount } = render(<Scheduled sessions={[busy]} onOpen={() => {}} />);
-    expect(container.querySelector('.st-clock.running .st-at')!.textContent).toBe('running');
+    // the clock keeps counting to the next run; the row says "Running now" (not "4:44 running" in the clock)
+    expect(container.querySelector('.st-clock.running .st-at')!.textContent).toMatch(/^at \d\d:\d\d$/);
+    expect(container.querySelector('.st-run')!.textContent).toBe('Running now');
     unmount();
     const soon = ses('B', 'S', [job({ id: 'l', via: 'loop', nextAt: NOW + 40_000 })]);
     const { container: c2 } = render(<Scheduled sessions={[soon]} onOpen={() => {}} />);
