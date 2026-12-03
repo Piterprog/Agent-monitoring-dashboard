@@ -91,3 +91,16 @@ describe('the side panel on Agents: watch here, talk in Chats', () => {
     expect(screen.queryByRole('button', { name: 'Open in Chats' })).toBeNull();
   });
 });
+
+describe('Chats header: no model / mode badges (the message box below shows and sets them)', () => {
+  it('page: no badges in the header; the panel keeps them', () => {
+    const s = { ...session, permissionMode: 'auto' };
+    const a = { ...main, model: 'claude-opus-5-5' };
+    const { container, unmount } = render(<AgentDrawer layout="page" session={s} agent={a} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    expect(container.querySelector('.hd .mbadge')).toBeNull();
+    expect(container.querySelector('.hd .sub')!.textContent).not.toMatch(/auto mode/i);
+    unmount();
+    const p = render(<AgentDrawer session={s} agent={a} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    expect(p.container.querySelector('.hd .mbadge')).not.toBeNull();
+  });
+});
