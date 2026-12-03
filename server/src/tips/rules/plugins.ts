@@ -13,7 +13,7 @@ export function pluginRules(c: TipContext): TipHit[] {
   for (const m of PLUGIN_MAP) {
     if (installed.has(m.plugin)) continue;
     let n: number;
-    if (m.signal === 'newUser') { if (c.sessionCount >= 10 || tk.plugins.length) continue; n = c.sessionCount; }
+    if (m.signal === 'newUser') { if (c.sessionCount < 1 || c.sessionCount >= 10 || tk.plugins.length) continue; n = c.sessionCount; }
     else { n = h.work[m.signal]; if (n < scaled(m.min, 14, h.windowDays)) continue; }
     if (!c.catalog) { wantsCatalog = true; continue; }
     const cat = c.catalog.find(p => p.name === m.plugin);

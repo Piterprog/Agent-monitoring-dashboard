@@ -23,6 +23,7 @@ import { currentIngestStatus } from '../ingest/ingestStats.js';
 import { isSyntheticPrompt } from '../ingest/transcript.js';
 import { DayError, dayReport } from './day.js';
 import { swrCache } from './swrCache.js';
+import type { TipEngine } from '../tips/engine.js';
 import rateLimit from '@fastify/rate-limit';
 import { appVersion, createUpdateChecker, type UpdateChecker } from '../update/updateCheck.js';
 
@@ -30,7 +31,9 @@ export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => n
   /** scan the toolkit once at start-up, so the first visit to Extensions does not wait for it (the real server only) */
   warmToolkit?: boolean;
   /** the opt-in GitHub release check (index.ts); without one /api/update answers "off" */
-  update?: UpdateChecker }
+  update?: UpdateChecker;
+  /** smart tips (index.ts): fed the toolkit scan from here */
+  tips?: TipEngine }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 const KINDS = new Set<EventKind>(['prompt', 'tool_call', 'agent_spawn', 'agent_done', 'permission_wait', 'narration', 'tool_result', 'permission_denied', 'agent_result', 'compact']);
@@ -262,6 +265,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   // refresh in the background once a minute has passed, instead of making the visitor wait for every rescan
   const tkCache = swrCache<ToolkitReport>({ ttlMs: 60_000, now, load: key => scanToolkit({ claudeDir: cfg.claudeDir, claudeJson: cfg.claudeJson, days: Number(key), now: now() }) });
   if (deps.warmToolkit) tkCache.warm('30');
+  deps.tips?.setToolkit(() => tkCache.peek('30') ?? null, () => { tkCache.get('30').catch(() => { /* the next refresh tries again */ }); });
   app.get('/api/toolkit', async req => {
     const days = Math.min(Math.max(num((req.query as Record<string, string>).days) ?? 30, 1), 30);
     return tkCache.get(String(days));

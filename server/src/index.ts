@@ -6,6 +6,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, type Config } from './config.js';
 import { openDb } from './db/db.js';
+import { TipEngine } from './tips/engine.js';
 import { Repo } from './db/repo.js';
 import { Ingester } from './ingest/ingester.js';
 import { LiveState } from './live/liveState.js';
@@ -92,7 +93,10 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   const statusFiles = new StatusReader(cfg.statusDir);
   setInterval(() => { for (const u of statusFiles.poll()) { live.setStatusline(u.sessionId, u.status); dirty = true; } }, cfg.pollMs).unref();
   const hookFiles = new HookReader(cfg.hooksDir);
-  setInterval(() => { for (const u of hookFiles.poll()) { live.setHookState(u.sessionId, u.state); dirty = true; } }, cfg.pollMs).unref();
+  // smart tips: rules over the live cards, the DB, the toolkit scan and the local plugin catalog
+  const tips = new TipEngine({ repo, claudeDir: cfg.claudeDir });
+  live.tipsFor = (sessions, limits, now) => tips.evaluate(sessions, limits, now);
+  setInterval(() => { for (const u of hookFiles.poll()) { live.setHookState(u.sessionId, u.state); if (u.state.ask) tips.noteAsk(u.state.ask.tool, u.state.ask.target, u.state.ask.ts); dirty = true; } }, cfg.pollMs).unref();
   let dirty = true;
   ingester.on('registry', r => { live.applyRegistry(r); dirty = true; });
   ingester.on('session', m => { live.applySession(m); dirty = true; });
@@ -108,7 +112,7 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   // the opt-in GitHub release check: no request while settings.checkUpdates is off
   const update = createUpdateChecker({ fetch, now: Date.now, installed: appVersion(), command: updateCommand(cfg.hostRepo), enabled: () => repo.getSettings().checkUpdates });
   update.start();
-  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true, update });
+  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true, update, tips });
   await app.listen({ port: cfg.port, host: cfg.host });
   await ingester.start();
   ready = true;

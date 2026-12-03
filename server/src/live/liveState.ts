@@ -1,4 +1,4 @@
-import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type UsageRec } from '@av/shared';
+import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type Tip, type UsageRec } from '@av/shared';
 import type { SessionRegistryEntry } from '../ingest/registry.js';
 import type { AgentMeta, SessionMeta } from '../ingest/ingester.js';
 import type { HookState } from '../ingest/hookFiles.js';
@@ -100,6 +100,8 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const CONFLICT_MS = 30 * 60_000;
 
 export class LiveState {
+  /** smart tips for this snapshot (set by the server's TipEngine) */
+  tipsFor?: (sessions: LiveSession[], limits: Limits | null, now: number) => Tip[];
   private sessions = new Map<string, SessState>();
   private hidden = new Map<string, number>();
   /** dashboard chats: running since / finished at — `claude -p` runs never appear in the session registry */
@@ -613,6 +615,8 @@ export class LiveState {
       tokensToday: this.today.tokens,
       costTodayUsd: this.today.cost,
     };
-    return { sessions, kpis, limits: this.limits, serverTime: now, alerts: computeAlerts(subjects, now, this.alertCfg), presence: { ...this.presence } };
+    let tips: Tip[] | undefined;
+    if (this.tipsFor) { try { tips = this.tipsFor(sessions, this.limits ?? null, now); } catch (e) { console.error('[tips]', e); tips = []; } }
+    return { sessions, kpis, limits: this.limits, serverTime: now, alerts: computeAlerts(subjects, now, this.alertCfg), presence: { ...this.presence }, ...(tips ? { tips } : {}) };
   }
 }
