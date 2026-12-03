@@ -216,8 +216,8 @@ describe('parseLine: schedules', () => {
 
   it('a scheduled run (and a /loop wake-up) is a schedule_fire, not a prompt', () => {
     const fire = parseLine(user([{ type: 'text', text: 'Check the repo for anything new' }], { isMeta: true, scheduledTaskId: 'b7ec5407', scheduledFireId: 'f1', turnOrigin: 'scheduled', wakeupSource: 'schedule_wakeup' }), ctx);
-    expect(fire.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'cron', id: 'b7ec5407' } })]);
-    const wake = parseLine(user([{ type: 'text', text: '<command-message>loop</command-message>\n<command-name>/loop</command-name>' }], { scheduledTaskId: '7e66fc65', turnOrigin: 'scheduled', wakeupSource: 'loop_wakeup' }), ctx);
-    expect(wake.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'loop', id: 'loop' } })]);
+    expect(fire.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'cron', id: 'b7ec5407' }, snippet: 'Check the repo for anything new' })]);
+    const wake = parseLine(user([{ type: 'text', text: '<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>watch RS-1</command-args>' }], { scheduledTaskId: '7e66fc65', turnOrigin: 'scheduled', wakeupSource: 'loop_wakeup' }), ctx);
+    expect(wake.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'loop', id: 'loop' }, snippet: '/loop watch RS-1' })]);
   });
 });

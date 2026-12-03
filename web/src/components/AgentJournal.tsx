@@ -11,7 +11,7 @@ const toolLabel = (t: string) => (t.startsWith('mcp__') ? `${prettyMcp(t.split('
 export type JRow = (
   | { type: 'narration'; id: string; ts: number; text: string }
   /** what you typed: the whole text when the server kept it (snippet), else the first 200 characters */
-  | { type: 'prompt'; id: string; ts: number; text: string }
+  | { type: 'prompt'; id: string; ts: number; text: string; /** sent by a scheduled job (CronCreate, /loop), not typed */ auto?: true }
   | { type: 'tool'; id: string; resultId?: string; ts: number; tool: string; target?: string; spawn: boolean; ok?: boolean; exitCode?: number; durationMs?: number; added?: number; removed?: number; error?: string; interrupted?: boolean; timedOut?: boolean }
   | { type: 'denied'; id: string; ts: number; text?: string }
   | { type: 'done'; id: string; ts: number }) & { chat?: true };
@@ -23,6 +23,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
   const rows: JRow[] = [];
   for (const e of sorted) {
     if (e.kind === 'prompt') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? e.target ?? '' });
+    else if (e.kind === 'schedule_fire') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? 'Scheduled run', auto: true });
     else if (e.kind === 'narration') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '' });
     else if (e.kind === 'tool_call' || e.kind === 'agent_spawn') {
       const r = e.callId ? results.get(e.callId) : undefined;
@@ -44,7 +45,7 @@ export function journalToMarkdown(name: string, task: string, rows: JRow[]): str
   for (const r of rows) {
     const t = fmtTime(r.ts);
     if (r.type === 'narration') out.push(`- ${t} 💬 ${r.text}`);
-    else if (r.type === 'prompt') out.push(`- ${t} 👤 ${r.text}`);
+    else if (r.type === 'prompt') out.push(`- ${t} ${r.auto ? '⏱' : '👤'} ${r.text}`);
     else if (r.type === 'denied') out.push(`- ${t} ⛔ permission denied${r.text ? ' — ' + r.text : ''}`);
     else if (r.type === 'done') out.push(`- ${t} ✓ finished`);
     else out.push(`- ${t} ${r.ok === false ? '✗' : r.ok ? '✓' : '…'} \`${r.tool}\` ${r.target ?? ''}${r.exitCode !== undefined ? ` — exit ${r.exitCode}` : ''}${r.added !== undefined ? ` (+${r.added} −${r.removed})` : ''}${r.durationMs !== undefined ? ` · ${dur(r.durationMs)}` : ''}${r.error && r.ok === false ? `\n  - ${r.error}` : ''}`);
@@ -164,13 +165,15 @@ function ChatLog({ rows }: { rows: JRow[] }) {
   const out: React.ReactNode[] = [];
   let i = 0;
   while (i < shown.length) {
-    const first = shown[i], me = first.type === 'prompt', day = new Date(first.ts).toDateString();
+    // a scheduled run is a group of its own: Claude Code sent it, you did not
+    const who = (r: JRow) => (r.type === 'prompt' ? (r.auto ? 'auto' : 'me') : 'ai');
+    const first = shown[i], me = first.type === 'prompt', w = who(first), day = new Date(first.ts).toDateString();
     const prev = shown[i - 1];
     if (!prev || new Date(prev.ts).toDateString() !== day) out.push(<div key={`d:${first.id}`} className="cday" role="separator"><span>{dayLabel(first.ts)}</span></div>);
     const group: JRow[] = [];
-    while (i < shown.length && (shown[i].type === 'prompt') === me && new Date(shown[i].ts).toDateString() === day) group.push(shown[i++]);
-    out.push(<div key={`g:${first.id}`} className={`cg ${me ? 'me' : 'ai'}`}>
-      <div className="cg-h">{me ? 'You' : 'Claude'} · {fmtTime(first.ts).slice(0, 5)}<ChatMark r={first} /></div>
+    while (i < shown.length && who(shown[i]) === w && new Date(shown[i].ts).toDateString() === day) group.push(shown[i++]);
+    out.push(<div key={`g:${first.id}`} className={`cg ${me ? 'me' : 'ai'}${w === 'auto' ? ' auto' : ''}`} {...(w === 'auto' ? { title: 'Sent by a scheduled job (CronCreate or /loop), not typed' } : {})}>
+      <div className="cg-h">{w === 'auto' ? '⏱ Scheduled' : me ? 'You' : 'Claude'} · {fmtTime(first.ts).slice(0, 5)}<ChatMark r={first} /></div>
       {group.map(r => <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.type === 'prompt' || r.type === 'narration' ? r.text : ''} me={me} /></div>)}
     </div>);
   }

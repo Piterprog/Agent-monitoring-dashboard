@@ -279,7 +279,11 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   // a run of a scheduled job (CronCreate) or a /loop wake-up: Claude Code sends the job's prompt by itself
   if (d.type === 'user' && (d.wakeupSource === 'loop_wakeup' || (typeof d.scheduledTaskId === 'string' && /^[\w-]{1,64}$/.test(d.scheduledTaskId)))) {
     const sched: Sched = d.wakeupSource === 'loop_wakeup' ? { via: 'loop', id: 'loop' } : { via: 'cron', id: d.scheduledTaskId };
-    out.events.push({ ...base, id: `${d.uuid}:fire`, kind: 'schedule_fire', sched });
+    // the prompt the run sent (a /loop wake-up is its slash command, written as you would type it)
+    const raw = textOf(d.message?.content) ?? '';
+    const cmd = /<command-name>([^<]{1,64})<\/command-name>/.exec(raw), args = /<command-args>([\s\S]*?)<\/command-args>/.exec(raw);
+    const said = prompt(cmd ? `${cmd[1].trim()} ${args?.[1] ?? ''}` : raw.startsWith('<') ? '' : raw);
+    out.events.push({ ...base, id: `${d.uuid}:fire`, kind: 'schedule_fire', sched, ...(said ? { snippet: said } : {}) });
     return out;
   }
 
