@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.8.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.8.0...v0.8.1) (2026-12-03)
+
+
+### Fixed
+
+* smoother motion everywhere; no Chat button next to the Chat tab; dead CSS removed ([#72](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/72)) ([fbc713b](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/fbc713b8e1ba5839288f55a8d244f6e16d8e44dc))
+
 ## [0.8.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.7.2...v0.8.0) (2026-12-03)
 
 
