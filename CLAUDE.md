@@ -104,7 +104,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - stable order when a session starts agents;
   - search (`/`);
   - groups with divider lines.
-  - a session with scheduled jobs (CronCreate, /loop) shows `⏱ <next run>` on its card (every job, its prompt and runs in the tooltip); the side panel lists them under **Scheduled**, and each run shows in the chat as a `⏱ Scheduled` message.
+  - a session with scheduled jobs (CronCreate, /loop) shows `⏱ <next run>` on its card (every job, its prompt and runs in the tooltip); the side panel lists them under **Scheduled tasks**, the header's **⏱ Scheduled tasks N** button (only while one exists; `SchedulePanel.tsx`) lists every task of every open session, soonest first, and opens its session; each run shows in the chat as a `⏱ Scheduled` message.
 - **Side panel:**
   - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets);
   - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;
@@ -126,7 +126,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - replay of a session.
 - **Updates:** Settings → About shows the version; the opt-in check (`server/src/update/updateCheck.ts`) shows an Update button and dialog (release notes, Update now via the bridge's `POST /update` with progress and console from `/api/update` + `/api/update/log`, or the copy command).
 - **Settings:** name, retention and storage info, notifications, "Open it by name" (`agents.localhost` with a live check), helpers status, daily budget.
-- **Header:** tabs, theme button (moon / sun, also `T`), a "needs input / completed" chip with an attention panel, KPIs, name. A Reconnecting badge shows only when the connection drops.
+- **Header:** tabs, a ⏱ Scheduled tasks button (while any exists), theme button (moon / sun, also `T`), a "needs input / completed" chip with an attention panel, KPIs, name. A Reconnecting badge shows only when the connection drops.
 
 ## Gotchas learned the hard way
 

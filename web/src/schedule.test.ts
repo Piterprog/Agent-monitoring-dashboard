@@ -49,7 +49,7 @@ describe('words', () => {
     const now = at(9, 17);
     expect(schedulesLine([job({ human: 'Every 5 minutes', cron: '*/5 * * * *' })], now)).toMatchObject({ text: 'Every 5 minutes · next 09:20 · in 3m', soonest: at(9, 20) });
     expect(schedulesLine([job({ id: 'a', human: 'Every hour', cron: '0 * * * *' }), job({ id: 'loop', via: 'loop', nextAt: at(9, 30) })], now))
-      .toMatchObject({ text: '2 scheduled · next 09:30 · in 13m', soonest: at(9, 30) });
+      .toMatchObject({ text: '2 scheduled tasks · next 09:30 · in 13m', soonest: at(9, 30) });
     expect(schedulesLine([], now)).toBeNull();
     // the card's chip: the soonest time, and how many jobs when more than one
     expect(schedulesLine([job({ human: 'Every 5 minutes', cron: '*/5 * * * *' })], now)!.chip).toBe('⏱ 09:20');

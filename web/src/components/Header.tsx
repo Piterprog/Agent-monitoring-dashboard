@@ -5,6 +5,7 @@ import { REPO_URL } from '../repo';
 import { Icon } from './icons';
 import { ktok, usd } from '../format';
 import { AttentionChip } from './AttentionPanel';
+import { SchedChip } from './SchedulePanel';
 import type { AttItem } from '../attention';
 import '../styles/header.css';
 import { limitRows, pctShown } from './LimitsBar';
@@ -23,10 +24,13 @@ interface Props {
   /** a newer release found by the opt-in update check: the header shows an Update button */
   update?: { version: string; onOpen: () => void };
   /** the bell's panel, shown under it */
-  attnPanel?: React.ReactNode; greeting?: string; userName?: string;
+  attnPanel?: React.ReactNode;
+  /** the Scheduled jobs button and its panel */
+  schedOpen?: boolean; onSched?: () => void; schedPanel?: React.ReactNode;
+  greeting?: string; userName?: string;
 }
 
-export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents }: Props) {
+export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, schedOpen = false, onSched, schedPanel, greeting, userName, update, onAgents }: Props) {
   const k = snap?.kpis;
   return (
     <header>
@@ -74,6 +78,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
           })()}
       </div>
       {update && <button className="updbtn" onClick={update.onOpen} title="A newer Agent Monitor release is out — see what changed"><span aria-hidden="true">⬆ </span>Update to v{update.version}</button>}
+      {onSched && <span className="bellwrap schedwrap"><SchedChip sessions={snap?.sessions ?? []} open={schedOpen} onToggle={onSched} />{schedPanel}</span>}
       {(() => { const dim = settings.theme === 'dim'; const next = dim ? 'light' : 'dim';
         return <button className="iconbtn" onClick={() => onTheme(next)} aria-label={`Switch to ${next} theme`} title={`${dim ? 'Light' : 'Dim'} theme (T)`}><Icon name={dim ? 'sun' : 'moon'} /></button>; })()}
       <span className="bellwrap"><AttentionChip items={attention} seen={attnSeen} open={attnOpen} onToggle={onNeedsYou} />{attnPanel}</span>

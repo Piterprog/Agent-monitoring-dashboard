@@ -1223,3 +1223,10 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 /* a run of a scheduled job: on your side (it is a prompt), but drawn as sent by the schedule, not typed */
 .cg.me.auto .cb-b{background:var(--bubble);border:1px dashed var(--line2);color:var(--soft)}
 .cg.me.auto .cg-h{color:var(--soft)}
+/* the header's Scheduled tasks button (only while some open session has one) and its list */
+header .schedchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:none;color:var(--soft);font:500 var(--fs-xs)/1 var(--sans);cursor:pointer;white-space:nowrap}
+header .schedchip:hover,header .schedchip[aria-expanded=true]{color:var(--txt);border-color:var(--line);background:var(--panel2)}
+header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--panel2);color:var(--txt);font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.schedp .sp-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.schedp .sp-n{font-size:var(--fs-xs);color:var(--soft)}
+.schedp .sp-p{font-size:var(--fs-xs);color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.schedp .attn-row{box-shadow:inset 3px 0 0 var(--line2)}.schedp .attn-k{color:var(--soft)}

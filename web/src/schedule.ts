@@ -74,7 +74,7 @@ export function schedulesLine(list: ScheduleInfo[] | undefined, now: number): { 
   if (!list?.length) return null;
   const runs = list.map(j => nextRun(j, now)).filter((t): t is number => t !== undefined);
   const soonest = runs.length ? Math.min(...runs) : undefined;
-  const head = list.length === 1 ? scheduleWhat(list[0]) : `${list.length} scheduled`;
+  const head = list.length === 1 ? scheduleWhat(list[0]) : `${list.length} scheduled tasks`;
   // the card's chip: the next run's clock time (and how many jobs, when more than one)
   const when = soonest === undefined ? 'scheduled' : soonest <= now ? 'due now' : fmtWhen(soonest, now);
   const chip = `⏱ ${list.length > 1 ? `${list.length} · ` : ''}${when}`;

@@ -163,7 +163,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
 /** Jobs that run on their own in this session (CronCreate, /loop): the soonest first, with the prompt each run sends. */
 function Schedules({ list, now }: { list: ScheduleInfo[]; now: number }) {
   const rows = list.map(j => ({ j, next: nextRun(j, now) })).sort((a, b) => (a.next ?? Infinity) - (b.next ?? Infinity));
-  return <div className="dsched"><i>Scheduled ({list.length})</i>
+  return <div className="dsched"><i>Scheduled tasks ({list.length})</i>
     {rows.map(({ j, next }) => <div key={j.id} className="sj" title={[j.cron ? `cron ${j.cron} (local time)` : null, j.via === 'loop' ? 'A /loop: Claude picks each next wake-up itself' : null, `Created ${fmtWhen(j.createdAt, now, true)}`,
       j.expiresAt ? `Ends on its own ${fmtWhen(j.expiresAt, now, true)}` : null, j.durable ? 'Kept across restarts' : 'Ends when this session closes'].filter(Boolean).join('\n')}>
       <div className="sj-h"><span className="sj-w">{scheduleWhat(j)}</span>{next !== undefined && <span className="sj-n">next {nextText(next, now)}</span>}

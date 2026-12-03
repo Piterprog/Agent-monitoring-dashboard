@@ -345,7 +345,7 @@ describe('AgentDrawer resize grip', () => {
       { id: 'loop', via: 'loop' as const, recurring: true, createdAt: now - 3_600_000, nextAt: now + 600_000 + 5000, fires: 0, reason: 'waiting for the deploy', prompt: '/loop watch RS-1' }] };
     const { container } = render(<AgentDrawer session={sched} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
     const box = container.querySelector('.dsched')!;
-    expect(box.querySelector('i')!.textContent).toBe('Scheduled (2)');
+    expect(box.querySelector('i')!.textContent).toBe('Scheduled tasks (2)');
     const jobs = [...box.querySelectorAll('.sj')];
     // the soonest first
     expect(jobs[0].querySelector('.sj-w')!.textContent).toBe('/loop');
