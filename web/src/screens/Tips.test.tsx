@@ -61,7 +61,7 @@ describe('Tips screen', () => {
       const m = await screen.findByRole('meter', { name: 'Your Claude Code level' });
       expect(m.getAttribute('aria-valuenow')).toBe('43');
       expect(m.getAttribute('aria-valuetext')).toBe('Practitioner, 43 of 100');
-      const card = m.closest('.skill')! as HTMLElement;
+      const card = m.closest('.sk-meter')! as HTMLElement;
       for (const r of ['Beginner', 'Practitioner', 'Skilled', 'Pro', 'Expert']) expect(within(card).getAllByText(r).length).toBeGreaterThan(0);
       expect(card.textContent).toMatch(/\+8 in 7 days/);
       expect(card.textContent).toMatch(/7 points to Skilled/);

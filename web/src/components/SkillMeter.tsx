@@ -26,7 +26,7 @@ export function SkillMeter({ skill, entries, onShow, now = Date.now() }: { skill
   const rank = label(skill.rank), d = weekDelta(skill, now);
   const title = (id: string) => entries.find(e => e.id === id)?.title ?? id;
   return (
-    <div className="skill">
+    <div className="sk-meter">
       <div className="sk-head">
         <span className="hb-k">Your Claude Code level</span>
         <span className="sk-rank">{rank}</span>

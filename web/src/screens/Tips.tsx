@@ -62,7 +62,7 @@ function GuideRow({ e, report, open, current, onToggle, handlers, cardRef, fixed
     </div>
   );
   return (
-    <article ref={cardRef} className={`grow st-${st}${open ? ' open' : ''}${current ? ' current' : ''}`} aria-label={e.title} aria-current={current ? 'true' : undefined} data-entry={e.id}>
+    <article ref={cardRef} className={`gr-row st-${st}${open ? ' open' : ''}${current ? ' current' : ''}`} aria-label={e.title} aria-current={current ? 'true' : undefined} data-entry={e.id}>
       {fixed ? <h4 className="gr-fixed">{e.title}</h4> : (
         <button type="button" className="gr-head" aria-expanded={open} aria-controls={`gr-${e.id}`} onClick={onToggle}>
           <span className="gr-mark" aria-hidden="true" />
