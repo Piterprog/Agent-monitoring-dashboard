@@ -58,9 +58,11 @@ interface Props {
   onReply?: (sessionId: string) => void;
   /** page layout: fold the Details column from its own edge */
   onHideSide?: () => void;
+  /** page layout on a wide screen: pin Details beside the chat (a button inside the Details tab) */
+  onShowSide?: () => void;
 }
 
-export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, actions, onReply, onHideSide }: Props) {
+export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, actions, onReply, onHideSide, onShowSide }: Props) {
   const page = layout === 'page';
   const Root = page ? 'section' : 'aside';
   if (!page) side = false;
@@ -258,7 +260,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
       </div>
       </>;
-      const detailsTab = side ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
+      const detailsTab = side ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>
+        {page && onShowSide && <button type="button" className="btn dside-pin" onClick={onShowSide} title="Keep Details in a column next to the chat"><span aria-hidden="true">⇥ </span>Pin beside the chat</button>}{details}</div>;
       if (!page) return <>{chatPaneEl}{detailsTab}{activity}</>;
       return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{activity}</div>{side && <aside className="dscroll dside" aria-label="Details">{onHideSide && <button type="button" className="dside-x" aria-label="Hide details" title="Hide the Details column" onClick={onHideSide}>›</button>}{details}</aside>}</div>;
       })()}

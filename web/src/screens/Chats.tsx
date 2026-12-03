@@ -258,7 +258,7 @@ export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, fo
         {open && agent && <ErrorBoundary key={`eb-${open.id}/${agent.id}`} label="chat">
           <AgentDrawer key={`${open.id}/${agent.id}`} layout="page" side={sidePref && wide} session={open} agent={agent} liveEvents={events} loadEvents={loadEvents}
             onClose={() => {}} onChat={onChat} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onHideSide={toggleSide}
-            actions={wide ? <button type="button" className="btn ch-side" aria-pressed={sidePref} onClick={toggleSide} title={sidePref ? 'Hide the Details column' : 'Show the Details column'}>Details</button> : null} />
+            onShowSide={wide ? toggleSide : undefined} />
         </ErrorBoundary>}
       </div>
     </div>

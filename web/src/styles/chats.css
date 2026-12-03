@@ -52,7 +52,6 @@
 @media (max-width:760px){.chats{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}}
 /* the header stays short: name, status and two quiet buttons on one line, the badges under it */
 .drawer.page .dacts{order:1}
-.drawer.page .dacts .ch-side[aria-pressed=true]{border-color:var(--brand);color:var(--brand-ink)}
 /* the Details column: what the chat does not already show (the last prompt is right there in the chat) */
 .drawer.page .dside .task{display:none}
 /* a quiet list: a group's + and ⋯ show when you point at it (always on touch screens) */
@@ -116,3 +115,5 @@
 .drawer .dacts .btn{padding:4px 10px;font-size:var(--fs-xs);background:none;border-color:var(--line);color:var(--mut)}
 .drawer .dacts .btn:hover{color:var(--txt);border-color:var(--hover)}
 .drawer .dcompose.dreply{display:flex;justify-content:center}
+.drawer .dside-pin{align-self:flex-end;margin:10px 14px 0;padding:3px 10px;font-size:var(--fs-xs);background:none;border-color:var(--line);color:var(--mut)}
+.drawer .dside-pin:hover{color:var(--txt);border-color:var(--hover)}
