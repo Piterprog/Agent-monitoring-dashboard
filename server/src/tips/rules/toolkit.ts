@@ -29,7 +29,7 @@ export function toolkitRules(c: TipContext): TipHit[] {
   if (own.length >= 5) out.push({ rule: 'skills-unused', subject: '*', episode: String(own.length),
     why: `${own.length} of your skills were never used in 30 days (${own.slice(0, 4).join(', ')}${own.length > 4 ? '…' : ''}). Each description sits in every session's context; remove the ones you don't need, or give them a clearer when-to-use` });
   for (const p of tk.plugins) {
-    if (!p.enabled) continue;
+    if (!p.enabled || !p.installedAt || c.now - p.installedAt < 7 * 86_400_000) continue;
     const name = pluginOf(p.name), skills = tk.skillsAvailable.filter(n => n.startsWith(`${name}:`));
     if (skills.length && !skills.some(n => used.has(n))) out.push({ rule: 'skill-adopt', subject: name, episode: '0',
       why: `${name} is installed but none of its ${skills.length} skills were used in 30 days. Try /${skills[0]}, or ask Claude for the job it does` });

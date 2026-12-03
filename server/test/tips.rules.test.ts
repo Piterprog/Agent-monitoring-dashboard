@@ -124,8 +124,10 @@ describe('toolkit rules', () => {
     expect(rules(toolkitRules(ctx({ toolkit: toolkit({ skillsAvailable: own.slice(0, 4), plugins: [{ name: 'p@m', version: null, enabled: true }] }) })))).not.toContain('skills-unused');
   });
   it('skill-adopt: an installed plugin whose skills were never used', () => {
-    const tk = toolkit({ plugins: [{ name: 'superpowers@claude-plugins-official', version: '7', enabled: true }], skillsAvailable: ['superpowers:brainstorming', 'superpowers:writing-plans'], skillsUsed: [{ name: 'other', n: 1, sessions: 1, last: NOW }] });
+    const tk = toolkit({ plugins: [{ name: 'superpowers@claude-plugins-official', version: '7', enabled: true, installedAt: NOW - 20 * DAY }], skillsAvailable: ['superpowers:brainstorming', 'superpowers:writing-plans'], skillsUsed: [{ name: 'other', n: 1, sessions: 1, last: NOW }] });
     expect(toolkitRules(ctx({ toolkit: tk })).filter(x => x.rule === 'skill-adopt').map(x => x.subject)).toEqual(['superpowers']);
+    const fresh = { ...tk, plugins: [{ ...tk.plugins[0]!, installedAt: NOW - 2 * DAY }] };
+    expect(toolkitRules(ctx({ toolkit: fresh })).filter(x => x.rule === 'skill-adopt')).toEqual([]);
     const used = { ...tk, skillsUsed: [{ name: 'superpowers:brainstorming', n: 2, sessions: 1, last: NOW }] };
     expect(toolkitRules(ctx({ toolkit: used })).filter(x => x.rule === 'skill-adopt')).toEqual([]);
   });

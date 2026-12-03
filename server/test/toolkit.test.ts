@@ -200,7 +200,7 @@ describe('toolkit QA round 3', () => {
     fs.mkdirSync(path.join(root, 'plugins', 'synced', 'org1', 'cowork', '.claude-plugin'), { recursive: true });
     fs.writeFileSync(path.join(root, 'plugins', 'synced', 'org1', 'uuid-1', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'design', version: '1.2.0' }));
     fs.writeFileSync(path.join(root, 'plugins', 'synced', 'org1', 'cowork', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cowork', version: '0.2.2' }));
-    fs.writeFileSync(path.join(root, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'superpowers@official': [{ scope: 'user', version: '7.0.2' }], 'code-review@official': [{ scope: 'user', version: '1.0.1' }] } }));
+    fs.writeFileSync(path.join(root, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'superpowers@official': [{ scope: 'user', version: '7.0.2', installedAt: '2026-11-20T10:00:00.000Z', installPath: '/Users/me/secret' }], 'code-review@official': [{ scope: 'user', version: '1.0.1' }] } }));
     fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({
       enabledPlugins: { 'superpowers@official': true, 'code-review@official': false, 'cowork@synced': false },
       hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'echo SECRET_TOKEN' }] }], SessionStart: [{ hooks: [] }] },
@@ -208,7 +208,7 @@ describe('toolkit QA round 3', () => {
     }));
     const r = await scanToolkit({ claudeDir: root, claudeJson: path.join(root, 'none'), days: 30, now: NOW });
     expect(r.plugins).toEqual([
-      { name: 'superpowers@official', version: '7.0.2', enabled: true },
+      { name: 'superpowers@official', version: '7.0.2', enabled: true, installedAt: Date.parse('2026-11-20T10:00:00.000Z') },
       { name: 'design@synced', version: '1.2.0', enabled: true },
       { name: 'code-review@official', version: '1.0.1', enabled: false },
       { name: 'cowork@synced', version: '0.2.2', enabled: false },

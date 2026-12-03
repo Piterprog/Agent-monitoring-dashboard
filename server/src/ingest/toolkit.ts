@@ -14,7 +14,7 @@ export interface McpRow { name: string; source: string; type: string | null; sta
 export interface McpFailure { sessionId: string; project: string | null; at: number; error: string | null }
 export interface ToolkitReport {
   mcp: McpRow[]; skillsUsed: { name: string; n: number; sessions: number; last: number }[]; skillsAvailable: string[];
-  plugins: { name: string; version: string | null; enabled: boolean }[]; hooks: { name: string; n: number; fail: number; avgMs: number }[];
+  plugins: { name: string; version: string | null; enabled: boolean; /** ms, from installed_plugins.json */ installedAt?: number }[]; hooks: { name: string; n: number; fail: number; avgMs: number }[];
   /** hook events set in ~/.claude/settings.json (event names only) — transcripts record only some of their runs */
   hooksConfigured: string[];
   agentTypes: string[]; effort: [string, number][]; speed: [string, number][];
@@ -200,7 +200,7 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
   const plugins: ToolkitReport['plugins'] = [];
   try {
     const ip = JSON.parse(await fs.readFile(path.join(o.claudeDir, 'plugins', 'installed_plugins.json'), 'utf8'));
-    for (const [name, v] of Object.entries<any>(ip.plugins ?? ip)) plugins.push({ name, version: (Array.isArray(v) ? v[0] : v)?.version ?? null, enabled: enabled[name] !== false });
+    for (const [name, v] of Object.entries<any>(ip.plugins ?? ip)) { const rec = Array.isArray(v) ? v[0] : v, at = Date.parse(rec?.installedAt ?? ''); plugins.push({ name, version: rec?.version ?? null, enabled: enabled[name] !== false, ...(Number.isFinite(at) ? { installedAt: at } : {}) }); }
   } catch { /* none */ }
   // plugins synced from your claude.ai organisation: plugins/synced/<org>/<dir>/.claude-plugin/plugin.json
   const synced = path.join(o.claudeDir, 'plugins', 'synced');
