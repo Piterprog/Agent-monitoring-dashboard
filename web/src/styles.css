@@ -1119,6 +1119,12 @@ nav.tabs.rail button:hover .t-plug{transform:translateY(1.5px)}
 nav.tabs.rail button .h-hand{transform-origin:0% 70%}
 nav.tabs.rail button:hover .h-hand{animation:rail-wind .6s cubic-bezier(.2,.8,.2,1)}
 @keyframes rail-wind{from{transform:rotate(0)}to{transform:rotate(-360deg)}}
+/* Scheduled tasks: a stopwatch — its button clicks and the hand sweeps a full turn forward */
+nav.tabs.rail button .s-hand{transform-origin:0% 70%}
+nav.tabs.rail button:hover .s-hand{animation:rail-sweep .7s cubic-bezier(.2,.8,.2,1)}
+nav.tabs.rail button:hover .s-btn{animation:rail-press .3s ease}
+@keyframes rail-sweep{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+@keyframes rail-press{50%{transform:translateY(1px)}}
 @media (prefers-reduced-motion:reduce){nav.tabs.rail button .ti *{animation:none!important;transition:none!important;transform:none!important}}
 /* the bell count: a green dot for new finished turns (amber when someone needs you, above) */
 header .bell:not(.urgent) .bell-n{background:var(--ok);color:#fff;border-color:#111418}
@@ -1241,6 +1247,60 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .dchat .turn .me{align-self:flex-end;max-width:min(80%,60ch);display:flex;flex-direction:column;gap:3px;padding:8px 12px;border-radius:16px 16px 4px 16px;background:color-mix(in srgb,var(--run) 17%,var(--bubble));white-space:pre-wrap;font-size:var(--fs-sm);line-height:var(--lh-text)}
 .dchat .turn .bot{align-self:flex-start;max-width:min(88%,72ch);display:flex;flex-direction:column;gap:6px;padding:9px 12px;border-radius:4px 16px 16px 16px;background:var(--bubble);font-size:var(--fs-sm);line-height:var(--lh-text)}
 .dchat .turn .bot .ask{padding:7px 8px 7px 10px;border:1px solid color-mix(in srgb,var(--wait) 35%,var(--line));border-left:3px solid var(--wait);border-radius:8px;background:color-mix(in srgb,var(--waitbg) 60%,var(--panel))}
+/* a session with jobs that run on their own (CronCreate, /loop): what and when next, on the card */
+.node.root .rmeta .rsch{flex:none;white-space:nowrap;font:500 var(--fs-2xs)/16px var(--sans);padding:0 6px;border-radius:4px;border:1px solid var(--line2);color:var(--soft);font-variant-numeric:tabular-nums}
+/* the side panel's Scheduled list */
+.dsched{margin:10px 18px 4px}.dsched>i{display:block;font-style:normal;font-size:var(--fs-xs);color:var(--mut);margin-bottom:6px}
+.dsched .sj{border:1px solid var(--line2);border-radius:8px;padding:8px 12px;margin-bottom:6px;background:var(--panel)}
+.dsched .sj-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.dsched .sj-w{font-weight:600;color:var(--txt)}
+.dsched .sj-n{color:var(--soft);font-variant-numeric:tabular-nums}.dsched .sj-r{color:var(--mut);font-size:var(--fs-2xs);margin-left:auto}
+.dsched .sj-p{margin-top:4px;color:var(--soft);font-size:var(--fs-xs);white-space:pre-wrap;overflow-wrap:anywhere;max-height:6.5em;overflow:hidden}
+.dsched .sj-y{margin-top:2px;color:var(--mut);font-size:var(--fs-2xs)}
+/* a run of a scheduled job: on your side (it is a prompt), but drawn as sent by the schedule, not typed */
+.cg.me.auto .cb-b{background:var(--bubble);border:1px dashed var(--line2);color:var(--soft)}
+.cg.me.auto .cg-h{color:var(--soft)}
+/* the header's Scheduled tasks button (only while some open session has one) and its list */
+header .schedchip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line2);background:none;color:var(--soft);font:500 var(--fs-xs)/1 var(--sans);cursor:pointer;white-space:nowrap}
+header .schedchip:hover,header .schedchip[aria-expanded=true]{color:var(--txt);border-color:var(--line);background:var(--panel2)}
+header .schedchip .sc-n{min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--panel2);color:var(--txt);font-weight:600;display:grid;place-items:center;font-variant-numeric:tabular-nums}
+.schedp .sp-h{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}.schedp .sp-n{font-size:var(--fs-xs);color:var(--soft)}
+.schedp .sp-p{font-size:var(--fs-xs);color:var(--soft);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.schedp .attn-row{box-shadow:inset 3px 0 0 var(--line2)}.schedp .attn-k{color:var(--soft)}
+/* Scheduled tasks screen: a card per task, with a clock that counts down to its next run */
+#vS{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain}
+#vS .hf{align-items:flex-end;margin:0 0 20px;padding-bottom:16px;border-bottom:1px solid var(--line2)}
+.stasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,440px),1fr));gap:14px;align-items:stretch}
+.stask{display:flex;gap:18px;align-items:flex-start;padding:16px 18px;transition:border-color .2s ease}
+.stask.running{border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
+.st-clock{position:relative;flex:none;width:92px;height:92px;display:grid;place-items:center;align-content:center}
+.st-clock svg{position:absolute;inset:0;width:92px;height:92px}
+.st-track{fill:none;stroke:color-mix(in srgb,var(--txt) 14%,transparent);stroke-width:5}
+.st-arc{fill:none;stroke:var(--run);stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset 1s linear,stroke .3s ease}
+.st-clock.soon .st-arc{stroke:var(--wait)}.st-clock.soon .st-cd{color:var(--wait)}
+.st-clock.due .st-arc,.st-clock.running .st-arc{stroke:var(--ok)}
+/* a run going on: the ring turns slowly, like a working spinner */
+.st-clock.running svg{animation:st-spin 2.4s linear infinite}
+@keyframes st-spin{to{transform:rotate(360deg)}}
+.st-cd{position:relative;font-size:var(--fs-xl);font-weight:700;color:var(--txt);font-variant-numeric:tabular-nums;line-height:1}
+.st-at{position:relative;font-size:var(--fs-2xs);color:var(--soft);margin-top:5px;font-variant-numeric:tabular-nums}
+.st-clock.running .st-at{color:var(--ok);font-weight:600}
+.st-body{flex:1;min-width:0;align-self:stretch;display:flex;flex-direction:column;gap:5px;padding-top:2px}
+.st-t{font-size:var(--fs-md);font-weight:600;color:var(--txt);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-sub{font-size:var(--fs-xs);color:var(--soft);font-variant-numeric:tabular-nums}
+.st-why{font-size:var(--fs-xs);color:var(--soft)}
+.st-p{margin-top:2px;font-size:var(--fs-xs);color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.st-p.open{display:block;-webkit-line-clamp:unset;max-height:320px;overflow-y:auto;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--txt) 4%,transparent)}
+.st-foot{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:6px;min-width:0}.st-more{flex:none}
+.st-s{all:unset;box-sizing:border-box;display:inline-flex;flex:0 1 auto;align-items:center;gap:7px;min-height:28px;max-width:100%;padding:0 10px;border-radius:7px;border:1px solid var(--line2);font-size:var(--fs-xs);color:var(--txt);cursor:pointer;min-width:0}
+.st-s:hover{background:color-mix(in srgb,var(--txt) 6%,transparent)}.st-s:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.st-sn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.st-go{color:var(--mut)}
+.st-dot{flex:none;width:7px;height:7px;border-radius:50%;background:var(--mut)}.st-dot.running{background:var(--run)}.st-dot.waiting{background:var(--wait)}.st-dot.idle{background:var(--ok)}
+.st-more{all:unset;cursor:pointer;white-space:nowrap;font-size:var(--fs-xs);color:var(--soft);min-height:28px;padding:0 4px;border-radius:6px}
+.st-more:hover{color:var(--txt);text-decoration:underline}.st-more:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.st-empty{padding:18px 20px;display:flex;flex-direction:column;gap:6px;max-width:720px}
+.tabbadge.sched{background:var(--soft)}
+@media (max-width:520px){.stask{gap:12px;padding:14px}.st-clock,.st-clock svg{width:76px;height:76px}.st-cd{font-size:var(--fs-lg)}}
+@media (prefers-reduced-motion:reduce){.st-arc{transition:none}.st-clock.running svg{animation:none}}
 /* Agents graph: sessions below the visible part — a pill at the bottom says how many and what they do, and scrolls there */
 #vD .canvas{scroll-behavior:smooth}
 #vD .gmore{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:4;display:inline-flex;align-items:center;gap:6px;max-width:calc(100% - 32px);padding:7px 14px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:500 var(--fs-xs)/1.2 var(--sans);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;box-shadow:0 6px 18px -6px var(--shadow);animation:gmorein .2s ease-out}

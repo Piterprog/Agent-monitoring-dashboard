@@ -55,6 +55,7 @@ After a change to `shared/src/types.ts`, run `npm -w shared run build` before ty
   - `requestSessionId` (continuation detection).
 - `<sid>/subagents/agent-*.jsonl` and `.meta.json`: the sub-agent tree.
 - `~/.claude/jobs/<id>/state.json` (`jobs.ts`): background jobs from `claude agents`, with state, tempo, detail and needs. A job's state only counts while the session is in the registry; old closed jobs are history. `tempo: active` means working.
+- Scheduled jobs (`transcript.ts` → `schedule` / `schedule_fire` events, folded in `liveState.applySchedule`): CronCreate (call: cron, recurring, prompt; result: id, `humanSchedule`, `nextFireAt`, `maxAgeMs`), CronDelete (stop), ScheduleWakeup = `/loop` (id `loop`; result `scheduledFor`, or `stopped`); a run is a user line with `scheduledTaskId` (`wakeupSource: loop_wakeup` for /loop). `LiveSession.schedules` lists only jobs of an open session that are not stopped, expired or (one-shot) done; `hydrate` seeds them from the whole DB. The browser computes the next run (`web/src/schedule.ts`: local-time cron + the fixed offset of Claude Code's first run).
 - `~/.agents-view/modes/*.json` (`modes.ts`, from the hook): a live permission mode that is newer than the transcript wins.
 - `~/.agents-view/limits.json`: 5-hour and weekly limits from the statusline helper.
 - **DB schema:** `PRAGMA user_version` + `MIGRATIONS` in `server/src/db/db.ts`. Add a new migration at the end; never edit a released one. A backup (`.bak-v<from>-<ms>`, last 3) is written before upgrading; a DB from a newer build is refused.
@@ -104,6 +105,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - search (`/`);
   - sessions below the visible part: a pill at the bottom, "↓ N more below · N working · N needs you" (`belowFold`), scrolls to the next card with its folder label;
   - groups with divider lines.
+  - a session with scheduled jobs (CronCreate, /loop) shows `⏱ <next run>` on its card (every job, its prompt and runs in the tooltip); the side panel lists them under **Scheduled tasks**, the **Scheduled tasks** screen (`#/scheduled`, second in the rail with a count badge, key 6; `screens/Scheduled.tsx`) shows every task of every open session as a card with a countdown clock to its next run, soonest first, and opens its session; each run shows in the chat as a `⏱ Scheduled` message.
 - **Side panel:**
   - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets); the Agents graph re-flows into the width left of it (never under it), and the selected card scrolls into view;
   - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;

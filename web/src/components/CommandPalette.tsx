@@ -148,7 +148,7 @@ export function buildIndex({ sessions, history, theme, now }: { sessions: LiveSe
     });
   }
   const tab = (t: Tab, label: string, kw: string, rank: number): PaletteItem => ({ id: `t:${t}`, group: 'tabs', label, fields: [{ t: lc(label), w: 1, fuzzy: true }, { t: kw, w: 0.8, fuzzy: false }], rank, run: { kind: 'tab', tab: t } });
-  items.push(tab('graph', 'Agents', 'tab view sessions agents graph live', 1), tab('usage', 'Usage', 'tab cost tokens spend', 2), tab('analysis', 'Analysis', 'tab charts limit pace rhythm autonomy delegation', 3), tab('toolkit', 'Extensions', 'tab toolkit mcp skills plugins hooks models', 4), tab('history', 'Sessions', 'tab history past sessions replay', 5));
+  items.push(tab('graph', 'Agents', 'tab view sessions agents graph live', 1), tab('usage', 'Usage', 'tab cost tokens spend', 2), tab('analysis', 'Analysis', 'tab charts limit pace rhythm autonomy delegation', 3), tab('toolkit', 'Extensions', 'tab toolkit mcp skills plugins hooks models', 4), tab('history', 'Sessions', 'tab history past sessions replay', 5), tab('scheduled', 'Scheduled tasks', 'tab scheduled cron loop timer next run', 6));
   items.push({ id: 't:settings', group: 'tabs', label: 'Settings', fields: [{ t: 'settings', w: 1, fuzzy: true }, { t: 'preferences notifications name retention', w: 0.8, fuzzy: false }], rank: 6, run: { kind: 'settings' } });
   const next = theme === 'dim' ? 'light' : 'dim';
   items.push(

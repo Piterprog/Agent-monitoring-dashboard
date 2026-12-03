@@ -112,6 +112,41 @@ export function agentStops(line: string): { id: string; ts: number }[] {
   return out;
 }
 
+type Sched = NonNullable<AvEvent['sched']>;
+const SCHED_ID = /^[\w-]{1,64}$/;
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined);
+const prompt = (v: unknown) => (typeof v === 'string' && v.trim() ? truncate(redact(cleanPrompt(v)), 2000) : undefined);
+
+/** A schedule tool call: CronCreate (a cron job), CronDelete (stops one), ScheduleWakeup (/loop's next wake-up, or its stop). */
+export function scheduleOf(name: string, input: J | undefined): { sched: Sched; prompt?: string } | undefined {
+  if (!input || typeof input !== 'object') return undefined;
+  if (name === 'CronCreate' && typeof input.cron === 'string' && input.cron.length <= 100) return { sched: { via: 'cron', cron: input.cron.trim(), recurring: input.recurring !== false }, prompt: prompt(input.prompt) };
+  if (name === 'CronDelete' && typeof input.id === 'string' && SCHED_ID.test(input.id)) return { sched: { via: 'cron', id: input.id, stop: true } };
+  if (name === 'ScheduleWakeup') {
+    if (input.stop === true) return { sched: { via: 'loop', id: 'loop', stop: true } };
+    const delaySec = num(input.delaySeconds);
+    const reason = typeof input.reason === 'string' && input.reason.trim() ? truncate(redact(input.reason.trim()), 200) : undefined;
+    return { sched: { via: 'loop', id: 'loop', ...(delaySec ? { delaySec } : {}), ...(reason ? { reason } : {}) }, prompt: prompt(input.prompt) };
+  }
+  return undefined;
+}
+
+/** What a schedule tool answered: the job's id, its words and first run (CronCreate), or when /loop wakes up next (ScheduleWakeup). */
+export function scheduledOf(r: unknown): Sched | undefined {
+  if (!r || typeof r !== 'object') return undefined;
+  const o = r as J;
+  if (typeof o.id === 'string' && SCHED_ID.test(o.id) && typeof o.humanSchedule === 'string') {
+    const nextAt = num(o.nextFireAt), maxAgeMs = num(o.maxAgeMs);
+    return { via: 'cron', id: o.id, human: truncate(o.humanSchedule, 100), recurring: o.recurring !== false, durable: o.durable === true, ...(nextAt ? { nextAt } : {}), ...(maxAgeMs ? { maxAgeMs } : {}) };
+  }
+  if ('scheduledFor' in o && 'clampedDelaySeconds' in o) {
+    if (o.stopped === true) return { via: 'loop', id: 'loop', stop: true };
+    const nextAt = num(o.scheduledFor);
+    return nextAt ? { via: 'loop', id: 'loop', nextAt } : undefined;
+  }
+  return undefined;
+}
+
 export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   if (SKIP_UNPARSED.test(line)) return { events: [], toolUseIds: [] };
   let d: J;
@@ -192,6 +227,8 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
         if (fc) (out.fileCalls ??= []).push(fc);
       }
       out.events.push(ev);
+      const sc = scheduleOf(c.name, c.input);
+      if (sc) out.events.push({ ...base, id: `${d.uuid}:${i}:s`, kind: 'schedule', ...(typeof c.id === 'string' ? { callId: c.id } : {}), sched: sc.sched, ...(sc.prompt ? { snippet: sc.prompt } : {}) });
     });
     const u = m.usage && typeof m.usage === 'object' ? (m.usage as J) : undefined;
     if (u && typeof m.model === 'string' && !m.model.startsWith('<')) {
@@ -234,7 +271,20 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
         if (err) ev.snippet = truncate(redact(err.trim().replace(/\s+/g, ' ')), 300);
       }
       out.events.push(ev);
+      const sc = scheduledOf(d.toolUseResult);
+      if (sc) out.events.push({ ...base, id: `${d.uuid}:r${i}:s`, kind: 'schedule', callId: c.tool_use_id, sched: sc });
     });
+  }
+
+  // a run of a scheduled job (CronCreate) or a /loop wake-up: Claude Code sends the job's prompt by itself
+  if (d.type === 'user' && (d.wakeupSource === 'loop_wakeup' || (typeof d.scheduledTaskId === 'string' && /^[\w-]{1,64}$/.test(d.scheduledTaskId)))) {
+    const sched: Sched = d.wakeupSource === 'loop_wakeup' ? { via: 'loop', id: 'loop' } : { via: 'cron', id: d.scheduledTaskId };
+    // the prompt the run sent (a /loop wake-up is its slash command, written as you would type it)
+    const raw = textOf(d.message?.content) ?? '';
+    const cmd = /<command-name>([^<]{1,64})<\/command-name>/.exec(raw), args = /<command-args>([\s\S]*?)<\/command-args>/.exec(raw);
+    const said = prompt(cmd ? `${cmd[1].trim()} ${args?.[1] ?? ''}` : raw.startsWith('<') ? '' : raw);
+    out.events.push({ ...base, id: `${d.uuid}:fire`, kind: 'schedule_fire', sched, ...(said ? { snippet: said } : {}) });
+    return out;
   }
 
   // a compaction summary is a user-role line Claude Code writes after /compact or an auto-compaction: not a prompt, not a task

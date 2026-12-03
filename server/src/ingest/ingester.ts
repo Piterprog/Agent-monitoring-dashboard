@@ -39,7 +39,7 @@ const bindable = (e: AvEvent) => typeof e.id === 'string' && typeof e.ts === 'nu
 
 const DAY = 86_400_000;
 /** Bump when transcript.ts extracts something new: every transcript is then read again once (2: tool results, journal fields; 3: start = first real exchange; 4: lines of created files; 5: re-parsed events update stored ones; 6: full sub-agent tasks; 7: compactions; 8: file changes with diffs). */
-export const PARSER_VERSION = 15; // 15: a long prompt's whole text (snippet) for the journal chat // 14: each request's reasoning effort // 13: <pasted_content> wrappers dropped from prompts // 12: a session keeps the folder it started in // 11: turn durations and recaps // 10: agents stopped with TaskStop (task notification) end at once // 9: folder and branch only from the main conversation (sub-agent worktrees)
+export const PARSER_VERSION = 16; // 16: scheduled jobs (CronCreate, /loop) and their runs // 15: a long prompt's whole text (snippet) for the journal chat // 14: each request's reasoning effort // 13: <pasted_content> wrappers dropped from prompts // 12: a session keeps the folder it started in // 11: turn durations and recaps // 10: agents stopped with TaskStop (task notification) end at once // 9: folder and branch only from the main conversation (sub-agent worktrees)
 
 export class Ingester extends EventEmitter {
   private prices: PriceTable;

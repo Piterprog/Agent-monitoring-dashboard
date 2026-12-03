@@ -2,9 +2,10 @@ import type { Tab } from './components/Header';
 
 export const titleFor = (n: number) => (n > 0 ? `(${n}) Agent Monitor` : 'Agent Monitor');
 
-const TABS: Tab[] = ['graph', 'usage', 'analysis', 'toolkit', 'history'];
+// 1–5 as before; Scheduled tasks (second in the rail) came later and is 6, so no key moved
+const TABS: Tab[] = ['graph', 'usage', 'analysis', 'toolkit', 'history', 'scheduled'];
 export function shortcutFor(key: string): { tab: Tab } | { action: 'kiosk' | 'theme' | 'help' | 'search' } | null {
-  if (/^[1-5]$/.test(key)) return { tab: TABS[Number(key) - 1] };
+  if (/^[1-6]$/.test(key)) return { tab: TABS[Number(key) - 1] };
   const k = key.toLowerCase();
   if (k === 'f') return { action: 'kiosk' };
   if (k === 't') return { action: 'theme' };

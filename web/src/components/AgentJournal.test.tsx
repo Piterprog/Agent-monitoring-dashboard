@@ -219,4 +219,19 @@ describe('AgentJournal chat view', () => {
     expect(screen.queryByRole('radio', { name: /Chat/ })).toBeNull();
     expect(screen.getByRole('radio', { name: /All/ }).getAttribute('aria-checked')).toBe('true');
   });
+
+  it('a run of a scheduled job is a message of its own in the chat: "⏱ Scheduled", not "You"', () => {
+    const t0 = new Date(2026, 11, 3, 9, 20).getTime();
+    const list: AvEvent[] = [
+      { sessionId: 'S', agentId: 'main', id: 'p1', ts: t0 - 60_000, kind: 'prompt', target: 'check the collectors every 5 minutes' },
+      { sessionId: 'S', agentId: 'main', id: 'f1', ts: t0, kind: 'schedule_fire', sched: { via: 'cron', id: 'j1' }, snippet: 'Check the collectors' },
+      { sessionId: 'S', agentId: 'main', id: 'n1', ts: t0 + 5000, kind: 'narration', snippet: 'All 3 collectors are healthy.' },
+    ];
+    expect(buildJournal(list).map(r => [r.type, 'auto' in r ? r.auto : undefined])).toEqual([['prompt', undefined], ['prompt', true], ['narration', undefined]]);
+    expect(journalToMarkdown('n', 't', buildJournal(list))).toMatch(/⏱ Check the collectors/);
+    const { container } = render(<AgentJournal events={list} />);
+    const heads = [...container.querySelectorAll('.cg .cg-h')].map(h => h.textContent);
+    expect(heads).toEqual([expect.stringMatching(/^You · /), '⏱ Scheduled · 09:20', expect.stringMatching(/^Claude · /)]);
+    expect(container.querySelector('.cg.auto')!.textContent).toContain('Check the collectors');
+  });
 });

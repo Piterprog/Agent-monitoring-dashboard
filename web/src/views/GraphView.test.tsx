@@ -606,7 +606,25 @@ describe('GraphView tile done count', () => {
   });
 });
 
+describe('GraphView: scheduled jobs on a session card', () => {
+  it('a session with a job that runs on its own says so, with the next run; the tooltip has each job and its prompt', () => {
+    const sched: LiveSession = { ...s, status: 'idle', schedules: [{ id: 'loop', via: 'loop', recurring: true, createdAt: NOW - 3_600_000, nextAt: NOW + 3 * 60_000 + 10_000, fires: 4, lastFireAt: NOW - 30 * 60_000, prompt: '/loop watch the deploy', reason: 'waiting for the rollout' }] };
+    const { container } = render(<GraphView sessions={[sched]} selected={null} onSelect={() => {}} events={[]} />);
+    const chip = container.querySelector('.node.root .rmeta .rsch')!;
+    // short on the card (it shares the row with the state and the mode): the next run's time; all the rest is in the tooltip
+    expect(chip.textContent).toMatch(/^⏱ \d\d:\d\d$/);
+    expect(chip.getAttribute('aria-label')).toMatch(/^Scheduled: \/loop · next \d\d:\d\d · in 3m$/);
+    expect(chip.getAttribute('title')).toMatch(/in 3m/);
+    expect(chip.getAttribute('title')).toMatch(/\/loop watch the deploy/);
+    expect(chip.getAttribute('title')).toMatch(/ran 4 times/);
+    expect(chip.getAttribute('title')).toMatch(/waiting for the rollout/);
+    const { container: c2 } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(c2.querySelector('.rsch')).toBeNull();
+  });
+});
+
 // cards below the visible part of the canvas: a pill at the bottom says how many and what they are doing
+
 describe('more sessions below the fold', () => {
   const card = (id: string, status: LiveSession['status']): LiveSession => ({ ...s, id, name: id, cwd: `/w/${id}`, status, agents: [ag('main', { type: 'main' })] });
   const many = [card('A', 'running'), card('B', 'running'), card('C', 'waiting'), card('D', 'running'), card('E', 'running'), card('F', 'running'), card('G', 'waiting')];
