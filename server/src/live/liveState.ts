@@ -403,6 +403,7 @@ export class LiveState {
     const id = x.id;
     if (e.kind === 'schedule_fire') {
       const j = id ? m.get(id) : undefined; if (!j) return;
+      if (j.lastFireAt && e.ts > j.lastFireAt) j.gapMs = e.ts - j.lastFireAt;
       j.fires++; j.lastFireAt = Math.max(j.lastFireAt ?? 0, e.ts);
       if (!j.recurring) m.delete(j.id);
       else if (j.via === 'loop' && j.nextAt && j.nextAt <= e.ts + 60_000) delete j.nextAt; // this wake-up happened; the next one is armed anew

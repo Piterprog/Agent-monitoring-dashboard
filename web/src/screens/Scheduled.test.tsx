@@ -49,6 +49,8 @@ describe('Scheduled tasks screen', () => {
     expect(cards[0].querySelector('.st-sub')!.textContent).toBe('/loop · not run yet');
     expect(cards[0].querySelector('.st-why')!.textContent).toBe('Why: waiting for the rollout');
     expect(cards[1].querySelector('.st-t')!.textContent).toBe('Check the public repo for anything new');
+    // one line on the card (cards keep one height); the whole first line of the prompt is its tooltip
+    expect(cards[1].querySelector('.st-t')!.getAttribute('title')).toBe('Check the public repo for anything new');
     expect(cards[1].querySelector('.st-sub')!.textContent).toBe('Every 30 minutes · ran 65× · last 18m ago');
     // a task whose next run is not known yet still has its clock, without a countdown
     expect(cards[1].querySelector('.st-cd')!.textContent).toBe('—');

@@ -24,7 +24,13 @@ describe('LiveState: scheduled jobs', () => {
     const l = mk();
     l.applyEvents([...created, ev('f1', NOW - 25 * MIN + 47_000, 'schedule_fire', { via: 'cron', id: 'j1' }), ev('f2', NOW - 20 * MIN + 47_000, 'schedule_fire', { via: 'cron', id: 'j1' })]);
     expect(of(l)).toEqual([{ id: 'j1', via: 'cron', cron: '*/5 * * * *', human: 'Every 5 minutes', prompt: 'check the collectors', recurring: true, durable: false,
-      createdAt: NOW - 30 * MIN + 500, firstAt: NOW - 25 * MIN + 47_000, fires: 2, lastFireAt: NOW - 20 * MIN + 47_000, expiresAt: NOW - 30 * MIN + 500 + 30 * 86_400_000 }]);
+      createdAt: NOW - 30 * MIN + 500, firstAt: NOW - 25 * MIN + 47_000, fires: 2, lastFireAt: NOW - 20 * MIN + 47_000, gapMs: 5 * MIN, expiresAt: NOW - 30 * MIN + 500 + 30 * 86_400_000 }]);
+  });
+
+  it('the gap between its last two runs is kept (Claude Code runs a job a little early each time, not on the bare cron)', () => {
+    const l = mk();
+    l.applyEvents([...created, ev('f1', NOW - 10 * MIN, 'schedule_fire', { via: 'cron', id: 'j1' }), ev('f2', NOW - 10 * MIN + 285_000, 'schedule_fire', { via: 'cron', id: 'j1' })]);
+    expect(of(l)![0].gapMs).toBe(285_000);
   });
 
   it('a run of a job is no activity of its own (the turn it starts is)', () => {

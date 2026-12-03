@@ -61,6 +61,8 @@ export interface ScheduleInfo {
   /** the next run when it is known exactly (a /loop wake-up, a one-shot job) */
   nextAt?: number;
   lastFireAt?: number;
+  /** the time between its last two runs: Claude Code runs a job a little early each time, so this beats the bare cron */
+  gapMs?: number;
   fires: number;
   /** a recurring job expires at this time */
   expiresAt?: number;

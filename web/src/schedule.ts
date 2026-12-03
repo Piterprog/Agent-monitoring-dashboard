@@ -47,6 +47,15 @@ export function cronMatches(cron: string, d: Date): boolean {
  *  (it spreads jobs: a `*\/30` job may run at :10:47 and :40:47). A /loop wake-up or a one-shot job: the time Claude Code said. */
 export function nextRun(j: ScheduleInfo, now: number): number | undefined {
   if (j.via === 'loop' || !j.recurring) return j.nextAt;
+  // the first run not done yet: the time Claude Code announced
+  if (!j.fires && j.firstAt && j.firstAt > now) return j.firstAt;
+  // after two runs: the rhythm Claude Code really keeps (it runs a little early each time, so the cron drifts); a missed run moves on a step
+  if (j.lastFireAt && j.gapMs && j.gapMs >= 30_000) {
+    let t = j.lastFireAt + j.gapMs;
+    if (t <= now) t += Math.ceil((now - t) / j.gapMs) * j.gapMs;
+    if (t <= now) t += j.gapMs;
+    return t;
+  }
   if (!j.cron || !parse(j.cron)) return undefined;
   let offset = 0;
   if (j.firstAt) {

@@ -24,6 +24,15 @@ describe('nextRun', () => {
     expect(nextRun(j, at(9, 41))).toBe(at(10, 10, 47));
     expect(nextRun(job({ cron: '*/5 * * * *' }), at(9, 21, 30))).toBe(at(9, 25));
   });
+  it('after two runs, the next one follows the gap Claude Code actually keeps (it runs a bit early each time)', () => {
+    // fired 09:46:27 and 09:51:12: every 4m45s, so next 09:55:57 — not 09:52 from the cron and the first offset
+    const j = job({ cron: '*/5 * * * *', firstAt: at(9, 27, 26), fires: 6, lastFireAt: at(9, 51, 12), gapMs: 285_000 });
+    expect(nextRun(j, at(9, 51, 40))).toBe(at(9, 55, 57));
+    // a run missed (the machine slept): the next step of the same rhythm after now
+    expect(nextRun(j, at(10, 3))).toBe(at(10, 5, 27));
+    // the first run not done yet: the time Claude Code announced
+    expect(nextRun(job({ cron: '*/5 * * * *', firstAt: at(9, 27, 26) }), at(9, 23))).toBe(at(9, 27, 26));
+  });
   it('a /loop wake-up and a one-shot job: the time Claude Code said; unknown otherwise', () => {
     expect(nextRun(job({ via: 'loop', id: 'loop', nextAt: at(9, 50) }), at(9, 0))).toBe(at(9, 50));
     expect(nextRun(job({ recurring: false, nextAt: at(9, 30) }), at(9, 0))).toBe(at(9, 30));

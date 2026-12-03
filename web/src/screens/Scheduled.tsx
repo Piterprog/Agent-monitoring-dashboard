@@ -90,7 +90,7 @@ function TaskCard({ s, j, next, now, onOpen }: { s: LiveSession; j: ScheduleInfo
     <div className={`card stask${running ? ' running' : ''}`} title={tip}>
       <Clock job={j} next={next} now={now} running={running} />
       <div className="st-body">
-        <b className="st-t">{title}</b>
+        <b className="st-t" title={(j.prompt ?? '').replace(/^\/loop\s+/, '').split('\n')[0].trim() || title}>{title}</b>
         <span className="st-sub">{scheduleWhat(j)} · {runs(j, now)}</span>
         {j.reason && <span className="st-why">Why: {j.reason}</span>}
         {open && j.prompt && <div className="st-p open">{j.prompt}</div>}
