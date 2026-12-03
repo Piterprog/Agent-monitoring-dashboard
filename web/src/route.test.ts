@@ -9,6 +9,7 @@ describe('tab in the address', () => {
     expect(tabFromHash('#/history')).toBe('history');
     expect(tabFromHash('#/wall')).toBe('graph'); // the Wall was removed: old bookmarks land on the graph
     expect(tabFromHash('#/graph')).toBe('graph');
+    expect(tabFromHash('#/scheduled')).toBe('scheduled');
   });
   it('ignores anything else (empty, the intro, unknown)', () => {
     expect(tabFromHash('')).toBeNull();
@@ -17,6 +18,7 @@ describe('tab in the address', () => {
   });
   it('writes the hash for a tab', () => {
     expect(hashForTab('usage')).toBe('#/usage');
+    expect(hashForTab('scheduled')).toBe('#/scheduled');
   });
 });
 

@@ -11,7 +11,8 @@ const clampW = (w: number) => Math.round(Math.max(340, Math.min(window.innerWidt
 /** The panel always opens at this width (about 42% of the window, 520–760 px: room for the chat); a drag only lasts until it is closed. */
 const defaultW = () => clampW(Math.max(520, Math.min(760, window.innerWidth * 0.42)));
 const savedW = () => { try { localStorage.removeItem('av-drawer-w'); } catch { /* ignore */ } return defaultW(); };
-import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
+import type { AvEvent, LiveAgent, LiveSession, ScheduleInfo } from '@av/shared';
+import { nextRun, nextText, scheduleWhat } from '../schedule';
 import { StatusDot } from './StatusDot';
 import { ToolChips } from './ToolChips';
 import { dotFor, sessionState } from '../sessionStatus';
@@ -181,6 +182,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       })()}
       {agent.id === 'main' && <CostSplit sessionId={session.id} />}
       {agent.id === 'main' && session.branches?.length ? <ChatBranches session={session} now={now} /> : null}
+      {agent.id === 'main' && session.schedules?.length ? <Schedules list={session.schedules} now={now} /> : null}
       {agent.id === 'main' && session.recap && session.status !== 'running' && <div className="recap"><i>Recap · {agoShort(now - session.recap.ts)}</i>{session.recap.text}</div>}
       {(() => { // the main agent speaks for the whole session (its sub-agents' skills and servers too), as the card does
         const sk = agent.id === 'main' ? session.skills ?? agent.skills : agent.skills, mc = agent.id === 'main' ? session.mcpServers ?? agent.mcpServers : agent.mcpServers;
@@ -220,6 +222,20 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       </div>
     </aside>
   );
+}
+
+/** Jobs that run on their own in this session (CronCreate, /loop): the soonest first, with the prompt each run sends. */
+function Schedules({ list, now }: { list: ScheduleInfo[]; now: number }) {
+  const rows = list.map(j => ({ j, next: nextRun(j, now) })).sort((a, b) => (a.next ?? Infinity) - (b.next ?? Infinity));
+  return <div className="dsched"><i>Scheduled tasks ({list.length})</i>
+    {rows.map(({ j, next }) => <div key={j.id} className="sj" title={[j.cron ? `cron ${j.cron} (local time)` : null, j.via === 'loop' ? 'A /loop: Claude picks each next wake-up itself' : null, `Created ${fmtWhen(j.createdAt, now, true)}`,
+      j.expiresAt ? `Ends on its own ${fmtWhen(j.expiresAt, now, true)}` : null, j.durable ? 'Kept across restarts' : 'Ends when this session closes'].filter(Boolean).join('\n')}>
+      <div className="sj-h"><span className="sj-w">{scheduleWhat(j)}</span>{next !== undefined && <span className="sj-n">next {nextText(next, now)}</span>}
+        <span className="sj-r">{j.fires ? `ran ${j.fires}×${j.lastFireAt ? ` · last ${agoShort(now - j.lastFireAt)}` : ''}` : 'not run yet'}</span></div>
+      {j.reason && <div className="sj-y">Why: {j.reason}</div>}
+      {j.prompt && <div className="sj-p">{j.prompt}</div>}
+    </div>)}
+  </div>;
 }
 
 /** A sub-agent's brief: formatted (lists, code), folded when long, one click to copy. */

@@ -1,4 +1,5 @@
 import type { PlanId } from '@av/shared';
+import { Scheduled } from './screens/Scheduled';
 import { CostVisibleContext, PerTokenContext, planDisplay } from './plan';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BUCKETS, bucketOf } from './sessionStatus';
@@ -70,6 +71,9 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
           {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
             onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} onChat={openChatWindow} />}
         </>}
+      </section>
+      <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
+        {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }} />}
       </section>
       <section className={`view ${tab === 'history' ? 'on' : ''}`} id="vH">
         {tab === 'history' && (historyId ? <HistorySession key={historyAt ? `${historyId}@${historyAt.key}` : historyId} api={api} id={historyId} at={historyAt?.at} onBack={() => { setHistoryId(null); setHistoryAt(undefined); }} live={all.find(x => x.id === historyId)} retentionDays={settings.retentionDays} /> : <History api={api} retentionDays={settings.retentionDays} onOpen={setHistoryId} live={all} />)}

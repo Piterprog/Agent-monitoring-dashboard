@@ -1,6 +1,6 @@
 import type { Tab } from './components/Header';
 
-const TABS: Tab[] = ['graph', 'usage', 'analysis', 'toolkit', 'history'];
+const TABS: Tab[] = ['graph', 'scheduled', 'usage', 'analysis', 'toolkit', 'history'];
 
 /** The tab named in the address (#/usage …), so a refresh or a bookmark opens the same tab.
  *  `#/wall` (the Wall view was removed) opens the graph, so old bookmarks keep working. */

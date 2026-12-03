@@ -40,7 +40,11 @@ export function hydrate(repo: Repo, live: LiveState, now: number, retentionDays 
     const agents = repo.getSessionAgents(s.id);
     for (const a of agents) live.applyAgent(s.id, { id: a.id, parentId: a.parentId, type: a.type, description: a.description, task: a.task, startedAt: a.startedAt, ...(a.endedAt ? { endedAt: a.endedAt } : {}), finished: !!a.endedAt });
     // replay the newest events for "last action", skills and MCP; the counts then come from the whole DB
-    live.applyEvents(repo.listEvents({ sessionId: s.id, limit: 1000 }).reverse());
+    // scheduled jobs and their runs, whatever their age (a job made days ago still runs); the tail skips them so no run counts twice
+    const SCHED = new Set(['schedule', 'schedule_fire']);
+    // (the jobs themselves are few; of their runs the newest 1000 are enough for the card)
+    live.applyEvents([...repo.listEvents({ sessionId: s.id, kind: 'schedule', limit: 1000 }), ...repo.listEvents({ sessionId: s.id, kind: 'schedule_fire', limit: 1000 })].sort((a, b) => a.ts - b.ts || (a.id < b.id ? -1 : 1)));
+    live.applyEvents(repo.listEvents({ sessionId: s.id, limit: 1000 }).filter(e => !SCHED.has(e.kind)).reverse());
     for (const a of agents) live.seedTotals(s.id, a.id, a.tokens, a.toolCalls);
     const main = repo.mainTotals(s.id);
     live.seedTotals(s.id, 'main', main.tokens, main.toolCalls);

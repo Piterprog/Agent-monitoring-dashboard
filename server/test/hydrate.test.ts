@@ -59,5 +59,22 @@ describe('hydrate', () => {
     live.applySession({ id: 'S', name: 's', cwd: '/w', branch: '', source: 'cli', startedAt: NOW - 7 * DAY, lastEventAt: NOW - 1000 });
     expect(live.snapshot(NOW).sessions.find(x => x.id === 'S')!.startedAt).toBe(NOW - 7 * DAY);
   });
+
+  it('scheduled jobs and their runs come back after a restart, even under a long event tail, each run counted once', () => {
+    const repo = new Repo(openDb(':memory:'));
+    repo.upsertSession({ id: 'S', name: 's', cwd: '/w', branch: '', source: 'cli', startedAt: NOW - DAY, lastEventAt: NOW - 1000 });
+    const evs: any[] = [
+      { id: 'c1', ts: NOW - DAY, sessionId: 'S', agentId: 'main', kind: 'schedule', callId: 't', snippet: 'check it', sched: { via: 'cron', cron: '*/10 * * * *', recurring: true } },
+      { id: 'c2', ts: NOW - DAY + 1, sessionId: 'S', agentId: 'main', kind: 'schedule', callId: 't', sched: { via: 'cron', id: 'j1', human: 'Every 10 minutes', recurring: true, nextAt: NOW - DAY + 600_000 } },
+      { id: 'f1', ts: NOW - DAY + 600_000, sessionId: 'S', agentId: 'main', kind: 'schedule_fire', sched: { via: 'cron', id: 'j1' } },
+      { id: 'f2', ts: NOW - 2000, sessionId: 'S', agentId: 'main', kind: 'schedule_fire', sched: { via: 'cron', id: 'j1' } },
+    ];
+    for (let i = 0; i < 1100; i++) evs.push({ id: 'm' + i, ts: NOW - 50_000 + i, sessionId: 'S', agentId: 'main', kind: 'tool_call', tool: 'Read' });
+    repo.insertEvents(evs);
+    const live = new LiveState(600_000);
+    hydrate(repo, live, NOW, 14);
+    live.applyRegistry([{ pid: 9, sessionId: 'S', cwd: '/w', status: 'idle', startedAt: NOW - DAY, updatedAt: NOW - 1000 }]);
+    expect(live.snapshot(NOW).sessions.find(x => x.id === 'S')!.schedules).toEqual([expect.objectContaining({ id: 'j1', cron: '*/10 * * * *', prompt: 'check it', fires: 2, lastFireAt: NOW - 2000 })]);
+  });
 });
 

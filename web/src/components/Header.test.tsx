@@ -143,20 +143,20 @@ describe('Header limit mini bars', () => {
 import fs from 'node:fs';
 import path from 'node:path';
 describe('Header tabs', () => {
-  it('in order: Agents, Usage, Analysis, Toolkit, History', () => {
+  it('in order: Agents, Scheduled tasks, Usage, Analysis, Toolkit, History', () => {
     const onTab = vi.fn();
     render(<Header tab="graph" onTab={onTab} snap={null} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const nav = screen.getByRole('navigation', { name: 'Views' });
-    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Agents', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Agents', 'Scheduled tasks', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
     fireEvent.click(screen.getByRole('button', { name: 'Analysis' }));
     expect(onTab).toHaveBeenCalledWith('analysis');
   });
 });
 
 describe('tab names', () => {
-  it('Agents · Usage · Analysis · Extensions · Sessions', async () => {
+  it('Agents · Scheduled tasks · Usage · Analysis · Extensions · Sessions', async () => {
     const { TABS } = await import('./Header');
-    expect(TABS.map(t => t[1])).toEqual(['Agents', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    expect(TABS.map(t => t[1])).toEqual(['Agents', 'Scheduled tasks', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
   });
 });
 
@@ -189,6 +189,22 @@ describe('left rail: project link', () => {
     fireEvent.click(container.querySelector('button[data-label="Usage"]')!);
     expect(onTab).toHaveBeenCalledWith('usage');
     expect(onAgents).toHaveBeenCalledTimes(1);
+  });
+  it('Scheduled tasks sits under Agents in the rail, with how many tasks the open sessions have', () => {
+    const onTab = vi.fn();
+    const job = { id: 'j', via: 'cron', recurring: true, createdAt: 0, fires: 0, human: 'Every 5 minutes' };
+    const snap = (n: number) => ({ kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, limits: null, serverTime: 0,
+      sessions: [{ id: 'A', name: 'A', status: 'idle', agents: [], ...(n ? { schedules: Array.from({ length: n }, (_, k) => ({ ...job, id: 'j' + k })) } : {}) }] });
+    const props = { tab: 'graph' as const, onTab, settings: { theme: 'light' } as never, onTheme: () => {}, plan: null, onNeedsYou: () => {}, connected: true, onSettings: () => {}, attention: [], attnOpen: false };
+    const { container, rerender } = render(<Header {...props} snap={snap(2) as never} />);
+    expect([...container.querySelectorAll('nav.rail button')].map(b => b.getAttribute('data-label'))).toEqual(['Agents', 'Scheduled tasks', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    const b = container.querySelector('button[data-label="Scheduled tasks"]')!;
+    expect(b.querySelector('.tabbadge')!.textContent).toBe('2');
+    expect(b.getAttribute('title')).toBe('Scheduled tasks — 2 running on a schedule');
+    fireEvent.click(b);
+    expect(onTab).toHaveBeenCalledWith('scheduled');
+    rerender(<Header {...props} snap={snap(0) as never} />);
+    expect(container.querySelector('button[data-label="Scheduled tasks"] .tabbadge')).toBeNull();
   });
 });
 

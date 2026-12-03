@@ -336,6 +336,27 @@ describe('AgentDrawer resize grip', () => {
     unmount();
     expect(document.body.classList.contains('dragging-x')).toBe(false);
   });
+
+  it('Details lists the jobs that run on their own in the session: what, next run, runs, why and the prompt', () => {
+    const now = Date.now();
+    const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' };
+    const sched = { ...session, status: 'idle' as const, agents: [main], schedules: [
+      { id: 'j1', via: 'cron' as const, human: 'Every 5 minutes', recurring: true, createdAt: now - 3_600_000, fires: 12, lastFireAt: now - 120_000, prompt: 'Check the collectors in monitoring' },
+      { id: 'loop', via: 'loop' as const, recurring: true, createdAt: now - 3_600_000, nextAt: now + 600_000 + 5000, fires: 0, reason: 'waiting for the deploy', prompt: '/loop watch RS-1' }] };
+    const { container } = render(<AgentDrawer session={sched} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const box = container.querySelector('.dsched')!;
+    expect(box.querySelector('i')!.textContent).toBe('Scheduled tasks (2)');
+    const jobs = [...box.querySelectorAll('.sj')];
+    // the soonest first
+    expect(jobs[0].querySelector('.sj-w')!.textContent).toBe('/loop');
+    expect(jobs[0].querySelector('.sj-n')!.textContent).toMatch(/^next \d\d:\d\d · in 10m$/);
+    expect(jobs[0].querySelector('.sj-r')!.textContent).toBe('not run yet');
+    expect(jobs[0].querySelector('.sj-y')!.textContent).toBe('Why: waiting for the deploy');
+    expect(jobs[1].querySelector('.sj-w')!.textContent).toBe('Every 5 minutes');
+    expect(jobs[1].querySelector('.sj-r')!.textContent).toMatch(/^ran 12× · last 2m ago$/);
+    expect(jobs[1].querySelector('.sj-p')!.textContent).toBe('Check the collectors in monitoring');
+    expect(jobs[1].getAttribute('title')).toMatch(/Ends when this session closes/);
+  });
 });
 
 // the panel is split in tabs: the chat is not mixed with the model, stats and files
