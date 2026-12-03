@@ -95,6 +95,12 @@ export const MIGRATIONS: readonly Migration[] = [
         first_at INTEGER NOT NULL, shown_at INTEGER, acted_at INTEGER);
       CREATE TABLE IF NOT EXISTS tip_rest (rule TEXT NOT NULL, subject TEXT NOT NULL, until INTEGER, reason TEXT NOT NULL, PRIMARY KEY (rule, subject));`),
   },
+  {
+    version: 6,
+    name: 'skill history',
+    // one Claude Code level sample a day (Tips → your level over time); numbers only
+    up: db => db.exec('CREATE TABLE IF NOT EXISTS skill_samples (day TEXT PRIMARY KEY, score INTEGER NOT NULL, doing INTEGER NOT NULL, total INTEGER NOT NULL);'),
+  },
 ];
 
 /** the schema version this build writes */

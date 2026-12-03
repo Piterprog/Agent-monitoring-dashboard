@@ -382,6 +382,16 @@ export class Repo {
       ON CONFLICT(key) DO UPDATE SET state = excluded.state, until = excluded.until, acted_at = COALESCE(excluded.acted_at, acted_at)`)
       .run(key, rule, state, until, now, state === 'acted' ? now : null);
   }
+  /** today's Claude Code level (one row a day; a later sample the same day replaces it); keeps a year */
+  recordSkill(day: string, score: number, doing: number, total: number): void {
+    this.db.prepare('INSERT INTO skill_samples (day, score, doing, total) VALUES (?, ?, ?, ?) ON CONFLICT(day) DO UPDATE SET score = excluded.score, doing = excluded.doing, total = excluded.total').run(day, score, doing, total);
+    this.db.prepare('DELETE FROM skill_samples WHERE day NOT IN (SELECT day FROM skill_samples ORDER BY day DESC LIMIT 366)').run();
+  }
+
+  skillHistory(fromDay: string): { day: string; score: number }[] {
+    return (this.db.prepare('SELECT day, score FROM skill_samples WHERE day >= ? ORDER BY day').all(fromDay) as Row[]).map(r => ({ day: String(r.day), score: Number(r.score) }));
+  }
+
   tipRests(): TipRestRow[] {
     return (this.db.prepare('SELECT rule, subject, until, reason FROM tip_rest ORDER BY rule, subject').all() as Row[])
       .map(r => ({ rule: String(r.rule), subject: String(r.subject), until: r.until == null ? null : Number(r.until), reason: r.reason as TipRestRow['reason'] }));

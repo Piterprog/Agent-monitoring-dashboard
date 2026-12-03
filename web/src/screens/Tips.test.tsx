@@ -15,6 +15,8 @@ const report: LibraryReport = {
   habits: { 'compact-manual': { doing: true, evidence: 'You compacted by hand 3 times in the last 14 days' }, 'plan-mode': { doing: false, evidence: 'Not seen in the last 14 days' }, hooks: { doing: false, evidence: 'No hooks configured' }, 'own-skill': { doing: false, evidence: 'No skills of your own yet' } },
   next: [{ id: 'plan-mode', reason: '5 denied actions lately: agreeing on a plan first saves the back-and-forth' }],
   skills: { own: 0, ownUnused: 0, used: 2 },
+  skill: { score: 43, rank: 'practitioner', next: { rank: 'skilled', min: 50, need: 7, habits: ['hooks'] },
+    history: [{ day: '2026-11-20', score: 20 }, { day: '2026-11-27', score: 35 }, { day: '2026-12-01', score: 40 }, { day: '2026-12-03', score: 43 }] },
 };
 const news = { enabled: true, installed: '2.1.334', latest: '2.1.336', behind: 2, checkedAt: 1, error: null,
   releases: [{ version: '2.1.336', notes: ['Added search to the command lists in `/help`', 'Fixed a freeze', 'Added a', 'Added b', 'Fixed c'] }, { version: '2.1.335', notes: ['Added a line that says when automatic compaction gives up'] }] };
@@ -50,6 +52,23 @@ describe('Tips screen', () => {
     const p = await screen.findByRole('group', { name: 'Your habits' });
     expect(p.textContent).toMatch(/1 of 4 habits/);
     expect(within(p).getByText('Basics').closest('[data-level]')!.textContent).toMatch(/1\/1/);
+  });
+
+  it('your Claude Code level: a scale Beginner → Expert with your score, the change this week, the road to the next rank', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-03T12:00:00Z'));
+    try {
+      render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+      const m = await screen.findByRole('meter', { name: 'Your Claude Code level' });
+      expect(m.getAttribute('aria-valuenow')).toBe('43');
+      expect(m.getAttribute('aria-valuetext')).toBe('Practitioner, 43 of 100');
+      const card = m.closest('.skill')! as HTMLElement;
+      for (const r of ['Beginner', 'Practitioner', 'Skilled', 'Pro', 'Expert']) expect(within(card).getAllByText(r).length).toBeGreaterThan(0);
+      expect(card.textContent).toMatch(/\+8 in 7 days/);
+      expect(card.textContent).toMatch(/7 points to Skilled/);
+      fireEvent.click(within(card).getByRole('button', { name: /Hooks: what must happen every time/ }));
+      const hooks = within(lib()).getByRole('article', { name: 'Hooks: what must happen every time' });
+      expect(hooks.getAttribute('aria-current')).toBe('true');
+    } finally { vi.useRealTimers(); }
   });
 
   it('Next for you: the habit that pays off most, with the reason from your data; Show me how opens it', async () => {

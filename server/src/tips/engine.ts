@@ -9,7 +9,8 @@ import { liveRules } from './rules/live.js';
 import { historyRules } from './rules/history.js';
 import { toolkitRules } from './rules/toolkit.js';
 import { claudeCodeRules } from './rules/claudeCode.js';
-import type { ClaudeCodeNews } from '@av/shared';
+import { skillScore } from './skill.js';
+import type { ClaudeCodeNews, SkillReport } from '@av/shared';
 import { pluginRules } from './rules/plugins.js';
 
 const MIN = 60_000, DAY = 86_400_000;
@@ -53,6 +54,7 @@ export class TipEngine {
   private fired = new Map<string, number>();
   private live: string[] = [];
   private habitState: Record<string, HabitState> = {};
+  private skill: SkillReport | undefined;
   private next: LibraryReport['next'] = [];
 
   constructor(private o: { repo: Repo; claudeDir: string }) {}
@@ -75,13 +77,18 @@ export class TipEngine {
     try {
       this.habitState = habits(this.o.repo, now, retention, c.toolkit);
       this.next = nextForYou(LIBRARY, this.habitState, nextSignals(this.o.repo, now, retention));
+      // your level: today's sample (one a day, the latest wins) and the last 30 days
+      const { doing, total, ...lvl } = skillScore(LIBRARY, this.habitState, this.next.map(n => n.id));
+      const day = (t: number) => new Date(t).toISOString().slice(0, 10);
+      if (total) this.o.repo.recordSkill(day(now), lvl.score, doing, total);
+      this.skill = { ...lvl, history: this.o.repo.skillHistory(day(now - 29 * DAY)) };
     } catch (e) { console.error('[tips]', e); }
   }
 
   /** the Library with the user's habits and what is next for them (computed on the refresh timer, not per request) */
   library(): LibraryReport {
     const skills = ownSkills(this.toolkit());
-    return { entries: LIBRARY, habits: this.habitState, next: this.next, ...(skills ? { skills } : {}) };
+    return { entries: LIBRARY, habits: this.habitState, next: this.next, ...(skills ? { skills } : {}), ...(this.skill ? { skill: this.skill } : {}) };
   }
 
   /** a permission prompt the hook saw (Bash only: the rule is per command prefix) */

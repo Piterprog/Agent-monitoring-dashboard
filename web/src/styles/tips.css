@@ -181,3 +181,30 @@
 .nextup .nx-i{position:static;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:var(--brand-ink);color:var(--bg)}
 .nx-b{padding-right:0}
 .nx h4{margin-top:2px}
+/* your Claude Code level */
+.tips-top{grid-template-columns:minmax(300px,1fr) minmax(0,1.9fr)}
+.skill{display:flex;flex-direction:column;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.sk-head{display:grid;grid-template-columns:1fr auto;grid-template-areas:"k k" "rank score";align-items:baseline;gap:2px 8px}
+.sk-head .hb-k{grid-area:k}
+.sk-rank{grid-area:rank;font-size:22px;font-weight:700;color:var(--brand-ink);letter-spacing:-.01em}
+.sk-score{grid-area:score;font-size:var(--fs-sm, 13px);color:var(--dim);display:flex;align-items:baseline;gap:8px;font-variant-numeric:tabular-nums}
+.sk-score b{font-size:18px;color:var(--txt)}
+.sk-d{font-size:var(--fs-xs);font-weight:600;padding:1px 6px;border-radius:999px}
+.sk-d.up{color:color-mix(in srgb,var(--ok-ink) 75%,var(--txt));background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.sk-d.down{color:color-mix(in srgb,var(--err-ink) 75%,var(--txt));background:color-mix(in srgb,var(--err) 12%,transparent)}
+.sk-scale{position:relative;display:flex;gap:3px;padding-bottom:16px}
+.sk-seg{position:relative;flex-basis:0;min-width:0}
+.sk-seg i{display:block;height:8px;border-radius:3px;background:var(--brand);box-shadow:inset 0 0 0 100px transparent}
+.sk-seg::before{content:"";position:absolute;inset:0 0 auto 0;height:8px;border-radius:3px;background:color-mix(in srgb,var(--dim) 18%,transparent)}
+.sk-seg i{position:relative}
+.sk-seg span{position:absolute;left:0;top:11px;font-size:10px;line-height:1;color:var(--dim);white-space:nowrap}
+.sk-seg.on span{color:var(--txt);font-weight:700}
+.sk-mark{position:absolute;top:-4px;width:3px;height:16px;margin-left:-1.5px;border-radius:2px;background:var(--txt);box-shadow:0 0 0 2px var(--panel)}
+.sk-spark{width:100%;height:30px;display:block}
+.sk-spark polyline{fill:none;stroke:var(--brand);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
+.sk-next{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--dim)}
+.sk-h{border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit;font-size:var(--fs-xs);padding:3px 8px;border-radius:999px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sk-h:hover{border-color:var(--brand)}
+.sk-h:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.hb-grp{display:flex;flex-direction:column;gap:10px}
+.skill+.hb-grp .hb-n b{font-size:18px}

@@ -208,3 +208,18 @@ describe('the snapshot', () => {
     expect(live.snapshot(NOW).tips).toHaveLength(1);
   });
 });
+
+describe('your Claude Code level in the Library report', () => {
+  it('is computed on refresh, recorded once a day, and comes with its history', () => {
+    const repo = new Repo(openDb(':memory:'));
+    repo.recordSkill('2026-11-30', 10, 2, 20);
+    const engine = new TipEngine({ repo, claudeDir: '/nowhere' });
+    engine.refreshHistory(NOW);
+    const s = engine.library().skill!;
+    expect(s.score).toBeGreaterThanOrEqual(0);
+    expect(s.rank).toBe('beginner');
+    expect(s.history).toEqual([{ day: '2026-11-30', score: 10 }, { day: '2026-12-03', score: s.score }]);
+    engine.refreshHistory(NOW + 600_000);
+    expect(engine.library().skill!.history).toHaveLength(2);
+  });
+});

@@ -4,6 +4,7 @@ import { api } from '../api';
 import { TipCard } from '../components/TipCard';
 import { CopyButton } from '../components/CopyButton';
 import { ClaudeCodeNews } from '../components/ClaudeCodeNews';
+import { SkillMeter } from '../components/SkillMeter';
 import { tipsBySession } from '../tips';
 import type { TipHandlers } from '../tipHandlers';
 import { shortPath } from '../format';
@@ -159,13 +160,15 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
         <div className="psub">Habits worth changing, from your own sessions · every command checked against the Claude Code docs · your data never leaves this computer</div></div></div>
       <div className="tipsview">
         {report && progress.total > 0 && <div className="tips-top">
-          <div className="habits" role="group" aria-label="Your habits">
+          <div className="habits">
+            {report.skill && <SkillMeter skill={report.skill} entries={entries} onShow={show} />}
+            <div className="hb-grp" role="group" aria-label="Your habits">
             <div className="hb-head">
               <span className="hb-k">Your habits</span>
               <span className="hb-n"><b>{progress.doing}</b> of {progress.total} habits</span>
               <span className="hb-sub">seen in your own sessions</span>
             </div>
-            <div className="hb-bar" aria-hidden="true"><i style={{ width: `${Math.round(100 * progress.doing / progress.total)}%` }} /></div>
+            {!report.skill && <div className="hb-bar" aria-hidden="true"><i style={{ width: `${Math.round(100 * progress.doing / progress.total)}%` }} /></div>}
             <ul className="hb-levels">
               {LIBRARY_LEVELS.map(l => { const c = progress.levels[l.id]; return (
                 <li key={l.id} data-level={l.id} title={l.hint}>
@@ -174,6 +177,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
                   <span className="hb-mini" aria-hidden="true"><i style={{ width: c.total ? `${Math.round(100 * c.doing / c.total)}%` : '0' }} /></span>
                 </li>); })}
             </ul>
+            </div>
           </div>
           <section className="nextup" aria-labelledby="tips-next-h">
             <h3 id="tips-next-h">Next for you</h3>

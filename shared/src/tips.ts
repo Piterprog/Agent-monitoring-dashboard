@@ -76,6 +76,30 @@ export interface LibraryReport {
   next: { id: string; reason: string }[];
   /** the user's own skills (Write a skill): from the toolkit scan */
   skills?: { own: number; ownUnused: number; used: number };
+  /** your Claude Code level and how it moved */
+  skill?: SkillReport;
 }
 
 export type TipsMode = 'on' | 'quiet' | 'off';
+
+/** How well you use Claude Code, from your own habits: Beginner → Expert */
+export type SkillRank = 'beginner' | 'practitioner' | 'skilled' | 'pro' | 'expert';
+export const SKILL_RANKS: { id: SkillRank; label: string; min: number; hint: string }[] = [
+  { id: 'beginner', label: 'Beginner', min: 0, hint: 'Getting started: prompts and answers' },
+  { id: 'practitioner', label: 'Practitioner', min: 25, hint: 'Keeps the context in hand: compact, clear, rewind' },
+  { id: 'skilled', label: 'Skilled', min: 50, hint: 'Plans, verifies and reviews as a habit' },
+  { id: 'pro', label: 'Pro', min: 75, hint: 'Delegates to sub-agents, mixes models, automates' },
+  { id: 'expert', label: 'Expert', min: 90, hint: 'Shapes Claude Code itself: skills, hooks, agents' },
+];
+/** a habit's weight in the score, by its level */
+export const SKILL_WEIGHT: Record<LibraryLevel, number> = { basics: 1, daily: 2, power: 3 };
+
+export interface SkillReport {
+  /** 0–100: the weighted share of the habits the dashboard can see that you use */
+  score: number;
+  rank: SkillRank;
+  /** the next rank: the points it needs and the habits (Library entry ids, Next for you first) that get you there */
+  next?: { rank: SkillRank; min: number; need: number; habits: string[] };
+  /** one sample a day, oldest first (the last 30 days) */
+  history: { day: string; score: number }[];
+}

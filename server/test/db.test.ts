@@ -15,7 +15,7 @@ afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
 const cols = (db: { prepare: (s: string) => { all: () => unknown[] } }, t: string) =>
   (db.prepare(`PRAGMA table_info(${t})`).all() as { name: string }[]).map(c => c.name);
-const backups = () => fs.readdirSync(dir).filter(f => f.startsWith('agents-view.db.bak-')).sort();
+const backups = () => fs.readdirSync(dir).filter(f => f.startsWith('agents-view.db.bak-')).sort((a, b) => (Number(/-(\d+)$/.exec(a)?.[1]) || 0) - (Number(/-(\d+)$/.exec(b)?.[1]) || 0) || a.localeCompare(b)); // by the backup's time (v10 sorts after v9)
 const quiet = { log: () => {} };
 
 /** a database written by the build before schema versions: user_version 0, optionally without the later columns */
