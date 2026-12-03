@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { tabFromHash, hashForTab, chatFromHash, hashForChat, learnFromHash } from './route';
+import { hashFitsTab, tabFromHash, hashForTab, chatFromHash, hashForChat, learnFromHash } from './route';
 
 describe('tab in the address', () => {
   it('reads the tab from the hash so a refresh stays where you were', () => {
@@ -57,5 +57,14 @@ describe('a Library entry in the address', () => {
     expect(learnFromHash('#/tips')).toBeNull();
     expect(learnFromHash('#/graph')).toBeNull();
     expect(learnFromHash('#/tips/<script>')).toBeNull();
+  });
+});
+
+describe('hashFitsTab', () => {
+  it('a Library entry link stays as it is on the Tips tab (it is not rewritten to #/tips)', () => {
+    expect(hashFitsTab('#/tips/clear', 'tips')).toBe(true);
+    expect(hashFitsTab('#/tips', 'tips')).toBe(true);
+    expect(hashFitsTab('#/tips/clear', 'graph')).toBe(false);
+    expect(hashFitsTab('#/wall', 'graph')).toBe(false);
   });
 });

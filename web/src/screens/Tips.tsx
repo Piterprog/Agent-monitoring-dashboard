@@ -36,27 +36,60 @@ function Actions({ e, handlers }: { e: LibraryEntry; handlers: TipHandlers }) {
   );
 }
 
-function LibraryCard({ e, report, open, current, onToggle, handlers, cardRef }: { e: LibraryEntry; report: LibraryReport; open: boolean; current: boolean; onToggle: () => void; handlers: TipHandlers; cardRef?: (el: HTMLElement | null) => void }) {
+/** a guide's command, short, for its row: "/compact keep the plan…" → "/compact" */
+const shortCmd = (e: LibraryEntry) => {
+  if (e.action?.kind !== 'command') return undefined;
+  const w = e.action.text.split(/\s+/);
+  return w[0]!.startsWith('/') || w.length < 2 ? w[0] : `${w[0]} ${w[1]}`; // "claude --resume", not "claude"
+};
+
+/** One guide as a row: status, title, its command. A click opens what it is, the steps, the example, the action and the docs. */
+function GuideRow({ e, report, open, current, onToggle, handlers, cardRef, fixed }: { e: LibraryEntry; report: LibraryReport; open: boolean; current: boolean; onToggle: () => void; handlers: TipHandlers; cardRef?: (el: HTMLElement | null) => void; fixed?: boolean }) {
   const h = e.habit ? report.habits[e.habit] : undefined;
-  const how = !!(e.steps?.length || e.example);
-  return (
-    <article ref={cardRef} className={`libcard${current ? ' current' : ''}${open ? ' open' : ''}`} aria-label={e.title} aria-current={current ? 'true' : undefined} data-entry={e.id}>
-      <div className="lc-h">
-        <h4>{e.title}</h4>
-        {h && (h.doing
-          ? <span className="lc-chip doing" title={h.evidence}>You do this</span>
-          : <span className="lc-chip new" title={h.evidence}>New for you</span>)}
-      </div>
+  const st = !h ? 'unknown' : h.doing ? 'doing' : 'new';
+  const cmd = shortCmd(e);
+  const body = (
+    <div className="gr-body" id={`gr-${e.id}`}>
       <p>{e.body}</p>
-      {open && how && <div className="lc-how">
-        {!!e.steps?.length && <ol>{e.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>}
-        {e.example && <pre className="lc-ex">{e.example}</pre>}
-      </div>}
+      {!!e.steps?.length && <ol className="gr-steps">{e.steps.map((x, i) => <li key={i}>{x}</li>)}</ol>}
+      {e.example && <pre className="lc-ex">{e.example}</pre>}
       <Actions e={e} handlers={handlers} />
-      <div className="tc-links">
-        {how && <button type="button" className="linkbtn lc-toggle" aria-expanded={open} onClick={onToggle}>{open ? 'Hide steps' : 'How'}</button>}
+      <div className="gr-links">
         {e.action?.kind === 'open' && e.action.route && <a href={e.action.route}>{e.action.text} →</a>}
         <a href={e.docUrl} target="_blank" rel="noopener noreferrer">Docs ↗</a>
+      </div>
+    </div>
+  );
+  return (
+    <article ref={cardRef} className={`grow st-${st}${open ? ' open' : ''}${current ? ' current' : ''}`} aria-label={e.title} aria-current={current ? 'true' : undefined} data-entry={e.id}>
+      {fixed ? <h4 className="gr-fixed">{e.title}</h4> : (
+        <button type="button" className="gr-head" aria-expanded={open} aria-controls={`gr-${e.id}`} onClick={onToggle}>
+          <span className="gr-mark" aria-hidden="true" />
+          <span className="gr-t">{e.title}</span>
+          {h && (h.doing
+            ? <span className="lc-chip doing" title={h.evidence}>You do this</span>
+            : <span className="lc-chip new" title={h.evidence}>New for you</span>)}
+          {cmd && <code className="gr-cmd">{cmd}</code>}
+          <span className="gr-chev" aria-hidden="true" />
+        </button>)}
+      {(open || fixed) && body}
+    </article>
+  );
+}
+
+/** One recipe as a tile: what it is for, the prompt (three lines), Ask Claude and Copy at the bottom (every tile the same). */
+function RecipeTile({ e, current, handlers, cardRef }: { e: LibraryEntry; current: boolean; handlers: TipHandlers; cardRef?: (el: HTMLElement | null) => void }) {
+  const a = e.action;
+  const off = a?.kind === 'prompt' ? handlers.askDisabled(asTip(e)) : undefined;
+  return (
+    <article ref={cardRef} className={`rtile${current ? ' current' : ''}`} aria-label={e.title} aria-current={current ? 'true' : undefined} data-entry={e.id}>
+      <h4>{e.title}</h4>
+      <p>{e.body}</p>
+      {a && a.kind === 'prompt' && <blockquote className="rt-prompt" title={a.text}><span>{a.text}</span></blockquote>}
+      <div className="rt-act">
+        {a?.kind === 'prompt' && <button type="button" className="btn tiny primary" onClick={() => handlers.ask(asTip(e))} disabled={!!off} title={off ?? 'Put this prompt in a session\'s chat: read it, edit it, then send'}>Ask Claude</button>}
+        {a && a.kind !== 'open' && <CopyButton text={a.text} label={a.kind === 'prompt' ? 'Copy prompt' : 'Copy command'} />}
+        <a className="rt-docs" href={e.docUrl} target="_blank" rel="noopener noreferrer">Docs ↗</a>
       </div>
     </article>
   );
@@ -112,7 +145,9 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
     document.getElementById(`lib-tab-${id}`)?.focus();
   };
   const toggle = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const libCard = (e: LibraryEntry, forceOpen = false) => <LibraryCard key={e.id} e={e} report={report!} open={forceOpen || open.has(e.id)} current={current === e.id} onToggle={() => toggle(e.id)} handlers={handlers}
+  const libCard = (e: LibraryEntry, fixed = false) => e.kind === 'recipe'
+    ? <RecipeTile key={e.id} e={e} current={current === e.id} handlers={handlers} cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />
+    : <GuideRow key={e.id} e={e} report={report!} open={open.has(e.id)} fixed={fixed} current={current === e.id} onToggle={() => toggle(e.id)} handlers={handlers}
     cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />;
   const card = (t: Tip) => <TipCard key={t.key} tip={t} onAct={handlers.act} onMute={handlers.mute} onAsk={handlers.ask} askDisabled={handlers.askDisabled(t)} />;
   const next = (report?.next ?? []).map(n => ({ ...n, e: entries.find(x => x.id === n.id) })).filter((n): n is { id: string; reason: string; e: LibraryEntry } => !!n.e);
@@ -144,9 +179,8 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
             <h3 id="tips-next-h">Next for you</h3>
             {next.length ? <ol className="nx-list">{next.map((n, i) => (
               <li key={n.id} className="nx">
-                <span className="nx-i" aria-hidden="true">{i + 1}</span>
                 <div className="nx-b">
-                  <span className="nx-lv">{LEVEL_LABEL[n.e.level]}</span>
+                  <span className="nx-top"><span className="nx-i" aria-hidden="true">{i + 1}</span><span className="nx-lv">{LEVEL_LABEL[n.e.level]}</span></span>
                   <h4>{n.e.title}</h4>
                   <p>{n.reason}</p>
                 </div>
@@ -191,10 +225,10 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
               const c = progress.levels[l.id];
               return <div key={l.id} className="lib-level">
                 <h4 className="ll-h">{l.label} <span className="ll-hint">{l.hint}{c.total ? ` · you do ${c.doing} of ${c.total}` : ''}</span></h4>
-                <div className="lib-grid">{list.map(e => libCard(e))}</div>
+                <div className="glist">{list.map(e => libCard(e))}</div>
               </div>;
             })}
-            {kind === 'recipe' && !!shown.length && <div className="lib-grid">{shown.map(e => libCard(e))}</div>}
+            {kind === 'recipe' && !!shown.length && <div className="rgrid">{shown.map(e => libCard(e))}</div>}
             {kind === 'skill' && <div className="lib-skill">
               <div className="sk-stats">
                 <span className="sk-ev">{ownSkill?.evidence ?? 'Your own skills show here once Extensions has scanned them'}</span>

@@ -5,7 +5,7 @@ import { CostVisibleContext, PerTokenContext, effectivePlan, planDisplay } from 
 import { ChatDock } from './components/ChatDock';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PlanConfirmBanner } from './components/PlanPicker';
-import { tabFromHash, hashForTab } from './route';
+import { tabFromHash, hashForTab, hashFitsTab } from './route';
 import { modalOpen, typingIn } from './escStack';
 import { revealFilter } from './components/SessionFilter';
 import { useCallback, useEffect, useState } from 'react';
@@ -57,7 +57,7 @@ export default function App() {
   useEffect(() => {
     if (!loaded || intro) return;
     const h = location.hash, want = hashForTab(tab);
-    if (h === want) return;
+    if (hashFitsTab(h, tab)) return;
     if (tabFromHash(h)) history.pushState(null, '', want); else history.replaceState(null, '', want);
   }, [tab, loaded, intro]);
   // Back / Forward is a tab switch like a click: the old tab's panels close too

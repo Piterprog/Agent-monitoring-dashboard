@@ -73,13 +73,23 @@ describe('Tips screen', () => {
     expect(within(lib()).getByRole('heading', { name: /Power user/ })).toBeInTheDocument();
   });
 
-  it('How opens the steps and the example', async () => {
+  it('a guide is one row (status, title, its command); a click opens what it is, the steps, the example and the docs', async () => {
     render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
     const card = await within(lib()).findByRole('article', { name: 'Hooks: what must happen every time' });
+    const row = within(card).getByRole('button', { name: /Hooks: what must happen every time/ });
+    expect(row.getAttribute('aria-expanded')).toBe('false');
     expect(within(card).queryByText('Add a PostToolUse hook.')).toBeNull();
-    fireEvent.click(within(card).getByRole('button', { name: /How/ }));
+    expect(within(card).queryByText('A hook always runs.')).toBeNull();
+    const compact = within(lib()).getByRole('article', { name: 'Compact at a breakpoint you choose' });
+    expect(within(compact).getByText('/compact')).toBeInTheDocument(); // the command, short, on the row
+    fireEvent.click(row);
+    expect(row.getAttribute('aria-expanded')).toBe('true');
+    expect(within(card).getByText('A hook always runs.')).toBeInTheDocument();
     expect(within(card).getByText('Add a PostToolUse hook.')).toBeInTheDocument();
     expect(within(card).getByText('"matcher": "Edit|Write"')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: /Docs/ })).toBeInTheDocument();
+    fireEvent.click(row);
+    expect(within(card).queryByText('Add a PostToolUse hook.')).toBeNull();
   });
 
   it('Recipes: ready prompts that go to Claude (pre-filled, never sent) or the clipboard', async () => {

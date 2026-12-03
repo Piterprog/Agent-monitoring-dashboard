@@ -33,3 +33,6 @@ export function chatFromHash(hash: string): string | null {
 }
 
 export const hashForChat = (sessionId: string) => `#/chat/${encodeURIComponent(sessionId)}`;
+
+/** The address already shows this tab: its own hash, or (Tips) one Library entry, which must not be rewritten to #/tips. */
+export const hashFitsTab = (hash: string, tab: Tab): boolean => hash === hashForTab(tab) || (tab === 'tips' && learnFromHash(hash) !== null);
