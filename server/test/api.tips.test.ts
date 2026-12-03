@@ -26,6 +26,15 @@ describe('tips API', () => {
     expect(r.json().entries.length).toBeGreaterThanOrEqual(12);
   });
 
+  it('GET /api/tips/library also says which habits you use and what is next for you', async () => {
+    const { app, tips } = await setup();
+    tips.refreshHistory(NOW);
+    const body = (await app.inject({ method: 'GET', url: '/api/tips/library' })).json();
+    expect(body.habits['plan-mode']).toEqual({ doing: false, evidence: expect.any(String) });
+    expect(Array.isArray(body.next)).toBe(true);
+    expect(body.next.length).toBeLessThanOrEqual(3);
+  });
+
   it('POST an action with no body works (the empty-JSON gotcha) and pushes a snapshot', async () => {
     const { app, repo, changed } = await setup();
     for (const action of ['dismiss', 'snooze', 'acted', 'shown']) {

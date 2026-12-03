@@ -1,6 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import type { TipEngine } from '../tips/engine.js';
-import { LIBRARY, RULES } from '../tips/catalog.js';
+import { RULES } from '../tips/catalog.js';
 
 const ACTIONS = new Set(['dismiss', 'snooze', 'acted', 'shown'] as const);
 type Action = 'dismiss' | 'snooze' | 'acted' | 'shown';
@@ -13,7 +13,7 @@ const PICKED: Record<string, (subject: string) => string> = {
 
 /** Smart tips: the Library, and the user's choices on a tip or a whole rule. */
 export function registerTips(app: FastifyInstance, o: { tips: TipEngine; now: () => number; onChange: () => void }) {
-  app.get('/api/tips/library', async () => ({ entries: LIBRARY }));
+  app.get('/api/tips/library', async () => o.tips.library());
 
   app.get('/api/tips/muted', async () => ({ rules: o.tips.muted().filter(r => RULES[r]).map(rule => ({ rule, title: RULES[rule]!.title })) }));
 

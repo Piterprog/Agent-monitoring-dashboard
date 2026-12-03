@@ -167,6 +167,19 @@ describe('TipEngine fixes from review', () => {
   });
 });
 
+describe('TipEngine and the Library', () => {
+  it('a tip names the Library entry that teaches it', () => {
+    const { engine } = setup();
+    const [t] = engine.evaluate([full()], null, NOW);
+    expect(t!.learn).toBe('compact');
+  });
+  it('every rule that names an entry names one that exists', async () => {
+    const { RULES, LIBRARY } = await import('../src/tips/catalog.js');
+    const ids = new Set(LIBRARY.map(e => e.id));
+    for (const r of Object.values(RULES)) if (r.learn) expect([r.rule, ids.has(r.learn)]).toEqual([r.rule, true]);
+  });
+});
+
 describe('TipEngine housekeeping', () => {
   it('liveKeys are the keys the last evaluation returned', () => {
     const { engine } = setup();

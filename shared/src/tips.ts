@@ -30,9 +30,52 @@ export interface Tip {
   isNew?: boolean;
   /** a plugin recommendation (Extensions → Recommended for your work) */
   plugin?: { name: string; description: string; category?: string };
+  /** the Library entry that teaches this habit ("Learn how →") */
+  learn?: string;
 }
 
+/** Basics → Daily habits → Power user */
+export type LibraryLevel = 'basics' | 'daily' | 'power';
+/** guide = how a feature makes you better · recipe = a ready prompt for a real workflow · skill = the "Write a skill" guide */
+export type LibraryKind = 'guide' | 'recipe' | 'skill';
+export const LIBRARY_LEVELS: { id: LibraryLevel; label: string; hint: string }[] = [
+  { id: 'basics', label: 'Basics', hint: 'Keep Claude focused: context, memory, modes, undo' },
+  { id: 'daily', label: 'Daily habits', hint: 'How good sessions run: plan, verify, review' },
+  { id: 'power', label: 'Power user', hint: 'Sub-agents, skills, hooks, automation' },
+];
+
 /** A Library entry: browse and search, no trigger. */
-export interface LibraryEntry { id: string; topic: TipTopic; title: string; body: string; action?: TipAction; docUrl: string; verified: string }
+export interface LibraryEntry {
+  id: string;
+  kind: LibraryKind;
+  level: LibraryLevel;
+  topic: TipTopic;
+  title: string;
+  /** one or two lines: what it is and why it makes you better */
+  body: string;
+  /** "How": the steps, in order */
+  steps?: string[];
+  /** an example (a prompt, a file, a command line) shown as code */
+  example?: string;
+  action?: TipAction;
+  /** a habit the dashboard can see in your own data (Library → "You do this" / "New for you") */
+  habit?: string;
+  docUrl: string;
+  verified: string;
+}
+
+/** A habit, as seen in the user's own data over the retention window. */
+export interface HabitState { doing: boolean; evidence: string }
+
+/** GET /api/tips/library */
+export interface LibraryReport {
+  entries: LibraryEntry[];
+  /** habit id → what the data shows (absent = cannot be seen yet, e.g. no toolkit scan) */
+  habits: Record<string, HabitState>;
+  /** the three not-yet-used habits that pay off most for this user, with the reason in words */
+  next: { id: string; reason: string }[];
+  /** the user's own skills (Write a skill): from the toolkit scan */
+  skills?: { own: number; ownUnused: number; used: number };
+}
 
 export type TipsMode = 'on' | 'quiet' | 'off';

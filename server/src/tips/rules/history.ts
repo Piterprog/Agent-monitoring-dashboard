@@ -20,7 +20,7 @@ export function historyRules(c: TipContext): TipHit[] {
       why: `This session was compacted automatically ${comp} times. Each summary loses detail; a written progress file and a fresh start keep all of it` });
     const burst = h.searchBursts.get(s.id) ?? 0;
     if (burst >= 60) out.push({ rule: 'agents-parallel', subject: s.id, sessionId: s.id, episode: '0',
-      why: `The main conversation made ${burst} searches and reads for one prompt, with no sub-agents. Sub-agents would keep that out of the main context` });
+      why: `The main conversation made ${burst} searches and reads for one prompt, all on your main model. Parallel sub-agents on a lighter model finish sooner and use less of your limits` });
     const fr = h.friction.get(s.id);
     if (fr && fr.interrupts + fr.denied >= 2 && fr.edits >= 10) out.push({ rule: 'plan-mode', subject: s.id, sessionId: s.id, episode: '0',
       why: `${fr.interrupts + fr.denied} stops or denials across ${fr.edits} edits in this session. Agreeing on a plan first saves the back-and-forth` });

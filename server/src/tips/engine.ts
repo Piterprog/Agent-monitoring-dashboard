@@ -1,8 +1,9 @@
-import { TIP_LEVEL_RANK, type Limits, type LiveSession, type Tip } from '@av/shared';
+import { TIP_LEVEL_RANK, type HabitState, type LibraryReport, type Limits, type LiveSession, type Tip } from '@av/shared';
 import type { Repo, TipRestRow, TipStateRow } from '../db/repo.js';
 import type { ToolkitReport } from '../ingest/toolkit.js';
 import { readPluginCatalog, type CatalogPlugin } from '../ingest/pluginCatalog.js';
-import { RULES } from './catalog.js';
+import { LIBRARY, RULES } from './catalog.js';
+import { habits, nextForYou, nextSignals, ownSkills } from './habits.js';
 import { historyFacts, isOpen, type HistoryFacts, type TipContext, type TipHit } from './context.js';
 import { liveRules } from './rules/live.js';
 import { historyRules } from './rules/history.js';
@@ -49,6 +50,8 @@ export class TipEngine {
   /** key → when it last fired: keys quiet for a day are forgotten */
   private fired = new Map<string, number>();
   private live: string[] = [];
+  private habitState: Record<string, HabitState> = {};
+  private next: LibraryReport['next'] = [];
 
   constructor(private o: { repo: Repo; claudeDir: string }) {}
 
@@ -63,6 +66,16 @@ export class TipEngine {
     this.refreshToolkit();
     const c = this.ctx([], null, now);
     this.slow = [...toolkitRules(c), ...pluginRules(c)];
+    try {
+      this.habitState = habits(this.o.repo, now, retention, c.toolkit);
+      this.next = nextForYou(LIBRARY, this.habitState, nextSignals(this.o.repo, now, retention));
+    } catch (e) { console.error('[tips]', e); }
+  }
+
+  /** the Library with the user's habits and what is next for them (computed on the refresh timer, not per request) */
+  library(): LibraryReport {
+    const skills = ownSkills(this.toolkit());
+    return { entries: LIBRARY, habits: this.habitState, next: this.next, ...(skills ? { skills } : {}) };
   }
 
   /** a permission prompt the hook saw (Bash only: the rule is per command prefix) */
@@ -107,7 +120,7 @@ export class TipEngine {
       const first = this.seen.get(key)!;
       tips.push({ key, rule: h.rule, level: urgent ? 'urgent' : copy.level, topic: copy.topic, subject: h.subject,
         ...(h.sessionId ? { sessionId: h.sessionId } : {}), title: copy.title, why: h.why, action: h.action ?? copy.action, docUrl: copy.docUrl,
-        firedAt: first, ...(now - first < DAY && (urgent || this.badged.has(key)) ? { isNew: true } : {}), ...(h.plugin ? { plugin: h.plugin } : {}) });
+        firedAt: first, ...(now - first < DAY && (urgent || this.badged.has(key)) ? { isNew: true } : {}), ...(h.plugin ? { plugin: h.plugin } : {}), ...(copy.learn ? { learn: copy.learn } : {}) });
     }
     tips.sort((a, b) => TIP_LEVEL_RANK[b.level] - TIP_LEVEL_RANK[a.level] || b.firedAt - a.firedAt || a.key.localeCompare(b.key));
     this.live = tips.map(t => t.key);
