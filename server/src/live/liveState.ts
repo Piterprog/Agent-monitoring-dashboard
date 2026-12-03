@@ -1,4 +1,4 @@
-import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type SessionStatusline, type UsageRec } from '@av/shared';
+import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type UsageRec } from '@av/shared';
 import type { SessionRegistryEntry } from '../ingest/registry.js';
 import type { AgentMeta, SessionMeta } from '../ingest/ingester.js';
 import type { HookState } from '../ingest/hookFiles.js';
@@ -62,6 +62,9 @@ interface SessState {
   lastTurn?: { ms: number; ts: number };
   /** Claude Code's recap for when you come back; shown until you write again */
   recap?: { text: string; ts: number };
+  /** scheduled jobs (CronCreate, /loop) by id, and CronCreate / ScheduleWakeup calls waiting for their answer (by call id) */
+  scheds?: Map<string, ScheduleInfo>;
+  schedCalls?: Map<string, { cron?: string; recurring?: boolean; prompt?: string; reason?: string }>;
   inRegistry: boolean;
   /** the registry carries a name the user picked */
   regUserName?: boolean;
@@ -249,6 +252,7 @@ export class LiveState {
     for (const e of events) {
       const s = this.ensure(e.sessionId);
       // a recap is written while you are away: it is no activity of the session (its "Completed" time stays)
+      if (e.kind === 'schedule' || e.kind === 'schedule_fire') { this.applySchedule(s, e); continue; } // a run is no activity of its own: the turn it starts is
       if (e.kind === 'recap') { if (e.agentId === MAIN && e.snippet && (!s.recap || e.ts >= s.recap.ts)) s.recap = { text: e.snippet, ts: e.ts }; continue; }
       if (e.kind === 'turn' && e.agentId === MAIN && e.durationMs && (!s.lastTurn || e.ts >= s.lastTurn.ts)) s.lastTurn = { ms: e.durationMs, ts: e.ts };
       if (e.kind === 'tool_call' && e.target && EDIT_TOOLS.has(e.tool ?? '') && e.target.startsWith('/')) { const m = (s.edits ??= new Map()); m.set(e.target, Math.max(m.get(e.target) ?? 0, e.ts)); }
@@ -393,6 +397,40 @@ export class LiveState {
     return false;
   }
 
+  private applySchedule(s: SessState, e: AvEvent): void {
+    const x = e.sched; if (!x) return;
+    const m = (s.scheds ??= new Map()), calls = (s.schedCalls ??= new Map());
+    const id = x.id;
+    if (e.kind === 'schedule_fire') {
+      const j = id ? m.get(id) : undefined; if (!j) return;
+      j.fires++; j.lastFireAt = Math.max(j.lastFireAt ?? 0, e.ts);
+      if (!j.recurring) m.delete(j.id);
+      else if (j.via === 'loop' && j.nextAt && j.nextAt <= e.ts + 60_000) delete j.nextAt; // this wake-up happened; the next one is armed anew
+      return;
+    }
+    if (x.stop) { if (id) m.delete(id); return; }
+    // the call: remembered until its answer names the job
+    if (!x.nextAt && !x.human) { if (e.callId) calls.set(e.callId, { ...(x.cron ? { cron: x.cron } : {}), ...(x.recurring !== undefined ? { recurring: x.recurring } : {}), ...(e.snippet ? { prompt: e.snippet } : {}), ...(x.reason ? { reason: x.reason } : {}) }); return; }
+    if (!id) return;
+    const call = e.callId ? calls.get(e.callId) : undefined;
+    if (e.callId) calls.delete(e.callId);
+    if (x.via === 'loop') {
+      const prev = m.get('loop');
+      m.set('loop', { id: 'loop', via: 'loop', ...(call?.prompt ?? prev?.prompt ? { prompt: call?.prompt ?? prev?.prompt } : {}), ...(call?.reason ?? prev?.reason ? { reason: call?.reason ?? prev?.reason } : {}),
+        recurring: true, createdAt: prev?.createdAt ?? e.ts, nextAt: x.nextAt, fires: prev?.fires ?? 0, ...(prev?.lastFireAt ? { lastFireAt: prev.lastFireAt } : {}) });
+      return;
+    }
+    const recurring = x.recurring ?? call?.recurring ?? true;
+    m.set(id, { id, via: 'cron', ...(call?.cron ? { cron: call.cron } : {}), ...(x.human ? { human: x.human } : {}), ...(call?.prompt ? { prompt: call.prompt } : {}), recurring, ...(x.durable !== undefined ? { durable: x.durable } : {}),
+      createdAt: e.ts, ...(x.nextAt ? (recurring ? { firstAt: x.nextAt } : { nextAt: x.nextAt }) : {}), fires: 0, ...(recurring && x.maxAgeMs ? { expiresAt: e.ts + x.maxAgeMs } : {}) });
+  }
+
+  /** The jobs still due to run: only in an open session, not expired, and a /loop only while its next wake-up is ahead (or just due), or it is running a wake-up now. */
+  private schedulesOf(s: SessState, now: number): ScheduleInfo[] {
+    if (!s.inRegistry || !s.scheds?.size) return [];
+    return [...s.scheds.values()].filter(j => (!j.expiresAt || j.expiresAt > now) && (j.via !== 'loop' || (j.nextAt !== undefined ? j.nextAt > now - 5 * 60_000 : (j.lastFireAt ?? 0) > now - 10 * 60_000))).map(j => ({ ...j }));
+  }
+
   /** When the shown status began. */
   private sinceOf(s: SessState): number | undefined {
     const c = this.chats.get(s.meta.id), js = this.jobStatus(s);
@@ -432,6 +470,7 @@ export class LiveState {
           ...(h.compact && !h.compact.done && now - h.compact.ts < 10 * 60_000 ? { compacting: true } : {}),
         };
       })(),
+      ...(() => { const sc = this.schedulesOf(s, now); return sc.length ? { schedules: sc } : {}; })(),
       ...(s.recap && (!s.lastPrompt || s.recap.ts > s.lastPrompt.ts) ? { recap: s.recap } : {}),
       ...(() => { const pm = this.modeOf(s); return pm ? { permissionMode: pm } : {}; })(),
       ...(s.meta.continuesFrom ? { continuesFrom: s.meta.continuesFrom } : {}),

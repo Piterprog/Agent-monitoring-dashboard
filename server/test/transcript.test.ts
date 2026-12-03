@@ -189,3 +189,35 @@ describe('pasted text in a prompt', () => {
     expect(cleanPrompt('plain')).toBe('plain');
   });
 });
+
+// scheduled agents: CronCreate / CronDelete / ScheduleWakeup (/loop) and each scheduled run
+describe('parseLine: schedules', () => {
+  const user = (content: unknown[], extra: Record<string, unknown> = {}) => JSON.stringify({ type: 'user', uuid: 'u2', timestamp: ts, message: { role: 'user', content }, ...extra });
+  const sched = (r: { events: { kind: string }[] }) => r.events.filter(e => e.kind === 'schedule' || e.kind === 'schedule_fire');
+
+  it('CronCreate: the call keeps the cron, whether it repeats, and the prompt (redacted); the result adds its id, words and first run', () => {
+    const call = parseLine(asst([{ type: 'tool_use', id: 'tc1', name: 'CronCreate', input: { cron: '*/5 * * * *', recurring: true, prompt: 'check the collectors, token=sk-ant-api03-SECRETSECRETSECRET' } }]), ctx);
+    expect(sched(call)).toEqual([expect.objectContaining({ kind: 'schedule', callId: 'tc1', sched: { via: 'cron', cron: '*/5 * * * *', recurring: true } })]);
+    expect((sched(call)[0] as { snippet: string }).snippet).toMatch(/^check the collectors/);
+    expect((sched(call)[0] as { snippet: string }).snippet).not.toContain('SECRETSECRET');
+    const res = parseLine(user([{ type: 'tool_result', tool_use_id: 'tc1', content: 'Scheduled recurring job 68df0ab0 (Every 5 minutes).' }],
+      { toolUseResult: { id: '68df0ab0', humanSchedule: 'Every 5 minutes', recurring: true, durable: false, nextFireAt: 1796282360697, maxAgeMs: 2592000000 } }), ctx);
+    expect(sched(res)).toEqual([expect.objectContaining({ kind: 'schedule', callId: 'tc1', sched: { via: 'cron', id: '68df0ab0', human: 'Every 5 minutes', recurring: true, durable: false, nextAt: 1796282360697, maxAgeMs: 2592000000 } })]);
+  });
+
+  it('CronDelete stops that job; ScheduleWakeup arms (or stops) the /loop', () => {
+    expect(sched(parseLine(asst([{ type: 'tool_use', id: 'td', name: 'CronDelete', input: { id: '68df0ab0' } }]), ctx))[0]).toMatchObject({ sched: { via: 'cron', id: '68df0ab0', stop: true } });
+    const arm = parseLine(asst([{ type: 'tool_use', id: 'tw', name: 'ScheduleWakeup', input: { delaySeconds: 1800, reason: 'waiting for the deploy', prompt: '/loop watch RS-1' } }]), ctx);
+    expect(sched(arm)[0]).toMatchObject({ kind: 'schedule', callId: 'tw', snippet: '/loop watch RS-1', sched: { via: 'loop', id: 'loop', delaySec: 1800, reason: 'waiting for the deploy' } });
+    const armed = parseLine(user([{ type: 'tool_result', tool_use_id: 'tw', content: 'ok' }], { toolUseResult: { scheduledFor: 1796200000000, clampedDelaySeconds: 1800, wasClamped: false } }), ctx);
+    expect(sched(armed)[0]).toMatchObject({ sched: { via: 'loop', id: 'loop', nextAt: 1796200000000 } });
+    expect(sched(parseLine(asst([{ type: 'tool_use', id: 'ts', name: 'ScheduleWakeup', input: { stop: true } }]), ctx))[0]).toMatchObject({ sched: { via: 'loop', id: 'loop', stop: true } });
+  });
+
+  it('a scheduled run (and a /loop wake-up) is a schedule_fire, not a prompt', () => {
+    const fire = parseLine(user([{ type: 'text', text: 'Check the repo for anything new' }], { isMeta: true, scheduledTaskId: 'b7ec5407', scheduledFireId: 'f1', turnOrigin: 'scheduled', wakeupSource: 'schedule_wakeup' }), ctx);
+    expect(fire.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'cron', id: 'b7ec5407' } })]);
+    const wake = parseLine(user([{ type: 'text', text: '<command-message>loop</command-message>\n<command-name>/loop</command-name>' }], { scheduledTaskId: '7e66fc65', turnOrigin: 'scheduled', wakeupSource: 'loop_wakeup' }), ctx);
+    expect(wake.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'loop', id: 'loop' } })]);
+  });
+});

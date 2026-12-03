@@ -18,7 +18,54 @@ export type EventKind =
   /** a turn ended: durationMs = how long it took */
   | 'turn'
   /** Claude Code's recap for when you come back (snippet = its text) */
-  | 'recap';
+  | 'recap'
+  /** a scheduled job was made, answered, or stopped (CronCreate / CronDelete / ScheduleWakeup): sched, snippet = its prompt */
+  | 'schedule'
+  /** a scheduled job ran (Claude Code sent its prompt by itself): sched.id */
+  | 'schedule_fire';
+
+/** What a schedule event says. `via: 'loop'` is /loop (ScheduleWakeup, one per session, id 'loop'); `via: 'cron'` is a CronCreate job. */
+export interface ScheduleEventInfo {
+  via: 'cron' | 'loop';
+  id?: string;
+  /** a 5-field cron in the local time zone (CronCreate) */
+  cron?: string;
+  /** Claude Code's own words, e.g. "Every 5 minutes" */
+  human?: string;
+  recurring?: boolean;
+  /** kept across restarts (otherwise it dies with the session) */
+  durable?: boolean;
+  /** the next run, ms */
+  nextAt?: number;
+  /** a recurring job ends on its own after this long */
+  maxAgeMs?: number;
+  /** /loop: the delay asked for, and why */
+  delaySec?: number;
+  reason?: string;
+  stop?: boolean;
+}
+
+/** A job that runs on its own in a session: a CronCreate job or a /loop. */
+export interface ScheduleInfo {
+  id: string;
+  via: 'cron' | 'loop';
+  cron?: string;
+  human?: string;
+  /** the prompt each run sends */
+  prompt?: string;
+  recurring: boolean;
+  durable?: boolean;
+  createdAt: number;
+  /** the first run Claude Code announced (its fixed offset from the bare cron, e.g. :47 s) */
+  firstAt?: number;
+  /** the next run when it is known exactly (a /loop wake-up, a one-shot job) */
+  nextAt?: number;
+  lastFireAt?: number;
+  fires: number;
+  /** a recurring job expires at this time */
+  expiresAt?: number;
+  reason?: string;
+}
 export type Source = 'cli' | 'desktop' | 'sdk' | 'other';
 
 /** agentId of a session's main conversation */
@@ -41,6 +88,7 @@ export interface AvEvent {
   removed?: number;
   snippet?: string;
   callId?: string;
+  sched?: ScheduleEventInfo;
 }
 
 export interface UsageRec {
@@ -167,6 +215,8 @@ export interface LiveSession {
   lastTurn?: { ms: number; ts: number };
   /** Claude Code's recap for when you come back; only while nothing was written after it */
   recap?: { text: string; ts: number };
+  /** jobs that run on their own in this open session (CronCreate jobs, /loop) */
+  schedules?: ScheduleInfo[];
   agents: LiveAgent[];
 }
 
