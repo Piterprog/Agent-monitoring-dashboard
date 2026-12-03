@@ -229,7 +229,9 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   // paths last: children may have been shifted after their edges were recorded
   const at = new Map(nodes.map(n => [n.id, n]));
   for (const e of edges) { const a = at.get(e.from)!, b = at.get(e.to)!; e.d = e.down ? `M${a.x + STACK_IN / 2},${a.y + a.h} V${b.y + b.h / 2 - 6} Q${a.x + STACK_IN / 2},${b.y + b.h / 2} ${a.x + STACK_IN / 2 + 6},${b.y + b.h / 2} L${b.x},${b.y + b.h / 2}` : e.via !== undefined ? `${edgePath(a.x + a.w, a.y + a.h / 2, e.via, b.y + b.h / 2)} L${b.x},${b.y + b.h / 2}` : edgePath(a.x + a.w, a.y + a.h / 2, b.x, b.y + b.h / 2); }
-  const W = nodes.reduce((m, n) => Math.max(m, n.x + n.w + 60), 0);
+  // a margin after the rightmost card, but never one that makes the canvas wider than the view when the cards fit
+  const right = nodes.reduce((m, n) => Math.max(m, n.x + n.w), 0);
+  const W = right <= width ? Math.min(right + 60, Math.max(width, right)) : right + 60;
   const bottom = nodes.reduce((m, n) => Math.max(m, n.y + n.h), 0);
   // room under the last card so the floating Activity log tab never covers it
   return { nodes, edges, labels, groups, W, H: Math.max(y, bottom + 64) };
