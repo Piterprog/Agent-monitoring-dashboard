@@ -122,8 +122,10 @@ describe('a tile finishing', () => {
 describe('side panel over the Agents graph', () => {
   const all = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
   const d = fs.readFileSync(path.join(__dirname, 'components/AgentDrawer.tsx'), 'utf8');
-  it('opens over the graph without pushing the agents aside, (its width: AgentDrawer.test)', () => {
-    expect(all).toMatch(/body\.docked main>#vD\.view\.on\{right:0!important\}/);
+  // seen 2026-12-03: the wide panel covered the right column of cards (3 working, 2 visible, no way to scroll to it)
+  it('the graph makes room for the panel: its cards reflow into the width left of it (its width: AgentDrawer.test)', () => {
+    expect(all).not.toMatch(/#vD\.view\.on\{right:0!important\}/);
+    expect(all).toMatch(/body\.docked main>\.view\.on\{right:var\(--drawerw/);
     expect(d).toMatch(/const defaultW = /);
   });
 });

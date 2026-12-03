@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { AgentDrawer } from './AgentDrawer';
 
@@ -356,5 +356,95 @@ describe('AgentDrawer resize grip', () => {
     expect(jobs[1].querySelector('.sj-r')!.textContent).toMatch(/^ran 12× · last 2m ago$/);
     expect(jobs[1].querySelector('.sj-p')!.textContent).toBe('Check the collectors in monitoring');
     expect(jobs[1].getAttribute('title')).toMatch(/Ends when this session closes/);
+  });
+});
+
+// the panel is split in tabs: the chat is not mixed with the model, stats and files
+describe('AgentDrawer tabs: Chat · Details · Activity', () => {
+  const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main', task: '', description: '', children: 1 };
+  const ses = { ...session, agents: [main, agent], lastPrompt: { text: 'fix the login bug', ts: 1 } };
+  const m = { sessionId: 'S', agentId: 'main' };
+  const talk: AvEvent[] = [
+    { ...m, id: 'p1', ts: 1000, kind: 'prompt', target: 'Fix the flaky test' },
+    { ...m, id: 'c1', ts: 1500, kind: 'tool_call', tool: 'Bash', target: 'npm test', callId: 't1' },
+    { ...m, id: 'n1', ts: 2000, kind: 'narration', snippet: 'Found it.' },
+  ];
+  const open = (a = main, events: AvEvent[] = talk, extra: object = {}) => render(<AgentDrawer session={ses} agent={a} liveEvents={events} loadEvents={async () => []} onClose={() => {}} {...extra} />);
+  const tabs = () => screen.getAllByRole('tab').map(t => t.textContent!.replace(/\d+$/, ''));
+  const sel = () => screen.getAllByRole('tab').find(t => t.getAttribute('aria-selected') === 'true')!.textContent!.replace(/\d+$/, '');
+  const pane = () => screen.getByRole('tabpanel');
+
+  it('a conversation opens on Chat: only the messages; the header (name, status, model) stays above the tabs', () => {
+    const { container } = open();
+    expect(tabs()).toEqual(['Chat', 'Details', 'Activity']);
+    expect(sel()).toBe('Chat');
+    expect(within(pane()).getByText('Fix the flaky test')).toBeInTheDocument();
+    expect(within(pane()).queryByText('Tool calls')).toBeNull();
+    expect(within(pane()).queryByText('npm test')).toBeNull();
+    expect(container.querySelector('.dhead .hd h3')!.textContent).toContain('agents-view-system');
+    expect(container.querySelector('.dhead [role="tablist"]')).not.toBeNull();
+  });
+
+  it('Details has the stats, the last prompt and the sub-agents; Activity has the journal filters without Chat', () => {
+    open();
+    fireEvent.click(screen.getByRole('tab', { name: /Details/ }));
+    expect(within(pane()).getByText('Tool calls')).toBeInTheDocument();
+    expect(within(pane()).getByText('fix the login bug')).toBeInTheDocument();
+    expect(within(pane()).getAllByText(/sub-agents/i).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('tab', { name: /Activity/ }));
+    expect(within(pane()).getByText('npm test')).toBeInTheDocument();
+    expect(within(pane()).getAllByRole('radio').map(r => r.textContent!.replace(/\s+\d+$/, ''))).toEqual(['All', 'Errors', 'Files', 'Narration']);
+  });
+
+  it('each tab scrolls on its own, under the fixed header', () => {
+    const { container } = open();
+    expect(pane().querySelector(':scope > .dscroll')).not.toBeNull();
+    expect(container.querySelector('.dscroll .hd')).toBeNull();
+  });
+
+  it('a sub-agent (no prompts) has no Chat tab and opens on Details, with its task', () => {
+    open(agent, []);
+    expect(tabs()).toEqual(['Details', 'Activity']);
+    expect(sel()).toBe('Details');
+    expect(within(pane()).getByText('Mine GitHub feature requests')).toBeInTheDocument();
+  });
+
+  it('opening one exact event (search, notification) shows it on Activity', () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    open(main, talk, { highlightId: 'c1' });
+    expect(sel()).toBe('Activity');
+  });
+
+  it('the chat opens at the newest message (like a messenger); the other tabs open at their top', () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => 900 });
+    try {
+      const { container } = open();
+      expect((container.querySelector('#dpane-chat .dscroll') as HTMLElement).scrollTop).toBe(900);
+      expect((container.querySelector('#dpane-details') as HTMLElement).scrollTop).toBe(0);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  it('history that loads after opening keeps the chat at the newest message, until you scroll it yourself', () => {
+    let h = 900;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    try {
+      const { container, rerender } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      h = 1500;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n2', ts: 3000, kind: 'narration', snippet: 'More.' }]} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(1500);
+      fireEvent.wheel(sc);
+      sc.scrollTop = 200; h = 2000;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n3', ts: 4000, kind: 'narration', snippet: 'Even more.' }]} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(200);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  it('arrow keys move between the tabs', () => {
+    open();
+    fireEvent.keyDown(screen.getByRole('tab', { name: /Chat/ }), { key: 'ArrowRight' });
+    expect(sel()).toBe('Details');
+    fireEvent.keyDown(screen.getByRole('tab', { name: /Details/ }), { key: 'ArrowLeft' });
+    expect(sel()).toBe('Chat');
   });
 });
