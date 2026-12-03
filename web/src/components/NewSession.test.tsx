@@ -87,6 +87,8 @@ describe('NewSession', () => {
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
     await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
     expect(screen.getByRole('button', { name: /Start/ })).toBeDisabled();
+    // the helper alone sees your disk: no browsing without it
+    expect(screen.getByRole('button', { name: 'Browse' })).toBeDisabled();
   });
 });
 

@@ -46,3 +46,6 @@
 .ns-tag.ses{border-color:color-mix(in srgb,var(--brand) 45%,var(--line));color:var(--brand-ink)}
 .ns-chev{flex:none;color:var(--dim);font-size:16px;line-height:1}
 .ns-bre{margin:4px 2px;font-size:var(--fs-xs);color:var(--dim)}
+.ns .btn:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.6)}
+.ns-off{padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--warn,#d97706) 45%,var(--line));background:color-mix(in srgb,var(--warn,#d97706) 9%,var(--panel));font-size:var(--fs-sm,13px);line-height:1.5}
+.ns-off code{display:block;margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line);font-size:12px;user-select:all}

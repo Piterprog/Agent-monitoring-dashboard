@@ -103,12 +103,12 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
       <div className="modal ns" role="dialog" aria-modal="true" aria-labelledby="ns-h" tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
         <h3 id="ns-h">New session</h3>
         <p className="sub">Claude Code starts on this computer in the folder you pick. You follow it here, in its Chat.</p>
-        {off && <div className="chat-off"><b>Chat helper is not running.</b> Start it once on this computer (localhost only, uses your own <code>claude</code>):
-          <code className="cmd">sh helper/bridge.sh</code></div>}
+        {off && <div className="ns-off" role="note"><b>Start the chat helper first.</b> It runs Claude Code and sees your folders on this computer (localhost only):
+          <code className="mono">sh helper/bridge.sh</code></div>}
         <div className="ns-f"><label htmlFor={`${listId}-in`}>Folder</label><div className="ns-frow">
           <input id={`${listId}-in`} className="ns-in mono" list={listId} value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project"
             onChange={e => { touched.current = true; setCwd(e.target.value); }} />
-          {browse && <button type="button" className="btn ns-brbtn" aria-expanded={!!br} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
+          {browse && <button type="button" className="btn ns-brbtn" aria-expanded={!!br} disabled={off} title={off ? 'Needs the chat helper: it alone sees the folders of this computer' : 'Pick a folder of your home'} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
         </div></div>
         {br && <div className="ns-br">
           <div className="ns-brh">
