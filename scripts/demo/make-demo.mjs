@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Writes a made-up Claude Code home for README screenshots: live sessions with sub-agents (one nested), a session
-// waiting for approval, a completed one, and 30 days of closed sessions for Usage / Analysis. Nothing here is real.
+// waiting for approval, a completed one, scheduled tasks (two CronCreate jobs and a /loop), and 30 days of closed sessions for Usage / Analysis. Nothing here is real.
 //
 //   node scripts/demo/make-demo.mjs <out-dir>
 //   AV_CLAUDE_DIR=<out>/claude AV_CLAUDE_JSON=<out>/claude.json AV_LIMITS_FILE=<out>/agents-view/limits.json \
@@ -50,6 +50,14 @@ class Tx {
     if (result !== null) this.base('user', t + 1500, { message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: result }] } });
     return id;
   }
+  /** A schedule tool (CronCreate / ScheduleWakeup) and what Claude Code answered (its toolUseResult). */
+  schedule(t, name, input, answer) {
+    const id = `toolu_${uuid().replace(/-/g, '').slice(0, 22)}`;
+    this.reply(t, [{ type: 'tool_use', id, name, input }]);
+    this.base('user', t + 800, { toolUseResult: answer, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'Scheduled.' }] } });
+  }
+  /** A run of a scheduled job: Claude Code sends the job's prompt by itself. */
+  fire(t, jobId, text) { this.base('user', t, { isMeta: true, wakeupSource: 'schedule_wakeup', scheduledTaskId: jobId, message: { role: 'user', content: text } }); }
   say(t, text, opts) { this.reply(t, [{ type: 'text', text }], { stop: 'end_turn', ...opts }); }
   turnDone(t, ms) { this.base('system', t, { subtype: 'turn_duration', durationMs: ms, messageCount: 12, isMeta: false }); }
 }
@@ -96,6 +104,9 @@ function finish(tx, title, mode) {
   tx.tool(t0 + 9000, 'Read', { file_path: `${cwd}/src/middleware/limits.ts` });
   tx.tool(t0 + 15000, 'mcp__github__search_issues', { query: 'rate limit 429' });
   tx.tool(t0 + 22000, 'Grep', { pattern: 'tenantId' });
+  // a /loop: Claude watches the canary deploy and wakes itself up in a few minutes (before the sub-agents, so the card shows them)
+  tx.schedule(t0 + 30_000, 'ScheduleWakeup', { delaySeconds: 600, reason: 'waiting for the canary deploy to finish', prompt: '/loop watch the canary deploy of the rate limits' },
+    { scheduledFor: t0 + 30_000 + 600_000, clampedDelaySeconds: 600, wasClamped: false, stopped: false });
   subagent(tx, { t0: NOW - 4 * MIN, type: 'Explore', desc: 'Map every public route', task: 'List every public route and its handler', model: MODELS.haiku, steps: [['Glob', { pattern: 'src/routes/**/*.ts' }], ['Read', { file_path: `${cwd}/src/routes/orders.ts` }], ['Grep', { pattern: 'router\\.(get|post)' }]] });
   subagent(tx, { t0: NOW - 3 * MIN - 20000, type: 'general-purpose', desc: 'Draft the Redis limiter', task: 'Write a sliding-window limiter backed by Redis', model: MODELS.sonnet, steps: [['Read', { file_path: `${cwd}/src/cache/redis.ts` }], ['Write', { file_path: `${cwd}/src/middleware/slidingWindow.ts`, content: 'x' }]],
     nested: { type: 'Explore', desc: 'Check Redis client usage', task: 'Find how the Redis client is created and reused', model: MODELS.haiku, steps: [['Grep', { pattern: 'createClient' }], ['Read', { file_path: `${cwd}/src/cache/pool.ts` }]], depth: 2 } });
@@ -124,6 +135,9 @@ function finish(tx, title, mode) {
   tx.prompt(t0, 'Plan a rewrite of the getting-started guide for the new CLI');
   tx.tool(t0 + 6000, 'Skill', { skill: 'writing-plans' });
   tx.tool(t0 + 12000, 'mcp__notion__search', { query: 'CLI onboarding notes' });
+  { const top = Math.ceil(NOW / HOUR) * HOUR; // the next full hour
+    tx.schedule(t0 + 20000, 'CronCreate', { cron: '0 * * * *', recurring: true, prompt: 'Look for new issues labelled docs and draft a reply to each' },
+      { id: 'd0c5h1r9', humanSchedule: 'Every hour', recurring: true, durable: false, nextFireAt: top }); }
   subagent(tx, { t0: NOW - 3 * MIN, type: 'Explore', desc: 'Collect every CLI flag', task: 'List every flag the CLI accepts with its help text', model: MODELS.haiku, steps: [['Grep', { pattern: '\\.option\\(' }], ['Read', { file_path: `${cwd}/cli/src/args.ts` }]] });
   subagent(tx, { t0: NOW - 2 * MIN - 30000, type: 'general-purpose', desc: 'Find broken links', task: 'Find links in docs/ that point nowhere', model: MODELS.haiku, steps: [['Glob', { pattern: 'docs/**/*.md' }], ['Bash', { command: 'npx lychee docs/' }]],
     nested: { t0: NOW - 2 * MIN, type: 'Explore', desc: 'Check external links', task: 'Check which external links answer', model: MODELS.haiku, steps: [['WebFetch', { url: 'https://example.com' }]], finished: true, depth: 2 } });
@@ -135,10 +149,17 @@ function finish(tx, title, mode) {
   const sid = uuid(), cwd = `${HOME}/projects/mobile-app`, t0 = NOW - 48 * MIN;
   const tx = new Tx({ sid, cwd, branch: 'feat/offline-sync', model: MODELS.opus });
   tx.prompt(t0, 'Make offline edits sync when the app comes back online');
-  for (let i = 0; i < 8; i++) tx.tool(t0 + i * 90_000, pick(['Read', 'Edit', 'Bash', 'Grep']), { file_path: `${cwd}/src/sync/queue.ts`, command: 'npm test', pattern: 'navigator.onLine' });
+  const CI = 'Check the CI runs on main and summarise any new failures';
+  tx.schedule(t0 + 20_000, 'CronCreate', { cron: '*/30 * * * *', recurring: true, prompt: CI }, { id: 'c1m0b5ya', humanSchedule: 'Every 30 minutes', recurring: true, durable: false, nextFireAt: NOW - 42 * MIN });
+  for (let i = 0; i < 8; i++) {
+    tx.tool(t0 + 60_000 + i * 90_000, pick(['Read', 'Edit', 'Bash', 'Grep']), { file_path: `${cwd}/src/sync/queue.ts`, command: 'npm test', pattern: 'navigator.onLine' });
+    if (i === 3) tx.fire(NOW - 42 * MIN, 'c1m0b5ya', CI);
+  }
   tx.tool(NOW - 27 * MIN, 'mcp__github__create_pull_request', { title: 'Offline sync queue' });
   tx.say(NOW - 25 * MIN, 'Offline edits now queue locally and sync on reconnect. PR #318 is open; all 142 tests pass.');
   tx.turnDone(NOW - 25 * MIN, 23 * MIN);
+  tx.fire(NOW - 12 * MIN, 'c1m0b5ya', CI);
+  tx.say(NOW - 11 * MIN, 'CI on main is green: 3 runs since the last check, no new failures.', { scale: 0.4 });
   finish(tx, 'Offline sync queue', 'acceptEdits');
   register(sid, cwd, 'idle', t0, NOW - 25 * MIN);
 }
