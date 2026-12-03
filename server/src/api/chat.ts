@@ -1,9 +1,13 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { Readable, Transform, pipeline } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import type { Config } from '../config.js';
 import type { LiveState } from '../live/liveState.js';
 import type { Repo } from '../db/repo.js';
+
+/** the modes the dashboard offers (never bypassPermissions) */
+const CHAT_MODES = ['ask', 'edits', 'auto', 'plan'];
 
 /** Chat with an existing session through the host bridge (helper/bridge.mjs). The browser never sees the token. */
 export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState, now: () => number, onChange: () => void = () => {}, repo?: Repo): void {
@@ -30,25 +34,9 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     } catch { return { available: false, reason: 'not-running' }; }
   });
 
-  app.post('/api/chat', async (req, reply) => {
-    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string };
-    if (typeof b.sessionId !== 'string') return reply.code(400).send({ error: 'bad sessionId' });
-    // one conversation = the original and its dashboard chat branches (copies); the message goes to its newest part:
-    // in place when nothing has it open, else into a new copy (two processes appending to one transcript split it)
-    const lt = live.chatTarget(b.sessionId);
-    const ht = lt ? null : repo?.chatTarget(b.sessionId) ?? null; // an older closed session known only from History
-    const t = lt ?? (ht ? { root: ht.root, resume: ht.resume, fork: false } : null);
-    const card = live.snapshot(now()).sessions.find(x => x.id === t?.root);
-    const cwd = card?.cwd ?? ht?.cwd;
-    if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
-    if (card && (card.status === 'running' || card.status === 'waiting')) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
-    let r: Response;
-    try {
-      // runs are keyed by the conversation (the card's id): answer / stop / attach use that id whatever part runs
-      r = await call('/chat', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, key: t.root, cwd, message: b.message, model: b.model || undefined, mode: b.mode, fork: t.fork }) });
-    } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
-    if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
-    reply.header('content-type', 'application/x-ndjson').header('cache-control', 'no-store');
+  /** Follow a run the bridge started: the card is Working, an Allow / Deny question makes it "Approval needed", a new copy
+   *  (fork) becomes a branch of the conversation; when the stream ends, wait for the bridge to finish the run. */
+  const relay = (r: Response, t: { root: string; resume: string; fork: boolean }): Transform => {
     const running = new Set([t.root, t.resume]);
     for (const id of running) live.setChat(id, true, now());
     const asked = new Set<string>();
@@ -85,8 +73,51 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const src = Readable.fromWeb(r.body as never);
     pipeline(src, tap, err => { if (err) tap.destroy(); });
     tap.on('close', () => { src.destroy(); void untilDone(t.root, () => [...running]); });
+    return tap;
+  };
+
+  app.post('/api/chat', async (req, reply) => {
+    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string };
+    if (typeof b.sessionId !== 'string') return reply.code(400).send({ error: 'bad sessionId' });
+    // one conversation = the original and its dashboard chat branches (copies); the message goes to its newest part:
+    // in place when nothing has it open, else into a new copy (two processes appending to one transcript split it)
+    const lt = live.chatTarget(b.sessionId);
+    const ht = lt ? null : repo?.chatTarget(b.sessionId) ?? null; // an older closed session known only from History
+    const t = lt ?? (ht ? { root: ht.root, resume: ht.resume, fork: false } : null);
+    const card = live.snapshot(now()).sessions.find(x => x.id === t?.root);
+    const cwd = card?.cwd ?? ht?.cwd;
+    if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
+    if (card && (card.status === 'running' || card.status === 'waiting')) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
+    let r: Response;
+    try {
+      // runs are keyed by the conversation (the card's id): answer / stop / attach use that id whatever part runs
+      r = await call('/chat', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, key: t.root, cwd, message: b.message, model: b.model || undefined, mode: b.mode, fork: t.fork }) });
+    } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
+    reply.header('content-type', 'application/x-ndjson').header('cache-control', 'no-store');
+    const tap = relay(r, t);
     return reply.send(tap);
   });
+
+  /** Start a new session in a folder of yours: the server makes the id, the bridge checks the folder and runs `claude --session-id`.
+   *  The answer is the id at once; the server reads the run itself and the browser follows it like any chat (attach). */
+  app.post('/api/sessions/new', async (req, reply) => {
+    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown };
+    if (typeof b.cwd !== 'string' || !b.cwd.startsWith('/') || b.cwd.includes('\0') || b.cwd.length > 1024) return reply.code(400).send({ error: 'bad folder' });
+    if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return reply.code(400).send({ error: 'bad message' });
+    if (typeof b.mode !== 'string' || !CHAT_MODES.includes(b.mode)) return reply.code(400).send({ error: 'bad mode' });
+    if (b.model !== undefined && b.model !== '' && (typeof b.model !== 'string' || !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model))) return reply.code(400).send({ error: 'bad model' });
+    const id = crypto.randomUUID();
+    let r: Response;
+    try {
+      r = await call('/chat', { method: 'POST', body: JSON.stringify({ new: true, sessionId: id, key: id, cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode }) });
+    } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
+    relay(r, { root: id, resume: id, fork: false }).resume();
+    return { sessionId: id };
+  });
+
+  app.get('/api/sessions/folders', async () => ({ folders: repo?.recentFolders() ?? [] }));
 
   /** The browser may drop (reload, sleep, server restart) — the run goes on; status follows the bridge, not the socket. */
   const untilDone = async (id: string, ids: () => string[] = () => [id]) => {

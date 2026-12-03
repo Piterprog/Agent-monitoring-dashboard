@@ -25,14 +25,16 @@ beforeEach(async () => {
   const bin = path.join(dir, 'fake-claude');
   fs.writeFileSync(bin, `#!/usr/bin/env node
 import readline from 'node:readline';
+import fs from 'node:fs';
 readline.createInterface({ input: process.stdin }).once('line', l => {
   const m = JSON.parse(l);
+  if (process.argv.includes('--session-id')) fs.writeFileSync('.args', process.argv.slice(2).join(' '));
   const fork = process.argv.includes('--fork-session');
-  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[process.argv.indexOf('--resume') + 1] }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[Math.max(process.argv.indexOf('--resume'), process.argv.indexOf('--session-id')) + 1] }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'result', result: 'echo: ' + m.message.content, args: process.argv.slice(2).join(' ') }) + '\\n');
 });
 `, { mode: 0o755 });
-  bridge = createBridge({ token: 'TT', claudeDir, bin });
+  bridge = createBridge({ token: 'TT', claudeDir, bin, home: dir });
   await new Promise<void>(r => bridge.listen(0, '127.0.0.1', r));
   fs.mkdirSync(path.join(dir, 'av')); fs.writeFileSync(path.join(dir, 'av', 'bridge.token'), 'TT\n');
   const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(bridge.address() as AddressInfo).port}` });
@@ -205,5 +207,55 @@ readline.createInterface({ input: process.stdin }).on('line', l => {
     bridge.close(); await new Promise(r => setTimeout(r, 20));
     const s = (await app.inject({ method: 'GET', url: '/api/chat/status' })).json();
     expect(s).toMatchObject({ available: false, reason: 'not-running' });
+  });
+});
+
+const start = (b: object) => app.inject({ method: 'POST', url: '/api/sessions/new', payload: b, headers: { origin: 'http://localhost:7420' } });
+const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+describe('new session API', () => {
+  it('makes a fresh id, starts claude there with --session-id and answers the id at once', async () => {
+    const r = await start({ cwd, message: 'hi', model: 'claude-haiku-5-5', mode: 'edits' });
+    expect(r.statusCode).toBe(200);
+    const { sessionId } = r.json() as { sessionId: string };
+    expect(sessionId).toMatch(UUID4);
+    for (let i = 0; i < 50 && !fs.existsSync(path.join(cwd, '.args')); i++) await new Promise(res => setTimeout(res, 20));
+    const args = fs.readFileSync(path.join(cwd, '.args'), 'utf8');
+    expect(args).toContain(`--session-id ${sessionId}`);
+    expect(args).toContain('--permission-mode acceptEdits');
+    expect(args).toContain('--model claude-haiku-5-5');
+  });
+  it('the run is a dashboard chat: Working while it runs', async () => {
+    const r = await start({ cwd, message: 'hi', mode: 'ask' });
+    const { sessionId } = r.json() as { sessionId: string };
+    live.applySession({ id: sessionId, name: 'new', cwd, branch: 'm', source: 'cli', startedAt: NOW, lastEventAt: NOW });
+    expect(live.snapshot(NOW).sessions.find(x => x.id === sessionId)?.status).toBe('running');
+  });
+  it('refuses bad input without calling the bridge: bypassPermissions, an empty message, a relative folder', async () => {
+    expect((await start({ cwd, message: 'hi', mode: 'bypassPermissions' })).statusCode).toBe(400);
+    expect((await start({ cwd, message: '  ', mode: 'ask' })).statusCode).toBe(400);
+    expect((await start({ cwd: 'proj', message: 'hi', mode: 'ask' })).statusCode).toBe(400);
+  });
+  it("passes the bridge's reason on: a folder outside your home", async () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'av-out-'));
+    const r = await start({ cwd: out, message: 'hi', mode: 'ask' });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'folder outside your home' });
+    fs.rmSync(out, { recursive: true, force: true });
+  });
+  it('bridge down → 503', async () => {
+    bridge.close();
+    await new Promise(res => setTimeout(res, 50));
+    const r = await start({ cwd, message: 'hi', mode: 'ask' });
+    expect(r.statusCode).toBe(503);
+  });
+  it('folders: the folders of your sessions, newest use first, with counts', async () => {
+    const s = (id: string, c: string, t: number) => repo.upsertSession({ id, name: 'x', cwd: c, branch: 'm', source: 'cli', startedAt: t, lastEventAt: t });
+    s('a', '/w/app', NOW - 3000); s('b', '/w/app', NOW - 1000); s('c', '/w/site', NOW - 2000);
+    const r = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] };
+    expect(r.folders).toEqual([
+      { cwd: '/w/app', name: 'app', lastUsed: NOW - 1000, sessions: 2 },
+      { cwd: '/w/site', name: 'site', lastUsed: NOW - 2000, sessions: 1 },
+    ]);
   });
 });

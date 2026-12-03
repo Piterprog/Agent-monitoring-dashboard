@@ -200,6 +200,13 @@ export class Repo {
   }
 
   /** The stored folder and branch of a session (hidden ones too), or null. */
+  /** the folders of your sessions, the most recently used first (a new session starts in one of them) */
+  recentFolders(limit = 30): { cwd: string; name: string; lastUsed: number; sessions: number }[] {
+    const rows = this.db.prepare(`SELECT cwd, MAX(COALESCE(last_event_at, started_at)) AS last, COUNT(*) AS n FROM sessions
+      WHERE cwd IS NOT NULL AND cwd <> '' GROUP BY cwd ORDER BY last DESC LIMIT ?`).all(limit) as { cwd: string; last: number; n: number }[];
+    return rows.map(r => ({ cwd: r.cwd, name: r.cwd.split(/[\\/]/).filter(Boolean).pop() ?? r.cwd, lastUsed: Number(r.last), sessions: Number(r.n) }));
+  }
+
   sessionPlace(id: string): { cwd: string; branch: string } | null {
     return (this.db.prepare('SELECT cwd, branch FROM sessions WHERE id = ?').get(id) as { cwd: string; branch: string } | undefined) ?? null;
   }
