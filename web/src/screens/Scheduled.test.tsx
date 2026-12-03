@@ -31,13 +31,12 @@ describe('Scheduled tasks screen', () => {
     expect(scheduledCount(sessions)).toBe(2);
   });
 
-  it('a card per task: what, when next, which session, runs, why and the prompt; Open session opens it', () => {
+  it('a card per task: what it does first, then how often and how it ran, its session, the prompt; the session opens from it', () => {
     const onOpen = vi.fn();
     const { container } = render(<Scheduled sessions={sessions} onOpen={onOpen} />);
     expect(screen.getByRole('heading', { name: 'Scheduled tasks' })).toBeInTheDocument();
     const cards = [...container.querySelectorAll('.stask')];
     expect(cards).toHaveLength(2);
-    expect(cards[0].querySelector('.st-w')!.textContent).toBe('/loop');
     // a clock per task: a ring that fills up to the next run, a live countdown in it, and the clock time under it
     const clock = cards[0].querySelector('.st-clock')!;
     expect(clock.getAttribute('role')).toBe('timer');
@@ -45,16 +44,50 @@ describe('Scheduled tasks screen', () => {
     expect(clock.querySelector('.st-cd')!.textContent).toMatch(/^5:0\d$/);
     expect(clock.querySelector('.st-at')!.textContent).toMatch(/^at \d\d:\d\d$/);
     expect(clock.querySelector('circle.st-arc')).not.toBeNull();
+    // the title says what the task does (its prompt); how often, how it ran and why come under it
+    expect(cards[0].querySelector('.st-t')!.textContent).toBe('watch collectors');
+    expect(cards[0].querySelector('.st-sub')!.textContent).toBe('/loop · not run yet');
+    expect(cards[0].querySelector('.st-why')!.textContent).toBe('Why: waiting for the rollout');
+    expect(cards[1].querySelector('.st-t')!.textContent).toBe('Check the public repo for anything new');
+    expect(cards[1].querySelector('.st-sub')!.textContent).toBe('Every 30 minutes · ran 65× · last 18m ago');
     // a task whose next run is not known yet still has its clock, without a countdown
     expect(cards[1].querySelector('.st-cd')!.textContent).toBe('—');
-    expect(cards[0].querySelector('.st-runs')!.textContent).toBe('not run yet');
-    expect(cards[0].querySelector('.st-why')!.textContent).toBe('Why: waiting for the rollout');
-    expect(cards[0].querySelector('.st-p')!.textContent).toBe('/loop watch collectors');
-    expect(cards[1].querySelector('.st-w')!.textContent).toBe('Every 30 minutes');
-    expect(cards[1].querySelector('.st-runs')!.textContent).toBe('ran 65× · last 18m ago');
-    expect(cards[1].querySelector('.st-meta')!.textContent).toContain('cron 0 0 1 1 *');
-    fireEvent.click(within(cards[1] as HTMLElement).getByRole('button', { name: /GitHub watch/ }));
+    // the details are in the tooltip, not on the card
+    expect(cards[1].getAttribute('title')).toMatch(/cron 0 0 1 1 \* \(local time\)/);
+    expect(cards[1].getAttribute('title')).toMatch(/Ends when its session closes/);
+    fireEvent.click(within(cards[1] as HTMLElement).getByRole('button', { name: /Open session GitHub watch/ }));
     expect(onOpen).toHaveBeenCalledWith('A');
+  });
+
+  it('a long prompt is folded; "Show prompt" opens it', () => {
+    const long = 'Check the collectors.\n' + 'Step. '.repeat(80) + 'THE END';
+    const { container } = render(<Scheduled sessions={[ses('A', 'S', [job({ id: 'x', human: 'Every 5 minutes', prompt: long })])]} onOpen={() => {}} />);
+    expect(container.querySelector('.st-t')!.textContent).toBe('Check the collectors.');
+    // the prompt is folded away until asked for (the title already says what the task does)
+    expect(container.querySelector('.st-p')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show prompt' }));
+    expect(container.querySelector('.st-p.open')!.textContent).toContain('THE END');
+    expect(screen.getByRole('button', { name: 'Hide prompt' })).toBeInTheDocument();
+  });
+
+  it('a run going on now: the clock says so; the last minute is marked', () => {
+    const busy = { ...ses('A', 'S', [job({ id: 'x', human: 'Every 5 minutes', cron: '*/5 * * * *', fires: 3, lastFireAt: NOW - 20_000 })]), status: 'running' as const };
+    const { container, unmount } = render(<Scheduled sessions={[busy]} onOpen={() => {}} />);
+    expect(container.querySelector('.st-clock.running .st-at')!.textContent).toBe('running');
+    unmount();
+    const soon = ses('B', 'S', [job({ id: 'l', via: 'loop', nextAt: NOW + 40_000 })]);
+    const { container: c2 } = render(<Scheduled sessions={[soon]} onOpen={() => {}} />);
+    expect(c2.querySelector('.st-clock.soon')).not.toBeNull();
+  });
+
+  it('the title of a task: the first sentence or line of its prompt, short; a /loop drops its command', async () => {
+    const { taskTitle } = await import('./Scheduled');
+    expect(taskTitle(job({ prompt: 'Проверка OTel-коллекторов (prod: кластер a, ns monitoring). Только наблюдение.' }))).toBe('Проверка OTel-коллекторов');
+    expect(taskTitle(job({ via: 'loop', prompt: '/loop Следить за RS-8100: проверять деплой' }))).toBe('Следить за RS-8100');
+    expect(taskTitle(job({ prompt: 'x'.repeat(200) }))).toMatch(/^x{69}…$/);
+    // a long one is cut at a word, not inside it
+    expect(taskTitle(job({ prompt: 'Check the public GitHub repo Piterprog/Agent-monitoring-dashboard for anything new since the last check: issues' }))).toBe('Check the public GitHub repo Piterprog/Agent-monitoring-dashboard for…');
+    expect(taskTitle(job({ human: 'Every hour' }))).toBe('Every hour');
   });
 
   it('no tasks: says what a scheduled task is and how to make one', () => {
