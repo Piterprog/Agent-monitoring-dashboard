@@ -18,7 +18,8 @@ const CHROME = process.env.CHROME ?? (process.platform === 'darwin' ? '/Applicat
 const SHOTS = [
   { name: 'agents', hash: '#/graph', w: 1600, h: 900, settings: { sessionFilter: 'work' } },
   { name: 'agents-dim', hash: '#/graph', w: 1600, h: 1000, dark: true },
-  { name: 'panel', hash: '#/graph', w: 1600, h: 900, settings: { sessionFilter: 'work' }, run: `[...document.querySelectorAll('.node.root')].find(n => n.textContent.includes('Per-tenant'))?.click()` },
+  { name: 'panel', hash: '#/graph', w: 1600, h: 900, settings: { sessionFilter: 'work' }, run: `[...document.querySelectorAll('.node.root')].find(n => n.textContent.includes('Per-tenant'))?.click(); setTimeout(() => document.getElementById('dtab-details')?.click(), 600)` },
+  { name: 'scheduled', hash: '#/scheduled', w: 1360, h: 620 },
   { name: 'usage', hash: '#/usage', w: 1360, h: 1100 },
   { name: 'analysis', hash: '#/analysis', w: 1360, h: 1100 },
   { name: 'sessions', hash: '#/sessions', w: 1360, h: 820 },
