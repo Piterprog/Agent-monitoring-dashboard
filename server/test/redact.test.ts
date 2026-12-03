@@ -49,6 +49,10 @@ describe('redact — review findings', () => {
     expect(redact('psql postgres://admin:s3cret@db/app')).toContain('db/app');
     expect(redact('mysql -phunter2 -u root')).toContain('-u root');
   });
+  it('a quoted `claude -p` is a flag, not a password (prose and markdown keep it)', () => {
+    expect(redact('can `claude -p` switch it?')).toBe('can `claude -p` switch it?');
+    expect(redact('run "claude -p", then (git -p)')).toBe('run "claude -p", then (git -p)');
+  });
 });
 
 describe('redact keeps paths readable', () => {
