@@ -54,11 +54,20 @@ describe('Scheduled tasks screen', () => {
     expect(cards[1].querySelector('.st-sub')!.textContent).toBe('Every 30 minutes · ran 65× · last 18m ago');
     // a task whose next run is not known yet still has its clock, without a countdown
     expect(cards[1].querySelector('.st-cd')!.textContent).toBe('—');
-    // the details are in the tooltip, not on the card
-    expect(cards[1].getAttribute('title')).toMatch(/cron 0 0 1 1 \* \(local time\)/);
-    expect(cards[1].getAttribute('title')).toMatch(/Ends when its session closes/);
+    // the details are in the tooltip of the schedule line (not of the whole card)
+    expect(cards[1].getAttribute('title')).toBeNull();
+    expect(cards[1].querySelector('.st-sub')!.getAttribute('title')).toMatch(/cron 0 0 1 1 \* \(local time\)/);
+    expect(cards[1].querySelector('.st-sub')!.getAttribute('title')).toMatch(/Ends when its session closes/);
     fireEvent.click(within(cards[1] as HTMLElement).getByRole('button', { name: /Open session GitHub watch/ }));
     expect(onOpen).toHaveBeenCalledWith('A');
+  });
+
+  it('each run uses its session\'s model: the card shows it (with a non-default effort)', () => {
+    const withModel = { ...ses('A', 'S', [job({ id: 'x', human: 'Every 5 minutes' })]), model: 'claude-opus-5-5', statusline: { effort: 'high' } } as LiveSession;
+    const { container } = render(<Scheduled sessions={[withModel]} onOpen={() => {}} />);
+    const m = container.querySelector('.st-model')!;
+    expect(m.textContent).toBe('Opus 5.5 · high');
+    expect(m.getAttribute('title')).toMatch(/runs in its session, with the session's model/);
   });
 
   it('a long prompt is folded; "Show prompt" opens it', () => {

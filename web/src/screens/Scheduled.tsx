@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { LiveSession, ScheduleInfo } from '@av/shared';
 import { agoShort, duration, fmtWhen, shortPath } from '../format';
 import { nextRun, scheduleWhat } from '../schedule';
+import { ModelBadge } from '../components/ModelBadge';
 
 export type SchedItem = { session: LiveSession; job: ScheduleInfo; next?: number };
 
@@ -87,19 +88,22 @@ function TaskCard({ s, j, next, now, onOpen }: { s: LiveSession; j: ScheduleInfo
   const tip = [j.cron ? `cron ${j.cron} (local time)` : null, j.via === 'loop' ? 'A /loop: Claude picks each next wake-up' : null, `Created ${fmtWhen(j.createdAt, now, true)}`,
     j.expiresAt ? `Ends on its own ${fmtWhen(j.expiresAt, now, true)}` : null, j.durable ? 'Kept across restarts' : 'Ends when its session closes'].filter(Boolean).join('\n');
   return (
-    <div className={`card stask${running ? ' running' : ''}`} title={tip}>
+    <div className={`card stask${running ? ' running' : ''}${open ? ' open' : ''}`}>
       <Clock job={j} next={next} now={now} running={running} />
-      <div className="st-body">
+      <div className="st-main">
         <b className="st-t" title={(j.prompt ?? '').replace(/^\/loop\s+/, '').split('\n')[0].trim() || title}>{title}</b>
-        <span className="st-sub">{scheduleWhat(j)} · {runs(j, now)}</span>
-        {j.reason && <span className="st-why">Why: {j.reason}</span>}
-        {open && j.prompt && <div className="st-p open">{j.prompt}</div>}
-        <div className="st-foot">
-          <button type="button" className="st-s" onClick={() => onOpen(s.id)} aria-label={`Open session ${s.name}`} title={`Open this session · ${shortPath(s.cwd)}`}>
-            <span className={`st-dot ${s.status}`} aria-hidden="true" /><span className="st-sn">{s.name}</span><span className="st-go" aria-hidden="true">›</span></button>
-          {long && <button type="button" className="st-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide prompt' : 'Show prompt'}</button>}
+        <div className="st-line">
+          <span className="st-sub" title={tip}>{scheduleWhat(j)} · {runs(j, now)}</span>
+          {s.model && <span className="st-model" title="Each run of a scheduled task runs in its session, with the session's model at that moment"><ModelBadge model={s.model} fast={s.fast} effort={s.statusline?.effort} /></span>}
         </div>
+        {j.reason && <span className="st-why">Why: {j.reason}</span>}
       </div>
+      <div className="st-side">
+        <button type="button" className="st-s" onClick={() => onOpen(s.id)} aria-label={`Open session ${s.name}`} title={`Open this session · ${shortPath(s.cwd)}`}>
+          <span className={`st-dot ${s.status}`} aria-hidden="true" /><span className="st-sn">{s.name}</span><span className="st-go" aria-hidden="true">›</span></button>
+        {long && <button type="button" className="st-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide prompt' : 'Show prompt'}</button>}
+      </div>
+      {open && j.prompt && <div className="st-p open">{j.prompt}</div>}
     </div>
   );
 }

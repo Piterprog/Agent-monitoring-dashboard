@@ -5,11 +5,12 @@ import path from 'node:path';
 const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
 const rule = (sel: string) => { const i = css.lastIndexOf(sel + '{'); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
 
-describe('Scheduled tasks cards keep one height', () => {
-  it('the cards of a row stretch to the tallest, the title is one line, the session button sits at the bottom', () => {
-    expect(rule('.stasks')).toContain('align-items:stretch');
-    expect(rule('.st-t')).toContain('white-space:nowrap');
+describe('Scheduled tasks: one row per task', () => {
+  it('a list, one task under another: opening the prompt of one task never stretches another', () => {
+    expect(rule('.stasks')).toContain('flex-direction:column');
+    expect(rule('.stasks')).not.toContain('align-items:stretch');
     expect(rule('.st-t')).toContain('text-overflow:ellipsis');
-    expect(rule('.st-foot')).toContain('margin-top:auto');
+    // every row's session button starts at the same place (one fixed column on the right)
+    expect(css).toMatch(/\.st-side\{grid-area:side;[^}]*width:340px/);
   });
 });
