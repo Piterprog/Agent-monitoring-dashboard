@@ -484,14 +484,14 @@ body.docked.dragging-x main>.view.on{transition:none}
 .onb-foot{position:absolute;bottom:18px;left:0;right:0;text-align:center;font-size:var(--fs-xs);color:var(--mut)}
 .onb-card{position:relative;display:flex;flex-direction:column;gap:11px;width:min(500px,calc(100vw - 32px));background:color-mix(in srgb,var(--panel) 92%,transparent);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:18px;padding:26px 28px;box-shadow:0 30px 70px -30px var(--shadow),0 0 0 1px color-mix(in srgb,var(--brand) 10%,transparent);animation:onbrise .45s ease-out}
 .onb-steps{display:flex;gap:8px;font-size:var(--label-size);font-weight:var(--label-weight)}
-.onb-steps span{flex:1;padding-top:8px;border-top:3px solid var(--line);color:var(--dim);transition:all .3s}
+.onb-steps span{flex:1;padding-top:8px;border-top:3px solid var(--line);color:var(--dim);transition:border-color .3s var(--m-ease),color .3s var(--m-ease)}
 .onb-steps span.on{border-color:var(--brand);color:var(--brand)}
 .onb-cardhead{display:flex;gap:12px;align-items:center;margin:4px 0 2px}
 .onb-cardhead b{display:block;font-size:var(--fs-xl);line-height:var(--lh-tight)}.onb-cardhead small{color:var(--mut);font-size:var(--fs-xs)}
 .onb-q{font-weight:600;font-size:var(--fs-md);margin-top:8px}
 .onb-card input{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:12px 14px;font:inherit;font-size:var(--fs-lg);transition:border-color .2s,box-shadow .2s}
 .onb-card input:focus-visible{outline:none;border-color:var(--brand);box-shadow:0 0 0 4px color-mix(in srgb,var(--brand) 18%,transparent)}
-.onb-greet{font-size:var(--fs-md);color:var(--mut);height:20px;opacity:0;transform:translateY(-4px);transition:all .3s}
+.onb-greet{font-size:var(--fs-md);color:var(--mut);height:20px;opacity:0;transform:translateY(-4px);transition:opacity .3s var(--m-ease),transform .3s var(--m-ease)}
 .onb-greet.show{opacity:1;transform:none}.onb-greet b{color:var(--brand)}
 .onb-ret{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 .onb-ret button{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;padding:10px 10px 9px;border:1px solid var(--line);border-radius:11px;background:var(--panel2);color:var(--txt);cursor:pointer;font:inherit;transition:border-color .2s,background .2s,transform .1s}

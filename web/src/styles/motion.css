@@ -132,3 +132,13 @@
 .trace.m-flat,.trace.m-off{visibility:hidden}
 .trace.m-stalled .tbar{opacity:.45}
 @media (prefers-reduced-motion:reduce){.trace.m-live .tbar::after{animation:none;opacity:0}}
+
+/* entrances: a dialog, the command palette, search results and menus rise in with their backdrop (not only the backdrop);
+   folded content, warnings and a newly shown panel tab fade in. Reduced motion: the global rule cuts them to an instant. */
+@keyframes m-pop{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes m-fade{from{opacity:0}to{opacity:1}}
+.modal,.cmdk,.sr{animation:m-pop 220ms var(--m-ease) both}
+.cw-menu{animation:m-pop 160ms var(--m-ease) both}
+.updnote{animation:m-pop 300ms var(--m-ease) both}
+.st-p,.limwarn,.dc-win{animation:fadein 220ms var(--m-ease) both}
+.dpane:not([hidden]),.setpane.on{animation:m-fade 180ms var(--m-ease)}
