@@ -235,3 +235,42 @@ describe('parseLine: schedules', () => {
     expect(wake.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'loop', id: 'loop' }, snippet: '/loop watch RS-1' })]);
   });
 });
+
+// the chat shows what Claude thought and what each step printed, as Claude Code's terminal does
+describe('parseLine: thinking and step output', () => {
+  const user = (content: unknown[], extra: Record<string, unknown> = {}) => JSON.stringify({ type: 'user', uuid: 'u3', timestamp: ts, message: { role: 'user', content }, ...extra });
+
+  it('a thinking block is a thinking event with its text (redacted, capped); empty or hidden thinking is skipped', () => {
+    const r = parseLine(asst([
+      { type: 'thinking', thinking: '  Let me check the config.\nThe key is sk-ant-api03-SECRETSECRETSECRET.  ', signature: 'sig' },
+      { type: 'thinking', thinking: '   ' },
+      { type: 'redacted_thinking', data: 'opaque' },
+      { type: 'text', text: 'Done.' },
+    ]), ctx);
+    const k = r.events.filter(e => e.kind === 'thinking');
+    expect(k).toHaveLength(1);
+    expect(k[0]).toMatchObject({ id: 'u1:k0', kind: 'thinking', sessionId: 'S1', agentId: 'main' });
+    expect(k[0].snippet).toMatch(/^Let me check the config\.\nThe key is \[REDACTED\]\.$/);
+    const long = parseLine(asst([{ type: 'thinking', thinking: 'y'.repeat(9000) }]), ctx).events[0];
+    expect(long.snippet!.length).toBeLessThanOrEqual(4001);
+  });
+
+  it('a step that worked keeps the first lines of what it printed (redacted)', () => {
+    const out = ['line 1', 'TOKEN=abc123secret', 'line 3', 'line 4', 'line 5', 'line 6', 'line 7', 'line 8'].join('\n');
+    const e = parseLine(user([{ type: 'tool_result', tool_use_id: 't1', content: out }]), ctx).events[0];
+    expect(e).toMatchObject({ kind: 'tool_result', ok: true });
+    expect(e.output).toBe('line 1\nTOKEN=[REDACTED]\nline 3\nline 4\nline 5\nline 6\n… +2 lines');
+    expect(e.snippet).toBeUndefined(); // snippet stays the error text of a failed step
+  });
+
+  it('a Read keeps how many lines it read, not the file', () => {
+    const e = parseLine(user([{ type: 'tool_result', tool_use_id: 't2', content: '     1\tsecret file body' }], { toolUseResult: { type: 'text', file: { filePath: '/w/a.ts', content: 'secret file body', numLines: 120, startLine: 1, totalLines: 120 } } }), ctx).events[0];
+    expect(e.output).toBe('Read 120 lines');
+  });
+
+  it('an edit has no output (its +/- line counts say it); an empty result has none either', () => {
+    const ed = parseLine(user([{ type: 'tool_result', tool_use_id: 't3', content: 'The file was updated' }], { toolUseResult: { structuredPatch: [{ lines: ['+a', '-b'] }] } }), ctx).events[0];
+    expect(ed.output).toBeUndefined();
+    expect(parseLine(user([{ type: 'tool_result', tool_use_id: 't4', content: '' }]), ctx).events[0].output).toBeUndefined();
+  });
+});

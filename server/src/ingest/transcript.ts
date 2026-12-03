@@ -147,6 +147,17 @@ export function scheduledOf(r: unknown): Sched | undefined {
   return undefined;
 }
 
+/** what a step that worked printed, as Claude Code shows it under the call: a Read's line count, else the first lines */
+function outputOf(text: string, r: J): string | undefined {
+  if (r.file && typeof r.file === 'object' && typeof r.file.numLines === 'number') return `Read ${r.file.numLines} line${r.file.numLines === 1 ? '' : 's'}`;
+  if (Array.isArray(r.structuredPatch) || r.type === 'create') return undefined; // its +/- line counts say it
+  const lines = text.replace(/\s+$/, '').split('\n').map(l => l.replace(/\s+$/, ''));
+  while (lines.length && !lines[0].trim()) lines.shift();
+  if (!lines.length) return undefined;
+  const head = lines.slice(0, 6).map(l => truncate(l, 160));
+  return redact(head.join('\n')).slice(0, 700) + (lines.length > 6 ? `\n… +${lines.length - 6} lines` : '');
+}
+
 export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   if (SKIP_UNPARSED.test(line)) return { events: [], toolUseIds: [] };
   let d: J;
@@ -212,6 +223,10 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
     const m = d.message as J;
     const content: J[] = Array.isArray(m.content) ? m.content : [];
     content.forEach((c, i) => {
+      if (c?.type === 'thinking' && typeof c.thinking === 'string' && c.thinking.trim()) {
+        out.events.push({ ...base, id: `${d.uuid}:k${i}`, kind: 'thinking', snippet: truncate(redact(c.thinking.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')), 4000) });
+        return;
+      }
       if (c?.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
         out.events.push({ ...base, id: `${d.uuid}:t${i}`, kind: 'narration', snippet: truncate(redact(c.text.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')), 8000) });
         return;
@@ -266,6 +281,7 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       }
       // a Write that creates a file has no patch: all of its lines are new
       if (r.type === 'create' && typeof r.content === 'string' && !(ev.added ?? 0)) { ev.added = r.content.split('\n').filter((l: string, i: number, a: string[]) => l !== '' || i < a.length - 1).length; ev.removed = 0; }
+      if (!c.is_error) { const o = outputOf(text, r); if (o) ev.output = o; }
       if (c.is_error) {
         const err = (typeof r.stderr === 'string' && r.stderr.trim()) || text;
         if (err) ev.snippet = truncate(redact(err.trim().replace(/\s+/g, ' ')), 300);

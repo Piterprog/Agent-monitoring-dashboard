@@ -41,7 +41,7 @@ export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => n
   tips?: TipEngine }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
-const KINDS = new Set<EventKind>(['prompt', 'tool_call', 'agent_spawn', 'agent_done', 'permission_wait', 'narration', 'tool_result', 'permission_denied', 'agent_result', 'compact']);
+const KINDS = new Set<EventKind>(['prompt', 'tool_call', 'agent_spawn', 'agent_done', 'permission_wait', 'narration', 'thinking', 'tool_result', 'permission_denied', 'agent_result', 'compact']);
 
 function hostname(h: string | undefined): string {
   if (!h) return '';

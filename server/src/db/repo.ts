@@ -47,7 +47,7 @@ export interface AgentUpsert {
 export interface EventQuery { sessionId?: string; agentId?: string; kind?: EventKind; kinds?: EventKind[]; text?: string; before?: number; beforeId?: string; limit: number }
 export interface SessionQuery { from?: number; to?: number; cwd?: string; branch?: string; limit: number }
 
-const EXTRA_KEYS = ['ok', 'exitCode', 'durationMs', 'interrupted', 'timedOut', 'added', 'removed', 'snippet', 'callId', 'sched'] as const;
+const EXTRA_KEYS = ['ok', 'exitCode', 'durationMs', 'interrupted', 'timedOut', 'added', 'removed', 'snippet', 'output', 'callId', 'sched'] as const;
 
 type Row = Record<string, any>;
 

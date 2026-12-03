@@ -12,6 +12,8 @@ export type EventKind =
   | 'agent_done'
   | 'permission_wait'
   | 'narration'
+  /** Claude's thinking before it answers or acts (snippet = the text, redacted, capped) */
+  | 'thinking'
   | 'tool_result'
   | 'permission_denied'
   | 'agent_result'
@@ -93,6 +95,8 @@ export interface AvEvent {
   added?: number;
   removed?: number;
   snippet?: string;
+  /** a step that worked: the first lines it printed (redacted), or "Read N lines" */
+  output?: string;
   callId?: string;
   sched?: ScheduleEventInfo;
 }
