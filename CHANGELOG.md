@@ -4,6 +4,21 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.8.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.7.2...v0.8.0) (2026-12-03)
+
+
+### Added
+
+* show scheduled agents (CronCreate, /loop) with their next run ([#69](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/69)) ([88e6daf](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/88e6daf37ef76d5cb3d80cf126ddd942dfff4333))
+* the Agents graph says what is below the visible part ([#68](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/68)) ([3dba958](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/3dba958db4db02c2cee09c56ae8edd8100e95e72))
+* the side panel splits into Chat, Details and Activity tabs, and you can write from Chat ([#66](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/66)) ([09d4e81](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/09d4e81261bd396f0200d5805d361e373827dc6d))
+
+
+### Fixed
+
+* scheduled tasks are a list, one row each, with the model each run uses ([#71](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/71)) ([3c0e2bb](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/3c0e2bbdcf467c0307828023228f8eea9095a0d9))
+* the Agents graph makes room for the side panel instead of hiding cards under it ([#67](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/67)) ([abbe7f1](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/abbe7f116315a595b960aeff550a29ee968a8585))
+
 ## [0.7.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.7.1...v0.7.2) (2026-12-02)
 
 
