@@ -52,6 +52,14 @@ describe('tip state (schema v5)', () => {
     expect(r.tipRests().map(x => x.rule)).toEqual(['model-mix']);
   });
 
+  it('pruneTipState keeps an old row whose tip still fires (it must not pop up again)', () => {
+    const r = fresh();
+    r.setTipState('ctx-high:s1:0', 'ctx-high', 'shown', NOW - 100 * DAY);
+    r.setTipState('gone', 'ctx-high', 'shown', NOW - 100 * DAY);
+    r.pruneTipState(NOW, ['ctx-high:s1:0']);
+    expect([...r.tipStates().keys()]).toEqual(['ctx-high:s1:0']);
+  });
+
   it('the retention purge leaves tip rows alone', () => {
     const r = fresh();
     r.setTipState('k', 'ctx-high', 'dismissed', NOW - 20 * DAY);

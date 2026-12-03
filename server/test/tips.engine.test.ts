@@ -167,6 +167,26 @@ describe('TipEngine fixes from review', () => {
   });
 });
 
+describe('TipEngine housekeeping', () => {
+  it('liveKeys are the keys the last evaluation returned', () => {
+    const { engine } = setup();
+    engine.evaluate([full()], null, NOW);
+    expect(engine.liveKeys()).toEqual(['ctx-high:s1:0']);
+  });
+  it('forgets keys that have not fired for a day (memory stays bounded)', () => {
+    const { engine } = setup();
+    engine.evaluate([full(), full({ id: 's2' })], null, NOW);
+    expect(engine.trackedKeys()).toBe(2);
+    engine.evaluate([full()], null, NOW + 2 * DAY);
+    expect(engine.trackedKeys()).toBe(1);
+  });
+  it('the allow-rule tip says the command was asked for, not approved (a denial counts too)', () => {
+    const { engine } = setup();
+    for (let i = 0; i < 5; i++) engine.noteAsk('Bash', `npm test ${i}`, NOW - i * MIN);
+    expect(engine.evaluate([], null, NOW).find(x => x.rule === 'allow-rule')!.why).toMatch(/asked for approval 5 times/);
+  });
+});
+
 describe('the snapshot', () => {
   it('carries tips when an engine is attached', () => {
     const live = new LiveState(600_000);

@@ -117,6 +117,7 @@ describe('toolkit rules', () => {
   it('skills-none: no plugins and no skills used', () => {
     expect(rules(toolkitRules(ctx({ toolkit: toolkit() })))).toContain('skills-none');
     expect(rules(toolkitRules(ctx({ toolkit: toolkit({ skillsUsed: [{ name: 'x', n: 1, sessions: 1, last: NOW }] }) })))).not.toContain('skills-none');
+    expect(rules(toolkitRules(ctx({ toolkit: toolkit(), sessionCount: 0 })))).not.toContain('skills-none'); // a fresh install: no data, no advice
   });
   it('skills-unused: 5 of your own skills never used (built-ins and plugin skills do not count)', () => {
     const own = ['deploy', 'release-notes', 'db-migrate', 'triage', 'perf-check'];

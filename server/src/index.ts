@@ -120,7 +120,7 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   await app.listen({ port: cfg.port, host: cfg.host });
   await ingester.start();
   ready = true;
-  const stopRetention = startRetention(repo);
+  const stopRetention = startRetention(repo, Date.now, () => tips.liveKeys());
 
   let lastPush = 0, lastLimits = 0, limitsSig = '', lastTrack = 0, detected: { at: number; plan: ReturnType<typeof detectPlan> } | null = null;
   /** limit warnings only for a plan with limits: never for an API key (chosen in Settings, or detected) */

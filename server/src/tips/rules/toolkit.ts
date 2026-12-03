@@ -23,7 +23,7 @@ export function toolkitRules(c: TipContext): TipHit[] {
       why: `The ${h.name} hook failed ${h.fail} of ${h.n} runs lately` });
   }
   const used = new Set(tk.skillsUsed.map(s => s.name));
-  if (!tk.plugins.length && !tk.skillsUsed.length) out.push({ rule: 'skills-none', subject: '*', episode: '0',
+  if (c.sessionCount >= 1 && !tk.plugins.length && !tk.skillsUsed.length) out.push({ rule: 'skills-none', subject: '*', episode: '0',
     why: 'No plugins installed and no skills used in 30 days. The official marketplace has ready-made skills, agents and language servers' });
   const own = tk.skillsAvailable.filter(n => !n.includes(':') && !BUILTIN.has(n) && !used.has(n));
   if (own.length >= 5) out.push({ rule: 'skills-unused', subject: '*', episode: String(own.length),

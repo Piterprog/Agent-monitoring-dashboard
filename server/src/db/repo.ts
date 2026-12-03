@@ -391,9 +391,12 @@ export class Repo {
   }
   clearTipRest(rule: string, subject: string): void { this.db.prepare('DELETE FROM tip_rest WHERE rule = ? AND subject = ?').run(rule, subject); }
   /** finished rows older than 90 days go; mutes (no until) and rows still in force stay */
-  pruneTipState(now: number): void {
+  /** drops finished tip rows after 90 days; `keep` = keys of tips still firing (their "shown" must stay, or they pop up again) */
+  pruneTipState(now: number, keep: readonly string[] = []): void {
     const old = now - 90 * 86_400_000;
-    this.db.prepare('DELETE FROM tip_state WHERE first_at < ? AND (until IS NULL OR until < ?)').run(old, now);
+    const live = new Set(keep);
+    const del = this.db.prepare('DELETE FROM tip_state WHERE key = ?');
+    for (const r of this.db.prepare('SELECT key FROM tip_state WHERE first_at < ? AND (until IS NULL OR until < ?)').all(old, now) as { key: string }[]) if (!live.has(r.key)) del.run(r.key);
     this.db.prepare('DELETE FROM tip_rest WHERE until IS NOT NULL AND until < ?').run(old);
   }
 

@@ -46,6 +46,9 @@ export class TipEngine {
   private badged = new Set<string>();
   private badgedDay = { day: 0, n: 0 };
   private subjects = new Map<string, { rule: string; subject: string }>();
+  /** key → when it last fired: keys quiet for a day are forgotten */
+  private fired = new Map<string, number>();
+  private live: string[] = [];
 
   constructor(private o: { repo: Repo; claudeDir: string }) {}
 
@@ -107,6 +110,9 @@ export class TipEngine {
         firedAt: first, ...(now - first < DAY && (urgent || this.badged.has(key)) ? { isNew: true } : {}), ...(h.plugin ? { plugin: h.plugin } : {}) });
     }
     tips.sort((a, b) => TIP_LEVEL_RANK[b.level] - TIP_LEVEL_RANK[a.level] || b.firedAt - a.firedAt || a.key.localeCompare(b.key));
+    this.live = tips.map(t => t.key);
+    for (const k of this.live) this.fired.set(k, now);
+    for (const [k, t] of this.fired) if (now - t > DAY) { this.fired.delete(k); this.seen.delete(k); this.subjects.delete(k); this.badged.delete(k); }
     if (settings.tips === 'on') this.markPopup(tips, states, limits, now);
     return tips;
   }
@@ -163,6 +169,11 @@ export class TipEngine {
     this.o.repo.setTipState(key, rule, 'acted', now);
     this.o.repo.setTipRest(rule, subject, now + ACTED_REST, 'acted');
   }
+
+  /** keys of the tips the last evaluation returned (the retention prune keeps their rows) */
+  liveKeys(): string[] { return [...this.live]; }
+  /** keys held in memory (first seen, subject): bounded by what fired in the last day */
+  trackedKeys(): number { return this.seen.size; }
 
   mute(rule: string): void { this.o.repo.setTipRest(rule, '*', null, 'muted'); }
   unmute(rule: string): void { this.o.repo.clearTipRest(rule, '*'); }
