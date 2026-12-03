@@ -5,8 +5,8 @@
 .fchanges .fc-title{font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color)}
 .fchanges .fc-n{margin-left:auto;font-size:var(--fs-2xs);color:var(--mut)}
 .fchanges .fc-caret{width:10px;color:var(--mut);font-size:var(--fs-2xs);flex:none}
-.fchanges .fc-plus{color:var(--ok);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
-.fchanges .fc-minus{color:var(--err);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
+.fchanges .fc-plus{color:var(--ok-ink);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
+.fchanges .fc-minus{color:var(--err-ink);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
 .fchanges .fc-list{display:flex;flex-direction:column;gap:1px;margin-top:4px}
 .fchanges .fc-row{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;column-gap:8px;row-gap:1px;align-items:baseline;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:var(--fs-sm)}
 .fchanges .fc-row:hover{background:var(--panel2)}
@@ -15,7 +15,7 @@
 .fchanges .fc-base{color:var(--txt);font-size:var(--fs-xs);font-weight:600}
 .fchanges .fc-meta{grid-column:2 / -1;display:flex;flex-wrap:wrap;gap:0 10px;font-size:var(--fs-2xs);color:var(--mut)}
 .fchanges .fc-agents{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
-.fchanges .fc-bad{color:var(--err)}
+.fchanges .fc-bad{color:var(--err-ink)}
 .fchanges .fc-more{align-self:flex-start;margin:4px 6px;font-size:var(--fs-xs)}
 .fchanges .fc-detail{margin:2px 0 8px 18px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .fchanges .fc-actions{display:flex;align-items:center;gap:8px;min-width:0}
@@ -27,8 +27,8 @@
 .fchanges .fc-agent{color:var(--soft)}
 .fchanges .fc-kind{border:1px solid var(--line);border-radius:4px;padding:0 4px}
 .fchanges .fc-status{font-weight:600}
-.fchanges .fc-status.failed,.fchanges .fc-status.denied{color:var(--err)}
-.fchanges .fc-status.pending{color:var(--wait)}
+.fchanges .fc-status.failed,.fchanges .fc-status.denied{color:var(--err-ink)}
+.fchanges .fc-status.pending{color:var(--wait-ink)}
 .fchanges .fc-reason{font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-ui);border-left:2px solid var(--err);padding-left:8px}
 .fchanges .fc-trunc{font-size:var(--fs-2xs);color:var(--mut);font-style:italic}
 /* the diff: monospace rows, green / red from the theme's ok / err colours */
@@ -39,10 +39,10 @@
 .fchanges .fd-s{text-align:center;user-select:none;color:var(--mut)}
 .fchanges .fd-t{padding-right:10px}
 .fchanges .fd-row.add{background:color-mix(in srgb,var(--ok) 14%,transparent)}
-.fchanges .fd-row.add .fd-s{color:var(--ok)}
+.fchanges .fd-row.add .fd-s{color:var(--ok-ink)}
 .fchanges .fd-row.del{background:color-mix(in srgb,var(--err) 12%,transparent)}
-.fchanges .fd-row.del .fd-s{color:var(--err)}
-.fchanges .fd-row.hunk{color:var(--run);background:var(--panel2);font-style:italic}
+.fchanges .fd-row.del .fd-s{color:var(--err-ink)}
+.fchanges .fd-row.hunk{color:var(--run-ink);background:var(--panel2);font-style:italic}
 .fchanges .fd-row.hunk .fd-t{padding-left:4px}
 /* in the History replay it sits in a card of its own */
 .hsess .fchanges.card{border-bottom:0;padding:8px 16px}

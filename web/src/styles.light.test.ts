@@ -18,7 +18,7 @@ describe('light theme contrast (WCAG AA 4.5:1 for small text)', () => {
   const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
   const h = fs.readFileSync(path.join(__dirname, 'styles/header.css'), 'utf8');
   it('--dim is dark enough on the header and panels; the header\'s live / warning numbers mix enough text colour in', () => {
-    expect(css).toMatch(/--dim:#575E6B/);
+    expect(css).toMatch(/--dim:#4F5663/); // AA on the page background too, not only on panels
     expect(h).toMatch(/b\.kpi-live\{color:color-mix\(in srgb,var\(--live\) 60%,var\(--txt\)\)\}/);
     expect(h).toMatch(/\.limchip\.warn\{color:color-mix\(in srgb,var\(--wait\) 80%,var\(--txt\)\)\}/);
   });

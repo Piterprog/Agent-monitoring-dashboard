@@ -36,9 +36,9 @@ describe('Usage KPI tiles', () => {
 });
 
 describe('limit forecast tones', () => {
-  it('note is amber from the theme token (light and dim both define --wait); bad stays red', () => {
-    expect(selectorsWith('color:var(--wait)')).toContain('.lb-fc.note');
-    expect(selectorsWith('color:var(--err)')).toContain('.lb-fc.bad');
+  it('note is amber from the theme token (light and dim both define --wait-ink, its text shade); bad stays red', () => {
+    expect(selectorsWith('color:var(--wait-ink)')).toContain('.lb-fc.note');
+    expect(selectorsWith('color:var(--err-ink)')).toContain('.lb-fc.bad');
     for (const theme of [/:root,\[data-theme=light\]\{[^}]*--wait:/, /\[data-theme=dim\]\{[^}]*--wait:/]) expect(css).toMatch(theme);
   });
 });
