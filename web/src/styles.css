@@ -1089,8 +1089,6 @@ header .bell[aria-expanded=true]{outline:none}
 .spawned details.donefold>summary:focus-visible{outline:2px solid var(--run);outline-offset:2px}
 /* keyboard focus on a bell row is clearly visible */
 .attn .attn-row:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
-/* on the Agents graph the side panel opens over the canvas: the agents never shift aside */
-body.docked main>#vD.view.on{right:0!important}
 /* the views live in a narrow icon rail on the left; the label shows as a tip to the right on hover / focus */
 nav.tabs.rail{position:fixed;left:0;top:56px;bottom:0;width:56px;height:auto!important;flex-direction:column;align-items:center;justify-content:flex-start;gap:6px;padding:12px 0;margin:0;border-radius:0;background:var(--hdr);border-right:1px solid var(--line);box-sizing:border-box;z-index:7}
 nav.tabs.rail button{position:relative;width:40px;height:40px;padding:0;justify-content:center;gap:0;font-size:0;border-radius:10px;color:var(--mut);transition:background-color .15s ease,color .15s ease}

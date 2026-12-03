@@ -345,3 +345,17 @@ describe('phone width', () => {
     expect(L.nodes[0].x).toBe(40);
   });
 });
+
+describe('many sessions beside the side panel', () => {
+  // ten working sessions, some with sub-agents, in the width left next to an open panel: nothing past the right edge
+  const many = Array.from({ length: 10 }, (_, i): LiveSession => ({ ...ses([ag('main', null, { type: 'main' }), ...(i % 3 === 0 ? [ag(`a${i}`, 'main'), ag(`b${i}`, 'main')] : [])]), id: `S${i}`, name: `Session ${i}`, cwd: `/w/p${i % 4}` }));
+  for (const width of [560, 760, 1100]) {
+    it(`width ${width}: every card fits, rows grow downwards`, () => {
+      const L = layoutSessions(many, new Set(), new Set(), undefined, Date.now(), width);
+      expect(L.nodes.filter(n => n.root)).toHaveLength(10);
+      for (const n of L.nodes) expect(n.x + n.w).toBeLessThanOrEqual(width);
+      expect(L.W).toBeLessThanOrEqual(width);
+    });
+  }
+});
+

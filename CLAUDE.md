@@ -104,7 +104,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - search (`/`);
   - groups with divider lines.
 - **Side panel:**
-  - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets);
+  - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets); the Agents graph re-flows into the width left of it (never under it), and the selected card scrolls into view;
   - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;
   - journal with full agent answers (up to 8000 chars, markdown and tables, Show full answer);
   - a fixed header (name, status, Open in terminal / Chat, badges, what needs you) over tabs **Chat · Details · Activity**, each its own scroll (`.dscroll.dpane`, hidden panes stay mounted): a conversation opens on Chat (at its newest message), a sub-agent on Details (its task), an exact event on Activity; Details = stats, context, token mix, recap, Working with, last prompt, files, sub-agents; Activity = the journal (All / Errors / Files / Narration);
