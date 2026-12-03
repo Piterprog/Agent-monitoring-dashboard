@@ -75,18 +75,14 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   useEffect(() => { setTab(highlightId ? 'activity' : null); }, [agent.id, highlightId]);
   const tab: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
   // write from the Chat tab: the box sits under the conversation (a slot outside its scroll); a chat open in its own
-  // window keeps it there (one box per session), and the header's Chat button comes here instead of opening a window
+  // window keeps it there (one box per session). With a Chat tab the header has no Chat button (the tab is the chat);
+  // without one (no conversation yet) the header's Chat button opens the chat in its own window
   const canWrite = agent.id === 'main' && hasChat;
   const models = useChatModels(canWrite);
   const inWindow = useChatWindows().some(w => w.id === session.id);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const norm = (t: string) => t.replace(/\s+/g, ' ').trim().slice(0, 190);
   const seen = (msg: string, at: number) => jrows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && norm(r.text) === norm(msg));
-  const goChat = () => {
-    if (inWindow) { openChatWindow(session.id); return; }
-    setTab('chat');
-    setTimeout(() => slot?.querySelector<HTMLTextAreaElement>('textarea:not(:disabled)')?.focus({ preventScroll: true }), 0);
-  };
   // the chat opens at its newest message and stays pinned there while its history loads, until you scroll it yourself
   // (later messages then keep you at the end only when you read at the end — ChatLog does that)
   const chatPane = useRef<HTMLDivElement>(null);
@@ -131,7 +127,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
         <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}{name}{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
-        {agent.id === 'main' && <OpenInTerminal session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} onChat={onChat ? () => (canWrite ? goChat() : onChat(session.id)) : undefined} />}
+        {agent.id === 'main' && <OpenInTerminal session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} onChat={onChat && !canWrite ? () => onChat(session.id) : undefined} />}
         <div className="sub"><ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />{agent.id === 'main' && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
           ? <a key={b.text} className="slbit" href={b.href} target="_blank" rel="noreferrer noopener" title={b.tip}>{b.text}</a>
           : <span key={b.text} className="slbit" title={b.tip}>{b.text}</span>)}{agent.id === 'main' && session.forkOf ? <span className="forkbadge" title={`Fork made by the dashboard chat, of session ${session.forkOf}`}>⑂ fork of {otherName(session.forkOf)}</span> : null}{agent.id === 'main' && session.continuesFrom && !session.forkOf ? <span className="forkbadge" title={`Same conversation, continued under a new id (for example after it was moved to the background). The old entry (${session.continuesFrom}) is hidden.`}>↪ continues {otherName(session.continuesFrom)}</span> : null}{agent.id === 'main'

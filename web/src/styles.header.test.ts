@@ -73,10 +73,11 @@ describe('header icons come alive on hover', () => {
     expect(all).toMatch(/header \.iconbtn:hover \.ti \.k1\{transform:translateX\(-?[\d.]+px\)\}/);
     expect(all).toMatch(/\.ti \.k1,\.ti \.k2,\.ti \.k3\{[^}]*transition:transform/);
   });
-  it('moon and sun turn a little, "?" pops; all with the reduced-motion switch', () => {
+  it('moon and sun turn a little; with the reduced-motion switch', () => {
     expect(all).toMatch(/header \.iconbtn:hover \.ti\.i-moon\{transform:rotate/);
     expect(all).toMatch(/header \.iconbtn:hover \.ti\.i-sun\{transform:rotate/);
-    expect(all).toMatch(/header \.kbdbtn:hover\{[^}]*transform/);
+    // the old "?" button is gone: no CSS left for it
+    expect(all).not.toMatch(/kbdbtn/);
     expect(all).toMatch(/prefers-reduced-motion:reduce\)\{header \.iconbtn \.ti,header \.iconbtn \.ti \*/);
   });
 });

@@ -72,14 +72,11 @@ describe('AgentDrawer: write from the Chat tab', () => {
     expect(container.querySelector('#dpane-chat .dscroll')!.textContent).toContain('Fix the flaky test');
   });
 
-  it('the header Chat button goes to the Chat tab and puts the cursor in the box (no window)', async () => {
-    const onChat = vi.fn();
-    open(onChat);
-    fireEvent.click(screen.getByRole('tab', { name: /Details/ }));
-    fireEvent.click(screen.getByRole('button', { name: /^Chat/ }));
-    expect(screen.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true');
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Message to this session')));
-    expect(onChat).not.toHaveBeenCalled();
+  it('with a Chat tab there is no Chat button in the header: the tab and its box are the chat', async () => {
+    open();
+    expect(await screen.findByRole('tab', { name: /Chat/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Chat/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Copy resume command/ })).toBeInTheDocument();
   });
 
   it('while this chat is open in its own window, the tab says so instead of a second box', async () => {

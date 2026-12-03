@@ -155,14 +155,14 @@ describe('Usage — caching avoided sign', () => {
     render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue({ ...report, cacheSavedUsd: 12 })} limits={null} budget={null} onBudget={() => {}} />);
     const h = await screen.findByText('Caching avoided');
     const big = h.parentElement!.querySelector('.big') as HTMLElement;
-    expect(big.style.color).toBe('var(--ok)');
+    expect(big.style.color).toBe('var(--ok-ink)');
     expect(screen.queryByText(/caching cost more than it saved/)).toBeNull();
   });
   it('zero or negative is neutral and says caching cost more than it saved', async () => {
     render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue({ ...report, cacheSavedUsd: -3.62 })} limits={null} budget={null} onBudget={() => {}} />);
     const h = await screen.findByText('Caching avoided');
     const big = h.parentElement!.querySelector('.big') as HTMLElement;
-    expect(big.style.color).not.toBe('var(--ok)');
+    expect(big.style.color).not.toBe('var(--ok-ink)');
     expect(screen.getByText('caching cost more than it saved at API prices')).toBeInTheDocument();
     expect(big.textContent).toBe('−$3.62');
   });

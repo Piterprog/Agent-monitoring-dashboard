@@ -23,10 +23,10 @@ header .kpis .kpi i{display:block;margin-top:5px;font-style:normal;font-size:var
 
 /* plan limits: the figure is a button; its bars sit in the gap above the label, so baselines match the other KPIs */
 header .kpis .kpi .limchip{position:relative;display:block;background:none;border:0;border-radius:4px;padding:0;margin:0;text-align:left;cursor:pointer;transition:color .15s}
-header .kpis .kpi .limchip:hover{color:var(--run)}
+header .kpis .kpi .limchip:hover{color:var(--run-ink)}
 header .kpis .kpi .limchip:focus-visible{outline:2px solid var(--run);outline-offset:3px}
-header .kpis .kpi .limchip.warn{color:var(--wait)}
-header .kpis .kpi .limchip.hot{color:var(--err);background:none}
+header .kpis .kpi .limchip.warn{color:var(--wait-ink)}
+header .kpis .kpi .limchip.hot{color:var(--err-ink);background:none}
 header .kpis .kpi .limchip.stale{opacity:.6}
 
 
@@ -37,7 +37,7 @@ header .kpis .kpi .lbm.hot>span{background:var(--err)}
 
 /* limits not on yet: a small dashed pill on the same line height */
 header .kpis .kpi .limchip.off{display:inline-flex;align-items:center;align-self:flex-start;height:18px;padding:0 9px;border:1px dashed color-mix(in srgb,var(--run) 55%,var(--line));
-  border-radius:999px;font-size:var(--fs-xs);font-weight:600;letter-spacing:0;color:var(--run);text-decoration:none}
+  border-radius:999px;font-size:var(--fs-xs);font-weight:600;letter-spacing:0;color:var(--run-ink);text-decoration:none}
 header .kpis .kpi .limchip.off:hover{background:color-mix(in srgb,var(--run) 10%,transparent)}
 
 /* the icon buttons and the profile line up with the block */

@@ -66,5 +66,5 @@
 .hsess .ll span{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .hsess .ll .ls{color:var(--mut)}.hsess .ll .la{color:var(--txt);font-weight:500}.hsess .ll .lx{color:var(--soft)}
 .hsess .ll .lt{color:var(--run2);display:flex;align-items:center;gap:5px}.hsess .ll .lt .tico{width:13px;height:13px;flex:none}
-.hsess .ll .jchat{display:block;margin-top:2px;width:max-content;font:600 var(--fs-2xs)/var(--lh-tight) var(--sans);padding:1px 4px;border-radius:3px;color:var(--run);border:1px dashed var(--run)}
+.hsess .ll .jchat{display:block;margin-top:2px;width:max-content;font:600 var(--fs-2xs)/var(--lh-tight) var(--sans);padding:1px 4px;border-radius:3px;color:var(--run-ink);border:1px dashed var(--run)}
 .hsess .hf .ptitle{flex:1 1 420px}.hsess .hf .ptitle .psub{max-width:none}
