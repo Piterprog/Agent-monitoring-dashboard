@@ -394,3 +394,25 @@ describe('Toolkit QA round 4', () => {
   });
 });
 
+
+describe('Extensions → Recommended for your work', () => {
+  const t = (key: string, o: object) => ({ key, level: 'tip', topic: 'plugins', subject: key, why: 'w', docUrl: 'https://code.claude.com/docs/en/x', firedAt: 1, ...o });
+  const plug = (n: string) => t(`plugin-match:${n}:0`, { rule: 'plugin-match', title: 'A plugin that fits your work', why: `Claude edited 140 files for ${n}`, action: { kind: 'command', text: `/plugin install ${n}@claude-plugins-official` }, plugin: { name: n, description: `${n} does things` } });
+  const h = { act: vi.fn(), mute: vi.fn(), ask: vi.fn(), askDisabled: () => undefined };
+  it('at most 3 plugin cards with their install command; unused ones under Getting more', async () => {
+    const tips = [plug('typescript-lsp'), plug('frontend-design'), plug('commit-commands'), plug('playwright'),
+      t('skill-adopt:superpowers:0', { rule: 'skill-adopt', level: 'idea', title: 'Try the plugin you installed', action: { kind: 'command', text: '/plugin' } })];
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
+    await screen.findAllByText(/MCP/);
+    const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
+    expect(within(rec).getAllByRole('article')).toHaveLength(3);
+    expect(within(rec).getByText('/plugin install typescript-lsp@claude-plugins-official')).toBeInTheDocument();
+    const more = screen.getByRole('region', { name: 'Getting more from what you have' });
+    expect(within(more).getByText('Try the plugin you installed')).toBeInTheDocument();
+  });
+  it('no recommendations: no block', async () => {
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={[]} tipHandlers={h} />);
+    await screen.findAllByText(/MCP/);
+    expect(screen.queryByRole('region', { name: 'Recommended for your work' })).toBeNull();
+  });
+});

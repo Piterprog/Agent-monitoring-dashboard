@@ -10,8 +10,8 @@ import type { AttItem } from '../attention';
 import '../styles/header.css';
 import { limitRows, pctShown } from './LimitsBar';
 
-export type Tab = 'graph' | 'scheduled' | 'usage' | 'analysis' | 'toolkit' | 'history';
-export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['scheduled', 'Scheduled tasks', 'scheduled'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
+export type Tab = 'graph' | 'scheduled' | 'tips' | 'usage' | 'analysis' | 'toolkit' | 'history';
+export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['scheduled', 'Scheduled tasks', 'scheduled'], ['tips', 'Tips', 'tips'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
 
 interface Props {
   tab: Tab; onTab: (t: Tab) => void; snap: LiveSnapshot | null; settings: Settings; onTheme: (t: 'light' | 'dim') => void;
@@ -37,10 +37,12 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
         {(() => {
           const working = (snap?.sessions ?? []).filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
           const sched = scheduledCount(snap?.sessions);
+          const fresh = (snap?.tips ?? []).filter(t => t.isNew).length;
           return TABS.map(([id, label, ic]) => (
             <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : id === 'scheduled' && sched > 0 ? `${label} — ${sched} running on a schedule` : label}><Icon name={ic} />{label}
               {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}
-              {id === 'scheduled' && sched > 0 && <span className="tabbadge sched" aria-hidden="true">{sched}</span>}</button>
+              {id === 'scheduled' && sched > 0 && <span className="tabbadge sched" aria-hidden="true">{sched}</span>}
+              {id === 'tips' && fresh > 0 && <span className="tabbadge tips" aria-hidden="true">{fresh}</span>}</button>
           ));
         })()}
         <a className="railgh" href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="Agent Monitor on GitHub" data-label="Agent Monitor on GitHub">

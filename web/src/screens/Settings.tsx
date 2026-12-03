@@ -7,16 +7,16 @@ import { useEscape } from '../escStack';
 import { ShortcutTable } from '../components/ShortcutHelp';
 import { useEffect, useRef, useState } from 'react';
 import type { PlanValue } from '../components/PlanPicker';
-import { RETENTIONS, type Limits, type Profile, type Settings as S } from '@av/shared';
+import { RETENTIONS, type Limits, type Profile, type Settings as S, type TipsMode } from '@av/shared';
 import { agoShort, fmtDay } from '../format';
 import type { Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
 
-const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
+const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
-export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; focus?: 'limits';
+export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; focus?: 'limits' | 'set-tips';
   /** the installed version and the opt-in update check (App's useUpdate) */
   update?: UpdateHandle }) {
   const [name, setName] = useState(profile.name);
@@ -76,7 +76,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
   }, []);
   useEscape(onClose);
   // one section at a time (opened from "Enable limits": the plan)
-  const [tab, setTab] = useState(focus === 'limits' ? 'set-plan' : 'set-notify');
+  const [tab, setTab] = useState(focus === 'limits' ? 'set-plan' : focus === 'set-tips' ? 'set-tips' : 'set-notify');
   // focus moves into the dialog on open and back to where it was (the gear) on close
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => { const prev = document.activeElement as HTMLElement | null; dialogRef.current?.focus(); return () => { prev?.focus?.(); }; }, []);
@@ -107,6 +107,12 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <DaySummaryTime on={!!settings.notifyDaySummary} at={settings.daySummaryAt ?? '18:00'} save={save} />
           <SRow title="Sound" hint="Play a short sound with each notification" aria="Play a sound"><input type="checkbox" className="switch" aria-label="Play a sound" checked={settings.notifySound} onChange={e => save({ notifySound: e.target.checked })} /></SRow>
           <NotifierHint /></div>
+          </section>
+          </div>
+          <div className={`setpane ${tab === 'set-tips' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-tips-h">Tips</h4>
+          <section className="setcard" id="set-tips" aria-labelledby="set-tips-h">
+            <TipsSetting api={api} mode={settings.tips ?? 'on'} save={save} />
           </section>
           </div>
           <div className={`setpane ${tab === 'set-plan' ? 'on' : ''}`}>
@@ -244,6 +250,19 @@ function NotifyPermission() {
 }
 
 interface Storage { dbFile: string; dbBytes: number; location: string; events: number; oldestEventAt: number | null; sessions: number; usageRows: number; retentionDays: number; claudeDir: string }
+const TIP_MODES: [TipsMode, string, string][] = [['on', 'On', 'Tips on cards and the Tips tab; urgent ones may pop up'], ['quiet', 'No pop-ups', 'Tips on cards and the Tips tab only'], ['off', 'Off', 'No tips anywhere']];
+/** Smart tips: on / no pop-ups / off, and the kinds you muted (each can come back). */
+function TipsSetting({ api, mode, save }: { api: Api; mode: TipsMode; save: (p: Partial<S>) => Promise<boolean> }) {
+  const [muted, setMuted] = useState<{ rule: string; title: string }[] | null>(null);
+  useEffect(() => { let on = true; void api.tipsMuted?.().then(m => { if (on) setMuted(m); }).catch(() => on && setMuted([])); return () => { on = false; }; }, [api]);
+  return <div className="fld setsec">
+    <div className="srow"><span className="srow-t"><b>Smart tips</b><small>{TIP_MODES.find(m => m[0] === mode)?.[2]}. Built from your own sessions on this computer; nothing is sent anywhere.</small></span>
+      <span className="seg" role="radiogroup" aria-label="Smart tips">{TIP_MODES.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={mode === id} className={mode === id ? 'on' : ''} onClick={() => void save({ tips: id })}>{label}</button>)}</span></div>
+    {!!muted?.length && <div className="srow sub"><span className="srow-t"><b>Kinds you turned off</b><small>“Don’t show tips like this”</small></span>
+      <ul className="mutedl">{muted.map(m => <li key={m.rule}><span>{m.title}</span><button type="button" className="btn tiny" aria-label={`Unmute ${m.title}`} onClick={() => void api.tipMute(m.rule, false).then(() => setMuted(x => (x ?? []).filter(y => y.rule !== m.rule))).catch(() => {})}>Unmute</button></li>)}</ul></div>}
+  </div>;
+}
+
 function StorageInfo({ api }: { api: Api }) {
   const [st, setSt] = useState<Storage | null>(null);
   useEffect(() => { void api.get<Storage>('/api/storage').then(setSt).catch(() => {}); }, [api]);

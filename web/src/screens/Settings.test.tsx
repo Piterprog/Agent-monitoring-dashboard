@@ -292,7 +292,7 @@ describe('Settings: evening day summary', () => {
   it('sections in order of use: Notifications, Plan, Claude Code helpers, History & storage, Open it by name, Profile', () => {
     const { container } = render(<Settings api={api} profile={P} settings={base} detected="team" onChange={() => {}} onClose={() => {}} />);
     const heads = [...container.querySelectorAll('.modal > .fld > span:first-child, .modal > div > .fld > span:first-child, .sethead')].map(h => h.textContent);
-    expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
+    expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Tips', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     void heads;
     expect(container.textContent).not.toMatch(/don't miss anything/);
     expect(screen.getByText(/Session or weekly limit at 80%/)).toBeInTheDocument();
@@ -308,7 +308,7 @@ describe('Settings: evening day summary', () => {
   it('the plan picks up the detected plan when the account answers after the dialog opened', () => {
     const { rerender, container } = render(<Settings api={api} profile={P} settings={{ ...(base as object), plan: null } as never} detected={null} onChange={() => {}} onClose={() => {}} />);
     rerender(<Settings api={api} profile={P} settings={{ ...(base as object), plan: null } as never} detected="team" onChange={() => {}} onClose={() => {}} />);
-    expect(container.querySelector('[aria-checked=true]')?.textContent ?? container.querySelector('.plan-card.on, .pc.on')?.textContent ?? '').toMatch(/Team/);
+    expect(container.querySelector('#set-plan [aria-checked=true]')?.textContent ?? container.querySelector('.plan-card.on, .pc.on')?.textContent ?? '').toMatch(/Team/);
   });
   it('the day summary time cannot be edited while the summary is off', () => {
     render(<Settings api={api} profile={P} settings={{ ...(base as object), notifyDaySummary: false } as never} onChange={() => {}} onClose={() => {}} />);
@@ -319,7 +319,7 @@ describe('Settings: evening day summary', () => {
     Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id); } as never;
     const { container } = render(<Settings api={api} profile={P} settings={base} detected="team" onChange={() => {}} onClose={() => {}} />);
     const nav = container.querySelector('nav.setnav')!;
-    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
+    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Notifications', 'Tips', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     // tabs: one section on screen at a time, the chosen one marked in the list
     const pane = (id: string) => container.querySelector(`#${id}`)!.closest('.setpane')!;
     expect(pane('set-notify').classList.contains('on')).toBe(true);
@@ -328,7 +328,7 @@ describe('Settings: evening day summary', () => {
     expect(pane('set-notify').classList.contains('on')).toBe(false);
     expect(within(nav as HTMLElement).getByText('Plan').getAttribute('aria-current')).toBe('page');
     void scrolled;
-    expect(container.querySelectorAll('.setcard').length).toBe(8);
+    expect(container.querySelectorAll('.setcard').length).toBe(9);
     expect(container.querySelector('.setcard input[type=checkbox].switch')).not.toBeNull();
     expect([...container.querySelectorAll('details.setmore > summary')].length).toBeGreaterThanOrEqual(2);
   });
@@ -390,5 +390,19 @@ describe('Settings → About', () => {
     const { openUpdate } = open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), available: true, latest: { version: '0.2.0', notes: '', url: 'u', publishedAt: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update to v0.2.0' }));
     expect(openUpdate).toHaveBeenCalled();
+  });
+});
+
+describe('Settings → Tips', () => {
+  it('on / no pop-ups / off, and muted kinds come back with Unmute', async () => {
+    const updateSettings = vi.fn(async (p: object) => Object.assign({}, base, p));
+    const tipsMuted = vi.fn().mockResolvedValue([{ rule: 'model-mix', title: 'Pick the model per task' }]);
+    const tipMute = vi.fn().mockResolvedValue(undefined);
+    render(<Settings api={{ ...(api as unknown as object), updateSettings, tipsMuted, tipMute } as never} profile={{ name: 'P', createdAt: 0 }} settings={Object.assign({}, base, { tips: 'on' }) as never} onChange={() => {}} onClose={() => {}} focus="set-tips" />);
+    const group = screen.getByRole('radiogroup', { name: 'Smart tips' });
+    fireEvent.click(within(group).getByRole('radio', { name: 'No pop-ups' }));
+    expect(updateSettings).toHaveBeenCalledWith({ tips: 'quiet' });
+    fireEvent.click(await screen.findByRole('button', { name: /Unmute Pick the model per task/ }));
+    expect(tipMute).toHaveBeenCalledWith('model-mix', false);
   });
 });

@@ -10,6 +10,7 @@ describe('tab in the address', () => {
     expect(tabFromHash('#/wall')).toBe('graph'); // the Wall was removed: old bookmarks land on the graph
     expect(tabFromHash('#/graph')).toBe('graph');
     expect(tabFromHash('#/scheduled')).toBe('scheduled');
+    expect(tabFromHash('#/tips')).toBe('tips');
   });
   it('ignores anything else (empty, the intro, unknown)', () => {
     expect(tabFromHash('')).toBeNull();

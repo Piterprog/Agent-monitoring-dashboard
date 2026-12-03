@@ -143,20 +143,20 @@ describe('Header limit mini bars', () => {
 import fs from 'node:fs';
 import path from 'node:path';
 describe('Header tabs', () => {
-  it('in order: Agents, Scheduled tasks, Usage, Analysis, Toolkit, History', () => {
+  it('in order: Agents, Scheduled tasks, Tips, Usage, Analysis, Toolkit, History', () => {
     const onTab = vi.fn();
     render(<Header tab="graph" onTab={onTab} snap={null} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const nav = screen.getByRole('navigation', { name: 'Views' });
-    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Agents', 'Scheduled tasks', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Agents', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
     fireEvent.click(screen.getByRole('button', { name: 'Analysis' }));
     expect(onTab).toHaveBeenCalledWith('analysis');
   });
 });
 
 describe('tab names', () => {
-  it('Agents · Scheduled tasks · Usage · Analysis · Extensions · Sessions', async () => {
+  it('Agents · Scheduled tasks · Tips · Usage · Analysis · Extensions · Sessions', async () => {
     const { TABS } = await import('./Header');
-    expect(TABS.map(t => t[1])).toEqual(['Agents', 'Scheduled tasks', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    expect(TABS.map(t => t[1])).toEqual(['Agents', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
   });
 });
 
@@ -197,7 +197,7 @@ describe('left rail: project link', () => {
       sessions: [{ id: 'A', name: 'A', status: 'idle', agents: [], ...(n ? { schedules: Array.from({ length: n }, (_, k) => ({ ...job, id: 'j' + k })) } : {}) }] });
     const props = { tab: 'graph' as const, onTab, settings: { theme: 'light' } as never, onTheme: () => {}, plan: null, onNeedsYou: () => {}, connected: true, onSettings: () => {}, attention: [], attnOpen: false };
     const { container, rerender } = render(<Header {...props} snap={snap(2) as never} />);
-    expect([...container.querySelectorAll('nav.rail button')].map(b => b.getAttribute('data-label'))).toEqual(['Agents', 'Scheduled tasks', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
+    expect([...container.querySelectorAll('nav.rail button')].map(b => b.getAttribute('data-label'))).toEqual(['Agents', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
     const b = container.querySelector('button[data-label="Scheduled tasks"]')!;
     expect(b.querySelector('.tabbadge')!.textContent).toBe('2');
     expect(b.getAttribute('title')).toBe('Scheduled tasks — 2 running on a schedule');
@@ -208,3 +208,12 @@ describe('left rail: project link', () => {
   });
 });
 
+
+describe('Tips tab badge', () => {
+  it('counts new tips', () => {
+    const tip = (key: string, isNew: boolean) => ({ key, rule: 'r', level: 'tip', topic: 'context', subject: '*', title: 't', why: 'w', action: { kind: 'command', text: '/x' }, docUrl: 'https://code.claude.com/docs/en/x', firedAt: 1, isNew });
+    const snap = { sessions: [], kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, serverTime: 0, tips: [tip('a', true), tip('b', true), tip('c', false)] };
+    render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    expect(screen.getByRole('button', { name: /Tips/ }).querySelector('.tabbadge')!.textContent).toBe('2');
+  });
+});

@@ -1,5 +1,5 @@
 /** each entry: the key caps (alternatives joined by "or") and what they do */
-const KEYS: [string[], string][] = [[['Ctrl K'], 'Command palette: jump to a session, agent, past session, tab or action'], [['1 – 5'], 'Agents · Usage · Analysis · Extensions · Sessions'], [['6'], 'Scheduled tasks'], [['F'], 'Kiosk mode (fullscreen, for a second monitor)'], [['T'], 'Light / Dim theme'], [['/'], 'Search sessions'], [['Esc'], 'Close panel / go back'], [['?'], 'This help']];
+const KEYS: [string[], string][] = [[['Ctrl K'], 'Command palette: jump to a session, agent, past session, tab or action'], [['1 – 5'], 'Agents · Usage · Analysis · Extensions · Sessions'], [['6'], 'Scheduled tasks'], [['7'], 'Tips'], [['F'], 'Kiosk mode (fullscreen, for a second monitor)'], [['T'], 'Light / Dim theme'], [['/'], 'Search sessions'], [['Esc'], 'Close panel / go back'], [['?'], 'This help']];
 import { useEscape } from '../escStack';
 
 export function ShortcutHelp({ onClose }: { onClose: () => void }) {

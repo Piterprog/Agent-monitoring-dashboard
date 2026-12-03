@@ -6,6 +6,9 @@ import { useTick } from '../useTick';
 import { PLANS, detectPlan, type ModelAccess } from '@av/shared';
 import { prettySkill } from '../components/ToolChips';
 import '../styles/toolkit.css';
+import type { Tip } from '@av/shared';
+import { TipCard } from '../components/TipCard';
+import type { TipHandlers } from '../tipHandlers';
 
 type McpRow = { name: string; source: string; type: string | null; status: string; calls: number; errors: number; denied?: number; statusError?: string; p50ms: number | null; sessions: number; lastUsed: number | null; statusAt: number | null; tools?: { name: string; calls: number }[]; instructions?: string; failures?: { sessionId: string; project: string | null; at: number; error: string | null }[] };
 export interface ToolkitData { mcp: McpRow[]; skillsUsed: { name: string; n: number; sessions: number; last: number }[]; skillsAvailable: string[]; plugins: { name: string; version: string | null; enabled?: boolean }[]; hooks: { name: string; n: number; fail: number; avgMs: number }[]; hooksConfigured?: string[]; agentTypes: string[]; effort: [string, number][]; speed: [string, number][]; skillInfo?: Record<string, string> }
@@ -49,7 +52,8 @@ const FILTER_MEANING: Record<string, string | undefined> = {
   configured: STATUS_MEANING.configured,
 };
 
-export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, onOpenSession }: { loadToolkit: () => Promise<ToolkitData>; loadAccount: () => Promise<AccountData>; plan?: PlanDisplay; retentionDays?: number; onOpenSession?: (id: string) => void }) {
+export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, onOpenSession, tips, tipHandlers }: { loadToolkit: () => Promise<ToolkitData>; loadAccount: () => Promise<AccountData>; plan?: PlanDisplay; retentionDays?: number; onOpenSession?: (id: string) => void;
+  /** smart tips: plugin recommendations and the installed things you never use */ tips?: Tip[]; tipHandlers?: TipHandlers }) {
   const [err, setErr] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [tk, setTk] = useState<ToolkitData | null>(lastScan.tk);
@@ -101,6 +105,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
   return (
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub">plan, models, MCP servers, skills, plugins, hooks & agents your Claude Code sessions use · last 30 days · <span className={`nowrap${now - updated < 2500 ? ' fresh' : ''}`}>updated {ago(now - updated)} ago</span>{err && <span className="tk-stale"> · refresh failed ({err}) — showing the last scan <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}</div></div></div>
+      {tipHandlers && <ToolkitTips tips={tips} h={tipHandlers} />}
       <div className="ugrid">
         <div className="card ktiles" style={{ gridColumn: 'span 12', display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 10 }}>
           <div><h4>MCP connected</h4><div className="big mono" style={{ color: 'var(--ok-ink)' }}>{cnt('connected')}</div></div>
@@ -198,4 +203,16 @@ function McpDetail({ m, onOpenSession }: { m: McpRow; onOpenSession?: (id: strin
       </section>
     </div>
   );
+}
+
+/** Extensions: official plugins that fit the work your sessions do (max 3), and what you installed but never use. */
+function ToolkitTips({ tips, h }: { tips?: Tip[]; h: TipHandlers }) {
+  const rec = (tips ?? []).filter(t => t.rule === 'plugin-match').slice(0, 3);
+  const more = (tips ?? []).filter(t => t.rule === 'skill-adopt' || t.rule === 'skills-unused');
+  if (!rec.length && !more.length) return null;
+  const card = (t: Tip) => <TipCard key={t.key} tip={t} onAct={h.act} onMute={h.mute} onAsk={h.ask} askDisabled={h.askDisabled(t)} />;
+  return <div className="tk-tips">
+    {!!rec.length && <section aria-labelledby="tk-rec-h"><h3 id="tk-rec-h">Recommended for your work</h3><p className="sub">From the official marketplace, matched to what Claude did in your sessions lately.</p><div className="tk-tips-g">{rec.map(card)}</div></section>}
+    {!!more.length && <section aria-labelledby="tk-more-h"><h3 id="tk-more-h">Getting more from what you have</h3><div className="tk-tips-g">{more.map(card)}</div></section>}
+  </div>;
 }

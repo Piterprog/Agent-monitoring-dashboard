@@ -32,3 +32,35 @@
 .spick .spick-m{font-size:var(--fs-xs);color:var(--dim)}
 .spick .modal-f{display:flex;justify-content:flex-end}
 @media (prefers-reduced-motion:reduce){.tiptoast{animation:none}}
+/* the Tips tab */
+.tipsview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;align-items:start;padding:4px 0 32px;max-width:1280px}
+.tipsview h3{margin:0 0 12px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.tips-now,.tips-lib{min-width:0}
+.tips-group{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
+.tips-cards{display:flex;flex-direction:column;gap:10px}
+.tips-sess{align-self:flex-start;border:0;background:none;padding:0;font:inherit;font-weight:600;color:var(--txt);cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tips-sess:hover{color:var(--brand-ink)}
+.tips-acc{margin:0;font-size:var(--fs-sm, 13px);color:var(--txt)}
+.tips-empty{margin:0 0 16px;padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--dim);font-size:var(--fs-sm, 13px);line-height:1.5}
+.tips-picked h4{margin:0 0 6px;font-size:var(--fs-sm, 13px)}
+.tips-picked ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm, 13px);color:var(--dim)}
+.tips-picked li span{color:var(--ok-ink)}
+.lib-bar{display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.lib-q{width:100%;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--txt);font:inherit}
+.lib-q:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.lib-topics{display:flex;flex-wrap:wrap;gap:6px}
+.lib-topics .chip{border:1px solid var(--line);background:var(--panel);color:var(--dim);border-radius:999px;padding:3px 10px;font:inherit;font-size:var(--fs-xs);cursor:pointer;transition:background-color var(--m-fast) var(--m-ease),color var(--m-fast) var(--m-ease)}
+.lib-topics .chip.on{background:var(--txt);color:var(--bg);border-color:var(--txt)}
+.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.libcard{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}
+.libcard h4{margin:0;font-size:var(--fs-md, 14px)}
+.libcard p{margin:0;font-size:var(--fs-sm, 13px);line-height:1.45;color:var(--dim)}
+.libcard .tc-act{display:flex;gap:8px;align-items:flex-start;min-width:0}
+.libcard .tc-code{flex:1;min-width:0;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--txt)}
+.libcard .tc-code.prompt{font-family:inherit}
+.libcard .tc-btns{display:flex;flex-direction:column;gap:6px;flex:none}
+.libcard .tc-links{display:flex;gap:14px;font-size:var(--fs-xs);margin-top:auto}
+.libcard .tc-links a{color:var(--run-ink)}
+@media (max-width:900px){.tipsview{grid-template-columns:minmax(0,1fr)}}
+.mutedl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.mutedl li{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--fs-sm, 13px)}
+.tk-tips{display:grid;gap:18px;margin-bottom:18px}.tk-tips h3{margin:0 0 4px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}.tk-tips .sub{margin:0 0 10px}.tk-tips-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}

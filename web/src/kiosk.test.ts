@@ -23,7 +23,8 @@ describe('polish helpers', () => {
     expect(shortcutFor('4')).toEqual({ tab: 'toolkit' });
     expect(shortcutFor('5')).toEqual({ tab: 'history' });
     expect(shortcutFor('6')).toEqual({ tab: 'scheduled' });
-    expect(shortcutFor('7')).toBeNull();
+    expect(shortcutFor('7')).toEqual({ tab: 'tips' });
+    expect(shortcutFor('8')).toBeNull();
     expect(shortcutFor('f')).toEqual({ action: 'kiosk' });
     expect(shortcutFor('t')).toEqual({ action: 'theme' });
     expect(shortcutFor('?')).toEqual({ action: 'help' });
