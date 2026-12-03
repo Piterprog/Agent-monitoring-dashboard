@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS: Settings = {
   notifyLimits: true,
   showCost: false,
   checkUpdates: false,
+  tips: 'on',
   sessionFilter: 'all',
   dailyBudgetUsd: null,
   notifyApproval: true,

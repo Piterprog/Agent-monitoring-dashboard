@@ -1,6 +1,8 @@
 import type { PlanId } from './plan.js';
 export * from './plan.js';
 export * from './analysis.js';
+export * from './tips.js';
+import type { Tip, TipsMode } from './tips.js';
 export type SessionStatus = 'running' | 'waiting' | 'idle' | 'stale' | 'ended';
 export type AgentStatus = 'running' | 'waiting' | 'idle' | 'done' | 'stale' | 'ended';
 export type EventKind =
@@ -284,6 +286,8 @@ export interface LiveSnapshot {
   alerts?: LiveAlert[];
   /** read by helper/notify.mjs: it stays quiet while a dashboard tab notifies or is in view */
   presence?: Presence;
+  /** smart tips the user's own data calls for now (urgent first) */
+  tips?: Tip[];
 }
 
 export type Retention = 1 | 7 | 14 | 30;
@@ -314,6 +318,8 @@ export interface Settings {
   showCost: boolean;
   /** opt-in: ask GitHub once a day whether a newer Agent Monitor release exists (off = no request leaves the machine) */
   checkUpdates: boolean;
+  /** smart tips: on · quiet (no pop-ups) · off */
+  tips: TipsMode;
   /** alert when a working session / sub-agent writes nothing for this many minutes (0 = off) */
   alertStuckMin: number;
   /** alert when a session has waited for your answer this many minutes (0 = off) */

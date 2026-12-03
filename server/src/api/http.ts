@@ -71,6 +71,7 @@ function validSettings(b: any): Partial<Settings> | string {
   if ('showCost' in b) { if (typeof b.showCost !== 'boolean') return 'showCost must be boolean'; out.showCost = b.showCost; }
   // the opt-in GitHub release check
   if ('checkUpdates' in b) { if (typeof b.checkUpdates !== 'boolean') return 'checkUpdates must be boolean'; out.checkUpdates = b.checkUpdates; }
+  if ('tips' in b) { if (!['on', 'quiet', 'off'].includes(b.tips)) return 'tips must be on, quiet or off'; out.tips = b.tips; }
   // the evening day summary: a switch and a local 24-hour time
   if ('notifyDaySummary' in b) { if (typeof b.notifyDaySummary !== 'boolean') return 'notifyDaySummary must be boolean'; out.notifyDaySummary = b.notifyDaySummary; }
   if ('daySummaryAt' in b) { if (typeof b.daySummaryAt !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.daySummaryAt)) return 'daySummaryAt must be a 24-hour time HH:MM'; out.daySummaryAt = b.daySummaryAt; }
