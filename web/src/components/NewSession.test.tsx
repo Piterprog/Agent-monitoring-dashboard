@@ -74,7 +74,7 @@ describe('NewSession', () => {
     await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
     fireEvent.click(screen.getByRole('button', { name: /Start/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('folder outside your home');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That folder is outside your home folder. Pick a project inside it.');
     expect((screen.getByLabelText('What should Claude do?') as HTMLTextAreaElement).value).toBe('Do it');
   });
 

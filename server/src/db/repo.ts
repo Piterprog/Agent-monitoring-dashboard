@@ -203,8 +203,9 @@ export class Repo {
   /** the folders of your sessions, the most recently used first (a new session starts in one of them) */
   recentFolders(limit = 30): { cwd: string; name: string; lastUsed: number; sessions: number }[] {
     const rows = this.db.prepare(`SELECT cwd, MAX(COALESCE(last_event_at, started_at)) AS last, COUNT(*) AS n FROM sessions
-      WHERE cwd IS NOT NULL AND cwd <> '' GROUP BY cwd ORDER BY last DESC LIMIT ?`).all(limit) as { cwd: string; last: number; n: number }[];
-    return rows.map(r => ({ cwd: r.cwd, name: r.cwd.split(/[\\/]/).filter(Boolean).pop() ?? r.cwd, lastUsed: Number(r.last), sessions: Number(r.n) }));
+      WHERE cwd IS NOT NULL AND cwd <> '' GROUP BY cwd ORDER BY last DESC`).all() as { cwd: string; last: number; n: number }[];
+    // Claude Code's and the dashboard's own folders: the bridge never starts a session there
+    return rows.filter(r => !/\/\.(claude|agents-view)(\/|$)/.test(r.cwd)).slice(0, limit).map(r => ({ cwd: r.cwd, name: r.cwd.split(/[\\/]/).filter(Boolean).pop() ?? r.cwd, lastUsed: Number(r.last), sessions: Number(r.n) }));
   }
 
   sessionPlace(id: string): { cwd: string; branch: string } | null {

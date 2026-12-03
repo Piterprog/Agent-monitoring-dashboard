@@ -43,6 +43,7 @@ After a change to `shared/src/types.ts`, run `npm -w shared run build` before ty
 - **The chat never offers `bypassPermissions`.** Bridge modes are `ask→manual`, `edits→acceptEdits`, `auto`, `plan`. Approvals go through `--permission-prompt-tool stdio` (control_request `can_use_tool`), shown as Allow / Deny in the UI.
 - **No outbound requests except the version checks.** The only requests that leave the machine are behind `settings.checkUpdates` (on by default since the owner decided so on 2026-12-03; one switch in Settings → About and the first-start screen turns them off), every 6 hours (an open page may ask again when the last answer is over an hour old), generic User-Agent, no user data: (1) `server/src/update/updateCheck.ts`, one GET to GitHub's `releases/latest` for Agent Monitor; (2) `server/src/update/claudeCode.ts`, one GET of the top 256 KB (Range) of `raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md`. The installed Claude Code version is read locally (newest transcript) and never sent. Do not add others.
 - **The browser can never reach the bridge.** It refuses any request with an Origin header and requires a bearer token; the server proxies.
+- **A new session starts only in a folder of yours.** `POST /chat` with `new: true` (`--session-id`): the bridge checks the real path (symlinks resolved) is an existing folder inside the home folder and outside `~/.claude` and `~/.agents-view`, and that no transcript has that id. The server makes the id; the browser never picks it.
 - Never approve OS or browser permission prompts for the user. `install.sh` must show the diff and ask; `--yes` is for scripts and tests only.
 
 ## Data sources (server/src/ingest)
@@ -121,6 +122,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - survives dropped connections (bridge buffers, `/attach`);
   - a session open elsewhere is continued in a fork;
   - closed sessions are continued directly, including old ones from History.
+- **New session** (`+ New` in the header, key `N`; `components/NewSession.tsx`): folder (recent folders from `GET /api/sessions/folders`, or typed), message (recipe chips from the Tips library), model, mode (default Ask me). `POST /api/sessions/new` answers the id at once and reads the run itself; `PendingStart` shows "Starting Claude in …" (or the bridge's error) until the card exists, then opens it on Chat.
 - **Usage** (consumption): tokens / $ by day (full width, empty days shown), by task, project and session, tools and token mix; one plan line; the window follows retention. Limits, models and agent types are in **Analysis** (behaviour).
 - **Extensions** (internal name toolkit, `#/extensions`): MCP servers with status, skills, plugins, models and access.
 - **Sessions** (internal name history, `#/sessions`):

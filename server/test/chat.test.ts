@@ -252,6 +252,8 @@ describe('new session API', () => {
   it('folders: the folders of your sessions, newest use first, with counts', async () => {
     const s = (id: string, c: string, t: number) => repo.upsertSession({ id, name: 'x', cwd: c, branch: 'm', source: 'cli', startedAt: t, lastEventAt: t });
     s('a', '/w/app', NOW - 3000); s('b', '/w/app', NOW - 1000); s('c', '/w/site', NOW - 2000);
+    // Claude Code's and the dashboard's own folders are never offered (the bridge refuses them)
+    s('d', '/Users/u/.agents-view/qa-chat', NOW); s('e', '/Users/u/.claude/plugins/x', NOW); s('f', '/Users/u/.claude', NOW);
     const r = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] };
     expect(r.folders).toEqual([
       { cwd: '/w/app', name: 'app', lastUsed: NOW - 1000, sessions: 2 },

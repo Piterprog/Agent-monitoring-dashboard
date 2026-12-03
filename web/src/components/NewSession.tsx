@@ -16,6 +16,15 @@ export interface NewSessionProps {
   onClose: () => void;
 }
 
+/** the bridge's short reasons, said for a person */
+const WHY: Record<string, string> = {
+  'folder outside your home': 'That folder is outside your home folder. Pick a project inside it.',
+  'not a project folder': 'That is Claude Code’s or the dashboard’s own folder. Pick a project folder.',
+  'not a folder': 'That path is a file, not a folder.',
+  'session folder no longer exists': 'There is no folder at that path.',
+  'chat helper is not running': 'The chat helper is not running. Start it with sh helper/bridge.sh',
+};
+
 const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
 /** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat. */
@@ -64,7 +73,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, sta
       const folder = cwd.trim().replace(/\/+$/, '') || '/';
       const r = await start({ cwd: folder, message: text, model, mode });
       onStarted(r.sessionId, folder);
-    } catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false); }
+    } catch (e) { const m = e instanceof Error ? e.message : String(e); setErr(WHY[m] ?? m); setBusy(false); }
   };
 
   return (
