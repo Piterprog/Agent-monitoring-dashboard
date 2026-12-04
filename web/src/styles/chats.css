@@ -127,8 +127,6 @@
 .cs-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cs-bad{color:var(--err-ink)}
 .cs-l{list-style:none;margin:6px 0 2px 10px;padding:0 0 0 12px;border-left:2px solid var(--line2);display:flex;flex-direction:column;gap:3px}
-.cs-more{display:block;margin:6px 0 0 22px;padding:2px 8px;border:1px dashed var(--line2);border-radius:6px;background:none;color:var(--soft);font-size:var(--fs-xs);cursor:pointer}
-.cs-more:hover,.cs-more:focus-visible{color:var(--ink);border-color:var(--soft)}
 .cs-l li{display:flex;align-items:center;gap:7px;min-width:0;font-size:var(--fs-xs);color:var(--soft)}
 .cs-l li.bad .cs-t{color:var(--err-ink)}
 .cs-t{flex:none;font-weight:600}

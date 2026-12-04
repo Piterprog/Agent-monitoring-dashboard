@@ -266,23 +266,21 @@ describe('the chat shows what Claude does between its messages', () => {
     expect(log.indexOf('3 steps')).toBeLessThan(log.indexOf('Fixed it.'));
   });
 
-  it('while Claude works: a live line with what it does now, and the latest steps open', () => {
+  it('while Claude works: a live line with what it does now; the steps stay folded until you open them', () => {
     const now = talk.slice(0, 5).concat([{ ...m, id: 'c4', ts: 6000, kind: 'tool_call', tool: 'Bash', target: 'npm run build', callId: 'u4' }]);
     render(<AgentJournal view="chat" events={now} working />);
     const live = screen.getByRole('status', { name: 'Claude is working' });
     expect(live.textContent).toMatch(/Bash/);
     expect(live.textContent).toMatch(/npm run build/);
-    expect(screen.getByRole('button', { name: /3 steps/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: /3 steps/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull();
   });
 
-  it('a long live turn does not cover the chat: only the newest 3 steps, the earlier ones behind a button', () => {
+  it('a long live turn does not cover the chat: folded, and opened it shows every step', () => {
     const calls: AvEvent[] = Array.from({ length: 10 }, (_, i) => ({ ...m, id: `x${i}`, ts: 7000 + i, kind: 'tool_call', tool: 'Bash', target: `cmd-${i}`, callId: `x${i}` }) as AvEvent);
     render(<AgentJournal view="chat" events={talk.slice(0, 1).concat(calls)} working />);
-    const list = screen.getByRole('list', { name: 'Steps' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(list).queryByText('cmd-0')).toBeNull();
-    expect(within(list).getByText('cmd-9')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Show 7 earlier steps' }));
+    expect(screen.queryByRole('list', { name: 'Steps' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /10 steps/ }));
     expect(within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem')).toHaveLength(10);
   });
 
