@@ -138,6 +138,17 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   );
 }
 
+/** Markdown as one plain line (the folded answer preview): marks go, the words stay. */
+export const mdPlain = (md: string) => md.split('\n')
+  .filter(l => !/^\s*\|?\s*:?-{3,}/.test(l))
+  .map(l => l.replace(/^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '').replace(/\|/g, ' '))
+  .join(' ')
+  .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/`([^`]*)`/g, '$1')
+  .replace(/(\*\*|__|~~)(\S(?:.*?\S)?)\1/g, '$2')
+  .replace(/(^|[^\w*])\*(\S(?:[^*]*?\S)?)\*(?![\w*])/g, '$1$2')
+  .replace(/\s+/g, ' ').trim();
+
 /** An agent's answer: short ones in full; long ones start collapsed and open to the whole formatted text. */
 function Answer({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
@@ -145,7 +156,7 @@ function Answer({ text }: { text: string }) {
   if (!long) return <span className="jn">💬 {text}</span>;
   return (
     <div className="jn answer">
-      {open ? <Md text={text} /> : <span className="teaser">💬 {text.replace(/\s+/g, ' ').slice(0, 220)}…</span>}
+      {open ? <Md text={text} /> : <span className="teaser">💬 {mdPlain(text).slice(0, 220)}…</span>}
       <button type="button" className="linkbtn more" onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show full answer'}</button>
     </div>
   );

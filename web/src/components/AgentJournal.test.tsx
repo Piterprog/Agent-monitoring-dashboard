@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import type { AvEvent } from '@av/shared';
-import { AgentJournal, buildJournal, journalToMarkdown } from './AgentJournal';
+import { AgentJournal, buildJournal, journalToMarkdown, mdPlain } from './AgentJournal';
 
 const base = { sessionId: 'S', agentId: 'A1' };
 const evs: AvEvent[] = [
@@ -504,5 +504,15 @@ describe('AgentJournal: a long one-line command that the box clips still offers 
       if (sh) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', sh);
       if (ch) Object.defineProperty(HTMLElement.prototype, 'clientHeight', ch);
     }
+  });
+});
+
+describe('mdPlain (the folded answer preview)', () => {
+  it('drops markdown marks and keeps the words', () => {
+    expect(mdPlain('## Next steps\n\n**Done.** See `x.ts` and [the docs](http://a.b/c).\n- one\n- two\n> quoted\n| a | b |\n|---|---|\n| 1 | 2 |'))
+      .toBe('Next steps Done. See x.ts and the docs. one two quoted a b 1 2');
+  });
+  it('keeps snake_case and a lone star', () => {
+    expect(mdPlain('use my_var_name * 2')).toBe('use my_var_name * 2');
   });
 });
