@@ -441,3 +441,14 @@ describe('an Agent step', () => {
     expect(list.textContent).not.toMatch(/launched successfully/);
   });
 });
+
+describe('a slash command in the chat', () => {
+  it('you typed /context: it is your message; what it printed is the answer (markdown)', () => {
+    const base = { sessionId: 'S', agentId: 'main' };
+    const rows = buildJournal([
+      { ...base, id: 'c1:cmd', ts: 1, kind: 'command', target: '/context' },
+      { ...base, id: 'o1:out', ts: 2, kind: 'command_output', snippet: '## Context Usage' },
+    ] as never);
+    expect(rows).toEqual([{ type: 'prompt', id: 'c1:cmd', ts: 1, text: '/context' }, { type: 'narration', id: 'o1:out', ts: 2, text: '## Context Usage' }]);
+  });
+});

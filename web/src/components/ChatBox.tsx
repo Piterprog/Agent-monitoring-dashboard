@@ -247,7 +247,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           onKeyDown={e => {
             if (cmdOpen && cmdList) {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = cmdList.length; setCmdSel(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n); return; }
-              if ((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) || e.key === 'Tab') { e.preventDefault(); pickCmd(cmdList[Math.min(cmdSel, cmdList.length - 1)]); return; }
+              const exact = cmdList.some(c => `/${c.name}` === text); // typed in full: Enter sends it, like Claude Code
+              if (((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) && !exact) || e.key === 'Tab') { e.preventDefault(); pickCmd(cmdList[Math.min(cmdSel, cmdList.length - 1)]); return; }
               if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setCmdShut(text); return; }
             }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); return; }

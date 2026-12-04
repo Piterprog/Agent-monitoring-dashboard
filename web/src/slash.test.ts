@@ -29,14 +29,33 @@ describe('slashMatch: a first letter narrows it, like Claude Code', () => {
     expect(m).toEqual(expect.arrayContaining(['security-review', 'simplify']));
     expect(m).not.toContain('compact');
     expect(m).not.toContain('context');
-    expect(m.every(n => n.split(/[:\-_]/).some(p => p.startsWith('s')))).toBe(true);
+    expect(m.every(n => n.startsWith('s') || n.split(':').pop()!.startsWith('s'))).toBe(true);
   });
   it('the name itself starting with it comes before a part of a name', () => {
-    expect(slashMatch('/r', items)!.map(i => i.name).slice(0, 2)).toEqual(['review', 'release-notes']);
+    expect(slashMatch('/b', items)!.map(i => i.name)).toEqual(['superpowers:brainstorming']);
+    expect(slashMatch('/r', items)!.map(i => i.name)).toEqual(['rename', 'recap']);
+  });
+  it('only commands that run in a chat: no terminal-only or unknown ones', () => {
+    const names = slashItems([], []).map(i => i.name);
+    for (const n of ['review', 'pr-comments', 'release-notes', 'todos', 'doctor']) expect(names).not.toContain(n);
+    expect(names).toEqual(expect.arrayContaining(['compact', 'context', 'usage', 'model']));
   });
   it('from three letters a name that only contains it matches too', () => {
     expect(slashMatch('/sto', items)!.map(i => i.name)).toEqual(['superpowers:brainstorming']);
-    expect(slashMatch('/to', items)!.map(i => i.name)).toEqual(['todos']);
+    expect(slashMatch('/crit', items)!.map(i => i.name)).toEqual(['design:design-critique']);
+  });
+});
+
+describe('slashMatch: no noise', () => {
+  const items = slashItems([], ['atlassian:atlassian-mcp-code-search', 'atlassian:teamwork-graph-context', 'anthropic-skills:computer-use']);
+  it("a word inside a skill's name (after -) does not match; the skill's own name (after :) does", () => {
+    const m = slashMatch('/co', items)!.map(i => i.name);
+    expect(m).toContain('anthropic-skills:computer-use');
+    expect(m).not.toContain('atlassian:atlassian-mcp-code-search');
+  });
+  it('a name that only contains the letters shows only when nothing starts with them', () => {
+    expect(slashMatch('/context', items)!.map(i => i.name)).toEqual(['context']);
+    expect(slashMatch('/graph', items)!.map(i => i.name)).toEqual(['atlassian:teamwork-graph-context']);
   });
 });
 

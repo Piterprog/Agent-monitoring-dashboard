@@ -28,7 +28,9 @@ export type EventKind =
   /** a scheduled job ran (Claude Code sent its prompt by itself): sched.id */
   | 'schedule_fire'
   /** a slash command you typed: target = its name only (/clear); its arguments are never kept */
-  | 'command';
+  | 'command'
+  /** what a slash command printed (Claude Code ran it itself, e.g. /context): snippet = its output, shown in the chat */
+  | 'command_output';
 
 /** What a schedule event says. `via: 'loop'` is /loop (ScheduleWakeup, one per session, id 'loop'); `via: 'cron'` is a CronCreate job. */
 export interface ScheduleEventInfo {

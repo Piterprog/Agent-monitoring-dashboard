@@ -7,7 +7,7 @@ vi.mock('../api', () => ({ api: {
   get: vi.fn().mockResolvedValue({ models: [] }),
   chat: vi.fn(), chatStop: vi.fn(), chatAnswer: vi.fn(), chatAttach: vi.fn().mockResolvedValue(null), events: vi.fn().mockResolvedValue([]),
 } }));
-import { AgentDrawer } from './AgentDrawer';
+import { seenIn, AgentDrawer } from './AgentDrawer';
 
 const main = { id: 'main', parentId: null, type: 'main', description: '', task: '', status: 'idle' as const, startedAt: 0, tokens: 0, toolCalls: 0, children: 0 };
 const session: LiveSession = { id: 'S', name: 'web-shop fix', cwd: '/w', branch: '', source: 'cli', status: 'idle', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0, hasConversation: true, agents: [main] };
@@ -82,6 +82,12 @@ describe('the side panel on Agents: watch here, talk in Chats', () => {
     render(<AgentDrawer session={{ ...session, agents: [main, sub] }} agent={sub} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onReply={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Open in Chats' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
+  });
+
+  it('in Chats a session with nothing said yet (only a /command, or just started) still has its Chat and the box', async () => {
+    render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onReply={vi.fn()} />);
+    expect(await screen.findByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByLabelText('Message to this session')).toBeInTheDocument();
   });
 
   it('in Chats the box has no "Open in a window": you are already where you talk', async () => {
@@ -182,5 +188,19 @@ describe('a long chat name', () => {
     const n = container.querySelector('.hd h3 .hname')!;
     expect(n.textContent).toBe(long);
     expect(n.getAttribute('title')).toBe(long);
+  });
+});
+
+describe('seenIn: a finished chat turn the transcript already shows is not repeated', () => {
+  const row = (text: string, ts: number) => ({ type: 'prompt' as const, id: text, ts, text });
+  it('the same words, sent then', () => {
+    expect(seenIn([row('fix the bug', 1000)], 'fix the bug', 900)).toBe(true);
+    expect(seenIn([row('fix the bug', 1000)], 'other', 900)).toBe(false);
+  });
+  it('a /command shows under Claude Code’s own name (/cost is written as /usage): any command after it counts', () => {
+    expect(seenIn([row('/usage', 1000)], '/cost', 900)).toBe(true);
+    expect(seenIn([row('/usage', 1000)], '/cost', 200_000)).toBe(false);
+    expect(seenIn([row('hello', 1000)], '/cost', 900)).toBe(false);
+    expect(seenIn([row('/compact', 1000)], '/compact keep the plan', 900)).toBe(true); // its arguments are never kept
   });
 });

@@ -433,6 +433,13 @@ describe('ChatBox: / shows the commands and skills, like Claude Code', () => {
     fireEvent.keyDown(box, { key: 'Tab' });
     expect(box.value).toBe('/design:design-critique ');
   });
+  it('a command typed in full goes with Enter (no second Enter)', async () => {
+    const { box, send } = setup();
+    fireEvent.change(box, { target: { value: '/compact' } });
+    await screen.findByRole('listbox', { name: 'Commands' });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ message: '/compact' }), expect.anything());
+  });
   it('a click picks one; Esc closes the list and keeps what you typed', async () => {
     const { box } = setup();
     fireEvent.change(box, { target: { value: '/c' } });

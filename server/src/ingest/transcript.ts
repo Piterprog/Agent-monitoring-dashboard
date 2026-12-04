@@ -161,6 +161,14 @@ function outputOf(text: string, r: J): string | undefined {
   return redact(head.join('\n')).slice(0, 700) + (lines.length > 6 ? `\n… +${lines.length - 6} lines` : '');
 }
 
+/** a command's output without its tags and terminal colors, secrets redacted, at most 8000 characters */
+function commandOutput(raw: string): string {
+  const parts = [...raw.matchAll(/<local-command-std(?:out|err)>([\s\S]*?)<\/local-command-std(?:out|err)>/g)].map(m => m[1]);
+  // eslint-disable-next-line no-control-regex
+  const text = parts.join('\n').replace(/\u001b\[[0-9;]*m/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return text ? truncate(redact(text), 8000) : '';
+}
+
 export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   if (SKIP_UNPARSED.test(line)) return { events: [], toolUseIds: [] };
   let d: J;
@@ -202,6 +210,13 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   if (d.type === 'system' && d.subtype === 'away_summary') {
     const text = typeof d.content === 'string' ? d.content.replace(/\s*\(turn off recaps in \/config\)\s*$/i, '').trim() : '';
     if (text) out.events.push({ ...base, id: `${d.uuid}:recap`, kind: 'recap', snippet: truncate(redact(text), 2000) });
+    return out;
+  }
+
+  // what a slash command printed (/context, /cost …): Claude Code ran it itself and wrote its output here
+  if (d.type === 'system' && d.subtype === 'local_command') {
+    const o = ctx.agentId === MAIN && typeof d.content === 'string' ? commandOutput(d.content) : '';
+    if (o) out.events.push({ ...base, id: `${d.uuid}:out`, kind: 'command_output', snippet: o });
     return out;
   }
 
@@ -311,6 +326,12 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
     const text = textOf(d.message.content);
     if (text !== undefined) {
       out.userText = text;
+      // older Claude Code wrote a command's output as a user line
+      if (/^\s*<local-command-std(out|err)>/.test(text)) {
+        const o = ctx.agentId === MAIN ? commandOutput(text) : '';
+        if (o) out.events.push({ ...base, id: `${d.uuid}:out`, kind: 'command_output', snippet: o });
+        return out;
+      }
       const shown = cleanPrompt(text);
       // a slash command you typed (/clear, /context …): its name only, for the Library's habits; never its arguments
       const slash = ctx.agentId === MAIN && shown.startsWith('<') ? /<command-name>\s*(\/[A-Za-z0-9:_-]{1,48})\s*<\/command-name>/.exec(shown) : null;

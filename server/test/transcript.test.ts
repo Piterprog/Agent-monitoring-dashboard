@@ -101,6 +101,19 @@ describe('parseLine', () => {
     expect(recap.events[0].snippet).not.toContain('/config'); // Claude Code's own footer
   });
 
+  it("what a slash command printed (Claude Code ran it itself) is kept for the chat: tags and colors stripped, secrets redacted", () => {
+    const sys = (content: string, o: Record<string, unknown> = {}) => JSON.stringify({ type: 'system', subtype: 'local_command', uuid: 'o1', timestamp: ts, content, level: 'info', ...o });
+    const r = parseLine(sys('<local-command-stdout>## Context Usage\n\n**Tokens:** 17.9k\u001b[1m bold\u001b[22m key sk-ant-api03-abcdefghijklmnopqrstuvwxyz</local-command-stdout>'), ctx);
+    expect(r.events).toEqual([{ id: 'o1:out', ts: Date.parse(ts), sessionId: 'S1', agentId: 'main', kind: 'command_output', snippet: expect.stringMatching(/^## Context Usage\n\n\*\*Tokens:\*\* 17\.9k bold key /) }]);
+    expect(r.events[0].snippet).not.toContain('sk-ant-api03-abc');
+    // older Claude Code wrote it as a user line; an error goes too; empty output and a sub-agent's line do not
+    const user = (content: string) => JSON.stringify({ type: 'user', uuid: 'u1', timestamp: ts, message: { role: 'user', content } });
+    expect(parseLine(user('<local-command-stdout>Done</local-command-stdout>'), ctx).events).toEqual([expect.objectContaining({ kind: 'command_output', snippet: 'Done' })]);
+    expect(parseLine(sys('<local-command-stderr>Unknown command</local-command-stderr>'), ctx).events[0]).toMatchObject({ snippet: 'Unknown command' });
+    expect(parseLine(sys('<local-command-stdout></local-command-stdout>'), ctx).events).toEqual([]);
+    expect(parseLine(sys('<local-command-stdout>x</local-command-stdout>'), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
+  });
+
   it('a slash command you typed becomes a command event with its name only (never its arguments); still no prompt', () => {
     const line = (content: string, o: Record<string, unknown> = {}) => JSON.stringify({ type: 'user', uuid: 'c1', timestamp: ts, message: { role: 'user', content }, ...o });
     const r = parseLine(line('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>'), ctx);
@@ -112,7 +125,6 @@ describe('parseLine', () => {
     // a sub-agent's line, a name that is not a command, command output: nothing
     expect(parseLine(line('<command-name>/clear</command-name>'), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
     expect(parseLine(line('<command-name>rm -rf /</command-name>'), ctx).events).toEqual([]);
-    expect(parseLine(line('<local-command-stdout>ok</local-command-stdout>'), ctx).events).toEqual([]);
   });
 
   it('a compact_boundary line becomes a compact event with trigger and token counts (nothing else of its metadata)', () => {

@@ -30,7 +30,7 @@ readline.createInterface({ input: process.stdin }).once('line', l => {
   const m = JSON.parse(l);
   if (process.argv.includes('--session-id')) fs.writeFileSync('.args', process.argv.slice(2).join(' '));
   const fork = process.argv.includes('--fork-session');
-  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', slash_commands: ['compact', 'review', 'superpowers:brainstorming', 'bad name <x>'], session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[Math.max(process.argv.indexOf('--resume'), process.argv.indexOf('--session-id')) + 1] }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', slash_commands: ['compact', 'review', 'superpowers:brainstorming', 'bad name <x>', 'doctor', '__remote-workflow'], terminal_slash_commands: ['doctor'], session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[Math.max(process.argv.indexOf('--resume'), process.argv.indexOf('--session-id')) + 1] }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'result', result: 'echo: ' + m.message.content, args: process.argv.slice(2).join(' ') }) + '\\n');
 });
 `, { mode: 0o755 });
@@ -53,7 +53,7 @@ describe('chat API', () => {
     expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
   });
 
-  it('the slash commands Claude Code reports at the start of a chat are kept for the message box (names only, odd ones dropped)', async () => {
+  it('the slash commands Claude Code reports at the start of a chat are kept for the message box (names only; odd, internal and terminal-only ones dropped)', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/chat/commands' })).json()).toEqual({ names: [] });
     await chat({ sessionId: SID, message: 'hi', model: 'claude-haiku-5-5', mode: 'ask' });
     expect((await app.inject({ method: 'GET', url: '/api/chat/commands' })).json()).toEqual({ names: ['compact', 'review', 'superpowers:brainstorming'] });
@@ -136,6 +136,8 @@ process.stdin.resume();
     live.applyRegistry([]);
     const r = await chat({ sessionId: SID, message: 'hi', mode: 'ask' });
     expect(JSON.parse(r.body.trim().split('\n').pop()!).args).not.toContain('--fork-session');
+    // the slash commands are read on a direct continuation too (no copy to look for)
+    expect((await app.inject({ method: 'GET', url: '/api/chat/commands' })).json().names).toContain('compact');
   });
 
   it('an old closed session that is only in History can be chatted too (continued directly)', async () => {

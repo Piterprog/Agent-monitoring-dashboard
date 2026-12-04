@@ -3,18 +3,21 @@ import { api } from './api';
 /** One entry of the message box's / list: a Claude Code command or a skill. */
 export interface SlashItem { name: string; desc: string; kind: 'command' | 'skill' }
 
-/** Claude Code's own commands that make sense in a chat, with a short line each (the list Claude Code reports wins) */
+/** Claude Code's own commands that run in a chat (not terminal-only ones), with a short line each; the list Claude Code reports wins */
 const BUILTIN: [string, string][] = [
   ['compact', 'Summarize the conversation to free context'],
   ['context', 'Show what fills the context window'],
-  ['cost', 'Token use and cost of this session'],
+  ['usage', 'Plan limits, token use and cost (also /cost)'],
+  ['model', 'Switch the model of this session'],
+  ['effort', 'Set how hard Claude thinks'],
   ['init', 'Write a CLAUDE.md for this project'],
-  ['review', 'Review a pull request'],
   ['security-review', 'Security review of the pending changes'],
-  ['pr-comments', 'Get the comments of a pull request'],
-  ['release-notes', 'What changed in Claude Code'],
-  ['todos', 'List the current to-do items'],
-];
+  ['mcp', 'MCP servers and their status'],
+  ['rename', 'Rename this session'],
+  ['recap', 'Sum up what happened in this session'],
+  ['insights', 'A report on how you use Claude Code'],
+  ['clear', 'Start over with an empty context'],
+]
 const DESC = new Map(BUILTIN);
 
 /** the first sentence of a skill's description, short enough for one line */
@@ -35,18 +38,17 @@ export function slashItems(cli: string[], skills: string[], info: Record<string,
 }
 
 /** the entries for what is typed: null unless the message is a bare /word. Like Claude Code, a letter narrows it:
- *  names that start with it first, then a part of a name (after : - _) that does; from 3 letters also a name that contains it */
+ *  names that start with it first, then a skill whose own name (after plugin:) does; only when nothing starts with it,
+ *  names that contain it (from 3 letters) */
 export function slashMatch(text: string, items: SlashItem[]): SlashItem[] | null {
   const m = /^\/(\S*)$/.exec(text);
   if (!m) return null;
   const q = m[1].toLowerCase();
-  const rank = (i: SlashItem) => {
-    const n = i.name.toLowerCase();
-    if (n.startsWith(q)) return 0;
-    for (let k = 0; k < n.length; k++) if (/[:\-_]/.test(n[k]) && n.startsWith(q, k + 1)) return 1;
-    return q.length >= 3 && n.includes(q) ? 2 : 3;
-  };
-  return items.map(i => [rank(i), i] as const).filter(([r]) => r < 3).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
+  const own = (n: string) => n.slice(n.lastIndexOf(':') + 1);
+  const lower = items.map(i => [i.name.toLowerCase(), i] as const);
+  const starts = [...lower.filter(([n]) => n.startsWith(q)), ...lower.filter(([n]) => !n.startsWith(q) && own(n).startsWith(q))].map(([, i]) => i);
+  if (starts.length || q.length < 3) return starts;
+  return lower.filter(([n]) => n.includes(q)).map(([, i]) => i);
 }
 
 /** the list for the message box: Claude Code's names (from the last chat's start) and your skills */

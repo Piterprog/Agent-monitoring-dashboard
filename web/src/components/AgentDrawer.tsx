@@ -64,6 +64,12 @@ interface Props {
 
 /** a prompt as the transcript and the chat box both know it: spaces folded, the transcript's "[Image]" mark for pictures dropped */
 export const promptKey = (t: string) => t.replace(/^\[Image(?: ×\d+)?\] /, '').replace(/\s+/g, ' ').trim().slice(0, 190);
+/** is a message sent from the chat already in the transcript? The same words sent then; a /command shows under
+ *  Claude Code's own name (/cost is written as /usage), so any command since it was sent counts */
+export function seenIn(rows: { type: string; ts: number; text?: string }[], msg: string, at: number): boolean {
+  const cmd = /^\/[A-Za-z0-9:_.-]+(\s|$)/.test(msg.trim());
+  return rows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && (cmd ? (r.text ?? '').startsWith('/') : promptKey(r.text ?? '') === promptKey(msg)));
+}
 
 export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, actions, onReply, onHideSide, onShowSide }: Props) {
   const page = layout === 'page';
@@ -102,7 +108,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   // tabs: the conversation, the session's details, the work. A conversation opens on Chat, a sub-agent on Details;
   // until you pick one the choice follows the events (they may load after the panel opens); an exact event opens Activity
   const jrows = useMemo(() => buildJournal(events, agent.sessionId ? undefined : session.id), [events, agent.sessionId, session.id]);
-  const hasChat = jrows.some(r => r.type === 'prompt');
+  // on Chats the main conversation always has its Chat (and the box): a new session, or one with only a /command, too
+  const hasChat = jrows.some(r => r.type === 'prompt') || (page && agent.id === 'main');
   const [picked, setTab] = useState<PanelTab | null>(null);
   useEffect(() => { setTab(highlightId ? 'activity' : pane ?? null); }, [agent.id, highlightId, pane, draft?.id]);
   const tab0: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
@@ -116,7 +123,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const models = useChatModels(canWrite);
   const inWindow = useChatWindows().some(w => w.id === session.id);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  const seen = (msg: string, at: number) => jrows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && promptKey(r.text) === promptKey(msg));
+  const seen = (msg: string, at: number) => seenIn(jrows, msg, at);
   // the chat opens at its newest message; every new message, step or answer takes you back down to it, even after you
   // scrolled up (between them you can read back); while you read at the end, anything that grows it keeps you there
   const chatPane = useRef<HTMLDivElement>(null);

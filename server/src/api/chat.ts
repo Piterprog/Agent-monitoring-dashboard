@@ -55,7 +55,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     active.set(t.root, { ids: running, asked });
     onChange();
     // watch the stream: a new copy (fork) becomes a branch of the conversation; an Allow / Deny question makes the card "Approval needed"
-    let seen = !t.fork, buf = '';
+    let seen = !t.fork, listed = false, buf = ''; // listed: the init's slash commands are read once, copy or not
     const tap = new Transform({
       transform(chunk, _enc, cb) {
         // only complete lines: a line cut in two by the network must not be missed
@@ -63,17 +63,20 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
         const end = buf.lastIndexOf('\n');
         if (end >= 0) {
           for (const line of buf.slice(0, end).split('\n')) {
-            const init = !seen && line.includes('"init"'), ask = line.includes('"can_use_tool"');
+            const init = (!seen || !listed) && line.includes('"init"'), ask = line.includes('"can_use_tool"');
             if (!init && !ask) continue;
-            let o: { type?: string; subtype?: string; session_id?: string; slash_commands?: unknown; request_id?: string; request?: { subtype?: string } } | null = null;
+            let o: { type?: string; subtype?: string; session_id?: string; slash_commands?: unknown; terminal_slash_commands?: unknown; request_id?: string; request?: { subtype?: string } } | null = null;
             try { o = JSON.parse(line); } catch { /* not JSON */ }
             if (o?.type === 'control_request' && o.request?.subtype === 'can_use_tool' && typeof o.request_id === 'string') { asked.add(o.request_id); setWaiting(t.root); continue; }
             const id = o?.type === 'system' && o.subtype === 'init' ? o.session_id : undefined;
             if (o?.type === 'system' && o.subtype === 'init' && Array.isArray(o.slash_commands)) {
-              const names = o.slash_commands.filter((n): n is string => typeof n === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$/.test(n)).slice(0, 500);
+              listed = true;
+              // terminal-only ones (doctor, color …) and internal ones (__x) do not run in a chat
+              const term = new Set(Array.isArray(o.terminal_slash_commands) ? o.terminal_slash_commands : []);
+              const names = o.slash_commands.filter((n): n is string => typeof n === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$/.test(n) && !term.has(n)).slice(0, 500);
               if (names.length) slash = names;
             }
-            if (id && /^[0-9a-f-]{36}$/.test(id)) {
+            if (id && !seen && /^[0-9a-f-]{36}$/.test(id)) {
               seen = true;
               if (id !== t.resume) { live.setForkOf(id, t.root); repo?.setForkOf(id, t.root); running.add(id); live.setChat(id, true, now()); onChange(); }
             }
