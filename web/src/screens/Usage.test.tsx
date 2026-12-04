@@ -359,6 +359,8 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     const { container: c2 } = show(undefined, null);
     await waitFor(() => expect(c2.querySelector('.ktiles')).not.toBeNull());
     expect([...c2.querySelectorAll('.ktiles > div')].pop()!.querySelector('h4')!.textContent).toBe('Cache reads');
+    // of the token volume, not "of all tokens" (Token mix shows a share of usage, a different measure)
+    expect([...c2.querySelectorAll('.ktiles > div')].pop()!.querySelector('.sub')!.textContent).toMatch(/^of token volume/);
   });
   it('the day chart says what its % is: each day\'s share of the whole period', async () => {
     show();
