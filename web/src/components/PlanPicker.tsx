@@ -11,7 +11,14 @@ export function PlanPicker({ detected, seat = null, value, onChange }: { detecte
     <div className="planpick">
       <div className="planrow2" role="radiogroup" aria-label="Plan">
         {PLANS.map(p => (
-          <button type="button" role="radio" key={p.id} aria-checked={value.plan === p.id} className={`plancard ${value.plan === p.id ? 'on' : ''}`}
+          <button type="button" role="radio" key={p.id} data-plan={p.id} aria-checked={value.plan === p.id} tabIndex={value.plan === p.id ? 0 : -1} onKeyDown={e => {
+            const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+            if (!d) return;
+            e.preventDefault();
+            const i = (PLANS.findIndex(x => x.id === value.plan) + d + PLANS.length) % PLANS.length, n = PLANS[i];
+            onChange({ plan: n.id, priceUsd: planPriceEditable(n.id) ? value.priceUsd : null });
+            (e.currentTarget.parentElement?.children[i] as HTMLElement | undefined)?.focus();
+          }} className={`plancard ${value.plan === p.id ? 'on' : ''}`}
             onClick={() => onChange({ plan: p.id, priceUsd: planPriceEditable(p.id) ? value.priceUsd : null })} title={p.note}>
             <b>{p.label}</b>
             <span className="mono">{p.price === null ? (p.id === 'api' ? 'per token' : value.plan === p.id && value.priceUsd !== null ? `$${value.priceUsd} / seat / mo` : p.id === 'team' && seat ? `$${seat.priceUsd} / seat / mo · ${seat.seat}` : 'your price') : p.price === 0 ? '$0' : `$${p.price} / mo`}</span>

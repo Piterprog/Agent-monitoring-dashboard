@@ -12,7 +12,7 @@ describe('Onboarding', () => {
     const next = screen.getByRole('button', { name: /next/i });
     expect(next).toBeDisabled();
     fireEvent.change(input, { target: { value: 'Alex' } });
-    fireEvent.click(screen.getByRole('radio', { name: '7d' }));
+    fireEvent.click(screen.getByRole('radio', { name: /^7d/ }));
     fireEvent.click(next);
     return { onDone, api };
   };
@@ -50,7 +50,7 @@ describe('Onboarding', () => {
     render(<Onboarding api={api} onDone={onDone} onCancel={() => {}} detected="team" initial={{ name: 'Alex', retentionDays: 30, plan: { plan: 'team', priceUsd: 200 } }} />);
     fireEvent.keyDown(window, { key: 'Enter' });
     expect(await screen.findByLabelText(/what should i call you/i)).toHaveValue('Alex');
-    expect(screen.getByRole('radio', { name: '30d' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: /^30d/ })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('button', { name: /next/i }));
     expect(await screen.findByLabelText('Seat price per month (USD)')).toHaveValue(200);
     fireEvent.click(screen.getByRole('button', { name: /let's go/i }));
@@ -138,5 +138,57 @@ describe('Onboarding promise', () => {
     fireEvent.click(screen.getByText('PRESS START'));
     expect(screen.getByRole('checkbox', { name: /Check for new versions/ })).not.toBeChecked();
   });
-});
 
+  const toName = async (props: Partial<Parameters<typeof Onboarding>[0]> = {}) => {
+    const api = { setProfile: vi.fn().mockResolvedValue({ name: 'P', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };
+    render(<Onboarding api={api} onDone={() => {}} detected="pro" {...props} />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    return { api, input: await screen.findByLabelText(/what should i call you/i) };
+  };
+  it('a retention option is named by its words, and the arrows move the choice (one tab stop)', async () => {
+    await toName();
+    const two = screen.getByRole('radio', { name: /^14d.*Two weeks.*recommended/ });
+    expect(two).toHaveAttribute('tabindex', '0');
+    expect(screen.getByRole('radio', { name: /^7d/ })).toHaveAttribute('tabindex', '-1');
+    two.focus();
+    fireEvent.keyDown(two, { key: 'ArrowRight' });
+    const month = screen.getByRole('radio', { name: /^30d/ });
+    expect(month).toHaveAttribute('aria-checked', 'true');
+    expect(document.activeElement).toBe(month);
+    fireEvent.keyDown(month, { key: 'ArrowLeft' });
+    expect(screen.getByRole('radio', { name: /^14d/ })).toHaveAttribute('aria-checked', 'true');
+  });
+  it('two steps, the current one marked; the plan step takes the focus on its main button', async () => {
+    const { input } = await toName();
+    const steps = () => screen.getAllByText(/^\d · /).map(e => [e.textContent, e.getAttribute('aria-current')]);
+    expect(steps()).toEqual([['1 · You', 'step'], ['2 · Plan', null]]);
+    fireEvent.change(input, { target: { value: 'P' } });
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    const go = await screen.findByRole('button', { name: /let's go/i });
+    expect(document.activeElement).toBe(go);
+    expect(steps()).toEqual([['1 · You', null], ['2 · Plan', 'step']]);
+  });
+  it('Enter on a blank name says what is missing', async () => {
+    const { input } = await toName();
+    fireEvent.change(input, { target: { value: '   ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByText('Enter a name to continue')).toBeInTheDocument();
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(input, { target: { value: 'P' } });
+    expect(screen.queryByText('Enter a name to continue')).toBeNull();
+  });
+  it('a replay says the plan is your saved one, and the way back reads "Back to dashboard"', async () => {
+    const { input } = await toName({ onCancel: () => {}, initial: { name: 'P', retentionDays: 14, plan: { plan: 'pro', priceUsd: null } } });
+    expect(screen.getByRole('button', { name: 'Back to dashboard' })).toBeInTheDocument();
+    expect(input).toHaveValue('P');
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    expect(await screen.findByText(/^Your saved plan/)).toBeInTheDocument();
+  });
+  it('the launch line is announced', async () => {
+    const { input } = await toName();
+    fireEvent.change(input, { target: { value: 'P' } });
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /let's go/i }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Loading your agents…');
+  });
+});

@@ -4,6 +4,16 @@ import { PlanPicker, PlanConfirmBanner } from './PlanPicker';
 import { effectivePlan } from '../plan';
 
 describe('PlanPicker', () => {
+  it('one tab stop: the checked plan; the arrows move the choice', () => {
+    const onChange = vi.fn();
+    render(<PlanPicker detected="pro" value={{ plan: 'pro', priceUsd: null }} onChange={onChange} />);
+    const radios = screen.getAllByRole('radio');
+    const i = radios.findIndex(r => r.getAttribute('aria-checked') === 'true');
+    expect(radios.map(r => r.getAttribute('tabindex'))).toEqual(radios.map((_, j) => (j === i ? '0' : '-1')));
+    fireEvent.keyDown(radios[i], { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ plan: radios[i + 1].getAttribute('data-plan') }));
+  });
+
   it('the detected plan is pre-selected and marked "detected"', () => {
     render(<PlanPicker detected="team" value={{ plan: 'team', priceUsd: null }} onChange={() => {}} />);
     const team = screen.getByRole('radio', { name: /Team/ });
