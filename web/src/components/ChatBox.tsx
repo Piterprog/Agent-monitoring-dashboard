@@ -10,6 +10,7 @@ import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
 import { attachCommand } from '../resume';
 import { CopyButton } from './CopyButton';
 import { chatStarted } from '../chatStarted';
+import { typingIn } from '../escStack';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
 export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[] }
@@ -98,6 +99,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const focused = useRef(false);
   useEffect(() => {
     if (!focusOnOpen || focused.current || !box.current || window.matchMedia?.('(pointer: coarse)').matches) return;
+    if (typingIn(document.activeElement)) { focused.current = true; return; } // you are typing elsewhere: leave the cursor there
     focused.current = true; box.current.focus({ preventScroll: true });
   }); // the box shows up once its slot and the helper's status are there
   useEffect(() => { if (!draft) return; pendingDraft.current = draft; setText(draft.text); box.current?.focus(); }, [draft?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -179,7 +181,13 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const blocked = (status ? !status.available : false) || session.hasConversation === false;
   // a background job waiting on its question only goes on once it is answered in the job itself:
   // a queued message would wait forever (and then land in a chat branch, after the fact)
-  const jobAsks = session.job?.state === 'blocked' && !running;
+  const jobAsks = session.job?.state === 'blocked' && session.status === 'waiting' && !running; // a closed job is continued directly
+  // the box goes away (a question, or no helper): what you queued comes back into it, it never goes later unseen
+  useEffect(() => {
+    if (!(jobAsks || blocked) || !queue.length) return;
+    const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics);
+    setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS));
+  }, [jobAsks, blocked]); // eslint-disable-line react-hooks/exhaustive-deps
   const queueing = !blocked && (busy || running);
   const submit = () => {
     // a picture alone still needs words for Claude: ask what it shows
@@ -242,7 +250,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
       <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>) : null;
   const bottom = <>
       {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
-      {jobAsks && !blocked ? (
+      {jobAsks ? (
         <div className="chat-compose answer" role="status">
           <span className="chat-wait">Claude waits for your answer — answer it in the background session (the chat can't reach that question):</span>
           <div className="ca-row"><code>{attachCommand(session.id)}</code><CopyButton text={attachCommand(session.id)} label="Copy command" /></div>

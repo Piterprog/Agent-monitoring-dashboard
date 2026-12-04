@@ -166,6 +166,15 @@ describe('ChatBox', () => {
     expect(screen.getByText(/yes, go ahead/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Copy suggested reply' })).toBeInTheDocument();
   });
+  it('a job that was blocked but is closed now (no process): the box is back — a closed session is continued directly', () => {
+    render(<ChatBox session={sess({ kind: 'bg', status: 'idle', job: { state: 'blocked', needs: 'Proceed?' } })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Message to this session')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy command' })).toBeNull();
+  });
+  it('the answer card shows even while the chat helper is down (answering never needed it)', () => {
+    render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?' } })} status={{ available: false, reason: 'not-running' }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+  });
   it('a blocked job with no suggested reply offers only the command', () => {
     render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?' } })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
@@ -182,6 +191,15 @@ describe('ChatBox docked in the Chat tab', () => {
     render(<ChatBox docked focusOnOpen composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(document.activeElement).toBe(slot.querySelector('textarea'));
     slot.remove();
+  });
+  it('a box that shows up late does not take the cursor from a field you are typing in', () => {
+    const slot = slotted();
+    const other = document.createElement('input'); document.body.appendChild(other);
+    const { rerender } = render(<ChatBox docked focusOnOpen composeInto={slot} session={sess()} status={{ available: false, reason: 'not-running' }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    other.focus();
+    rerender(<ChatBox docked focusOnOpen composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(document.activeElement).toBe(other);
+    other.remove(); slot.remove();
   });
   it('without focusOnOpen the box does not take the focus', () => {
     const slot = slotted();
@@ -386,6 +404,25 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(screen.getByLabelText('Model')).toHaveValue('claude-opus-5-5');
   });
 
+  it('what you queued comes back into the box when the job turns to a question, and nothing goes by itself later', async () => {
+    const send = vi.fn().mockResolvedValue(done());
+    const s0 = sess({ id: 'JB', kind: 'bg', status: 'running', pid: 9, job: { state: 'working' } });
+    const { rerender } = render(<ChatBox session={s0} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('after that, run lint'); enter();
+    rerender(<ChatBox session={{ ...s0, status: 'waiting', job: { state: 'blocked', needs: 'Proceed?' } }} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    rerender(<ChatBox session={{ ...s0, status: 'idle', job: { state: 'done' } }} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    await new Promise(r => setTimeout(r, 20));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('after that, run lint');
+  });
+  it('a queue is not lost when the chat helper turns out to be down', () => {
+    const s0 = sess({ id: 'QD', status: 'running' });
+    const { rerender } = render(<ChatBox session={s0} status={null} models={models} send={vi.fn()} stop={vi.fn()} />);
+    type('later'); enter();
+    rerender(<ChatBox session={s0} status={{ available: false, reason: 'not-running' }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    rerender(<ChatBox session={{ ...s0, status: 'idle' }} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('later');
+  });
   it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
     render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     type('one'); enter(); type('two'); enter();
