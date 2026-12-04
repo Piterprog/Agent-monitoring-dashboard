@@ -285,6 +285,17 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(screen.getByLabelText('Message to this session')).toHaveValue('and then this');
   });
 
+  it('while the chat helper is still being checked (switching chats) the box is there — no "not available" flash; it sends once known', () => {
+    const send = vi.fn().mockResolvedValue(done());
+    const { rerender } = render(<ChatBox session={sess({ id: 'N1' })} status={null} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.queryByText(/not available/)).toBeNull();
+    type('hi'); enter();
+    expect(send).not.toHaveBeenCalled();
+    rerender(<ChatBox session={sess({ id: 'N1' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    enter();
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
   it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
     render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     type('one'); enter(); type('two'); enter();

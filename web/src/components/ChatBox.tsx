@@ -156,7 +156,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   }, [status?.available, (status as { running?: string[] } | null)?.running?.join()]);
 
   /** Claude works (here or in its terminal): what you write now waits in the queue and goes when it finishes */
-  const blocked = !status?.available || session.hasConversation === false;
+  // not known yet (a chat just opened): the box stays, Send waits for the answer — no "not available" flash on every switch
+  const blocked = (status ? !status.available : false) || session.hasConversation === false;
   // a background job waiting on its question only goes on once it is answered in the job itself:
   // a queued message would wait forever (and then land in a chat branch, after the fact)
   const jobAsks = session.job?.state === 'blocked' && !running;
@@ -202,8 +203,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     if (queue.length) { const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics); setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS)); }
     stop(session.id); abort.current?.abort(); update(t => ({ ...t, running: false, reply: { ...t.reply, error: 'Stopped' } })); };
 
-  const hint = !status ? 'Checking the chat helper…'
-    : !status.available ? null
+  const hint = !status || !status.available ? null
     : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
     : busy ? (session.status === 'waiting' ? 'The session waits for an approval in its terminal — chat unlocks once it awaits your reply.' : 'The session is running — chat unlocks once it awaits your reply.')
     : branch ? `⑂ Continued in a chat branch (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
