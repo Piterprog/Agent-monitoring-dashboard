@@ -410,6 +410,13 @@ describe('Extensions → Recommended for your work', () => {
     const more = screen.getByRole('region', { name: 'Getting more from what you have' });
     expect(within(more).getByText('Try the plugin you installed')).toBeInTheDocument();
   });
+  it('both blocks share one row on a wide screen: each is as wide as its cards', async () => {
+    const tips = [plug('typescript-lsp'), plug('playwright'), t('skill-adopt:superpowers:0', { rule: 'skill-adopt', level: 'idea', title: 'Try the plugin you installed', action: { kind: 'command', text: '/plugin' } })];
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
+    const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
+    expect(rec.style.getPropertyValue('--n')).toBe('2');
+    expect(screen.getByRole('region', { name: 'Getting more from what you have' }).style.getPropertyValue('--n')).toBe('1');
+  });
   it('no recommendations: no block', async () => {
     render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={[]} tipHandlers={h} />);
     await screen.findAllByText(/MCP/);
