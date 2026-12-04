@@ -295,6 +295,22 @@ describe('the chat shows what Claude does between its messages', () => {
   });
 });
 
+describe('the folded steps line', () => {
+  it('names an MCP server once, not each of its tools', () => {
+    const m = { sessionId: 'S', agentId: 'main' };
+    const ev: AvEvent[] = [
+      { ...m, id: 'p', ts: 1, kind: 'prompt', target: 'Check the page' },
+      { ...m, id: 'a', ts: 2, kind: 'tool_call', tool: 'mcp__claude-in-chrome__javascript_tool', target: 'x', callId: 'a' },
+      { ...m, id: 'b', ts: 3, kind: 'tool_call', tool: 'mcp__claude-in-chrome__browser_batch', target: 'y', callId: 'b' },
+      { ...m, id: 'c', ts: 4, kind: 'tool_call', tool: 'Bash', target: 'ls', callId: 'c' },
+    ];
+    render(<AgentJournal view="chat" events={ev} />);
+    const line = screen.getByRole('button', { name: /3 steps/ }).textContent!;
+    expect(line).toMatch(/claude-in-chrome, Bash/);
+    expect(line).not.toMatch(/javascript_tool/);
+  });
+});
+
 describe('the chat reads like Claude Code: thinking, step output, compaction', () => {
   const m = { sessionId: 'S', agentId: 'main' };
   const talk: AvEvent[] = [

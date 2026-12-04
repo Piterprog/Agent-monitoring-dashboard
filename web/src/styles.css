@@ -1123,7 +1123,8 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 
 /* all available skills fill their card instead of a small scroll box */
 .card:has(>.skillcloud){display:flex;flex-direction:column}
-.card>.chips.skillcloud{flex:1;min-height:0;align-content:flex-start;overflow:auto;max-height:520px}
+.card>.chips.skillcloud{align-content:flex-start}
+.card>.sk-more{align-self:flex-start;margin-top:8px}
 /* tables that scroll with the page keep a static header: with html zoom a sticky header was misplaced and rows showed above it */
 #vT .tbl th,#vU .tbl th,#vA .tbl th{position:static}
 

@@ -52,6 +52,8 @@ const FILTER_MEANING: Record<string, string | undefined> = {
   configured: STATUS_MEANING.configured,
 };
 
+const CLOUD = 40;
+
 export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, onOpenSession, tips, tipHandlers }: { loadToolkit: () => Promise<ToolkitData>; loadAccount: () => Promise<AccountData>; plan?: PlanDisplay; retentionDays?: number; onOpenSession?: (id: string) => void;
   /** smart tips: plugin recommendations and the installed things you never use */ tips?: Tip[]; tipHandlers?: TipHandlers }) {
   const [err, setErr] = useState('');
@@ -61,6 +63,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
   const [f, setF] = useState('all');
   const [openMcp, setOpenMcp] = useState<string | null>(null);
   const [skill, setSkill] = useState<string | null>(null);
+  const [allSkills, setAllSkills] = useState(false);
   const [updated, setUpdated] = useState(lastScan.at);
   useEffect(() => { const go = () => { setErr(''); void loadToolkit().then(x => { setTk(x); setUpdated(Date.now()); lastScan = { ...lastScan, tk: x, at: Date.now() }; }).catch(e => setErr(String(e?.message ?? e))); void loadAccount().then(a => { setAc(a); lastScan = { ...lastScan, ac: a }; }).catch(e => setErr(String(e?.message ?? e))); }; go(); const t = setInterval(go, 60_000); return () => clearInterval(t); }, [loadToolkit, loadAccount, attempt]);
   const now = useTick(1000);
@@ -100,6 +103,14 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
   const notLoaded = tk.mcp.filter(m => NOT_LOADED.includes(m.status)).length;
   const rows = tk.mcp.filter(m => f === 'all' || (f === 'problems' ? ['failed', 'needs auth'].includes(m.status) : f === 'configured' ? NOT_LOADED.includes(m.status) : m.status === f));
   const used = new Set(tk.skillsUsed.map(s => s.name));
+  // the cloud never scrolls inside the page: the used ones (and the picked one) plus the first others up to CLOUD, then "Show all N"
+  const cloudSkills = (() => {
+    if (allSkills || tk.skillsAvailable.length <= CLOUD) return tk.skillsAvailable;
+    const keep = new Set(tk.skillsAvailable.filter(n => used.has(n) || n === skill));
+    for (const n of tk.skillsAvailable) { if (keep.size >= CLOUD) break; keep.add(n); }
+    return tk.skillsAvailable.filter(n => keep.has(n));
+  })();
+  const cloudHidden = tk.skillsAvailable.length - cloudSkills.length;
   const hmax = Math.max(1, ...Object.values(ac.hourCounts));
   const HB = ({ rows: r, fmt }: { rows: [string, number][]; fmt: (v: number) => string }) => { const mx = Math.max(1, ...r.map(x => x[1])); return <>{r.map(([t, v]) => <div key={t} className="hb"><span className="t" title={t}><span className="tn">{t}</span></span><div className="b"><div style={{ width: `${(v / mx) * 100}%` }} /></div><span className="v mono">{fmt(v)}</span></div>)}</>; };
   return (
@@ -146,7 +157,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
         </div>
         <div className="card" style={{ gridColumn: 'span 5' }}><h4>Skills used <small>invocations</small></h4>{tk.skillsUsed.length ? <HB rows={tk.skillsUsed.map(s => [prettySkill(s.name), s.n])} fmt={v => String(v)} /> : <div className="sub">No skills used in 30 days</div>}
           {tk.skillsAvailable.length > 0 && <div className="sub" style={{ marginTop: 8 }}>{unused} available skill{unused === 1 ? '' : 's'} not used in 30 days</div>}</div>
-        <div className="card" style={{ gridColumn: 'span 7' }}><h4>All available skills {tk.skillsAvailable.length > 0 && <small>highlighted = used</small>}</h4>{!tk.skillsAvailable.length && <div className="sub">No skills found in ~/.claude/skills or in plugins</div>}<div className="chips skillcloud">{tk.skillsAvailable.map(n => <button key={n} className={`chip ${used.has(n) ? 'used' : ''} ${skill === n ? 'sel' : ''}`} onClick={() => setSkill(skill === n ? null : n)}>{prettySkill(n)}</button>)}</div>
+        <div className="card" style={{ gridColumn: 'span 7' }}><h4>All available skills {tk.skillsAvailable.length > 0 && <small>highlighted = used</small>}</h4>{!tk.skillsAvailable.length && <div className="sub">No skills found in ~/.claude/skills or in plugins</div>}<div className="chips skillcloud">{cloudSkills.map(n => <button key={n} className={`chip ${used.has(n) ? 'used' : ''} ${skill === n ? 'sel' : ''}`} onClick={() => setSkill(skill === n ? null : n)}>{prettySkill(n)}</button>)}</div>{cloudHidden > 0 && <button type="button" className="linkbtn sk-more" onClick={() => setAllSkills(true)}>Show all {tk.skillsAvailable.length}</button>}
           {skill && <div className="skilldet"><b>{prettySkill(skill)}</b><p>{tk.skillInfo?.[skill] ?? 'No description recorded.'}</p><small>How to use: type <code>/{skill}</code> in Claude Code, or just describe the task — Claude loads the skill when it fits.{used.has(skill) ? ` Used ${tk.skillsUsed.find(x => x.name === skill)?.n ?? 0}× in 30 days.` : ' Not used in the last 30 days.'}</small></div>}<div></div></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Plugins <small>{plugOn} enabled · {tk.plugins.length} installed</small></h4>{!tk.plugins.length && <div className="sub">No plugins installed — add one with /plugin in Claude Code</div>}{tk.plugins.map(p => <div key={p.name} className={`hb tk-plug${p.enabled === false ? ' tk-off' : ''}`}><span className="t">{p.name.split('@')[0]} <span className="sub">@{p.name.split('@')[1] ?? ''}</span>{p.enabled === false && <span className="tk-tag" title="Installed but turned off in settings.json (enabledPlugins)">off</span>}</span><span className="v mono">{p.version ?? ''}</span></div>)}</div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Hooks <small>runs · failures · avg · 30 days</small></h4>{tk.hooks.length ? tk.hooks.map(h => <div key={h.name} className="hb tk-hook"><span className="t mono">{h.name}</span><span className="v mono">{h.n}</span><span className="v mono" style={{ color: h.fail ? 'var(--err)' : 'var(--dim)' }}>{h.fail}</span><span className="v mono">{h.avgMs < 1000 ? `${Math.round(h.avgMs)} ms` : duration(h.avgMs)}</span></div>) : <div className="sub">No hook runs recorded</div>}

@@ -416,3 +416,17 @@ describe('Extensions → Recommended for your work', () => {
     expect(screen.queryByRole('region', { name: 'Recommended for your work' })).toBeNull();
   });
 });
+
+describe('All available skills', () => {
+  it('no scroll inside the page: the used ones and the first 40, then "Show all N"', async () => {
+    forgetToolkitScan();
+    const names = Array.from({ length: 70 }, (_, i) => `skill-${String(i).padStart(2, '0')}`);
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue({ ...tk, skillsAvailable: names, skillsUsed: [{ name: 'skill-65', n: 1, sessions: 1, last: 1 }] })} loadAccount={vi.fn().mockResolvedValue(acct)} />);
+    const more = await screen.findByRole('button', { name: 'Show all 70' });
+    const cloud = more.closest('.card')!.querySelector('.skillcloud')!;
+    expect(cloud.querySelectorAll('.chip')).toHaveLength(40);
+    expect(within(cloud as HTMLElement).getByText(/skill-65/)).toBeInTheDocument();
+    fireEvent.click(more);
+    expect(cloud.querySelectorAll('.chip')).toHaveLength(70);
+  });
+});

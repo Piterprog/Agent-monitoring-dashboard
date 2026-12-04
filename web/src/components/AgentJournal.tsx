@@ -242,7 +242,8 @@ function Steps({ steps }: { steps: StepRow[] }) {
   const thoughts = steps.filter((s): s is Thought => s.type === 'thought');
   // nothing but thinking between your message and the answer: the thought is the line itself
   if (!work.length) return <div className="csteps only">{thoughts.map(t => <ThoughtRow key={t.id} t={t} />)}</div>;
-  const names = [...new Set(work.map(s => (s.type === 'tool' ? toolLabel(s.tool) : 'Denied')))];
+  // the folded line names an MCP server once (its tools are in the list); built-in tools by name
+  const names = [...new Set(work.map(s => (s.type !== 'tool' ? 'Denied' : s.tool.startsWith('mcp__') ? prettyMcp(s.tool.split('__')[1]) : s.tool)))];
   const failed = work.filter(s => (s.type === 'tool' && s.ok === false) || s.type === 'denied').length;
   return <div className={`csteps${open ? ' open' : ''}`}>
     <button type="button" className="cs-h" aria-expanded={open} onClick={() => setOpen(!open)}>
