@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { scanToolkit, parseList, failedList } from '../src/ingest/toolkit.js';
-import { readAccount } from '../src/ingest/account.js';
+import { readAccount, extraModelLabel } from '../src/ingest/account.js';
 
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const iso = (ago: number) => new Date(NOW - ago).toISOString();
@@ -66,6 +66,11 @@ describe('toolkit', () => {
     expect(JSON.stringify(r)).not.toContain('SECRET');
   });
 
+  it('an extra model is named with its version ("Fable 5.2 (1M)", not "Fable (1M)")', () => {
+    expect(extraModelLabel({ id: 'claude-fable-5-2', label: 'Fable', description: 'Fable 5.2 · Most capable', longContext: true })).toBe('Fable 5.2 (1M)');
+    expect(extraModelLabel({ id: 'claude-opus-5-5[1m]', label: 'Opus 5.5', description: 'long context', longContext: true })).toBe('Opus 5.5 (1M)');
+    expect(extraModelLabel({ id: 'x', label: 'Custom', description: 'Something else · fast', longContext: false })).toBe('Custom');
+  });
   it('account exposes only plan fields', () => {
     const { root, cj } = fixture();
     const a = readAccount(cj, root);

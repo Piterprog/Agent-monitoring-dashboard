@@ -70,7 +70,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
   const now = useTick(30_000);
   if (!tk || !ac) return (
     <div aria-busy={!err}>
-      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub">{err ? <>Could not scan your Claude Code sessions ({err}). <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></> : 'Scanning your Claude Code sessions…'}</div></div></div>
+      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub" style={{ maxWidth: 'none' }}>{err ? <>Could not scan your Claude Code sessions ({err}). <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></> : 'Scanning your Claude Code sessions…'}</div></div></div>
       <div className="ugrid">
         <div className="card skel" style={{ gridColumn: 'span 12', height: 92 }} />
         <div className="card skel" style={{ gridColumn: 'span 4', height: 214 }} />
@@ -119,7 +119,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
   const HB = ({ rows: r, fmt }: { rows: [string, number][]; fmt: (v: number) => string }) => { const mx = Math.max(1, ...r.map(x => x[1])); return <>{r.map(([t, v]) => <div key={t} className="hb"><span className="t" title={t}><span className="tn">{t}</span></span><div className="b"><div style={{ width: `${(v / mx) * 100}%` }} /></div><span className="v mono">{fmt(v)}</span></div>)}</>; };
   return (
     <>
-      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub">Plan, models, MCP servers, skills, plugins, hooks & agents your Claude Code sessions use · last 30 days · <span className={`nowrap${now - updated < 2500 ? ' fresh' : ''}`}>updated {agoShort(now - updated)}</span>{err && <span className="tk-stale"> · refresh failed ({err}) — showing the last scan <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}</div></div></div>
+      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub" style={{ maxWidth: 'none' }}>Plan, models, MCP servers, skills, plugins, hooks & agents your Claude Code sessions use · last 30 days · <span className={`nowrap${now - updated < 2500 ? ' fresh' : ''}`}>updated {agoShort(now - updated)}</span>{err && <span className="tk-stale"> · refresh failed ({err}) — showing the last scan <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}</div></div></div>
       {tipHandlers && <ToolkitTips tips={tips} h={tipHandlers} />}
       <div className="ugrid">
         <div className="card ktiles" style={{ gridColumn: 'span 12', display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 10 }}>

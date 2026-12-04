@@ -417,6 +417,14 @@ describe('Extensions → Recommended for your work', () => {
     expect(rec.style.getPropertyValue('--n')).toBe('2');
     expect(screen.getByRole('region', { name: 'Getting more from what you have' }).style.getPropertyValue('--n')).toBe('1');
   });
+  it('each plugin card is titled by its plugin (not the same "A plugin that fits your work" three times)', async () => {
+    const tips = [plug('feature-dev'), plug('playwright')];
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
+    const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
+    expect(within(rec).getAllByRole('heading', { level: 4 }).map(e => e.textContent)).toEqual(['Plugin: feature-dev', 'Plugin: playwright']);
+    expect(within(rec).queryByText('A plugin that fits your work')).toBeNull();
+    expect(within(rec).getByText('feature-dev does things')).toBeInTheDocument();
+  });
   it('no recommendations: no block', async () => {
     render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={[]} tipHandlers={h} />);
     await screen.findAllByText(/MCP/);

@@ -34,8 +34,8 @@ export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessi
         <span className={`tc-lv lv-${tip.level}`}>{LEVEL[tip.level]}</span>
         {sessionLabel && <span className="tc-s">{sessionLabel}</span>}
       </div>
-      <h4 className="tc-t">{tip.title}</h4>
-      {tip.plugin && <div className="tc-plug"><b className="mono">{tip.plugin.name}</b><span>{tip.plugin.description}</span></div>}
+      <h4 className="tc-t">{tip.plugin ? `Plugin: ${tip.plugin.name}` : tip.title}</h4>
+      {tip.plugin && <div className="tc-plug"><span>{tip.plugin.description}</span></div>}
       <p className="tc-why">{tip.why}</p>
       {a.kind !== 'open' && <div className="tc-act">
         <code className={`tc-code${a.kind === 'prompt' ? ' prompt' : ''}`}>{a.text}</code>

@@ -20,7 +20,7 @@ import { purgeExpired } from '../retention.js';
 import { costBreakdown, usageReport } from './usage.js';
 import { loadPrices, priceFor } from '../ingest/pricing.js';
 import { scanToolkit, type ToolkitReport } from '../ingest/toolkit.js';
-import { readAccount } from '../ingest/account.js';
+import { readAccount, extraModelLabel } from '../ingest/account.js';
 import { currentIngestStatus } from '../ingest/ingestStats.js';
 import { isSyntheticPrompt } from '../ingest/transcript.js';
 import { DayError, dayReport } from './day.js';
@@ -288,7 +288,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const used = repo.raw.prepare('SELECT model, COUNT(*) AS n, SUM(cost_usd) AS c, MAX(ts) AS last FROM usage WHERE ts >= ? GROUP BY model').all(now() - 30 * 86_400_000) as Record<string, any>[];
     const STD: [string, string, string][] = [['claude-opus-5-5', 'Opus 5.5', 'default · balanced'], ['claude-sonnet-5-5', 'Sonnet 5.5', 'fast everyday coding'], ['claude-haiku-5-5', 'Haiku 5.5', 'cheapest, quick tasks']];
     const list = [...STD.map(([id, label, description]) => ({ id, label, description, access: 'standard' as const })),
-      ...a.extraModels.map(e => ({ id: e.id, label: e.label + (e.longContext ? ' (1M)' : ''), description: e.description.split('·').pop()!.trim(), access: 'plan' as const }))];
+      ...a.extraModels.map(e => ({ id: e.id, label: extraModelLabel(e), description: e.description.split('·').pop()!.trim(), access: 'plan' as const }))];
     for (const u of used) if (!list.some(x => x.id === u.model)) list.push({ id: u.model, label: u.model.replace(/^claude-/, ''), description: 'used recently', access: 'used' as any });
     const total = used.reduce((t, u) => t + Number(u.c ?? 0), 0) || 1;
     const models = list.map(m => { const u = used.find(x => x.model === m.id); const p = priceFor(m.id, prices);

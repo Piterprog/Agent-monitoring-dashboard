@@ -68,7 +68,7 @@
 @media (max-width:900px){.tipsview{grid-template-columns:minmax(0,1fr)}}
 .mutedl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.mutedl li{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--fs-sm, 13px)}
 /* both blocks in one row when they fit: each section is as wide as its cards (--n) */
-.tk-tips{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:18px}.tk-tips>section{flex:var(--n,1) 1 calc(var(--n,1) * 290px);min-width:0}.tk-tips h3{margin:0 0 4px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}.tk-tips .sub{margin:0 0 10px}.tk-tips-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px}
+.tk-tips{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:18px}.tk-tips>section{flex:var(--n,1) 1 calc(var(--n,1) * 290px);min-width:0}.tk-tips h3{margin:0 0 4px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}.tk-tips .sub{margin:0 0 10px}.tk-tips-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
 .ddraft{margin:8px 0 4px;padding:10px 12px;border:1px solid var(--line, rgba(127,127,127,.3));border-radius:10px;display:flex;flex-direction:column;gap:8px;font-size:13px}
 
 /* Tips v2: habits, Next for you, the Library's tabs and levels */

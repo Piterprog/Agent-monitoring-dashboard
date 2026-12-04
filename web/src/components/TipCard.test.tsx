@@ -53,7 +53,7 @@ describe('TipCard', () => {
   });
   it('a plugin tip names the plugin with its own description', () => {
     render(<TipCard tip={tip({ rule: 'plugin-match', plugin: { name: 'typescript-lsp', description: 'TypeScript language server' }, action: { kind: 'command', text: '/plugin install typescript-lsp@claude-plugins-official' } })} onAct={() => {}} onMute={() => {}} />);
-    expect(screen.getByText('typescript-lsp')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Plugin: typescript-lsp' })).toBeInTheDocument();
     expect(screen.getByText('TypeScript language server')).toBeInTheDocument();
   });
   it('a tip that a Library entry teaches links to it: Learn how', () => {

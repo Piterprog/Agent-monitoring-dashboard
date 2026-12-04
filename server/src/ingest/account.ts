@@ -32,3 +32,9 @@ export function readAccount(claudeJson: string, claudeDir: string, cacheFile?: s
   } catch { /* none */ }
   return { plan, extraModels, lifetime, hourCounts };
 }
+
+/** An extra model's name with its version: Claude Code labels it "Fable" and starts the description with "Fable 5.2". */
+export function extraModelLabel(e: Account['extraModels'][number]): string {
+  const full = e.description.split('·')[0].trim();
+  return (full.startsWith(e.label + ' ') && full.length <= 40 ? full : e.label) + (e.longContext ? ' (1M)' : '');
+}
