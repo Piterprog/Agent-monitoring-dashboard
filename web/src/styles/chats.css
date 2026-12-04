@@ -127,6 +127,9 @@
 /* folding: the chat list to a thin strip, the Details column from its own edge */
 .chats.folded{grid-template-columns:44px minmax(0,1fr)}
 .ch-strip{align-items:center;gap:8px;padding-top:12px}
+.ch-mini{position:relative;font-weight:600;font-size:var(--fs-xs)}
+.ch-mini[aria-current]{border-color:var(--live);color:var(--live-ink)}
+.ch-mdot{position:absolute;right:-2px;top:-2px;width:8px;height:8px;border-radius:50%;background:var(--live);box-shadow:0 0 0 2px var(--bg)}
 .ch-top .ch-tog{align-self:center}
 .ch-tog{font-size:13px}
 .drawer.page .dside{position:relative}

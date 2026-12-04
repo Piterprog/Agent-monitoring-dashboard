@@ -172,6 +172,8 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
 
   // a chat waiting for you (a question or an approval) is pinned on top, out of its folder or project, never behind Show more
   const needsYou = useMemo(() => sessions.filter(s => sessionState(s, Date.now()).key === 'approval').sort(newest), [sessions]);
+  // the folded strip keeps the working chats one click away (the newest few)
+  const working = useMemo(() => sessions.filter(s => sessionState(s, Date.now()).key === 'working').sort(newest).slice(0, 6), [sessions]);
   const groups = useMemo(() => {
     const hit = matcher(q), byId = new Map(fold.folders.map(f => [f.id, f])), pinned = new Set(needsYou.map(s => s.id));
     const inFolder = (s: LiveSession) => { const id = fold.items[s.id]; return id && byId.has(id) ? id : null; };
@@ -221,6 +223,8 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
         <button type="button" className="ch-plus" aria-label="New session" title="New session (N)" onClick={() => newIn()}>+</button>
         {needsYou.length > 0 && <button type="button" className="ch-plus ch-need" aria-label={`${needsYou.length} chat${needsYou.length === 1 ? '' : 's'} need${needsYou.length === 1 ? 's' : ''} you`}
           title={`Needs you: ${needsYou.map(s => s.name).join(', ')}`} onClick={() => onFocus({ sessionId: needsYou[0].id, agentId: 'main', pane: 'chat' })}>{needsYou.length}</button>}
+        {working.map(s => <button key={s.id} type="button" className="ch-plus ch-mini" aria-label={`${s.name} — Working`} title={`${s.name} — Working`} aria-current={open?.id === s.id ? 'true' : undefined}
+          onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })}>{(s.name.trim()[0] ?? '·').toUpperCase()}<i className="ch-mdot" aria-hidden /></button>)}
       </nav> : <nav className="ch-list" aria-label="Chats">
         <div className="ch-top">
           <button type="button" className="ch-plus ch-tog" aria-label="Hide chat list" title="Hide the chat list" aria-expanded="true" onClick={toggleList}>«</button>

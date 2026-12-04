@@ -88,6 +88,17 @@ describe('Chats screen', () => {
     expect(onFocus).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a3' }));
   });
 
+  it('the folded strip lists the working chats, each opens on a click and the open one is marked', () => {
+    const onFocus = vi.fn();
+    render(<Chats {...base} sessions={list} focus={null} onFocus={onFocus} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide chat list' }));
+    const w = screen.getByRole('button', { name: 'Fix checkout totals — Working' });
+    expect(w).toHaveAttribute('aria-current', 'true');
+    expect(screen.queryByRole('button', { name: /Refactor cart store/ })).toBeNull();
+    fireEvent.click(w);
+    expect(onFocus).toHaveBeenCalledWith({ sessionId: 'a2', agentId: 'main', pane: 'chat' });
+  });
+
   it('a click opens that chat', () => {
     const onFocus = vi.fn();
     render(<Chats {...base} sessions={list} focus={null} onFocus={onFocus} />);
