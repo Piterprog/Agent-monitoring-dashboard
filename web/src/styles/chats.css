@@ -54,6 +54,7 @@
 .drawer.page .dmain>.dpane{flex:1;min-height:0}
 .drawer.page .dchat{display:flex;flex-direction:column}
 .drawer.page .dcompose{background:var(--bg)}
+.drawer.page .dchat .dscroll{scrollbar-gutter:stable both-edges}
 /* the conversation reads best in a column, not across a wide screen */
 .drawer.page .dchat .dscroll>*,.drawer.page .dcompose>*{width:100%;max-width:860px;margin-left:auto;margin-right:auto}
 .drawer.page .dside{width:clamp(280px,calc(26 * var(--vw)),360px);flex:none;border-left:1px solid var(--line);background:var(--drawer)}
