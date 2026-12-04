@@ -15,6 +15,31 @@ describe('slashItems', () => {
   });
 });
 
+describe('slashItems: descriptions', () => {
+  it("a skill shows its own description (the first sentence), not just 'Skill'", () => {
+    const items = slashItems([], ['dataviz'], { dataviz: 'Use this skill whenever you make a chart. It covers colors too.' });
+    expect(items.find(i => i.name === 'dataviz')!.desc).toBe('Use this skill whenever you make a chart.');
+  });
+});
+
+describe('slashMatch: a first letter narrows it, like Claude Code', () => {
+  const items = slashItems([], ['design:design-critique', 'superpowers:brainstorming', 'code-review', 'simplify']);
+  it('one letter: only names (or a part of a name) that start with it', () => {
+    const m = slashMatch('/s', items)!.map(i => i.name);
+    expect(m).toEqual(expect.arrayContaining(['security-review', 'simplify']));
+    expect(m).not.toContain('compact');
+    expect(m).not.toContain('context');
+    expect(m.every(n => n.split(/[:\-_]/).some(p => p.startsWith('s')))).toBe(true);
+  });
+  it('the name itself starting with it comes before a part of a name', () => {
+    expect(slashMatch('/r', items)!.map(i => i.name).slice(0, 2)).toEqual(['review', 'release-notes']);
+  });
+  it('from three letters a name that only contains it matches too', () => {
+    expect(slashMatch('/sto', items)!.map(i => i.name)).toEqual(['superpowers:brainstorming']);
+    expect(slashMatch('/to', items)!.map(i => i.name)).toEqual(['todos']);
+  });
+});
+
 describe('slashMatch', () => {
   const items = slashItems([], ['design:design-critique', 'superpowers:brainstorming']);
   it('only while the message is a bare /word (no space yet)', () => {

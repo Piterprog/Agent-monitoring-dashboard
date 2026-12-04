@@ -17,26 +17,35 @@ const BUILTIN: [string, string][] = [
 ];
 const DESC = new Map(BUILTIN);
 
-const item = (name: string, skills: Set<string>): SlashItem => {
-  const skill = name.includes(':') || skills.has(name);
-  return { name, desc: DESC.get(name) ?? (skill ? 'Skill' : 'Command'), kind: skill && !DESC.has(name) ? 'skill' : 'command' };
+/** the first sentence of a skill's description, short enough for one line */
+const first = (d: string) => { const t = d.trim(); const m = /^(.+?[.!?])(\s|$)/.exec(t); return (m ? m[1] : t).slice(0, 160); };
+
+const item = (name: string, skills: Set<string>, info: Record<string, string>): SlashItem => {
+  const skill = name.includes(':') || skills.has(name) || name in info;
+  const own = DESC.get(name);
+  return { name, desc: own ?? (info[name] ? first(info[name]) : skill ? 'Skill' : 'Command'), kind: skill && !own ? 'skill' : 'command' };
 };
 
 /** what / offers: the names Claude Code reported at the start of a chat, or (none yet) the built-ins and your skills */
-export function slashItems(cli: string[], skills: string[]): SlashItem[] {
+export function slashItems(cli: string[], skills: string[], info: Record<string, string> = {}): SlashItem[] {
   const sk = new Set(skills);
-  if (cli.length) return cli.map(n => item(n, sk));
+  if (cli.length) return cli.map(n => item(n, sk, info));
   const names = [...BUILTIN.map(b => b[0]), ...skills.filter(s => !DESC.has(s))];
-  return names.map(n => item(n, sk));
+  return names.map(n => item(n, sk, info));
 }
 
-/** the entries for what is typed: null unless the message is a bare /word; names starting with it first,
- *  then a skill whose own name (after plugin:) starts with it, then the rest that contain it */
+/** the entries for what is typed: null unless the message is a bare /word. Like Claude Code, a letter narrows it:
+ *  names that start with it first, then a part of a name (after : - _) that does; from 3 letters also a name that contains it */
 export function slashMatch(text: string, items: SlashItem[]): SlashItem[] | null {
   const m = /^\/(\S*)$/.exec(text);
   if (!m) return null;
   const q = m[1].toLowerCase();
-  const rank = (i: SlashItem) => { const n = i.name.toLowerCase(); return n.startsWith(q) ? 0 : (n.split(':').pop() ?? '').startsWith(q) ? 1 : n.includes(q) ? 2 : 3; };
+  const rank = (i: SlashItem) => {
+    const n = i.name.toLowerCase();
+    if (n.startsWith(q)) return 0;
+    for (let k = 0; k < n.length; k++) if (/[:\-_]/.test(n[k]) && n.startsWith(q, k + 1)) return 1;
+    return q.length >= 3 && n.includes(q) ? 2 : 3;
+  };
   return items.map(i => [rank(i), i] as const).filter(([r]) => r < 3).sort((a, b) => a[0] - b[0]).map(([, i]) => i);
 }
 
@@ -44,7 +53,7 @@ export function slashMatch(text: string, items: SlashItem[]): SlashItem[] | null
 export async function loadSlashCommands(): Promise<SlashItem[]> {
   const [c, tk] = await Promise.all([
     api.get<{ names?: string[] }>('/api/chat/commands').catch(() => ({ names: [] as string[] })),
-    api.get<{ skillsAvailable?: string[] }>('/api/toolkit?days=30').catch(() => ({ skillsAvailable: [] as string[] })),
+    api.get<{ skillsAvailable?: string[]; skillInfo?: Record<string, string> }>('/api/toolkit?days=30').catch(() => ({ skillsAvailable: [] as string[], skillInfo: {} })),
   ]);
-  return slashItems(c.names ?? [], tk.skillsAvailable ?? []);
+  return slashItems(c.names ?? [], tk.skillsAvailable ?? [], tk.skillInfo ?? {});
 }
