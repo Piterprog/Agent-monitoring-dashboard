@@ -238,3 +238,32 @@ describe('Chats rail icon', () => {
     expect(css).toMatch(/@keyframes rail-type/);
   });
 });
+
+describe('Chats in the rail: what runs there shows while you are elsewhere', () => {
+  const props = { onTab: () => {}, snap: null, settings: { theme: 'dim' } as never, onTheme: () => {}, plan: null, onNeedsYou: () => {}, connected: true, onSettings: () => {}, attention: [], attnOpen: false };
+  const chatsBtn = (c: HTMLElement) => c.querySelector<HTMLElement>('button[data-label="Chats"]')!;
+  it('running chats: a live count', () => {
+    const { container } = render(<Header {...props} tab="graph" chats={{ running: 2, needs: 0, done: 0 }} />);
+    const b = chatsBtn(container).querySelector('.tabbadge')!;
+    expect(b.textContent).toBe('2');
+    expect(b.className).toBe('tabbadge');
+    expect(chatsBtn(container).title).toMatch(/2 chats working/);
+  });
+  it('one waits for you: the badge says so', () => {
+    const { container } = render(<Header {...props} tab="graph" chats={{ running: 2, needs: 1, done: 0 }} />);
+    expect(chatsBtn(container).querySelector('.tabbadge')!.className).toMatch(/\bwait\b/);
+    expect(chatsBtn(container).title).toMatch(/1 waiting for you/);
+  });
+  it('finished while you were away: a quiet dot', () => {
+    const { container } = render(<Header {...props} tab="graph" chats={{ running: 0, needs: 0, done: 1 }} />);
+    expect(chatsBtn(container).querySelector('.tabbadge.done')).not.toBeNull();
+    expect(chatsBtn(container).title).toMatch(/1 finished/);
+  });
+  it('on Chats itself, and with nothing going on, no badge', () => {
+    const a = render(<Header {...props} tab="chats" chats={{ running: 2, needs: 1, done: 0 }} />);
+    expect(chatsBtn(a.container).querySelector('.tabbadge')).toBeNull();
+    a.unmount();
+    const b = render(<Header {...props} tab="graph" chats={{ running: 0, needs: 0, done: 0 }} />);
+    expect(chatsBtn(b.container).querySelector('.tabbadge')).toBeNull();
+  });
+});

@@ -9,6 +9,7 @@ import { scheduledCount } from '../screens/Scheduled';
 import type { AttItem } from '../attention';
 import '../styles/header.css';
 import { limitRows, pctShown } from './LimitsBar';
+import type { ChatBadge } from '../chatBadge';
 
 export type Tab = 'graph' | 'chats' | 'scheduled' | 'tips' | 'usage' | 'analysis' | 'toolkit' | 'history';
 export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['chats', 'Chats', 'chats'], ['scheduled', 'Scheduled tasks', 'scheduled'], ['tips', 'Tips', 'tips'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
@@ -26,9 +27,11 @@ interface Props {
   /** the bell's panel, shown under it */
   attnPanel?: React.ReactNode;
   greeting?: string; userName?: string;
+  /** chats running from the dashboard (shown on the Chats button while you are elsewhere) */
+  chats?: ChatBadge;
 }
 
-export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents, onNew }: Props) {
+export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents, onNew, chats }: Props) {
   const k = snap?.kpis;
   return (
     <header>
@@ -38,9 +41,13 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
           const working = (snap?.sessions ?? []).filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
           const sched = scheduledCount(snap?.sessions);
           const fresh = (snap?.tips ?? []).filter(t => t.isNew).length;
+          const chatsTip = chats && tab !== 'chats' ? [chats.running ? `${chats.running} chat${chats.running === 1 ? '' : 's'} working` : '', chats.needs ? `${chats.needs} waiting for you` : '', chats.done ? `${chats.done} finished` : ''].filter(Boolean).join(' · ') : '';
           return TABS.map(([id, label, ic]) => (
-            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : id === 'scheduled' && sched > 0 ? `${label} — ${sched} running on a schedule` : label}><Icon name={ic} />{label}
+            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : id === 'scheduled' && sched > 0 ? `${label} — ${sched} running on a schedule` : id === 'chats' && chatsTip ? `${label} — ${chatsTip}` : label}><Icon name={ic} />{label}
               {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}
+              {id === 'chats' && tab !== 'chats' && chats && (chats.running > 0
+                ? <span className={`tabbadge${chats.needs ? ' wait' : ''}`} aria-hidden="true">{chats.needs ? '◆' : chats.running}</span>
+                : chats.done > 0 && <span className="tabbadge done" aria-hidden="true" />)}
               {id === 'scheduled' && sched > 0 && <span className="tabbadge sched" aria-hidden="true">{sched}</span>}
               {id === 'tips' && fresh > 0 && <span className="tabbadge tips" aria-hidden="true">{fresh}</span>}</button>
           ));
