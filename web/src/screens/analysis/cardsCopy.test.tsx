@@ -27,6 +27,12 @@ describe('Analysis cards say what they show (design review)', () => {
     expect(container.textContent).toMatch(/Short, no changes/);
     expect(container.textContent).not.toMatch(/Abandoned/);
   });
+  it('a shipped session’s link carries its whole name (it is cut on a narrow card)', () => {
+    const name = 'A very long session name about refactoring the checkout totals';
+    const r: OutcomesReport = { counts: { pr: 0, commit: 1, edited: 0, explored: 0, abandoned: 0 }, sessions: [{ id: 'S', name, outcome: 'commit', commits: 1, prs: 0, edits: 3, durationMs: 60_000 }] };
+    render(<OutcomesCard r={r} onOpenSession={() => {}} />);
+    expect(screen.getByRole('button', { name })).toHaveAttribute('title', name);
+  });
   it('one day of weekly limit readings: a note, not an axis with a single 1 px bar', () => {
     const r: ModelMixReport = { days: [{ day: '2026-12-01', byFamily: fam(0.5), burnPct: null }, { day: '2026-12-02', byFamily: fam(0.5), burnPct: 1 }], total: fam(1), burnKnown: true, opusWork: [] };
     const { container } = render(<ModelMixCard r={r} />);

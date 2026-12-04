@@ -729,7 +729,7 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 .node.root .rjob{font-size:var(--fs-xs);line-height:16px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .node.root .rjob.j-blocked{color:var(--wait-ink);font-weight:600}
 .node.root .rjob.j-done,.node.root .rjob.j-stopped{color:var(--mut)}
-.planrow{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px}.planrow .pl-n{font-weight:600;color:var(--brand-ink);font-size:var(--fs-lg)}
+.planrow{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px}.planrow .pl-n{font-weight:600;color:var(--brand-ink);font-size:var(--fs-lg)}[data-theme=dim] .planrow .pl-n{color:var(--brand2)}
 
 /* the event opened from the activity log */
 .jr.hl{background:color-mix(in srgb,var(--brand) 14%,transparent)!important;box-shadow:inset 3px 0 0 var(--brand);border-radius:6px;animation:hlflash 1.6s ease-out 2}

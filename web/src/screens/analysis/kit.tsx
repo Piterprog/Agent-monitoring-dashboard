@@ -103,11 +103,15 @@ const flat = (t: TipText) => [t.value, t.label, ...(t.extra ?? [])].join(' · ')
  */
 export function useTips(cols?: number, across = 1) {
   const box = useRef<HTMLDivElement>(null);
-  const [tip, setTip] = useState<{ t: TipText; x: number; y: number } | null>(null);
+  const [tip, setTip] = useState<{ t: TipText; x: number; y: number; edge: '' | 'start' | 'end' } | null>(null);
   const place = useCallback((el: Element, t: TipText) => {
-    const b = box.current?.getBoundingClientRect(), r = el.getBoundingClientRect();
-    if (!b) return;
-    setTip({ t, x: r.left + r.width / 2 - b.left, y: r.top - b.top });
+    const host = box.current, b = host?.getBoundingClientRect(), r = el.getBoundingClientRect();
+    if (!host || !b) return;
+    // the page may be zoomed (CSS zoom): rects are in screen px, left / top in the box's own px
+    const k = host.offsetWidth ? b.width / host.offsetWidth : 1, w = b.width / k;
+    const x = (r.left + r.width / 2 - b.left) / k;
+    // near an edge the tooltip opens inwards (centred it would be cut off)
+    setTip({ t, x, y: (r.top - b.top) / k, edge: x < 110 ? 'start' : x > w - 110 ? 'end' : '' });
   }, []);
   let first = true;
   const mark = (t: TipText) => {
@@ -131,7 +135,7 @@ export function useTips(cols?: number, across = 1) {
     (next as HTMLElement).focus();
   };
   const layer = (
-    tip && <div className="atip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
+    tip && <div className={`atip${tip.edge ? ` ${tip.edge}` : ''}`} role="tooltip" style={{ left: tip.x, top: tip.y }}>
       <b>{tip.t.value}</b><span>{tip.t.label}</span>{tip.t.extra?.map(x => <span key={x} className="ax">{x}</span>)}
     </div>
   );

@@ -47,7 +47,7 @@ describe('Usage by day: which model worked, and today at a glance', () => {
     const free = { ...report, byDay: [day(0, { 'claude-mystery-1': m(3, 12_000, 0) }, 12_000)] };
     const { container } = render(<Usage plan={PLAN} load={vi.fn().mockResolvedValue(free)} limits={null} budget={null} onBudget={() => {}} />);
     await screen.findByText('Usage by day');
-    const tip = [...container.querySelectorAll('.uchart rect.dayhit')].at(-1)!.querySelector('title')!.textContent!;
+    const tip = [...container.querySelectorAll('.uchart rect.dayhit')].at(-1)!.getAttribute('aria-label')!;
     expect(tip).not.toContain('no usage');
     expect(tip).toContain('Mystery 1 · ');
   });
@@ -83,10 +83,10 @@ describe('Usage by day: which model worked, and today at a glance', () => {
     await screen.findByText('Usage by day');
     const hits = [...container.querySelectorAll('.uchart rect.dayhit')];
     expect(hits).toHaveLength(30);
-    const tip = hits[hits.length - 1].querySelector('title')!.textContent!;
-    expect(tip).toMatch(/^Today · /);
+    const tip = hits[hits.length - 1].getAttribute('aria-label')!;
+    expect(tip).toMatch(/ · Today · /);
     expect(tip).toContain('362.5k tokens');
-    expect(tip).toContain('4% of the period');
+    expect(tip).toMatch(/^4% of the period/);
     expect(tip).toContain('Haiku 5.5 · 75% of the day');
     expect(tip).toContain('Opus 5.5 · 25% of the day');
   });
@@ -94,10 +94,10 @@ describe('Usage by day: which model worked, and today at a glance', () => {
   it('the tooltip lists models in the legend order and says what the shares are of; the last axis label stays inside', async () => {
     const { container } = show();
     await screen.findByText('Usage by day');
-    const tip = [...container.querySelectorAll('.uchart rect.dayhit')].at(-1)!.querySelector('title')!.textContent!;
-    expect(tip.split('\n')[0]).toMatch(/· 4% of the period's usage$/);
+    const tip = [...container.querySelectorAll('.uchart rect.dayhit')].at(-1)!.getAttribute('aria-label')!;
+    expect(tip).toMatch(/^4% of the period's usage · Today · /);
     // Opus before Haiku, as in the legend (family order), each "of the day"
-    expect(tip.split('\n').slice(1)).toEqual(['Opus 5.5 · 25% of the day · 2 req', 'Haiku 5.5 · 75% of the day · 30 req']);
+    expect(tip).toMatch(/Opus 5\.5 · 25% of the day · 2 req · Haiku 5\.5 · 75% of the day · 30 req$/);
     const labels = [...container.querySelectorAll('.uchart text.dlab')];
     expect(labels.at(-1)!.getAttribute('text-anchor')).toBe('end');
   });

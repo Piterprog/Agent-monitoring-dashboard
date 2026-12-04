@@ -279,6 +279,19 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     byTask: { today: [], d7: [], d30: [{ key: 'ticket:DS-1', kind: 'ticket', label: 'DS-1', costUsd: 3, tokens: 10, lastActive: now, sessions: [] }] } };
   const show = (plan = pd('team', 200, false), limits: unknown = lim) => render(<Usage load={vi.fn().mockResolvedValue(rep)} limits={limits as never} budget={40} onBudget={() => {}} plan={plan} retentionDays={30} />);
 
+  it('the day chart works by keyboard: one tab stop, each day named with its share, the arrows move', async () => {
+    const { container } = show();
+    await screen.findByText('Usage by day');
+    const hits = [...container.querySelectorAll<SVGElement>('.dayhit')];
+    expect(hits.length).toBeGreaterThan(1);
+    expect(hits.filter(h => h.getAttribute('tabindex') === '0')).toHaveLength(1);
+    expect(hits[hits.length - 1].getAttribute('aria-label')).toMatch(/^\d+%|<1%/);
+    expect(hits[hits.length - 1].getAttribute('aria-label')).toMatch(/Today/);
+    (hits[0] as unknown as HTMLElement).focus();
+    fireEvent.keyDown(hits[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(hits[1]);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+  });
   it('one way to set up limits (the plan row), not a second link in the note', async () => {
     const { container } = show(undefined, null);
     await screen.findByText('Usage by day');

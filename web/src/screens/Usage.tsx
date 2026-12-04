@@ -10,7 +10,7 @@ import { useTick } from '../useTick';
 import { TaskCost, type ByTask } from '../components/TaskCost';
 import { MODEL_FAMILIES, type ModelFamily } from '@av/shared';
 import { FAMILY_COLOR } from './analysis/ModelMix';
-import { dayName } from './analysis/kit';
+import { dayName, useTips } from './analysis/kit';
 
 /** one model's work on one day (requests, new tokens, API-equivalent $, last request) */
 export interface DayModel { requests: number; tokens: number; costUsd: number; last: number }
@@ -148,13 +148,15 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
     return [head, ...lines].join('\n');
   };
   const today = days[days.length - 1];
+  // one tab stop for the chart; the arrows move from day to day and the tooltip follows the focus (like Analysis)
+  const { box, mark, onKeyDown, layer } = useTips();
   return (
     <>
       <div className="ud-h">{title}<div className="seg ubyseg" role="group" aria-label="Colour the bars">
         <button className={by === 'model' ? 'on' : ''} aria-pressed={by === 'model'} onClick={() => setBy('model')}>Models</button>
         <button className={by === 'type' ? 'on' : ''} aria-pressed={by === 'type'} onClick={() => setBy('type')}>Token types</button>
       </div></div>
-      <div ref={ref} style={{ width: '100%' }}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: 'block' }} role="img" aria-label={share ? 'Usage by day' : 'Cost by day'} className="uchart">
+      <div ref={ref} style={{ width: '100%' }}><div ref={box} className="tipbox" onKeyDown={onKeyDown}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: 'block' }} role="group" aria-label={share ? 'Usage by day' : 'Cost by day'} className="uchart">
         {ticks.map(t => { const y = base - (t / mx) * ih; return <g key={t}><line x1={pad} x2={W} y1={y} y2={y} stroke="var(--line2)" /><text x={pad - 6} y={y + 4} textAnchor="end">{share ? `${t}%` : tickLabel(t, ticks[1] - ticks[0])}</text></g>; })}
         {today && <rect className="todaybg" x={pad + (days.length - 1) * bw + 1} y={top} width={Math.max(1, bw - 2)} height={base - top} rx={3} />}
         {days.map((d, i) => {
@@ -177,8 +179,9 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
           return <text className="todaylab" x={W - 2} y={10} textAnchor="end">Today · {share ? pctOf(today.costUsd) : usd(today.costUsd)}</text>;
         })()}
         {/* on top: one hover area per day, the full height, so a tiny bar still has its numbers */}
-        {days.map((d, i) => <rect key={'h' + d.day} className="dayhit" x={pad + i * bw} y={0} width={bw} height={base} fill="transparent"><title>{tip(d)}</title></rect>)}
-      </svg></div>
+        {days.map((d, i) => <rect key={'h' + d.day} className="dayhit" x={pad + i * bw} y={0} width={bw} height={base} fill="transparent"
+          {...mark({ value: share ? `${pctOf(d.costUsd)} of the period's usage` : usd(d.costUsd), label: d.day === todayKey ? 'Today' : dayName(d.day), extra: [`${ktok(newTokens(d))} tokens`, ...tip(d).split('\n').slice(1)] })} />)}
+      </svg>{layer}</div></div>
       <div className="legend">{by === 'model'
         ? legendModels.map(m => <span key={m.name}><i style={{ background: FAMILY_COLOR[m.family] }} />{m.name}</span>)
         : LEGEND_TYPES.map(k => <span key={k}><i style={{ background: COL[k] }} />{typeName(k)}</span>)}</div>
