@@ -322,7 +322,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         <div className="chat-log">
           {shownTurns.map((t, i) => (
             <div key={i} className="turn">
-              {t.me && <div className="me">{t.pics && <span className="me-pics">{t.pics.map((u, k) => <img key={k} src={u} alt={`Picture ${k + 1} you sent`} />)}</span>}{t.me}<time>{hhmm(t.at)}</time></div>}
+              {t.me && !(docked && t.running && seen?.(t.me, t.at)) && <div className="me">{t.pics && <span className="me-pics">{t.pics.map((u, k) => <img key={k} src={u} alt={`Picture ${k + 1} you sent`} />)}</span>}{t.me}<time>{hhmm(t.at)}</time></div>}
               <div className="bot">
                 <span className="by"><span className="via">Claude · {modelLabel(t.reply.model ?? t.model).name}</span>{!t.me && <time>{hhmm(t.at)}</time>}</span>
                 {(() => {

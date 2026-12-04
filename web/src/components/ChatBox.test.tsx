@@ -199,6 +199,22 @@ describe('ChatBox docked in the Chat tab', () => {
     slot.remove();
   });
 
+  it('while it runs, your message is not repeated in the live reply once the conversation above shows it', async () => {
+    const slot = slotted();
+    const send = vi.fn().mockResolvedValue(new ReadableStream({ start() {} }));
+    let shown = false;
+    const seen = () => shown;
+    const { container, rerender } = render(<ChatBox docked composeInto={slot} seen={seen} session={sess({ id: 'DUP' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    fireEvent.change(slot.querySelector('textarea')!, { target: { value: 'check the logs' } });
+    fireEvent.keyDown(slot.querySelector('textarea')!, { key: 'Enter' });
+    await vi.waitFor(() => expect(container.querySelector('.chat-log .me')?.textContent).toContain('check the logs'));
+    shown = true;
+    rerender(<ChatBox docked composeInto={slot} seen={seen} session={sess({ id: 'DUP', lastEventAt: 5 })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(container.querySelector('.chat-log .me')).toBeNull();
+    expect(container.querySelector('.chat-log .bot')).not.toBeNull(); // the live reply stays
+    slot.remove();
+  });
+
   it('a finished message that the transcript already shows is not shown twice; a running one stays', async () => {
     const slot = slotted();
     const send = vi.fn().mockResolvedValue(streamOf([{ type: 'stream_event', event: { type: 'content_block_delta', delta: { type: 'text_delta', text: 'Done it' } } }, { type: 'result', is_error: false }]));
