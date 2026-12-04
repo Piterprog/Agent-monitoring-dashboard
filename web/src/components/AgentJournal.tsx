@@ -235,8 +235,11 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
 }
 
 /** the work between two messages, folded to one line: how many steps, which tools, how many failed; Claude's thinking too */
+const LIVE_STEPS = 3;
+
 function Steps({ steps, live }: { steps: StepRow[]; live: boolean }) {
   const [picked, setOpen] = useState<boolean | null>(null);
+  const [all, setAll] = useState(false);
   const open = picked ?? live;
   const work = steps.filter((s): s is Exclude<StepRow, Thought> => s.type !== 'thought');
   const thoughts = steps.filter((s): s is Thought => s.type === 'thought');
@@ -244,6 +247,9 @@ function Steps({ steps, live }: { steps: StepRow[]; live: boolean }) {
   if (!work.length) return <div className="csteps only">{thoughts.map(t => <ThoughtRow key={t.id} t={t} />)}</div>;
   const names = [...new Set(work.map(s => (s.type === 'tool' ? toolLabel(s.tool) : 'Denied')))];
   const failed = work.filter(s => (s.type === 'tool' && s.ok === false) || s.type === 'denied').length;
+  // a live turn opens by itself: keep it to the newest few so a long run does not cover the chat
+  const shown = live && picked === null && !all ? steps.slice(-LIVE_STEPS) : steps;
+  const hidden = steps.length - shown.length;
   return <div className={`csteps${open ? ' open' : ''}`}>
     <button type="button" className="cs-h" aria-expanded={open} onClick={() => setOpen(!open)}>
       <span className="cs-c" aria-hidden="true">{open ? '▾' : '▸'}</span>
@@ -252,8 +258,9 @@ function Steps({ steps, live }: { steps: StepRow[]; live: boolean }) {
       <span className="cs-n">· {names.slice(0, 4).join(', ')}{names.length > 4 ? ` +${names.length - 4}` : ''}</span>
       {failed > 0 && <span className="cs-bad">· {failed} failed</span>}
     </button>
+    {open && hidden > 0 && <button type="button" className="cs-more" onClick={() => setAll(true)}>Show {hidden} earlier step{hidden === 1 ? '' : 's'}</button>}
     {open && <ul className="cs-l" aria-label="Steps">
-      {steps.map(s => s.type === 'thought' ? <li key={s.id} data-row={s.id} className="cs-th"><ThoughtRow t={s} /></li>
+      {shown.map(s => s.type === 'thought' ? <li key={s.id} data-row={s.id} className="cs-th"><ThoughtRow t={s} /></li>
         : s.type === 'denied'
         ? <li key={s.id} data-row={s.id} className="bad"><span className="cs-t">⛔ Permission denied</span>{s.text && <span className="cs-x mono">{s.text}</span>}</li>
         : <StepItem key={s.id} s={s} />)}

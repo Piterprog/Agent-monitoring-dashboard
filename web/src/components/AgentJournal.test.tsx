@@ -275,6 +275,17 @@ describe('the chat shows what Claude does between its messages', () => {
     expect(screen.getByRole('button', { name: /3 steps/ })).toHaveAttribute('aria-expanded', 'true');
   });
 
+  it('a long live turn does not cover the chat: only the newest 3 steps, the earlier ones behind a button', () => {
+    const calls: AvEvent[] = Array.from({ length: 10 }, (_, i) => ({ ...m, id: `x${i}`, ts: 7000 + i, kind: 'tool_call', tool: 'Bash', target: `cmd-${i}`, callId: `x${i}` }) as AvEvent);
+    render(<AgentJournal view="chat" events={talk.slice(0, 1).concat(calls)} working />);
+    const list = screen.getByRole('list', { name: 'Steps' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(list).queryByText('cmd-0')).toBeNull();
+    expect(within(list).getByText('cmd-9')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Show 7 earlier steps' }));
+    expect(within(screen.getByRole('list', { name: 'Steps' })).getAllByRole('listitem')).toHaveLength(10);
+  });
+
   it('working with no step yet after your message: Thinking…', () => {
     render(<AgentJournal view="chat" events={talk.slice(0, 1)} working />);
     expect(screen.getByRole('status', { name: 'Claude is working' }).textContent).toMatch(/Thinking/);
