@@ -16,4 +16,16 @@ describe('useEscape', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(back).toHaveBeenCalledTimes(1);
   });
+  it('an open list in the field you type in (a combobox) takes Esc first; the layers under it stay', () => {
+    const layer = vi.fn(), own = vi.fn();
+    render(<><Layer fn={layer} /><textarea role="combobox" aria-expanded="true" aria-controls="x" onKeyDown={e => { if (e.key === 'Escape') own(); }} /></>);
+    const box = document.querySelector('textarea')!;
+    box.focus();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(layer).not.toHaveBeenCalled();
+    box.setAttribute('aria-expanded', 'false');
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(layer).toHaveBeenCalledTimes(1);
+  });
 });
