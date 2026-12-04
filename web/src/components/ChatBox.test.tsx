@@ -177,6 +177,18 @@ describe('ChatBox', () => {
 describe('ChatBox docked in the Chat tab', () => {
   const slotted = () => { const slot = document.createElement('div'); slot.className = 'slot'; document.body.appendChild(slot); return slot; };
 
+  it('focusOnOpen puts the cursor in the box when the chat opens (typed letters are not the app\'s shortcuts)', () => {
+    const slot = slotted();
+    render(<ChatBox docked focusOnOpen composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(document.activeElement).toBe(slot.querySelector('textarea'));
+    slot.remove();
+  });
+  it('without focusOnOpen the box does not take the focus', () => {
+    const slot = slotted();
+    render(<ChatBox docked composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(document.activeElement).not.toBe(slot.querySelector('textarea'));
+    slot.remove();
+  });
   it('the composer, its hint and the helper notice go to the slot; no "Chat with this session" heading, no empty state', () => {
     const slot = slotted();
     const { container } = render(<ChatBox docked composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} empty={<p>Say hi</p>} />);

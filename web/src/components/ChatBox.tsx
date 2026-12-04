@@ -48,6 +48,8 @@ interface Props {
   draft?: { id: string; text: string; onSent?: () => void };
   /** what / offers (Claude Code's commands and your skills); loaded the first time you type / */
   loadCommands?: () => Promise<SlashItem[]>;
+  /** the chat was just opened (Chats screen): the cursor goes to the box, so typing is not the app's shortcuts (not on touch) */
+  focusOnOpen?: boolean;
 }
 
 /** Write to an existing session from its panel; the turn is added to that same session. */
@@ -56,7 +58,7 @@ export const relTo = (text: string, cwd: string) => (cwd ? text.split(cwd.replac
 
 const BOX_MAX = 240;
 
-export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands }: Props) {
+export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
   const [model, setModel] = useState(opts[0]?.id ?? '');
@@ -88,6 +90,11 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const box = useRef<HTMLTextAreaElement>(null);
   // one line to start, growing with what you write up to BOX_MAX, then it scrolls
   useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, BOX_MAX)}px`; }, [text, composeInto]);
+  const focused = useRef(false);
+  useEffect(() => {
+    if (!focusOnOpen || focused.current || !box.current || window.matchMedia?.('(pointer: coarse)').matches) return;
+    focused.current = true; box.current.focus({ preventScroll: true });
+  }); // the box shows up once its slot and the helper's status are there
   useEffect(() => { if (!draft) return; pendingDraft.current = draft; setText(draft.text); box.current?.focus(); }, [draft?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // / at the start lists Claude Code's commands and your skills, like the terminal: ↑↓ pick, Enter / Tab put it in, Esc closes
   const [cmds, setCmds] = useState<SlashItem[] | null>(null);

@@ -30,6 +30,6 @@ export function useChatModels(on = true): { id: string; label: string }[] {
 
 /** A session's chat, wired to the server (which proxies the local chat bridge; the browser never reaches the bridge). */
 export function SessionChat({ session, status, models, onAsks, empty, ...dock }: { session: LiveSession; status: ChatStatus | null; models: { id: string; label: string }[]; onAsks?: (n: number) => void; empty?: React.ReactNode }
-  & Pick<React.ComponentProps<typeof ChatBox>, 'docked' | 'composeInto' | 'seen' | 'draft'>) {
+  & Pick<React.ComponentProps<typeof ChatBox>, 'docked' | 'composeInto' | 'seen' | 'draft' | 'focusOnOpen'>) {
   return <ChatBox key={session.id} session={session} status={status} models={models} send={api.chat} stop={id => void api.chatStop(id)} answer={api.chatAnswer} attach={api.chatAttach} onAsks={onAsks} empty={empty} {...dock} />;
 }
