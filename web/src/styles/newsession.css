@@ -1,5 +1,5 @@
 /* + New: start a Claude Code session from the dashboard */
-.newbtn{flex:none;display:inline-flex;align-items:center;gap:4px;padding:3px 12px;border:1px solid var(--brand);border-radius:999px;background:var(--brand);color:#fff;font:inherit;font-size:var(--fs-xs);font-weight:700;line-height:1.6;white-space:nowrap;cursor:pointer;transition:filter var(--m-fast,.15s) var(--m-ease,ease)}
+.newbtn{flex:none;display:inline-flex;align-items:center;gap:4px;padding:3px 12px;border:1px solid var(--pri);border-radius:999px;background:var(--pri);color:var(--onbrand);font:inherit;font-size:var(--fs-xs);font-weight:700;line-height:1.6;white-space:nowrap;cursor:pointer;transition:filter var(--m-fast,.15s) var(--m-ease,ease)}
 .newbtn span{font-size:1.15em;line-height:1}
 .newbtn:hover{filter:brightness(1.08)}
 .newbtn:focus-visible{outline:2px solid var(--run);outline-offset:2px}

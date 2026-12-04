@@ -10,7 +10,7 @@
  --c-out:#2563EB;--c-cw:#7FA6F2;--c-cr:#94A3B8;--c-inp:#1E3A8A;--c-skill:#7C3AED;--c-mcp:#0D9488;
  --drawer:#DADDE3;--inl:#D3D7DE;--hover:#98A1AF;--edge:#A2AAB7;--scrim:rgba(201,206,214,.86);--shadow:rgba(15,23,42,.10);
  /* small coloured text needs a darker ink than the fill it names (WCAG AA 4.5:1 on the light panels) */
- --ink-mix:55%;--live-ink:#9A4A2E;--wait-ink:#7A5612;
+ --ink-mix:55%;--live-ink:#8A3F24;--wait-ink:#7A5612;
  /* AA fills and surfaces: a primary button's fill under white text, the welcome button's ink, session cards a step above the canvas, tiles inside a panel */
  --pri:#B4532F;--press-ink:#843E26;--rootbg:#DADDE3;--tile:#CFD3DA}
 [data-theme=dim]{
@@ -709,7 +709,7 @@ a{color:var(--brand-ink);text-underline-offset:2px}a:visited{color:var(--brand-i
 
 /* full agent answers in the journal */
 .jr .answer{display:flex;flex-direction:column;gap:4px;min-width:0;font-style:normal}
-.jr .answer .teaser{font-style:italic}
+.jr .answer .teaser{font-size:var(--fs-sm)} /* plain, readable for long: the 💬 row already says it is narration */
 .jr .answer .more{align-self:flex-start;font-size:var(--fs-2xs)}
 .md table{border-collapse:collapse;margin:4px 0 8px;font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
 .md th,.md td{border:1px solid var(--line);padding:3px 7px;text-align:left;vertical-align:top}
