@@ -1181,7 +1181,7 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 :root,[data-theme=light]{--bubble:#EEF0F3}
 [data-theme=dim]{--bubble:#2C323C}
 .chatlog{display:flex;flex-direction:column;gap:14px;padding:12px 18px 16px}
-.cnew{position:sticky;bottom:14px;align-self:center;z-index:2;margin-top:-4px;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--drawer);color:var(--txt);font:inherit;font-size:var(--fs-xs);font-weight:500;cursor:pointer;box-shadow:0 4px 14px var(--shadow)}
+.cnew{position:sticky;bottom:10px;align-self:flex-end;z-index:2;margin:-4px 4px 0 0;padding:5px 12px;border-radius:999px;border:1px solid var(--line);background:var(--drawer);color:var(--txt);font:inherit;font-size:var(--fs-xs);font-weight:500;cursor:pointer;box-shadow:0 4px 14px var(--shadow)}
 .cnew:hover{border-color:var(--run);color:var(--run-ink)}
 .cnew:focus-visible{outline:2px solid var(--run);outline-offset:2px}
 .cend{height:1px;margin-top:-14px}
