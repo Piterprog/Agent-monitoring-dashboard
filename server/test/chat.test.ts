@@ -34,7 +34,8 @@ readline.createInterface({ input: process.stdin }).once('line', l => {
   process.stdout.write(JSON.stringify({ type: 'result', result: 'echo: ' + m.message.content, args: process.argv.slice(2).join(' ') }) + '\\n');
 });
 `, { mode: 0o755 });
-  bridge = createBridge({ token: 'TT', claudeDir, bin, home: dir });
+  fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(cwd)]: { hasTrustDialogAccepted: true } } })); // Claude Code's trust dialog was accepted in proj
+  bridge = createBridge({ token: 'TT', claudeDir, bin, home: dir, stateDir: path.join(dir, 'state') });
   await new Promise<void>(r => bridge.listen(0, '127.0.0.1', r));
   fs.mkdirSync(path.join(dir, 'av')); fs.writeFileSync(path.join(dir, 'av', 'bridge.token'), 'TT\n');
   const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(bridge.address() as AddressInfo).port}` });
@@ -254,6 +255,14 @@ describe('new session API', () => {
     expect((await start({ cwd, message: 'hi', mode: 'bypassPermissions' })).statusCode).toBe(400);
     expect((await start({ cwd, message: '  ', mode: 'ask' })).statusCode).toBe(400);
     expect((await start({ cwd: 'proj', message: 'hi', mode: 'ask' })).statusCode).toBe(400);
+  });
+  it('a folder Claude Code was not trusted in: refused with the reason, started once you say you trust it', async () => {
+    const fresh = path.join(dir, 'cloned'); fs.mkdirSync(fresh);
+    const no = await start({ cwd: fresh, message: 'hi', mode: 'ask' });
+    expect(no.statusCode).toBe(400);
+    expect(no.json()).toEqual({ error: 'folder not trusted' });
+    expect((await start({ cwd: fresh, message: 'hi', mode: 'ask', trust: 'yes' })).statusCode).toBe(400);
+    expect((await start({ cwd: fresh, message: 'hi', mode: 'ask', trust: true })).statusCode).toBe(200);
   });
   it("passes the bridge's reason on: a folder outside your home", async () => {
     const out = fs.mkdtempSync(path.join(os.tmpdir(), 'av-out-'));

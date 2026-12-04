@@ -42,7 +42,7 @@ export const api = {
     return r.body;
   },
   /** start Claude Code in a folder of yours (through the chat helper); the answer is the new session's id */
-  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan' }): Promise<{ sessionId: string }> => {
+  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; trust?: boolean }): Promise<{ sessionId: string }> => {
     const r = await fetch('/api/sessions/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
     return r.json() as Promise<{ sessionId: string }>;

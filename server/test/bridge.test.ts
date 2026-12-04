@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, answerOf, userContent } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, answerOf, userContent, folderTrusted, realCwd } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -141,13 +141,55 @@ describe('new session', () => {
   const NEW = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
   const nb = (o: object = {}) => ({ ...ok(), sessionId: NEW, new: true, ...o });
   let nsrv: any, nbase: string;
+  /** what Claude Code keeps after you accept its trust dialog in a folder */
+  const trustIn = (...folders: string[]) => fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'x@y.z' }, projects: Object.fromEntries(folders.map(f => [fs.realpathSync(f), { hasTrustDialogAccepted: true }])) }));
   beforeEach(async () => {
-    nsrv = createBridge({ token: 'T0K', claudeDir, bin, home: dir });
+    trustIn(cwd);
+    nsrv = createBridge({ token: 'T0K', claudeDir, bin, home: dir, stateDir: path.join(dir, 'state') });
     await new Promise<void>(r => nsrv.listen(0, '127.0.0.1', r));
     nbase = `http://127.0.0.1:${(nsrv.address() as AddressInfo).port}`;
   });
   afterEach(() => nsrv.close());
 
+  it('a folder Claude Code has not been trusted in is refused: headless claude would run its hooks and MCP servers unasked', () => {
+    const fresh = path.join(dir, 'cloned'); fs.mkdirSync(fresh);
+    expect(validate(nb({ cwd: fresh }), claudeDir, dir)).toBe('folder not trusted');
+    expect(validate(nb({ cwd: fresh, trust: true }), claudeDir, dir)).toBeNull(); // you said so in the dashboard
+    expect(validate(nb({ cwd: fresh, trust: 'yes' }), claudeDir, dir)).toBe('bad trust');
+    // trust is per folder, as its own entry says: not inherited from a parent, not from a "false" entry, not from a broken file
+    const sub = path.join(cwd, 'pkg'); fs.mkdirSync(sub);
+    expect(folderTrusted(sub, path.join(dir, '.claude.json'))).toBe(false);
+    fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(fresh)]: { hasTrustDialogAccepted: false } } }));
+    expect(folderTrusted(fresh, path.join(dir, '.claude.json'))).toBe(false);
+    fs.writeFileSync(path.join(dir, '.claude.json'), '{nope');
+    expect(folderTrusted(cwd, path.join(dir, '.claude.json'))).toBe(false);
+    expect(folderTrusted(cwd, path.join(dir, '.claude.json'), [fs.realpathSync(cwd)])).toBe(true); // trusted from the dashboard before
+  });
+  it('trusting a folder from the dashboard is remembered by the bridge (its own file, never ~/.claude.json), so it asks once', async () => {
+    const fresh = path.join(dir, 'cloned'); fs.mkdirSync(fresh);
+    const before = fs.readFileSync(path.join(dir, '.claude.json'), 'utf8');
+    const npost = (b: object) => fetch(nbase + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(b) });
+    const stop = (id: string) => fetch(nbase + '/stop', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ sessionId: id }) });
+    const no = await npost(nb({ cwd: fresh }));
+    expect(no.status).toBe(400);
+    expect(await no.json()).toEqual({ error: 'folder not trusted' });
+    const r = await npost(nb({ cwd: fresh, trust: true }));
+    expect(r.status).toBe(200);
+    await stop(NEW); await r.body!.cancel();
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'trusted-folders.json'), 'utf8'))).toEqual([fs.realpathSync(fresh)]);
+    expect(fs.statSync(path.join(dir, 'state', 'trusted-folders.json')).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(path.join(dir, '.claude.json'), 'utf8')).toBe(before);
+    const ID2 = '9e30fe47-2961-4207-8967-49e1c2a2d309';
+    const again = await npost(nb({ cwd: fresh, sessionId: ID2 }));
+    expect(again.status).toBe(200);
+    await stop(ID2); await again.body!.cancel();
+  });
+  it('a new session runs in the checked real folder, not in the name that was sent (a link cannot be swapped after the check)', () => {
+    fs.symlinkSync(cwd, path.join(dir, 'alias'));
+    expect(realCwd(nb({ cwd: path.join(dir, 'alias') })).cwd).toBe(fs.realpathSync(cwd));
+    expect(realCwd(nb({ cwd: path.join(dir, 'gone') })).cwd).toBe(path.join(dir, 'gone')); // validate says why
+    expect(realCwd({ ...ok(), cwd: path.join(dir, 'alias') }).cwd).toBe(path.join(dir, 'alias')); // an existing session keeps its recorded folder
+  });
   it('a folder inside your home, with no transcript yet for that id', () => {
     expect(validate(nb(), claudeDir, dir)).toBeNull();
     fs.mkdirSync(path.join(claudeDir, 'projects', '-elsewhere'), { recursive: true });
@@ -165,7 +207,7 @@ describe('new session', () => {
   it('a folder with spaces and non-ASCII letters is fine', () => {
     const odd = path.join(dir, 'my prój');
     fs.mkdirSync(odd);
-    expect(validate(nb({ cwd: odd }), claudeDir, dir)).toBeNull();
+    expect(validate(nb({ cwd: odd, trust: true }), claudeDir, dir)).toBeNull();
   });
   it('refuses a file, a missing folder, a folder outside home and Claude / dashboard folders', () => {
     fs.writeFileSync(path.join(dir, 'f.txt'), '');

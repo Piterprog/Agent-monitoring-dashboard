@@ -91,6 +91,31 @@ describe('NewSession', () => {
     await waitFor(() => expect(p.onStarted).toHaveBeenCalledWith('S1', '/Users/u/work/app'));
   });
 
+  it('a folder Claude Code was not trusted in: says what trusting means, and starts only after "Trust this folder and start"', async () => {
+    const start = vi.fn(async (b: { trust?: boolean }) => { if (!b.trust) throw new Error('folder not trusted'); return { sessionId: 'S1' }; });
+    setup({ start: start as never });
+    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    const warn = await screen.findByRole('alert');
+    expect(warn).toHaveTextContent('Claude Code has not been trusted in this folder yet');
+    expect(warn).toHaveTextContent('hooks and MCP servers');
+    expect(start).toHaveBeenCalledTimes(1);
+    expect((screen.getByLabelText('What should Claude do?') as HTMLTextAreaElement).value).toBe('Do it');
+    fireEvent.click(screen.getByRole('button', { name: 'Trust this folder and start' }));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.calls[1]![0]).toMatchObject({ trust: true, message: 'Do it' });
+    expect(await screen.findByRole('status')).toHaveTextContent(/Starting Claude in/);
+  });
+  it('the trust question belongs to one folder: picking another one takes it away', async () => {
+    setup({ start: vi.fn(async () => { throw new Error('folder not trusted'); }) });
+    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    await screen.findByRole('button', { name: 'Trust this folder and start' });
+    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/Users/u/other' } });
+    expect(screen.queryByRole('button', { name: 'Trust this folder and start' })).toBeNull();
+  });
   it('an error is shown and the message stays', async () => {
     setup({ start: vi.fn(async () => { throw new Error('folder outside your home'); }) });
     await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));

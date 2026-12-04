@@ -61,6 +61,38 @@ export function folderError(cwd, home = HOME, session = false) {
   return null;
 }
 
+/** Has Claude Code's trust dialog been accepted in exactly this folder (`~/.claude.json` → projects[folder].hasTrustDialogAccepted),
+ *  or did you trust it from the dashboard before (`own`)? Headless `claude -p` shows no trust dialog: it runs the folder's own
+ *  hooks and MCP servers at once, so the bridge asks instead. Only that one flag is read; nothing else of the file is kept. */
+export function folderTrusted(cwd, claudeJson, own = []) {
+  let real; try { real = fs.realpathSync(cwd); } catch { return false; }
+  if (own.includes(real)) return true;
+  try { return JSON.parse(fs.readFileSync(claudeJson, 'utf8'))?.projects?.[real]?.hasTrustDialogAccepted === true; } catch { return false; }
+}
+
+const TRUSTED = 'trusted-folders.json';
+/** the folders you trusted from the dashboard (the bridge's own list; Claude Code's file is never written) */
+export function trustedFolders(stateDir) {
+  try { const a = JSON.parse(fs.readFileSync(path.join(stateDir, TRUSTED), 'utf8')); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }
+}
+function rememberTrust(stateDir, real) {
+  const a = trustedFolders(stateDir);
+  if (a.includes(real)) return;
+  try {
+    fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+    const f = path.join(stateDir, TRUSTED), tmp = `${f}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify([...a, real].slice(-500)), { mode: 0o600 });
+    fs.renameSync(tmp, f);
+  } catch { /* not remembered: the dashboard asks again next time */ }
+}
+
+/** A new session runs in the real folder that was checked, not in the name that was sent: a link in the path cannot be
+ *  pointed somewhere else between the check and the start. An existing session keeps its recorded folder. */
+export function realCwd(b) {
+  if (!b || typeof b !== 'object' || !b.new || typeof b.cwd !== 'string') return b;
+  try { return { ...b, cwd: fs.realpathSync(b.cwd) }; } catch { return b; }
+}
+
 /** The folder browser of New session: the folders inside one folder of your home (hidden ones and links that lead out
  *  are left out), its parent while that is still inside home, and which ones are git repositories. Names only, no files. */
 export function listFolders(p, home = HOME) {
@@ -86,7 +118,7 @@ const transcriptExists = (claudeDir, id) => {
   try { return fs.readdirSync(path.join(claudeDir, 'projects')).some(d => fs.existsSync(path.join(claudeDir, 'projects', d, `${id}.jsonl`))); } catch { return false; }
 };
 
-export function validate(b, claudeDir = CLAUDE_DIR, home = HOME) {
+export function validate(b, claudeDir = CLAUDE_DIR, home = HOME, trusted = []) {
   if (!b || typeof b !== 'object') return 'bad body';
   if (!UUID.test(b.sessionId ?? '')) return 'bad sessionId';
   if (b.key !== undefined && !UUID.test(b.key)) return 'bad key';
@@ -97,6 +129,8 @@ export function validate(b, claudeDir = CLAUDE_DIR, home = HOME) {
     if (b.fork !== undefined && b.fork !== false) return 'bad fork';
     const f = folderError(b.cwd, home, true);
     if (f) return f;
+    if (b.trust !== undefined && typeof b.trust !== 'boolean') return 'bad trust';
+    if (b.trust !== true && !folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'), trusted)) return 'folder not trusted';
     if (transcriptExists(claudeDir, b.sessionId)) return 'session already exists';
   } else {
     if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`))) return 'no such session in that folder';
@@ -223,8 +257,10 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     if (req.method !== 'POST' || req.url !== '/chat') return send(res, 404, { error: 'not found' });
     // the update restarts this bridge: a chat started now would be cut off
     if (updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
-    const err = validate(b, claudeDir, home);
+    b = realCwd(b);
+    const err = validate(b, claudeDir, home, trustedFolders(stateDir));
     if (err) return send(res, 400, { error: err });
+    if (b.new && b.trust === true) rememberTrust(stateDir, b.cwd);
     // key: the conversation the run belongs to (the dashboard card) — /attach, /stop, /answer and /health use it
     const key = b.key ?? b.sessionId;
     if (runs.has(key)) return send(res, 409, { error: 'a message is already running in this session' });

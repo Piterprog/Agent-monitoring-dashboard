@@ -20,7 +20,8 @@ export interface NewSessionProps {
   status: ChatStatus | null;
   /** list a folder's sub-folders (undefined = home) */
   browse?: (path?: string) => Promise<FolderList>;
-  start: (b: { cwd: string; message: string; model: string; mode: ChatMode }) => Promise<{ sessionId: string }>;
+  /** `trust`: you said in this dialog that you trust the folder (Claude Code's own trust dialog was never accepted there) */
+  start: (b: { cwd: string; message: string; model: string; mode: ChatMode; trust?: boolean }) => Promise<{ sessionId: string }>;
   /** the live sessions: the dialog waits until the new one is among them */
   sessions: LiveSession[];
   attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
@@ -94,6 +95,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // the bridge refused the folder: Claude Code's trust dialog was never accepted there. Asked here instead, for that folder only
+  const [untrusted, setUntrusted] = useState(false);
+  useEffect(() => setUntrusted(false), [cwd]);
   /** the run started; waiting for its session to exist (a Continue brings its own stream) */
   const [run, setRun] = useState<{ id: string; cwd: string; name?: string; stream?: ReadableStream<Uint8Array> } | null>(null);
   /** Continue: the task goes to this session instead of a new one */
@@ -180,9 +184,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
 
   const off = !!status && !status.available;
   const ready = !off && !busy && cwd.trim().startsWith('/') && !!text.trim();
-  const go = async () => {
+  const go = async (trust = false) => {
     if (!ready) return;
-    setBusy(true); setErr(null);
+    setBusy(true); setErr(null); setUntrusted(false);
     try {
       const folder = cwd.trim().replace(/\/+$/, '') || '/';
       if (cont) {
@@ -192,10 +196,10 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         setRun({ id: cont.id, cwd: folder, name: cont.name, stream });
         return;
       }
-      const r = await start({ cwd: folder, message: text, model, mode });
+      const r = await start({ cwd: folder, message: text, model, mode, ...(trust ? { trust: true } : {}) });
       save({ cwd: folder, model, mode, draft: '' }); // the task is on its way: not a draft any more
       setRun({ id: r.sessionId, cwd: folder });
-    } catch (e) { const m = e instanceof Error ? e.message : String(e); setErr(WHY[m] ?? m); setBusy(false); }
+    } catch (e) { const m = e instanceof Error ? e.message : String(e); if (m === 'folder not trusted') setUntrusted(true); else setErr(WHY[m] ?? m); setBusy(false); }
   };
   // the folder's sessions: live ones first (newest), then older ones from History — each once, five at most
   const liveHere = sessions.filter(x => x.cwd.replace(/\/+$/, '') === folderNow).sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0));
@@ -282,6 +286,10 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         </div>
         <p className="ns-modehelp">{MODE_HELP[mode]}</p>
         {err && <p className="ns-err" role="alert">{err}</p>}
+        {untrusted && !run && <div className="ns-trust" role="alert">
+          <p><b>Claude Code has not been trusted in this folder yet.</b> Starting here loads the folder’s own settings: its hooks and MCP servers can run commands on your computer. Continue only if you know what is in it.</p>
+          <button type="button" className="btn" disabled={!ready} onClick={() => void go(true)}>Trust this folder and start</button>
+        </div>}
         <div className="modal-f">
           {run
             ? <><span className="ns-starting" role="status"><span className="ns-spin" aria-hidden="true" />{run.name ? `Continuing ${run.name}…` : `Starting Claude in ${lastPart(run.cwd)}…`}</span>
