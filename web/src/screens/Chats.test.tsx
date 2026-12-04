@@ -217,6 +217,18 @@ describe('Chats screen: your folders', () => {
     expect(screen.getByRole('menuitem', { name: /Archive chat/ })).toBeInTheDocument();
   });
 
+  it('a menu near the bottom of the window opens upward, so nothing is cut off', () => {
+    const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const r = this.classList.contains('ch-menu') ? { top: 700, bottom: 900 } : { top: 0, bottom: 800 };
+      return { ...r, left: 0, right: 200, width: 200, height: r.bottom - r.top, x: 0, y: r.top, toJSON() {} } as DOMRect;
+    });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 800 });
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
+    expect(screen.getByRole('menu')).toHaveClass('up');
+    rect.mockRestore();
+  });
+
   it('the destructive items stand apart: a trash icon and a bold name', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));

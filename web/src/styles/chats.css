@@ -97,6 +97,7 @@
 .ch-mw{position:relative;display:inline-flex}
 .ch-dots{font-size:13px}
 .ch-menu{position:absolute;z-index:30;right:0;top:calc(100% + 4px);min-width:200px;max-width:280px;display:flex;flex-direction:column;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 10px 28px var(--shadow)}
+.ch-menu.up{top:auto;bottom:calc(100% + 4px)}
 .ch-menu [role=menuitem]{display:flex;align-items:center;gap:8px;padding:6px 10px;border:0;border-radius:7px;background:none;color:var(--txt);font:inherit;font-size:var(--fs-sm);text-align:left;cursor:pointer}
 .ch-menu [role=menuitem]:hover,.ch-menu [role=menuitem]:focus-visible{background:var(--tile);outline:none}
 .ch-menu .danger{color:var(--err-ink)}

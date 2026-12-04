@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CHAT_FOLDER_COLORS, type AvEvent, type ChatFolder, type ChatFolderColor, type ChatFolders, type LiveSession } from '@av/shared';
 import { AgentDrawer } from '../components/AgentDrawer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -69,7 +69,17 @@ function useWide() {
 /** a small menu under its button: Esc or a click elsewhere closes it */
 function Menu({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
+  const [up, setUp] = useState(false);
   useEscape(onClose);
+  // near the bottom of the list (or the window) it opens upward, so its last items are never cut off
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    let p = el.parentElement;
+    while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
+    const limit = Math.min(window.innerHeight, p ? p.getBoundingClientRect().bottom : Infinity);
+    if (el.getBoundingClientRect().bottom > limit) setUp(true);
+  }, []);
   useEffect(() => {
     box.current?.querySelector<HTMLElement>('[role^=menuitem]')?.focus();
     const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
@@ -84,7 +94,7 @@ function Menu({ label, onClose, children }: { label: string; onClose: () => void
     const i = items.indexOf(document.activeElement as HTMLElement);
     items[(i + d + items.length) % items.length]?.focus();
   };
-  return <div ref={box} className="ch-menu" role="menu" aria-label={label} onKeyDown={keys}>{children}</div>;
+  return <div ref={box} className={`ch-menu${up ? ' up' : ''}`} role="menu" aria-label={label} onKeyDown={keys}>{children}</div>;
 }
 
 function Swatches({ value, onPick, item }: { value?: ChatFolderColor; onPick: (c: ChatFolderColor) => void; item?: boolean }) {
