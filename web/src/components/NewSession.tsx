@@ -59,7 +59,8 @@ const homeish = (p: string) => p.replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, '~');
 /** the bridge's short reasons, said for a person */
 const WHY: Record<string, string> = {
   'folder outside your home': 'That folder is outside your home folder. Pick a project inside it.',
-  'not a project folder': 'That is Claude Code’s or the dashboard’s own folder. Pick a project folder.',
+  'not a project folder': 'That is a hidden or system folder (Claude Code’s, the dashboard’s or another app’s). Pick a project folder.',
+  'home folder': 'That is your whole home folder. Pick a project folder inside it.',
   'not a folder': 'That path is a file, not a folder.',
   'session folder no longer exists': 'There is no folder at that path.',
   'chat helper is not running': 'The chat helper is not running. Start it with sh helper/bridge.sh',

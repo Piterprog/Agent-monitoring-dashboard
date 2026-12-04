@@ -154,6 +154,14 @@ describe('new session', () => {
     fs.writeFileSync(path.join(claudeDir, 'projects', '-elsewhere', `${NEW}.jsonl`), '');
     expect(validate(nb(), claudeDir, dir)).toBe('session already exists');
   });
+  it('refuses your whole home folder, hidden folders (~/.ssh, a/.git) and ~/Library for a new session; browsing home still works', () => {
+    expect(validate(nb({ cwd: dir }), claudeDir, dir)).toBe('home folder');
+    for (const sub of ['.ssh', path.join('code', '.git'), 'Library', path.join('Library', 'x')]) {
+      fs.mkdirSync(path.join(dir, sub), { recursive: true });
+      expect(validate(nb({ cwd: path.join(dir, sub) }), claudeDir, dir)).toBe('not a project folder');
+    }
+    expect(listFolders(undefined, dir)).not.toHaveProperty('error');
+  });
   it('a folder with spaces and non-ASCII letters is fine', () => {
     const odd = path.join(dir, 'my prój');
     fs.mkdirSync(odd);

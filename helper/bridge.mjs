@@ -43,8 +43,9 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** Claude Code's project folder name for a cwd. */
 export const encodeCwd = cwd => cwd.replace(/[^a-zA-Z0-9]/g, '-');
 
-/** A new session's folder: real path inside your home, not Claude Code's or the dashboard's own folder. Null when fine. */
-export function folderError(cwd, home = HOME) {
+/** A folder inside your home, not Claude Code's or the dashboard's own. `session`: a new session's folder — also not your whole home,
+ *  a hidden folder (~/.ssh, a repo's .git) or ~/Library (another app's data). Null when fine. */
+export function folderError(cwd, home = HOME, session = false) {
   let st; try { st = fs.statSync(cwd); } catch { return 'session folder no longer exists'; }
   if (!st.isDirectory()) return 'not a folder';
   let real, realHome;
@@ -53,6 +54,10 @@ export function folderError(cwd, home = HOME) {
   if (rel.startsWith('..') || path.isAbsolute(rel)) return 'folder outside your home';
   const top = rel.split(path.sep)[0];
   if (top === '.claude' || top === '.agents-view') return 'not a project folder';
+  if (session) {
+    if (rel === '') return 'home folder';
+    if (top === 'Library' || rel.split(path.sep).some(x => x.startsWith('.'))) return 'not a project folder';
+  }
   return null;
 }
 
@@ -90,7 +95,7 @@ export function validate(b, claudeDir = CLAUDE_DIR, home = HOME) {
   if (b.new) {
     // a new session from the dashboard: a fresh id in a folder of yours
     if (b.fork !== undefined && b.fork !== false) return 'bad fork';
-    const f = folderError(b.cwd, home);
+    const f = folderError(b.cwd, home, true);
     if (f) return f;
     if (transcriptExists(claudeDir, b.sessionId)) return 'session already exists';
   } else {
