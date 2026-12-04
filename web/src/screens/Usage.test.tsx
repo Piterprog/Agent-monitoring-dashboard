@@ -279,6 +279,23 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     byTask: { today: [], d7: [], d30: [{ key: 'ticket:DS-1', kind: 'ticket', label: 'DS-1', costUsd: 3, tokens: 10, lastActive: now, sessions: [] }] } };
   const show = (plan = pd('team', 200, false), limits: unknown = lim) => render(<Usage load={vi.fn().mockResolvedValue(rep)} limits={limits as never} budget={40} onBudget={() => {}} plan={plan} retentionDays={30} />);
 
+  it('one way to set up limits (the plan row), not a second link in the note', async () => {
+    const { container } = show(undefined, null);
+    await screen.findByText('Usage by day');
+    expect(container.querySelector('.usage-note')!.textContent).not.toMatch(/enable them/);
+    expect(container.querySelector('.plansum')!.textContent).toMatch(/Set up in Analysis/);
+  });
+  it('the Token mix text says <1% for a tiny share, like its bars', async () => {
+    render(<Usage load={vi.fn().mockResolvedValue({ ...rep, costByType: { input: 0.001, output: 10, cacheWrite: 10, cacheRead: 80 } })} limits={lim as never} budget={40} onBudget={() => {}} plan={pd('team', 200, false)} retentionDays={30} />);
+    expect(await screen.findByText(/input <1%/)).toBeInTheDocument();
+  });
+  it('the day chart labels its days like the rest of the app ("30 Nov"), not ISO', async () => {
+    const { container } = show();
+    await screen.findByText('Usage by day');
+    const labs = [...container.querySelectorAll('.dlab')].map(e => e.textContent);
+    expect(labs.length).toBeGreaterThan(0);
+    for (const l of labs) expect(l).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/);
+  });
   it('Token mix bars use the same measure as its text: share of usage (tokens in the tooltip)', async () => {
     const { container } = show();
     await screen.findByText('Usage by day');

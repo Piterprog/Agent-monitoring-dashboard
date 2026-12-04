@@ -21,6 +21,12 @@ describe('Analysis cards say what they show (design review)', () => {
     render(<OutcomesCard r={r} />);
     expect(screen.getByText('Shipped 3 of 6')).toBeInTheDocument();
   });
+  it('short sessions with no changes are named for what they are, not "Abandoned"', () => {
+    const r: OutcomesReport = { counts: { pr: 1, commit: 0, edited: 2, explored: 0, abandoned: 5 }, sessions: [] };
+    const { container } = render(<OutcomesCard r={r} />);
+    expect(container.textContent).toMatch(/Short, no changes/);
+    expect(container.textContent).not.toMatch(/Abandoned/);
+  });
   it('one day of weekly limit readings: a note, not an axis with a single 1 px bar', () => {
     const r: ModelMixReport = { days: [{ day: '2026-12-01', byFamily: fam(0.5), burnPct: null }, { day: '2026-12-02', byFamily: fam(0.5), burnPct: 1 }], total: fam(1), burnKnown: true, opusWork: [] };
     const { container } = render(<ModelMixCard r={r} />);

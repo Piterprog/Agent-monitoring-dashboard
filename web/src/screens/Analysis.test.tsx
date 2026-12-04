@@ -59,6 +59,11 @@ describe('rangeLabel', () => {
 });
 
 describe('Analysis tab', () => {
+  it('the subtitle says what the whole page covers (not only limits)', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Estimated split of the 42% used/);
+    expect(container.querySelector('.hf .psub')!.textContent).toBe('How your Claude Code work goes: limits, models, rhythm, delegation and outcomes.');
+  });
   it('six charts in order, each titled by its question with a line on how it is computed', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await screen.findByText(/Estimated split of the 42% used/);

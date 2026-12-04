@@ -170,7 +170,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
             : TYPES.map(k => seg(k, d.costByType[k], COL[k]));
           const last = i === days.length - 1;
           // the last label ends at the edge instead of being cut by it
-          return <g key={d.day}>{parts}{((days.length - 1 - i) % every === 0) && <text className="dlab" x={last ? W - 2 : pad + i * bw + bw / 2} y={H - 3} textAnchor={last ? 'end' : 'middle'}>{d.day.slice(5)}</text>}</g>;
+          return <g key={d.day}>{parts}{((days.length - 1 - i) % every === 0) && <text className="dlab" x={last ? W - 2 : pad + i * bw + bw / 2} y={H - 3} textAnchor={last ? 'end' : 'middle'}>{dayName(d.day, false)}</text>}</g>;
         })}
         {today && (newTokens(today) > 0 || today.costUsd > 0) && (() => {
           // above the grid, right-aligned over today's column, in the chart's own unit (share or $); tokens are in the hover
@@ -223,7 +223,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Usage</h2><div className="psub">{span === 1 ? 'today' : `last ${span} days`}{span < 30 ? ` (history is kept ${span === 1 ? '1 day' : `${span} days`} — change in ⚙ Settings)` : ''}{showCost ? <> · $ = {label}, priced per model from Claude Code's own price table (incl. 1-hour cache writes)</> : <> · % = share of usage: each part of the work weighted by API prices</>}</div>
           <div className="psub usage-note">{!showCost
-            ? <>What you use is your plan's limits{limits?.fiveHour || limits?.sevenDay ? '' : <> ({onSettings ? <button className="linkbtn" onClick={onSettings}>enable them</button> : 'enable them in Settings'})</>}; lists show shares of usage; for dollars at API prices, turn on <i>Show API-equivalent cost</i> in ⚙ Settings.</>
+            ? <>What you use is your plan's limits; lists show shares of usage; for dollars at API prices, turn on <i>Show API-equivalent cost</i> in ⚙ Settings.</>
             : perToken
             ? <>With an API key these dollars are charged. The exact bill is in the Anthropic Console (Usage / Cost); Claude Code's <code>/cost</code> runs about 5–15% higher than here, because background calls (titles, summaries, auto-mode checks) are not written to transcripts.</>
             : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown in Analysis.' : <>{onSettings ? <button className="linkbtn" onClick={onSettings}>enable limits</button> : 'enable limits in Settings'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
@@ -267,7 +267,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1;
             return <HBars rows={keys.map(([n, k]) => [n, showCost ? c[k] : (c[k] / t) * 100, undefined, `${n} · ${ktok(mix[k])} tokens`] as Row)} fmt={showCost ? usd : pct1} full={showCost ? t : 100} colors={colors} />;
           })()}
-          <div className="sub" style={{ marginTop: 8 }}>{(() => { const c = r.costByType; if (!c) return null; const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1; const pc = (v: number) => Math.round((v / t) * 100);
+          <div className="sub" style={{ marginTop: 8 }}>{(() => { const c = r.costByType; if (!c) return null; const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1; const pc = (v: number) => pct1((v / t) * 100).replace('%', '');
               if (!showCost) return `Cache reads are ${pc(c.cacheRead)}% of usage (weighted by API prices), cache writes ${pc(c.cacheWrite)}%, output ${pc(c.output)}%, input ${pc(c.input)}%. A cache read is cheap per token, but every turn re-reads the whole conversation.`;
               return `Cache reads are ${pc(c.cacheRead)}% of the cost (${usd(c.cacheRead)}), cache writes ${pc(c.cacheWrite)}%, output ${pc(c.output)}%, input ${pc(c.input)}%. A cache read is cheap per token, but every turn re-reads the whole conversation.`; })()}</div></div>
       </div>
