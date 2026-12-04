@@ -130,21 +130,26 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     const el = chatPane.current;
     if (tab !== 'chat' || !el) return;
     pinned.current = pinKey;
-    el.scrollTop = el.scrollHeight;
+    el.scrollTop = el.scrollHeight; lastTop.current = el.scrollTop;
   }, [tab, hasChat, pinKey, chatLen, chatLast]);
   // late layout (formatting, fonts, the composer's hint) grows the chat after that scroll: follow it while pinned
   useEffect(() => {
     const el = chatPane.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => { if (pinned.current === pinKey && !el.closest('[hidden]')) el.scrollTop = el.scrollHeight; });
+    const ro = new ResizeObserver(() => { if (pinned.current === pinKey && !el.closest('[hidden]')) { el.scrollTop = el.scrollHeight; lastTop.current = el.scrollTop; } });
     for (const c of Array.from(el.children)) ro.observe(c);
     ro.observe(el);
     return () => ro.disconnect();
   }, [pinKey, hasChat]);
+  // opening a step or a thought lets go too (it stays where you clicked); the next message takes you down again
   // pinned = you read at the end: scrolling up lets go, scrolling back down holds again (a click or a key does not let go)
+  // only a move UP lets go: the view shrinking or the content growing under it also fires scroll events, with nobody scrolling
+  const lastTop = useRef(0);
   const onChatScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 ? pinKey : null;
+    const el = e.currentTarget, up = el.scrollTop < lastTop.current - 1;
+    lastTop.current = el.scrollTop;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pinned.current = pinKey;
+    else if (up) pinned.current = null;
   };
   const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.length]];
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
@@ -168,7 +173,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {!page && <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>}
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
-        <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}{name}{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
+        <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}<span className="hname" title={name}>{name}</span>{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
         {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && <TermButton session={session} viaChat={viaChat} />}
           {agent.id === 'main' && !page && onReply && <button type="button" className="btn" onClick={() => onReply(session.id)} title="Talk to this session on the Chats screen">Open in Chats</button>}{actions}</div>}
         {agent.id === 'main' && session.hasConversation === false && <NoConversation session={session} />}
@@ -202,7 +207,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       {(() => {
       const chatPaneEl = <>
       {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
-        <div ref={chatPane} className="dscroll" onScroll={onChatScroll}>
+        <div ref={chatPane} className="dscroll" onScroll={onChatScroll} onClickCapture={e => { if ((e.target as HTMLElement).closest?.('button[aria-expanded]')) pinned.current = null; }}>
           <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} working={agent.id === 'main' ? session.status === 'running' : agent.status === 'running'} onReuse={canWrite && !inWindow ? text => setReuse({ id: `reuse:${Date.now()}`, text }) : undefined} />
           {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} draft={reuse ?? draft} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
         </div>

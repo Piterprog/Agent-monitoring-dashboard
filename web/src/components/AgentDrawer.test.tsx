@@ -1,5 +1,5 @@
 import { onTestFinished, describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { act, render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { AgentDrawer } from './AgentDrawer';
 
@@ -481,6 +481,45 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
       rerender(<AgentDrawer session={other} agent={main} liveEvents={evs2} loadEvents={async () => []} onClose={() => {}} />);
       expect((container.querySelector('#dpane-chat .dscroll') as HTMLElement).scrollTop).toBe(1300);
     } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  it('opening a step or a thought keeps it where you clicked: the chat does not jump to the end as it grows', () => {
+    let fire: (() => void) | null = null;
+    const RO = globalThis.ResizeObserver;
+    (globalThis as { ResizeObserver: unknown }).ResizeObserver = class { constructor(cb: () => void) { fire = cb; } observe() {} disconnect() {} };
+    let h = 900;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    try {
+      const { container } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      const toggle = sc.querySelector('button[aria-expanded]') as HTMLElement;
+      sc.scrollTop = 900;
+      fireEvent.click(toggle);
+      h = 1400;
+      act(() => fire!());
+      expect(sc.scrollTop).toBe(900);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; (globalThis as { ResizeObserver: unknown }).ResizeObserver = RO; }
+  });
+
+  it('the chat area shrinking under it (the message box appears) does not count as scrolling up: it stays at the end', () => {
+    let fire: (() => void) | null = null;
+    const RO = globalThis.ResizeObserver;
+    (globalThis as { ResizeObserver: unknown }).ResizeObserver = class { constructor(cb: () => void) { fire = cb; } observe() {} disconnect() {} };
+    let h = 900, ch = 0;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => ch });
+    try {
+      const { container } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      expect(sc.scrollTop).toBe(900);
+      h = 1300; fireEvent.scroll(sc); // a scroll event while the view moved under it (not up): 400 px now below, nobody scrolled
+      act(() => fire!());
+      expect(sc.scrollTop).toBe(1300);
+    } finally {
+      delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      (globalThis as { ResizeObserver: unknown }).ResizeObserver = RO;
+    }
   });
 
   it('arrow keys move between the tabs', () => {

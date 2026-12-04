@@ -1,6 +1,6 @@
 /* Chats screen (#/chats): projects and their chats on the left, the open one (the side panel as a page) on the rest */
 #vC{overflow:hidden}
-.chats{display:grid;grid-template-columns:clamp(220px,22vw,300px) minmax(0,1fr);height:100%;min-height:0}
+.chats{display:grid;grid-template-columns:clamp(220px,calc(22 * var(--vw)),300px) minmax(0,1fr);height:100%;min-height:0}
 .chats.empty{display:block}
 .chats.empty p{margin:4px 0 14px}
 
@@ -38,11 +38,16 @@
 .drawer.page .dhead{background:var(--bg)}
 /* one header row on the page: name · status · branch · Terminal, the tabs at its right end; what needs you goes under it */
 .drawer.page .dhead{display:flex;flex-wrap:wrap;align-items:stretch}
-.drawer.page .dhead>.hd{flex:1 1 360px;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px 10px 18px}
+.drawer.page .dhead>.hd{flex:1 1 360px;min-width:0;display:flex;flex-wrap:nowrap;align-items:center;gap:6px 10px;padding:10px 12px 10px 18px}
 .drawer.page .dhead>.dtabs{flex:none;order:1;align-items:flex-end;padding:0 14px 0 4px}
 .drawer.page .dhead>:not(.hd):not(.dtabs){flex-basis:100%;order:2}
-.drawer.page .hd h3{flex:0 1 auto;min-width:0;order:0;margin:0;padding-right:0}
-.drawer.page .hd .sub{flex:1 1 auto;order:1;margin-top:0}
+.drawer.page .hd h3{flex:0 1 auto;min-width:0;order:0;margin:0;padding-right:0;display:flex;align-items:center;flex-wrap:nowrap}
+/* a long name is cut with … (whole in its tooltip): the header stays one row */
+.drawer.page .hd h3 .hname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drawer.page .hd h3 .spill{flex:none}
+.drawer.page .hd .sub{flex-wrap:nowrap;min-width:0}
+.drawer.page .dacts,.drawer.page .dhead>.dtabs{flex-shrink:0}
+.drawer.page .hd .sub{flex:0 1 auto;order:1;margin-top:0}
 .drawer.page .dacts{display:flex;gap:6px}
 .drawer.page .dbody{flex:1;min-height:0;display:flex}
 .drawer.page .dmain{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
@@ -51,11 +56,11 @@
 .drawer.page .dcompose{background:var(--bg)}
 /* the conversation reads best in a column, not across a wide screen */
 .drawer.page .dchat .dscroll>*,.drawer.page .dcompose>*{width:100%;max-width:860px;margin-left:auto;margin-right:auto}
-.drawer.page .dside{width:clamp(280px,26vw,360px);flex:none;border-left:1px solid var(--line);background:var(--drawer)}
+.drawer.page .dside{width:clamp(280px,calc(26 * var(--vw)),360px);flex:none;border-left:1px solid var(--line);background:var(--drawer)}
 .drawer.page .dside .stats{grid-template-columns:repeat(2,1fr)}
 @media (max-width:760px){.chats{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}}
 /* the header stays short: name, status and two quiet buttons on one line, the badges under it */
-.drawer.page .dacts{order:2}
+.drawer.page .dacts{order:2;margin-left:auto}
 /* the Details column: what the chat does not already show (the last prompt is right there in the chat) */
 .drawer.page .dside .task{display:none}
 /* a quiet list: a group's + and ⋯ show when you point at it (always on touch screens) */
@@ -200,7 +205,7 @@
 .ak-h{display:flex;align-items:baseline;gap:8px;padding:9px 12px 6px;font-size:var(--fs-sm)}
 .ak-h small{color:var(--mut);font-size:var(--fs-xs)}
 .ak-i{color:var(--brand-ink);font-weight:700}
-.ak-b{padding:2px 14px 8px;max-height:50vh;overflow:auto;font-size:var(--fs-sm);border-top:1px solid var(--line2)}
+.ak-b{padding:2px 14px 8px;max-height:calc(50 * var(--vh));overflow:auto;font-size:var(--fs-sm);border-top:1px solid var(--line2)}
 .ak-f{display:flex;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid var(--line2)}
 .ak-q{margin:0;padding:8px 12px;border:0;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:4px;min-width:0}
 .ak-q legend{float:left;width:100%;padding:0 0 4px;font-size:var(--fs-sm);font-weight:600}

@@ -193,8 +193,9 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
     return () => o.disconnect();
   }, []);
   const toEnd = () => {
-    const el = end.current, sc = el?.closest<HTMLElement>('.dscroll');
-    if (el && sc) sc.scrollTop += el.getBoundingClientRect().bottom - sc.getBoundingClientRect().bottom + 16;
+    // the very end of the panel: not "the end marker in view" (screen offsets mislead under zoom and leave what sits below it)
+    const sc = end.current?.closest<HTMLElement>('.dscroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
   };
   const lastId = rows.at(-1)?.id;
   const seenLast = useRef(lastId);
@@ -276,10 +277,13 @@ function ThoughtRow({ t }: { t: Thought }) {
   </div>;
 }
 
+const AGENT_TOOLS = new Set(['Agent', 'Task']);
+
 /** one step: the call, and under it the first line of what it printed (⎿); opened, the whole output, the error, the timing */
 function StepItem({ s }: { s: Extract<StepRow, { type: 'tool' }> }) {
   const [open, setOpen] = useState(false);
-  const out = s.ok === false ? s.error : s.output;
+  // an agent's step: its task is the line; what the launch printed (or its whole report) is not shown under ⎿
+  const out = s.ok === false ? s.error : AGENT_TOOLS.has(s.tool) ? undefined : s.output;
   const lines = out ? out.split('\n') : [];
   const more = lines.length > 1 || (s.target?.length ?? 0) > 80 || (s.durationMs ?? 0) > 0;
   return <li data-row={s.id} className={`cs-s${s.ok === false ? ' bad' : ''}${open ? ' open' : ''}`}>

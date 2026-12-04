@@ -23,11 +23,11 @@
 .tipcard.compact .tc-links .linkbtn.quiet{display:none}
 .dtips{display:flex;flex-direction:column;gap:10px;margin:12px 0 14px}
 #set-tips .seg button{white-space:nowrap}
-.tiptoast{position:fixed;right:20px;bottom:20px;z-index:45;width:min(400px,calc(100vw - 32px));box-shadow:0 24px 48px -20px var(--shadow);border-radius:12px;animation:m-pop 300ms var(--m-ease) both}
+.tiptoast{position:fixed;right:20px;bottom:20px;z-index:45;width:min(400px,calc(calc(100 * var(--vw)) - 32px));box-shadow:0 24px 48px -20px var(--shadow);border-radius:12px;animation:m-pop 300ms var(--m-ease) both}
 .tiptoast .tt-x{position:absolute;top:8px;right:8px;z-index:1;border:0;background:none;color:var(--dim);cursor:pointer;width:28px;height:28px;border-radius:8px}
 .tiptoast .tt-x:hover{background:var(--bg);color:var(--txt)}
 .tiptoast .tipcard{padding-right:36px}
-.spick .spick-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
+.spick .spick-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:calc(50 * var(--vh));overflow:auto}
 .spick .spick-b{display:flex;flex-direction:column;gap:2px;width:100%;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;font:inherit;color:var(--txt)}
 .spick .spick-b:hover,.spick .spick-b:focus-visible{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 6%,var(--panel))}
 .spick .spick-m{font-size:var(--fs-xs);color:var(--dim)}

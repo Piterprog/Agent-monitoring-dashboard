@@ -179,9 +179,9 @@ describe('AgentJournal chat view', () => {
       const { container } = render(inPanel(talk));
       const p = panel(container);
       p.getBoundingClientRect = () => rect(800);
-      (container.querySelector('.cend') as HTMLElement).getBoundingClientRect = () => rect(2000);
+      Object.defineProperty(p, 'scrollHeight', { configurable: true, value: 3000 });
       fireEvent.click(screen.getByRole('button', { name: /newest message/i }));
-      expect(p.scrollTop).toBe(1216);
+      expect(p.scrollTop).toBe(3000);
       act(() => seen!([{ isIntersecting: true }]));
       expect(screen.queryByRole('button', { name: /newest message/i })).toBeNull();
       act(() => seen!([{ isIntersecting: false }]));
@@ -194,10 +194,10 @@ describe('AgentJournal chat view', () => {
       const p = panel(container);
       p.getBoundingClientRect = () => rect(800);
       const end = () => container.querySelector('.cend') as HTMLElement;
-      end().getBoundingClientRect = () => rect(900);
+      Object.defineProperty(p, 'scrollHeight', { configurable: true, value: 3000 });
       act(() => seen!([{ isIntersecting: true }]));
       rerender(inPanel([...talk, { ...m, id: 'n3', ts: 5000, kind: 'narration', snippet: 'And one more.' }]));
-      expect(p.scrollTop).toBe(116);
+      expect(p.scrollTop).toBe(3000);
       p.scrollTop = 0;
       act(() => seen!([{ isIntersecting: false }]));
       rerender(inPanel([...talk, { ...m, id: 'n3', ts: 5000, kind: 'narration', snippet: 'And one more.' }, { ...m, id: 'n4', ts: 6000, kind: 'narration', snippet: 'Last.' }]));
@@ -410,5 +410,34 @@ describe('code in an answer', () => {
     render(<AgentJournal view="chat" events={[{ sessionId: 'S', agentId: 'main', id: 'n1', ts: 1, kind: 'narration', snippet: 'Run:\n\n```sh\nnpm test\n```' }]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
     expect(write).toHaveBeenCalledWith('npm test\n');
+  });
+});
+
+describe('the chat goes to its very end', () => {
+  it('"↓ Newest" scrolls the panel to the bottom, whatever sits under the last message', () => {
+    const m = { sessionId: 'S', agentId: 'main' };
+    const ev: AvEvent[] = [{ ...m, id: 'p', ts: 1, kind: 'prompt', target: 'Hi' }, { ...m, id: 'n', ts: 2, kind: 'narration', snippet: 'Hello.' }];
+    const { container } = render(<div className="dscroll"><AgentJournal view="chat" events={ev} /></div>);
+    const sc = container.querySelector('.dscroll') as HTMLElement;
+    Object.defineProperty(sc, 'scrollHeight', { configurable: true, value: 5000 });
+    sc.scrollTop = 100;
+    fireEvent.click(screen.getByRole('button', { name: 'Jump to the newest message' }));
+    expect(sc.scrollTop).toBe(5000);
+  });
+});
+
+describe('an Agent step', () => {
+  it('shows what the agent was asked, not the raw launch text under ⎿', () => {
+    const m = { sessionId: 'S', agentId: 'main' };
+    const ev: AvEvent[] = [
+      { ...m, id: 'p', ts: 1, kind: 'prompt', target: 'Audit it' },
+      { ...m, id: 'a', ts: 2, kind: 'tool_call', tool: 'Agent', target: 'UX audit: Chats', callId: 'a' },
+      { ...m, id: 'r', ts: 3, kind: 'tool_result', callId: 'a', ok: true, output: 'Async agent launched successfully. (This tool result is internal metadata)' },
+    ];
+    render(<AgentJournal view="chat" events={ev} />);
+    fireEvent.click(screen.getByRole('button', { name: /1 step/ }));
+    const list = screen.getByRole('list', { name: 'Steps' });
+    expect(within(list).getByText('UX audit: Chats')).toBeInTheDocument();
+    expect(list.textContent).not.toMatch(/launched successfully/);
   });
 });

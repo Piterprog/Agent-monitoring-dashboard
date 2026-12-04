@@ -3,7 +3,7 @@
 .newbtn span{font-size:1.15em;line-height:1}
 .newbtn:hover{filter:brightness(1.08)}
 .newbtn:focus-visible{outline:2px solid var(--run);outline-offset:2px}
-.modal.ns{width:min(600px,calc(100vw - 32px));gap:14px}
+.modal.ns{width:min(600px,calc(calc(100 * var(--vw)) - 32px));gap:14px}
 .ns h3{margin:0}
 .ns .sub{margin:-8px 0 0;color:var(--dim);font-size:var(--fs-sm,13px)}
 .ns-f{display:flex;flex-direction:column;gap:5px;min-width:0}
@@ -36,7 +36,7 @@
 .ns-crb{border:0;background:none;padding:2px 4px;border-radius:6px;font:inherit;color:var(--run-ink,var(--dim));cursor:pointer}
 .ns-crb:hover,.ns-crb:focus-visible{background:color-mix(in srgb,var(--brand) 10%,transparent);color:var(--txt)}
 .ns-cr b{padding:2px 4px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
-.ns-brl{display:flex;flex-direction:column;max-height:min(220px,28vh);overflow:auto;border-radius:8px}
+.ns-brl{display:flex;flex-direction:column;max-height:min(220px,calc(28 * var(--vh)));overflow:auto;border-radius:8px}
 .ns-dir{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--txt);font:inherit;font-size:13px;cursor:pointer}
 .ns-dir:hover,.ns-dir:focus-visible{background:color-mix(in srgb,var(--brand) 9%,var(--panel));outline:none}
 .ns-dir:focus-visible{box-shadow:inset 0 0 0 2px var(--brand)}
