@@ -453,18 +453,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .onb{position:fixed;inset:0;display:grid;align-content:safe center;justify-items:center;gap:20px;padding:24px 16px;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;z-index:50;background:radial-gradient(1100px 700px at 50% 42%,color-mix(in srgb,var(--brand) 13%,var(--bg)),var(--bg) 70%)}
 .onb-field{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
 .onb-dot{fill:var(--line)}
-.onb-edge{fill:none;stroke:color-mix(in srgb,var(--brand) 55%,transparent);stroke-width:1.6;stroke-dasharray:260;stroke-dashoffset:260;animation:onbdraw 1.4s ease-out forwards}
-.onb-node{opacity:0;transform-box:fill-box;transform-origin:center;animation:onbpop .5s cubic-bezier(.3,1.6,.5,1) forwards}
-.onb-node.root{fill:var(--brand);animation-delay:inherit}
-.onb-node.run{fill:var(--live)}.onb-node.wait{fill:var(--wait)}.onb-node.done{fill:none;stroke:var(--dim);stroke-width:1.6}
-.onb-node.run{animation:onbpop .5s cubic-bezier(.3,1.6,.5,1) forwards,onbbreath 2.4s ease-in-out 2s infinite}
-.onb-tree{opacity:.55}
-.onb-rootglow{transform-box:fill-box;transform-origin:center;animation:onbglow 3s ease-in-out infinite}
 .onb-vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(600px 420px at 50% 46%,var(--bg) 20%,transparent 80%);opacity:.85}
-@keyframes onbdraw{to{stroke-dashoffset:0}}
-@keyframes onbpop{from{opacity:0;transform:scale(.2)}to{opacity:1;transform:scale(1)}}
-@keyframes onbbreath{50%{opacity:.45}}
-@keyframes onbglow{50%{transform:scale(1.5);opacity:.5}}
 @keyframes onbfloat{50%{transform:translateY(-6px)}}
 @keyframes onbrise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
 .onb-hero{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:0 16px}
@@ -522,7 +511,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .onb-launch>:first-child{animation:onbzoom .9s ease-in forwards}
 @keyframes onbzoom{60%{transform:scale(1.15)}to{transform:scale(8);opacity:0}}
 @media (max-width:560px){.onb-ret{grid-template-columns:repeat(2,1fr)}}
-@media (prefers-reduced-motion:reduce){.onb *,.onb *::after{animation:none!important;transition:none!important}.onb-edge{stroke-dashoffset:0}.onb-node,.onb-hero>*{opacity:1}}
+@media (prefers-reduced-motion:reduce){.onb *,.onb *::after{animation:none!important;transition:none!important}.onb-hero>*{opacity:1}}
 
 /* model badge: one hue per model family */
 .mbadge{display:inline-flex;align-items:baseline;gap:2px;flex:none;font:600 var(--fs-2xs)/16px var(--sans);padding:0 5px;border-radius:4px;border:1px solid currentColor;white-space:nowrap;color:var(--mut);background:color-mix(in srgb,currentColor 9%,transparent)}

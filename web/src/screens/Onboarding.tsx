@@ -1,6 +1,6 @@
 import { PlanPicker, type PlanValue } from '../components/PlanPicker';
 import type { PlanId } from '@av/shared';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RETENTIONS, type Retention } from '@av/shared';
 import { Logo } from '../components/Logo';
 import { greeting } from '../format';
@@ -13,36 +13,12 @@ const RET_INFO: Record<Retention, [string, string]> = {
   30: ['A month', 'maximum — Claude Code keeps ~30 days'],
 };
 
-/** Decorative animated agent tree for the start screen. */
-function SpawnField() {
-  // a few branching trees spread over the screen; paths draw themselves, nodes pop in
-  const trees = useMemo(() => [
-    { x: 120, y: 260, s: 1.0, d: 0 }, { x: 980, y: 140, s: 0.8, d: 1.2 }, { x: 1080, y: 560, s: 1.1, d: 2.1 },
-    { x: 260, y: 640, s: 0.7, d: 2.8 }, { x: 640, y: 720, s: 0.6, d: 3.6 },
-  ], []);
+/** The start screen's background: a quiet dot grid (the brand glow is the page gradient). */
+function DotField() {
   return (
-    <svg className="onb-field" viewBox="0 0 1400 860" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <pattern id="onbdots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.2" className="onb-dot" /></pattern>
-        <radialGradient id="onbglow"><stop offset="0" stopColor="#FF8A3D" stopOpacity=".35" /><stop offset="1" stopColor="#FF8A3D" stopOpacity="0" /></radialGradient>
-      </defs>
-      <rect width="1400" height="860" fill="url(#onbdots)" />
-      {trees.map((t, i) => (
-        <g key={i} transform={`translate(${t.x} ${t.y}) scale(${t.s})`} style={{ animationDelay: `${t.d}s` }} className="onb-tree">
-          {[[-60], [-20], [25], [65]].map(([dy], j) => (
-            <g key={j}>
-              <path d={`M0 0 C70 0 70 ${dy} 140 ${dy}`} className="onb-edge" style={{ animationDelay: `${t.d + j * 0.25}s` }} />
-              <circle cx="140" cy={dy} r="6" className={`onb-node ${j === 1 ? 'wait' : j === 3 ? 'done' : 'run'}`} style={{ animationDelay: `${t.d + 0.6 + j * 0.25}s` }} />
-              {j % 2 === 0 && <>
-                <path d={`M146 ${dy} C190 ${dy} 190 ${dy - 22} 236 ${dy - 22}`} className="onb-edge" style={{ animationDelay: `${t.d + 1 + j * 0.25}s` }} />
-                <circle cx="236" cy={dy - 22} r="4.5" className="onb-node run" style={{ animationDelay: `${t.d + 1.5 + j * 0.25}s` }} />
-              </>}
-            </g>
-          ))}
-          <circle r="22" fill="url(#onbglow)" className="onb-rootglow" />
-          <circle r="9" className="onb-node root" />
-        </g>
-      ))}
+    <svg className="onb-field" aria-hidden="true">
+      <defs><pattern id="onbdots" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="1.5" cy="1.5" r="1.2" className="onb-dot" /></pattern></defs>
+      <rect width="100%" height="100%" fill="url(#onbdots)" />
     </svg>
   );
 }
@@ -110,7 +86,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
 
   return (
     <div ref={root} className={`onb onb-${step}`}>
-      <SpawnField />
+      <DotField />
       <div className="onb-vignette" />
       {step === 'start' && (
         <div className="onb-hero">

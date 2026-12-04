@@ -191,4 +191,9 @@ describe('Onboarding promise', () => {
     fireEvent.click(await screen.findByRole('button', { name: /let's go/i }));
     expect(await screen.findByRole('status')).toHaveTextContent('Loading your agents…');
   });
+  it('the background is a quiet dot grid, without the decorative agent trees', () => {
+    const { container } = render(<Onboarding api={{ setProfile: vi.fn(), updateSettings: vi.fn() } as never} onDone={() => {}} />);
+    expect(container.querySelector('.onb-field rect')).not.toBeNull();
+    expect(container.querySelector('.onb-tree, .onb-node, .onb-edge')).toBeNull();
+  });
 });
