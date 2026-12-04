@@ -25,7 +25,7 @@ const base = { events: [], loadEvents: async () => [] };
 /** the chat rows of a list (each also has its own ⋯ menu button) */
 const rows = (ul: HTMLElement) => within(ul).getAllByRole('button').filter(b => b.classList.contains('ch-row'));
 
-beforeEach(() => { try { localStorage.clear(); } catch { /* none */ } });
+beforeEach(() => { try { localStorage.clear(); sessionStorage.clear(); } catch { /* none */ } });
 
 describe('projectsOf', () => {
   it('groups chats by folder, newest activity first, newest chat first inside', () => {
@@ -65,6 +65,13 @@ describe('Chats screen', () => {
 
   it('the focused session is the one shown', () => {
     render(<Chats {...base} sessions={list} focus={{ sessionId: 'b1', agentId: 'main' }} onFocus={() => {}} />);
+    expect(screen.getByRole('region', { name: 'Session Per-tenant rate limits' })).toBeInTheDocument();
+  });
+
+  it('a reload opens the chat you had open, not the newest one', () => {
+    const a = render(<Chats {...base} sessions={list} focus={{ sessionId: 'b1', agentId: 'main' }} onFocus={() => {}} />);
+    a.unmount();
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     expect(screen.getByRole('region', { name: 'Session Per-tenant rate limits' })).toBeInTheDocument();
   });
 

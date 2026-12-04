@@ -12,6 +12,7 @@ import '../styles/chats.css';
 
 /** chats a project shows before "Show N more" */
 const FIRST = 5;
+const OPEN_KEY = 'av.chats.open';
 const SIDE_KEY = 'av.chats.side';
 const LIST_KEY = 'av.chats.list';
 /** the Details column needs room next to the chat */
@@ -155,7 +156,10 @@ export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, fo
     return out;
   }, [sessions, q, fold]);
   const newestS = useMemo(() => [...sessions].sort(newest)[0], [sessions]);
-  const open = (focus && sessions.find(s => s.id === focus.sessionId)) || newestS;
+  // the chat you had open (this tab, also after a reload), else the newest one
+  const last = (() => { try { return sessionStorage.getItem(OPEN_KEY); } catch { return null; } })();
+  const open = (focus && sessions.find(s => s.id === focus.sessionId)) || (last && sessions.find(s => s.id === last)) || newestS;
+  useEffect(() => { if (open) try { sessionStorage.setItem(OPEN_KEY, open.id); } catch { /* private mode */ } }, [open?.id]);
   const agent = open && (open.agents.find(a => a.id === (focus?.sessionId === open.id ? focus.agentId : 'main')) ?? open.agents.find(a => a.id === 'main'));
   const toggleSide = () => setSidePref(v => { try { localStorage.setItem(SIDE_KEY, v ? 'off' : 'on'); } catch { /* private mode */ } return !v; });
   const closeMenu = useCallback(() => setMenu(null), []);
