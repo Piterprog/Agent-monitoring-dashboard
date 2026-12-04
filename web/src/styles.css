@@ -754,6 +754,7 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 .errbox{margin:16px;padding:14px;border:1px solid var(--err);background:var(--errbg);border-radius:10px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 
 /* selection bar for History: always at the bottom of the screen, next to where you are ticking rows */
+.selbar-space{height:120px}
 .selbar{position:fixed;left:50%;bottom:52px;transform:translateX(-50%);z-index:20;display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 18px 40px -14px var(--shadow),0 0 0 1px color-mix(in srgb,var(--brand) 15%,transparent);animation:fadein .2s;max-width:calc(calc(100 * var(--vw)) - 32px)}
 .selbar.confirming{border-color:var(--err);background:var(--errbg)}
 .selbar .sb-t{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-sm);max-width:560px}

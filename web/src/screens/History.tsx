@@ -1,5 +1,6 @@
 import { ForkBadge, branchLine, branchesTitle } from '../components/ModelBadge';
-import { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEscape } from '../escStack';
 import type { LiveSession, SessionSummary } from '@av/shared';
 import { sessionState, type SessionState } from '../sessionStatus';
 import { useTick } from '../useTick';
@@ -58,7 +59,7 @@ const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contN
   const [showBranches, setShowBranches] = useState(false);
   const br = s.branches ?? [];
   return (
-    <tr className={`r ${picked ? 'picked' : ''}`} tabIndex={0} onClick={() => onOpen(s.id)} onKeyDown={e => { if (e.key === 'Enter') onOpen(s.id); }}>
+    <tr className={`r ${picked ? 'picked' : ''}`} tabIndex={0} onClick={() => onOpen(s.id)} onKeyDown={e => { if (e.key === 'Enter' || (e.key === ' ' && e.target === e.currentTarget)) { e.preventDefault(); onOpen(s.id); } }}>
       <td className="ck" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${s.name}`} checked={picked} onChange={() => onToggle(s.id)} /></td>
       <td>{stKey ? <span className={`spill ${stKey}`}><i />{stLabel}</span> : <span className="spill closed"><i />Closed</span>}</td>
       <td className="tnum" title={fmtWhen(s.startedAt, Date.now(), true)}>{fmtWhen(s.startedAt)}</td>
@@ -118,6 +119,10 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
   useTick(15_000); // status pills and "last active" are coarse: a 1 s tick would re-render up to 1000 rows every second
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState(false);
+  // Esc cancels the archive confirm; leaving it puts the focus back on Archive
+  const archiveBtn = useRef<HTMLButtonElement>(null), asked = useRef(false);
+  useEscape(() => setConfirm(false), confirm);
+  useEffect(() => { if (confirm) asked.current = true; else if (asked.current) { asked.current = false; archiveBtn.current?.focus(); } }, [confirm]);
   // the confirm button sits where Remove was: it only arms after a moment, so a double click cannot remove by accident
   const [armed, setArmed] = useState(false);
   useEffect(() => { if (!confirm) { setArmed(false); return; } const t = setTimeout(() => setArmed(true), 600); return () => clearTimeout(t); }, [confirm]);
@@ -194,7 +199,7 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
   return (
     <>
       <div className="hf">
-        <div className="ptitle"><h2>Sessions</h2><div className="psub">Every Claude Code session the dashboard has seen. Click one to replay it.</div></div>
+        <div className="ptitle"><h2>Sessions</h2><div className="psub">Every Claude Code session the dashboard has seen. Click one to see everything it did.</div></div>
         <button className="btn hexport" onClick={exportCsv}>⬇ Export CSV</button>
       </div>
       <div className="hfilt">
@@ -221,7 +226,7 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
             : <><h3>No sessions {period}</h3>{range < Math.max(1, ...ranges) ? 'Try a longer range.' : 'Sessions show up here once Claude Code has run.'}</>}
       </div></div> : (
         <div className="card" style={{ padding: 0, overflow: 'auto' }}>
-          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th>Branch</th>{showSource && <th>Source</th>}{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
+          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th className="hbranch">Branch</th>{showSource && <th>Source</th>}{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
             <tbody>{list.map(s => {
               const st = stateOf(s), c = s.continuesFrom;
               return <Row key={s.id} s={s} stKey={st?.key} stLabel={st?.label} picked={sel.has(s.id)} last={lastActive(s.lastEventAt, now)} forkName={s.forkOf ? nameOf(s.forkOf) : undefined}
@@ -229,11 +234,13 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
             })}</tbody></table>
         </div>)}
       {!rows && <div className="sub" style={{ padding: 20 }}>Loading…</div>}
+      {/* room under the last row for the floating bar */}
+      {picked.length > 0 && <div className="selbar-space" aria-hidden="true" />}
       {picked.length > 0 && (
-        <div className={`selbar ${confirm ? 'confirming' : ''}`} role={confirm ? 'alertdialog' : 'region'} aria-label={confirm ? 'Confirm removal' : 'Selected sessions'}>
+        <div className={`selbar ${confirm ? 'confirming' : ''}`} role={confirm ? 'alertdialog' : 'region'} aria-label={confirm ? 'Confirm archive' : 'Selected sessions'}>
           {!confirm ? <>
             <b>{picked.length} selected</b>
-            <button className="btn danger" onClick={() => setConfirm(true)}>Archive {picked.length}</button>
+            <button className="btn danger" ref={archiveBtn} onClick={() => setConfirm(true)}>Archive {picked.length}</button>
             <button className="btn" onClick={() => setSel(new Set())}>Clear</button>
           </> : <>
             <div className="sb-t"><b>Archive {picked.length} session{picked.length === 1 ? '' : 's'}?</b>

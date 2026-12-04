@@ -57,6 +57,28 @@ describe('History', () => {
     render(<History api={{ sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30)]) } as never} retentionDays={30} onOpen={() => {}} live={live as never} />);
     expect(await screen.findByText(/Completed/)).toBeInTheDocument();
   });
+  it('the archive confirm: Esc cancels it and gives the focus back to Archive; it is named for archiving; the list leaves room for the bar', async () => {
+    const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30)]), removeSession: vi.fn() };
+    const { container } = render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);
+    await screen.findByText('name-a');
+    expect(container.querySelector('.selbar-space')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Select name-a'));
+    expect(container.querySelector('.selbar-space')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Archive 1/ }));
+    expect(screen.getByRole('alertdialog', { name: 'Confirm archive' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Archive 1/ }));
+  });
+  it('a row opens with Enter or Space; the page says a click shows what the session did', async () => {
+    const onOpen = vi.fn();
+    const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30)]) };
+    render(<History api={api as never} retentionDays={30} onOpen={onOpen} />);
+    const tr = (await screen.findByText('name-a')).closest('tr')!;
+    fireEvent.keyDown(tr, { key: ' ' });
+    expect(onOpen).toHaveBeenCalledWith('a');
+    expect(screen.getByText(/Click one to see everything it did/)).toBeInTheDocument();
+  });
   it('select sessions → confirm → removed from the dashboard (no browser dialogs)', async () => {
     const removeSession = vi.fn().mockResolvedValue(undefined);
     const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30), row('b', '/w/beta', 20), row('c', '/w/beta', 20)]), removeSession };
