@@ -174,7 +174,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {agent.id === 'main' && session.hasConversation === false && <NoConversation session={session} />}
         <div className="sub">{/* in Chats the message box shows and sets the model and mode: no second copy up here */}{!page && <ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />}{agent.id === 'main' && !page && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
           ? <a key={b.text} className="slbit" href={b.href} target="_blank" rel="noreferrer noopener" title={b.tip}>{b.text}</a>
-          : <span key={b.text} className="slbit" title={b.tip}>{b.text}</span>)}{agent.id === 'main' && session.forkOf ? <span className="forkbadge" title={`Fork made by the dashboard chat, of session ${session.forkOf}`}>⑂ fork of {otherName(session.forkOf)}</span> : null}{agent.id === 'main' && session.continuesFrom && !session.forkOf ? <span className="forkbadge" title={`Same conversation, continued under a new id (for example after it was moved to the background). The old entry (${session.continuesFrom}) is hidden.`}>↪ continues {otherName(session.continuesFrom)}</span> : null}{agent.id === 'main'
+          : <span key={b.text} className="slbit" title={b.tip}>{b.text}</span>)}{agent.id === 'main' && session.forkOf ? <span className="forkbadge" title={`Fork made by the dashboard chat, of session ${session.forkOf}`}>⑂ fork of {otherName(session.forkOf)}</span> : null}{agent.id === 'main' && session.continuesFrom && !session.forkOf && others.get(session.continuesFrom) !== session.name ? <span className="forkbadge" title={`Same conversation, continued under a new id (for example after it was moved to the background). The old entry (${session.continuesFrom}) is hidden.`}>↪ continues {otherName(session.continuesFrom)}</span> : null}{agent.id === 'main'
           ? (session.branch ? <span className="mono"> ⎇ {session.branch}</span> : null)
           : <> {agent.type} · in {session.name}{agent.sessionId && agent.sessionId !== session.id ? <> <span className="forkbadge" title={`Ran in a dashboard chat branch of this conversation (session ${agent.sessionId})`}>⑂ chat</span></> : null}{parent && parent.id !== 'main' ? ` · child of ${parent.description || parent.id}` : ''}</>}</div>
       </div>
@@ -196,7 +196,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {tabList.map(([k, label, n]) => <button key={k} type="button" role="tab" id={`dtab-${k}`} aria-controls={`dpane-${k}`} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
           onClick={() => setTab(k)} onKeyDown={e => { const i = tabList.findIndex(t => t[0] === k), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
             if (!d) return; e.preventDefault(); const nk = tabList[(i + d + tabList.length) % tabList.length][0]; setTab(nk); document.getElementById(`dtab-${nk}`)?.focus(); }}>
-          {label}{n !== undefined && <span className="n">{n}</span>}</button>)}
+          {label}{n !== undefined && !page && <span className="n">{n}</span>}</button>)}
       </div>
       </div>
       {(() => {

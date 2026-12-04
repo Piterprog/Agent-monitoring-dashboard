@@ -36,9 +36,13 @@
 .ch-conv{min-width:0;min-height:0;position:relative}
 .drawer.page{position:absolute;inset:0;width:auto;z-index:auto!important;animation:none;box-shadow:none;border-left:0;background:var(--bg)}
 .drawer.page .dhead{background:var(--bg)}
-.drawer.page .hd{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
-.drawer.page .hd h3{flex:1 1 auto;min-width:0;order:0}
-.drawer.page .hd .sub{flex-basis:100%;order:3;margin-top:0}
+/* one header row on the page: name · status · branch · Terminal, the tabs at its right end; what needs you goes under it */
+.drawer.page .dhead{display:flex;flex-wrap:wrap;align-items:stretch}
+.drawer.page .dhead>.hd{flex:1 1 360px;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:10px 12px 10px 18px}
+.drawer.page .dhead>.dtabs{flex:none;order:1;align-items:flex-end;padding:0 14px 0 4px}
+.drawer.page .dhead>:not(.hd):not(.dtabs){flex-basis:100%;order:2}
+.drawer.page .hd h3{flex:0 1 auto;min-width:0;order:0;margin:0;padding-right:0}
+.drawer.page .hd .sub{flex:1 1 auto;order:1;margin-top:0}
 .drawer.page .dacts{display:flex;gap:6px}
 .drawer.page .dbody{flex:1;min-height:0;display:flex}
 .drawer.page .dmain{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
@@ -51,7 +55,7 @@
 .drawer.page .dside .stats{grid-template-columns:repeat(2,1fr)}
 @media (max-width:760px){.chats{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}}
 /* the header stays short: name, status and two quiet buttons on one line, the badges under it */
-.drawer.page .dacts{order:1}
+.drawer.page .dacts{order:2}
 /* the Details column: what the chat does not already show (the last prompt is right there in the chat) */
 .drawer.page .dside .task{display:none}
 /* a quiet list: a group's + and ⋯ show when you point at it (always on touch screens) */

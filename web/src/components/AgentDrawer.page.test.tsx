@@ -150,3 +150,21 @@ describe('Use again (Chats)', () => {
     expect(screen.queryByRole('button', { name: 'Use again' })).toBeNull();
   });
 });
+
+describe('the Chats page header keeps to what helps', () => {
+  it('no counts on the tabs: Chat · Details · Activity', () => {
+    render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Chat', 'Details', 'Activity']);
+  });
+
+  it('"continues …" only when the earlier conversation had another name', async () => {
+    const { api } = await import('../api');
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => (url.includes('OLD1') ? { summary: { name: 'web-shop fix' } } : url.includes('OLD2') ? { summary: { name: 'cart work' } } : { models: [] }));
+    const { unmount } = render(<AgentDrawer layout="page" session={{ ...session, continuesFrom: 'OLD1' }} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByText(/continues/)).toBeNull();
+    unmount();
+    render(<AgentDrawer layout="page" session={{ ...session, continuesFrom: 'OLD2' }} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    expect(await screen.findByText(/continues cart work/)).toBeInTheDocument();
+  });
+});

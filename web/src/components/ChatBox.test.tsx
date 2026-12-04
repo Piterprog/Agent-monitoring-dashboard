@@ -23,6 +23,17 @@ describe('ChatBox', () => {
     expect(await screen.findByText(/\$0\.01/)).toBeInTheDocument();
     expect(screen.getByText('hello')).toBeInTheDocument(); // my message stays visible
   });
+  it('the message box starts at one line and grows with what you write (up to a limit)', () => {
+    render(<ChatBox session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const box = screen.getByLabelText('Message to this session') as HTMLTextAreaElement;
+    expect(box.rows).toBe(1);
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 120 });
+    fireEvent.change(box, { target: { value: 'one\ntwo\nthree\nfour' } });
+    expect(box.style.height).toBe('120px');
+    Object.defineProperty(box, 'scrollHeight', { configurable: true, value: 900 });
+    fireEvent.change(box, { target: { value: 'long'.repeat(400) } });
+    expect(box.style.height).toBe('240px');
+  });
   it('a tidy composer: field, model, mode and effort pickers and Send with its ↩ hint in one box; each message has a quiet time', async () => {
     const send = vi.fn().mockResolvedValue(streamOf([{ type: 'result', is_error: false, total_cost_usd: 0.01 }]));
     const { container } = render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} empty={<p>Say hi</p>} />);

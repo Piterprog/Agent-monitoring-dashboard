@@ -1215,7 +1215,7 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .drawer .dcompose:empty{display:none}
 .dcompose .chat.docked{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;border:0;background:none}
 .dcompose .chat-hint{font-size:var(--fs-2xs);color:var(--mut);line-height:var(--lh-ui);padding:0 4px 0 8px;border-left:2px solid var(--line)}
-.dcompose .chat .chat-compose textarea{min-height:40px}
+.dcompose .chat .chat-compose textarea{min-height:26px}
 .dcompose .chat-compose.locked{padding:10px 12px}
 .dcompose .chat-compose.locked .chat-pop{margin-left:auto}
 .dc-win{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:var(--fs-sm)}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import type { ChatEffort, LiveSession } from '@av/shared';
@@ -51,6 +51,8 @@ interface Props {
 /** Paths inside the session folder read as ./relative, so the file name stays visible in a narrow row. */
 export const relTo = (text: string, cwd: string) => (cwd ? text.split(cwd.replace(/\/+$/, '') + '/').join('./') : text);
 
+const BOX_MAX = 240;
+
 export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, onPopOut, draft }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
@@ -82,6 +84,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
   const pendingDraft = useRef(draft ?? null);
   const box = useRef<HTMLTextAreaElement>(null);
+  // one line to start, growing with what you write up to BOX_MAX, then it scrolls
+  useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, BOX_MAX)}px`; }, [text, composeInto]);
   useEffect(() => { if (!draft) return; pendingDraft.current = draft; setText(draft.text); box.current?.focus(); }, [draft?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [turns, setTurns] = useState<Turn[]>([]);
   const abort = useRef<AbortController | null>(null);
@@ -220,7 +224,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           {pics.map((p, i) => <li key={i}><img src={p.url} alt={`Picture ${i + 1}`} /><button type="button" className="cq-x" aria-label={`Remove picture ${i + 1}`} title="Remove" onClick={() => setPics(pics.filter((_, j) => j !== i))}>×</button></li>)}
         </ul>}
         {picErr.length > 0 && <small className="chat-picerr" role="alert">{picErr.join(' · ')}</small>}
-        <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={3}
+        <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={1}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addFiles(f); } }}
           onKeyDown={e => {
