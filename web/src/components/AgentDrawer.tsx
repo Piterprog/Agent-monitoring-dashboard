@@ -73,6 +73,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const [width, setWidth] = useState(savedW);
   const now = useTick(1000);
   const chat = useChatStatus(agent.id === 'main');
+  /** "Use again" on one of your messages: it goes back into the box */
+  const [reuse, setReuse] = useState<{ id: string; text: string } | null>(null);
   /** this conversation runs from the dashboard chat right now: its questions are answered there */
   const viaChat = !!chat && chat.available && !!chat.running?.includes(session.id);
   // docked: the page content shrinks so nothing hides behind the panel
@@ -193,8 +195,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       const chatPaneEl = <>
       {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
         <div ref={chatPane} className="dscroll" onWheel={unpin} onTouchMove={unpin} onKeyDown={unpin} onPointerDown={unpin}>
-          <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} working={agent.id === 'main' ? session.status === 'running' : agent.status === 'running'} />
-          {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} draft={draft} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
+          <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} working={agent.id === 'main' ? session.status === 'running' : agent.status === 'running'} onReuse={canWrite && !inWindow ? text => setReuse({ id: `reuse:${Date.now()}`, text }) : undefined} />
+          {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} draft={reuse ?? draft} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
         </div>
         {!page && agent.id === 'main' && onReply && <div className="dcompose dreply"><button type="button" className="btn pri" onClick={() => onReply(session.id)}>Reply in Chats →</button></div>}
         {canWrite && <div className="dcompose" ref={setSlot}>

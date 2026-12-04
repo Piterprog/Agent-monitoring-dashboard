@@ -135,3 +135,18 @@ describe('a sent message is recognised in the transcript (so it is shown once)',
     expect(promptKey('[Image #1] look')).toBe(promptKey('[Image #1] look'));
   });
 });
+
+describe('Use again (Chats)', () => {
+  it('puts your earlier message in the box', async () => {
+    const { api } = await import('../api');
+    (api.chatStatus as any).mockResolvedValue({ available: true, running: [] });
+    render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Use again' }));
+    await waitFor(() => expect(screen.getByLabelText('Message to this session')).toHaveValue('Fix the flaky test'));
+  });
+  it('the Agents panel (read-only) has no Use again', async () => {
+    render(<AgentDrawer session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    await screen.findAllByRole('button', { name: 'Copy message' });
+    expect(screen.queryByRole('button', { name: 'Use again' })).toBeNull();
+  });
+});

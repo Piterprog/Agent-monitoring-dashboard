@@ -68,7 +68,7 @@ const ChatMark = ({ r }: { r: JRow }) => r.chat ? <span className="jchat" title=
 
 /** homeSessionId: rows from any other session id (a dashboard chat branch folded into this conversation) get a "⑂ chat" mark */
 /** view: the side panel shows the conversation ('chat') and the work ('activity') on tabs of their own; without it, both with a filter */
-export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean }) {
+export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working, onReuse }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
   const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
   // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
   const hasChat = view !== 'activity' && rows.some(r => r.type === 'prompt');
@@ -100,7 +100,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const files = new Map<string, { reads: number; writes: number; add: number; rem: number }>();
   for (const r of rows) if (r.type === 'tool' && r.target && ['Read', 'Edit', 'Write', 'NotebookEdit'].includes(r.tool)) { const x = files.get(r.target) ?? { reads: 0, writes: 0, add: 0, rem: 0 }; if (r.tool === 'Read') x.reads++; else x.writes++; x.add += r.added ?? 0; x.rem += r.removed ?? 0; files.set(r.target, x); }
   const errors = rows.filter(r => (r.type === 'tool' && r.ok === false) || r.type === 'denied').length;
-  if (view === 'chat') return <div className="journal"><ChatLog rows={chatSteps} working={working} /></div>;
+  if (view === 'chat') return <div className="journal"><ChatLog rows={chatSteps} working={working} onReuse={onReuse} /></div>;
   return (
     <div className="journal">
       {result && result.type === 'narration' && <div className="jresult" data-testid="journal-result"><i>Result</i><Answer text={result.text} /></div>}
@@ -112,7 +112,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
         {onExport && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => onExport(rows)} title="Download this agent's journal as Markdown">⬇ .md</button>}
       </div>
       {files.size > 0 && f !== 'chat' && <div className="jfiles"><i>Files</i>{[...files.entries()].slice(0, 6).map(([p, x]) => <span key={p} className="chip" title={p}>{p.split('/').pop()}{x.add || x.rem ? ` +${x.add} −${x.rem}` : x.writes ? ' (written)' : ' (read)'}</span>)}{files.size > 6 && <span className="sub">+{files.size - 6} more</span>}</div>}
-      {f === 'chat' ? <ChatLog rows={chatSteps} working={working} /> : <div className="feed">
+      {f === 'chat' ? <ChatLog rows={chatSteps} working={working} onReuse={onReuse} /> : <div className="feed">
         {shown.map(r => r.type === 'prompt'
           ? <div key={r.id} data-row={r.id} className={`jr prompt${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">👤 {r.text.length > 220 ? r.text.replace(/\s+/g, ' ').slice(0, 220) + '…' : r.text}</span></div>
           : r.type === 'narration'
@@ -177,7 +177,7 @@ function chatItems(rows: JRow[]): ChatItem[] {
 /** "3s", "1m 12s" — Claude Code's way of saying how long */
 export const took = (ms: number) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`; };
 
-function ChatLog({ rows: all, working }: { rows: JRow[]; working?: boolean }) {
+function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: boolean; onReuse?: (text: string) => void }) {
   const rows = useMemo(() => chatItems(all), [all]);
   const [limit, setLimit] = useState(150);
   const shown = rows.slice(-limit);
@@ -219,7 +219,7 @@ function ChatLog({ rows: all, working }: { rows: JRow[]; working?: boolean }) {
       {group.map(r => r.type === 'steps'
         ? <Steps key={r.id} steps={r.steps} live={!!working && r === shown.at(-1)} />
         : r.type === 'compact' ? null
-        : <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.text} me={me} /></div>)}
+        : <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.text} me={me} onReuse={me && w === 'me' ? onReuse : undefined} /></div>)}
     </div>);
   }
   return (
@@ -315,11 +315,18 @@ function Working({ rows }: { rows: ChatItem[] }) {
 const dayLabel = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? 'Today' : fmtDay(t));
 
 /** One message: short ones whole; long ones folded to a few lines that fade out (formatting kept), opened in place. */
-function Bubble({ text, me }: { text: string; me: boolean }) {
+function Bubble({ text, me, onReuse }: { text: string; me: boolean; onReuse?: (text: string) => void }) {
   const [open, setOpen] = useState(false);
-  const long = text.length > (me ? 280 : 700) || text.split('\n').length > (me ? 6 : 14);
+  const [copied, setCopied] = useState(false);
+  // your long pastes fold; Claude's answers read whole unless they are really long
+  const long = text.length > (me ? 280 : 3000) || text.split('\n').length > (me ? 6 : 60);
+  const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); };
   return <div className={`cb-b${long && !open ? ' fold' : ''}`}>
     <div className="cb-c">{me ? text : <Md text={text} />}</div>
     {long && <button type="button" className="cb-more" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show more'}</button>}
+    <span className="cb-acts">
+      <button type="button" className="cb-act" aria-label="Copy message" title="Copy" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+      {onReuse && <button type="button" className="cb-act" aria-label="Use again" title="Put this message in the box to edit and send it again" onClick={() => onReuse(text)}>Use again</button>}
+    </span>
   </div>;
 }

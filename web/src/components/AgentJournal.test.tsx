@@ -130,7 +130,7 @@ describe('AgentJournal chat view', () => {
   });
 
   it('a long answer folds with its formatting kept, and opens from a button inside the bubble', () => {
-    const md = '**Batch 3 is ready**: PR `#56`.\n\n' + 'more words '.repeat(120);
+    const md = '**Batch 3 is ready**: PR `#56`.\n\n' + 'more words '.repeat(400);
     render(<AgentJournal events={[...talk, { sessionId: 'S', agentId: 'main', id: 'n3', ts: 5000, kind: 'narration', snippet: md }]} />);
     const last = [...screen.getByRole('log').querySelectorAll('.cb')].at(-1)!;
     const body = last.querySelector('.cb-b')!;
@@ -345,5 +345,45 @@ describe('the chat reads like Claude Code: thinking, step output, compaction', (
   it('the Activity tab keeps to the work: no thoughts there', () => {
     render(<AgentJournal view="activity" events={talk} />);
     expect(screen.queryByText(/I should read a\.ts/)).toBeNull();
+  });
+});
+
+
+describe('chat messages: copy, use again, and answers that read whole', () => {
+  const m = { sessionId: 'S', agentId: 'main' };
+  const ev: AvEvent[] = [
+    { ...m, id: 'p1', ts: 1000, kind: 'prompt', target: 'Fix the flaky test' },
+    { ...m, id: 'n1', ts: 2000, kind: 'narration', snippet: 'Done: ' + 'word '.repeat(200) },
+  ];
+  it('an answer of a normal length is shown whole (only very long ones fold)', () => {
+    render(<AgentJournal view="chat" events={ev} />);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+  it('every message can be copied', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText: write } });
+    render(<AgentJournal view="chat" events={ev} />);
+    const copy = screen.getAllByRole('button', { name: 'Copy message' });
+    expect(copy).toHaveLength(2);
+    fireEvent.click(copy[0]);
+    expect(write).toHaveBeenCalledWith('Fix the flaky test');
+    expect(await screen.findByText('Copied')).toBeInTheDocument();
+  });
+  it('your message can go back into the box to edit and send again', () => {
+    const onReuse = vi.fn();
+    render(<AgentJournal view="chat" events={ev} onReuse={onReuse} />);
+    expect(screen.getAllByRole('button', { name: 'Use again' })).toHaveLength(1); // only yours
+    fireEvent.click(screen.getByRole('button', { name: 'Use again' }));
+    expect(onReuse).toHaveBeenCalledWith('Fix the flaky test');
+  });
+});
+
+describe('code in an answer', () => {
+  it('a code block has its own Copy', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText: write } });
+    render(<AgentJournal view="chat" events={[{ sessionId: 'S', agentId: 'main', id: 'n1', ts: 1, kind: 'narration', snippet: 'Run:\n\n```sh\nnpm test\n```' }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+    expect(write).toHaveBeenCalledWith('npm test\n');
   });
 });

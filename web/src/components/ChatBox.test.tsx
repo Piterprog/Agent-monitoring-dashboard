@@ -384,3 +384,18 @@ describe('ChatBox: pictures (a pasted screenshot goes to Claude)', () => {
     expect(screen.getByText(/up to 5 pictures/)).toBeInTheDocument();
   });
 });
+
+describe('ChatBox: how much context is left', () => {
+  it('shows what is left, as Claude Code does; low gets a warning and says what happens next', () => {
+    const { rerender } = render(<ChatBox session={sess({ id: 'X1', contextLeftPct: 62, contextLevel: undefined })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByText('62% context left')).toBeInTheDocument();
+    rerender(<ChatBox session={sess({ id: 'X1', contextLeftPct: 9, contextLevel: 'low' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const c = screen.getByText('9% context left');
+    expect(c).toHaveClass('low');
+    expect(c).toHaveAttribute('title', expect.stringMatching(/compact/i));
+  });
+  it('nothing when it is not known', () => {
+    render(<ChatBox session={sess({ id: 'X2' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.queryByText(/context left/)).toBeNull();
+  });
+});

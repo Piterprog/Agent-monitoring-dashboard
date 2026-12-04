@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 
 /** Small, safe markdown for agent answers: paragraphs, headings, **bold**, `code`, ``` blocks, - lists, | tables |.
  *  Text only — no HTML is ever injected. */
@@ -7,7 +7,7 @@ export function Md({ text, className = '' }: { text: string; className?: string 
   return (
     <div className={`txt md ${className}`}>
       {blocks.map((b, i) => (i % 2
-        ? <pre key={i}><code>{b.replace(/^\w*\n/, '')}</code></pre>
+        ? <Code key={i} code={b.replace(/^\w*\n/, '')} />
         : b.split(/\n{2,}/).filter(x => x.trim()).map((para, k) => block(para.trim(), `${i}-${k}`))))}
     </div>
   );
@@ -32,4 +32,11 @@ function block(para: string, key: string): ReactNode {
 function inline(s: string): ReactNode[] {
   return s.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((t, i) => (t.startsWith('`') && t.endsWith('`') && t.length > 1 ? <code key={i}>{t.slice(1, -1)}</code>
     : t.startsWith('**') && t.endsWith('**') && t.length > 3 ? <b key={i}>{t.slice(2, -2)}</b> : t));
+}
+
+/** a code block with its own Copy (the copied text is the code only) */
+function Code({ code }: { code: string }) {
+  const [done, setDone] = useState(false);
+  const copy = () => { void navigator.clipboard?.writeText(code).then(() => { setDone(true); setTimeout(() => setDone(false), 1500); }, () => {}); };
+  return <div className="md-code"><pre><code>{code}</code></pre><button type="button" className="md-copy" aria-label="Copy code" title="Copy" onClick={copy}>{done ? 'Copied' : 'Copy'}</button></div>;
 }
