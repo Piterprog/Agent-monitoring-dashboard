@@ -67,7 +67,7 @@ export function dayText(d: Day): string {
   return lines.join('\n');
 }
 
-function readOpen(): boolean { try { return localStorage.getItem(OPEN_KEY) !== '0'; } catch { return true; } }
+function readOpen(): boolean { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch { return false; } }
 
 /**
  * History → the "Today" card: a short review of one local calendar day (‹ › step back through the kept days):
@@ -152,7 +152,8 @@ export function DaySummary({ get, onOpen }: { get: <T>(url: string) => Promise<T
         </div>
         {more.length > 0 && <div className="dsum-more">{more.map(m => <span key={m.label} title={m.tip}><i>{m.label}</i> <b>{m.value}</b></span>)}</div>}
       </>}
-      {open && !quiet && <div className="dsum-b">
+      {/* folded by default: the table below lists the sessions; what is still open always shows */}
+      {!quiet && (open || d.unfinished.length > 0) && <div className="dsum-b">
         {d.unfinished.length > 0 && <ul className="dsum-open" aria-label={d.today ? 'Still open' : 'Still open at day end'}>
           {d.unfinished.map(u => (
             <li key={`${u.id}:${u.reason}`}>
@@ -160,7 +161,7 @@ export function DaySummary({ get, onOpen }: { get: <T>(url: string) => Promise<T
               <button type="button" className="btn tiny" aria-label={`Open ${u.name}`} onClick={() => onOpen(u.id)}>Open</button>
             </li>))}
         </ul>}
-        {d.sessions.length > 0 ? <table className="dsum-tbl" aria-label="The day's sessions">
+        {!open ? null : d.sessions.length > 0 ? <table className="dsum-tbl" aria-label="The day's sessions">
           <thead><tr><th>Session</th><th>Folder</th><th className="n">Worked</th>{d.hasEdits && <th className="n">Edits</th>}{showCost && <th className="n">$</th>}</tr></thead>
           <tbody>{list.map(s => (
             <tr key={s.id}>
@@ -171,7 +172,7 @@ export function DaySummary({ get, onOpen }: { get: <T>(url: string) => Promise<T
               {showCost && <td className="n">{usd(s.costUsd)}</td>}
             </tr>))}</tbody>
         </table> : <p className="dsum-quiet">No session activity this day.</p>}
-        {d.sessions.length > SHOWN && <button type="button" className="btn tiny dsum-all" onClick={() => setAll(v => !v)}>{all ? 'Show fewer' : `Show all ${d.sessions.length}`}</button>}
+        {open && d.sessions.length > SHOWN && <button type="button" className="btn tiny dsum-all" onClick={() => setAll(v => !v)}>{all ? 'Show fewer' : `Show all ${d.sessions.length}`}</button>}
       </div>}
     </section>
   );
