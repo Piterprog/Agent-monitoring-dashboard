@@ -274,3 +274,14 @@ describe('parseLine: thinking and step output', () => {
     expect(parseLine(user([{ type: 'tool_result', tool_use_id: 't4', content: '' }]), ctx).events[0].output).toBeUndefined();
   });
 });
+
+describe('parseLine: a prompt with pictures', () => {
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } };
+  const user = (content: unknown[]) => JSON.stringify({ type: 'user', uuid: 'u9', timestamp: ts, message: { role: 'user', content } });
+  it('says how many pictures came with it (never their data)', () => {
+    expect(parseLine(user([img, { type: 'text', text: 'what is wrong here?' }]), ctx).events[0].target).toBe('[Image] what is wrong here?');
+    expect(parseLine(user([img, img, { type: 'text', text: 'compare' }]), ctx).events[0].target).toBe('[Image ×2] compare');
+    // Claude Code's own paste already names it in the text
+    expect(parseLine(user([img, { type: 'text', text: '[Image #1] look' }]), ctx).events[0].target).toBe('[Image #1] look');
+  });
+});

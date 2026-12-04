@@ -93,7 +93,10 @@ function textOf(content: unknown): string | undefined {
   if (Array.isArray(content)) {
     if (content.some(c => c?.type === 'tool_result')) return undefined;
     const t = content.find(c => c?.type === 'text');
-    return typeof t?.text === 'string' ? t.text : undefined;
+    if (typeof t?.text !== 'string') return undefined;
+    // pictures that came with it: how many, never their data (Claude Code's own paste already says [Image #1] in the text)
+    const n = content.filter(c => c?.type === 'image').length;
+    return n && !t.text.includes('[Image #') ? `[Image${n > 1 ? ` ×${n}` : ''}] ${t.text}` : t.text;
   }
   return undefined;
 }

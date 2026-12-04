@@ -340,3 +340,47 @@ describe('ChatBox: Claude asks you — a plan to approve, a question with choice
     expect(answer).toHaveBeenCalledWith('A1', 'Q2', true, { 'Which color?': 'Teal' });
   });
 });
+
+describe('ChatBox: pictures (a pasted screenshot goes to Claude)', () => {
+  const png = (name = 'shot.png', size = 10) => new File([new Uint8Array(size).fill(65)], name, { type: 'image/png' });
+  const field = () => screen.getByLabelText('Message to this session');
+  const done = () => new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'result', is_error: false }) + '\n')); c.close(); } });
+
+  it('paste a screenshot: it shows under the text and goes with the message as a picture', async () => {
+    const send = vi.fn().mockResolvedValue(done());
+    render(<ChatBox session={sess({ id: 'I1' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    fireEvent.paste(field(), { clipboardData: { files: [png()], getData: () => '' } });
+    expect(await screen.findByRole('img', { name: 'Picture 1' })).toBeInTheDocument();
+    fireEvent.change(field(), { target: { value: 'what is wrong here?' } });
+    fireEvent.keyDown(field(), { key: 'Enter' });
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0][0]).toMatchObject({ message: 'what is wrong here?', images: [{ mediaType: 'image/png', data: 'QUFBQUFBQUFBQQ==' }] });
+    expect(screen.queryByRole('button', { name: 'Remove picture 1' })).toBeNull();
+  });
+
+  it('a picture alone can be sent; × takes one off; a file over 5 MB or not a picture is refused with a reason', async () => {
+    const send = vi.fn().mockResolvedValue(done());
+    render(<ChatBox session={sess({ id: 'I2' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    const input = screen.getByLabelText('Attach pictures') as HTMLInputElement;
+    expect(input).toHaveAttribute('accept', 'image/png,image/jpeg,image/gif,image/webp');
+    fireEvent.change(input, { target: { files: [png('a.png'), png('b.png')] } });
+    await screen.findByRole('img', { name: 'Picture 2' });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove picture 1' }));
+    expect(screen.getAllByRole('img', { name: /^Picture/ })).toHaveLength(1);
+    fireEvent.change(input, { target: { files: [png('huge.png', 5 * 1024 * 1024 + 1), new File(['x'], 'notes.txt', { type: 'text/plain' })] } });
+    expect(await screen.findByText(/huge\.png is over 5 MB/)).toBeInTheDocument();
+    expect(screen.getByText(/notes\.txt is not a picture/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Send/ })).not.toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0][0].message).toBe('What do you see in this picture?');
+  });
+
+  it('at most 5 pictures in one message', async () => {
+    render(<ChatBox session={sess({ id: 'I3' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Attach pictures'), { target: { files: Array.from({ length: 7 }, (_, i) => png(`p${i}.png`)) } });
+    await screen.findByRole('img', { name: 'Picture 5' });
+    expect(screen.queryByRole('img', { name: 'Picture 6' })).toBeNull();
+    expect(screen.getByText(/up to 5 pictures/)).toBeInTheDocument();
+  });
+});

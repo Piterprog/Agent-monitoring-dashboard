@@ -25,6 +25,11 @@ const ORPHAN_MS = Number(process.env.AV_BRIDGE_ORPHAN_MS || 15 * 60_000);
 const MODES = { ask: 'manual', edits: 'acceptEdits', auto: 'auto', plan: 'plan' };
 /** `claude --effort` levels; none = the session's own default */
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** pictures with a message (pasted screenshots): what Claude reads, at most 5, 5 MB each (as base64) */
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const badImages = v => v !== undefined && (!Array.isArray(v) || v.length > 5 || v.some(i => !i || !IMAGE_TYPES.includes(i.mediaType) || typeof i.data !== 'string' || !i.data || i.data.length > 7_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(i.data)));
+/** the user message: plain text, or the pictures first and then the text */
+export const userContent = b => (b.images?.length ? [...b.images.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.mediaType, data: i.data } })), { type: 'text', text: b.message }] : b.message);
 
 export function loadToken(dir = DIR) {
   const f = path.join(dir, 'bridge.token');
@@ -95,6 +100,7 @@ export function validate(b, claudeDir = CLAUDE_DIR, home = HOME) {
   if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return 'bad model';
   if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return 'bad mode';
   if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return 'bad effort';
+  if (badImages(b.images)) return 'bad images';
   if (b.fork !== undefined && typeof b.fork !== 'boolean') return 'bad fork';
   if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return 'bad message';
   return null;
@@ -157,7 +163,7 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     const a = Buffer.from(h), e = Buffer.from(`Bearer ${token}`);
     return a.length === e.length && crypto.timingSafeEqual(a, e);
   };
-  const body = req => new Promise((res, rej) => { let d = ''; req.on('data', c => { d += c; if (d.length > 100_000) rej(new Error('too big')); }); req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch (e) { rej(e); } }); });
+  const body = req => new Promise((res, rej) => { let d = ''; req.on('data', c => { d += c; if (d.length > 40_000_000) rej(new Error('too big')); /* pictures: 5 × 5 MB */ }); req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch (e) { rej(e); } }); });
   /** a dropped connection never stops the run; nobody watching for 15 min (e.g. an unanswered question) → stop it */
   const follow = (run, res) => {
     run.listeners.add(res); clearTimeout(run.orphanTimer);
@@ -244,7 +250,7 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
       if (code) emit(JSON.stringify({ type: 'bridge_error', code, stderr: errText }));
       for (const l of run.listeners) l.end();
     });
-    p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: b.message } }) + '\n');
+    p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: userContent(b) } }) + '\n');
   });
 }
 

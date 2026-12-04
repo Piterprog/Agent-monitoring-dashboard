@@ -24,6 +24,7 @@ const P: Record<string, string> = {
   restore: '<path d="M4 9.5l4-4 4 4"/>',
   popout: '<path d="M9.5 2.5h4v4"/><path d="M13.5 2.5L8 8"/><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>',
   close: '<path d="M4 4l8 8M12 4l-8 8"/>',
+  image: '<rect x="2" y="3" width="12" height="10" rx="1.5"/><circle cx="5.8" cy="6.3" r="1.1"/><path d="M2.5 11.5l3.5-3.5 2.5 2.5 2-2 3 3"/>',
   star: '<path d="M8 1.5l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.3 4.2 13.3l.7-4.3-3.1-3 4.3-.6z" fill="currentColor" stroke="none"/>',
 };
 export function Icon({ name, className = 'ti', title }: { name: keyof typeof P | string; className?: string; title?: string }) {

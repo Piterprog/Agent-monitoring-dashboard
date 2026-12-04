@@ -69,6 +69,12 @@ describe('chat API', () => {
     expect((await chat({ sessionId: SID, message: 'hi', mode: 'ask', effort: 'turbo' })).statusCode).toBe(400);
   });
 
+  it('pictures go through to the helper; a bad one is refused here', async () => {
+    const r = await chat({ sessionId: SID, message: 'look', mode: 'ask', images: [{ mediaType: 'image/png', data: 'A'.repeat(2_000_000) }] });
+    expect(r.statusCode).toBe(200);
+    expect((await chat({ sessionId: SID, message: 'look', mode: 'ask', images: [{ mediaType: 'text/html', data: 'AAAA' }] })).statusCode).toBe(400);
+  });
+
   it('a copy made by the chat is a branch of its original: one card, never a card of its own', async () => {
     const COPY = '33333333-2222-3333-4444-555555555555';
     await chat({ sessionId: SID, message: 'hi', mode: 'ask' });

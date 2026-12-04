@@ -10,6 +10,11 @@ import { CHAT_EFFORTS } from '@av/shared';
 /** the modes the dashboard offers (never bypassPermissions) */
 const CHAT_MODES = ['ask', 'edits', 'auto', 'plan'];
 /** empty or one of Claude Code's levels; anything else is refused */
+/** pictures with a message: png / jpeg / gif / webp as base64, at most 5, 5 MB each (the helper checks the same) */
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const badImages = (v: unknown) => v !== undefined && (!Array.isArray(v) || v.length > 5 || v.some((i: { mediaType?: unknown; data?: unknown }) => !i || !IMAGE_TYPES.includes(i.mediaType as string) || typeof i.data !== 'string' || !i.data || i.data.length > 7_000_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(i.data)));
+/** big enough for 5 pictures */
+const PICTURES_BODY = 40 * 1024 * 1024;
 const badEffort = (e: unknown) => e !== undefined && e !== '' && !(CHAT_EFFORTS as readonly unknown[]).includes(e);
 
 /** Chat with an existing session through the host bridge (helper/bridge.mjs). The browser never sees the token. */
@@ -79,8 +84,9 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     return tap;
   };
 
-  app.post('/api/chat', async (req, reply) => {
-    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string };
+  app.post('/api/chat', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
+    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown };
+    if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
     if (typeof b.sessionId !== 'string') return reply.code(400).send({ error: 'bad sessionId' });
     if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
     // one conversation = the original and its dashboard chat branches (copies); the message goes to its newest part:
@@ -95,7 +101,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     let r: Response;
     try {
       // runs are keyed by the conversation (the card's id): answer / stop / attach use that id whatever part runs
-      r = await call('/chat', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, key: t.root, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, fork: t.fork }) });
+      r = await call('/chat', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, key: t.root, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(b.images ? { images: b.images } : {}), fork: t.fork }) });
     } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     reply.header('content-type', 'application/x-ndjson').header('cache-control', 'no-store');
@@ -105,8 +111,9 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
 
   /** Start a new session in a folder of yours: the server makes the id, the bridge checks the folder and runs `claude --session-id`.
    *  The answer is the id at once; the server reads the run itself and the browser follows it like any chat (attach). */
-  app.post('/api/sessions/new', async (req, reply) => {
-    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown; effort?: unknown };
+  app.post('/api/sessions/new', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
+    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; images?: unknown };
+    if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
     if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
     if (typeof b.cwd !== 'string' || !b.cwd.startsWith('/') || b.cwd.includes('\0') || b.cwd.length > 1024) return reply.code(400).send({ error: 'bad folder' });
     if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return reply.code(400).send({ error: 'bad message' });
@@ -115,7 +122,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const id = crypto.randomUUID();
     let r: Response;
     try {
-      r = await call('/chat', { method: 'POST', body: JSON.stringify({ new: true, sessionId: id, key: id, cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined }) });
+      r = await call('/chat', { method: 'POST', body: JSON.stringify({ new: true, sessionId: id, key: id, cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(b.images ? { images: b.images } : {}) }) });
     } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     relay(r, { root: id, resume: id, fork: false }).resume();

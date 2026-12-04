@@ -8,13 +8,19 @@ import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
-export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort }
+export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[] }
+/** a picture in the box: what is sent, and its data URL to show it */
+interface Pic { mediaType: string; data: string; url: string }
+const PIC_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const MAX_PICS = 5, MAX_PIC_BYTES = 5 * 1024 * 1024;
+/** a queued message: its text and the pictures that go with it */
+interface QItem { text: string; pics: Pic[] }
 const EFFORTS: [ChatEffort | '', string][] = [['', 'Default effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort'], ['xhigh', 'Extra high effort'], ['max', 'Max effort']];
 /** messages written while Claude works, per conversation: they outlive this box when you switch chats */
-const queues = new Map<string, string[]>();
+const queues = new Map<string, QItem[]>();
 const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
 export type ChatStatus = { available: true; running?: string[] } | { available: false; reason: string };
-interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number }
+interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number; pics?: string[] }
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
 interface Props {
@@ -52,8 +58,25 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   // same mode as the session itself (auto mode stays auto mode); bypass is never offered
   const [mode, setMode] = useState<ChatMode>(fromSession(session.permissionMode));
   const [effort, setEffort] = useState<ChatEffort | ''>('');
-  const [queue, setQueueState] = useState<string[]>(() => queues.get(session.id) ?? []);
-  const setQueue = (q: string[]) => { if (q.length) queues.set(session.id, q); else queues.delete(session.id); setQueueState(q); };
+  const [queue, setQueueState] = useState<QItem[]>(() => queues.get(session.id) ?? []);
+  const [pics, setPics] = useState<Pic[]>([]);
+  const [picErr, setPicErr] = useState<string[]>([]);
+  const filePick = useRef<HTMLInputElement>(null);
+  /** pictures from a paste, a drop or the file picker: only pictures, 5 MB each, 5 in one message (with the queued ones) */
+  const addFiles = (files: File[]) => {
+    const errs: string[] = []; let room = MAX_PICS - pics.length - queue.reduce((n, q) => n + q.pics.length, 0);
+    for (const f of files) {
+      if (!PIC_TYPES.includes(f.type)) { errs.push(`${f.name} is not a picture (png, jpeg, gif or webp)`); continue; }
+      if (f.size > MAX_PIC_BYTES) { errs.push(`${f.name} is over 5 MB`); continue; }
+      if (room <= 0) { errs.push('Claude takes up to 5 pictures in one message'); break; }
+      room--;
+      const r = new FileReader();
+      r.onload = () => { const url = String(r.result); setPics(p => (p.length >= MAX_PICS ? p : [...p, { mediaType: f.type, data: url.slice(url.indexOf(',') + 1), url }])); };
+      r.readAsDataURL(f);
+    }
+    setPicErr([...new Set(errs)]);
+  };
+  const setQueue = (q: QItem[]) => { if (q.length) queues.set(session.id, q); else queues.delete(session.id); setQueueState(q); };
   // a background job waiting on a question: start from the reply Claude Code suggests (editable)
   const [text, setText] = useState(() => draft?.text ?? (session.job?.state === 'blocked' ? session.job.suggestedReply ?? '' : ''));
   // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
@@ -120,29 +143,30 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const blocked = !status?.available || session.hasConversation === false;
   const queueing = !blocked && (busy || running);
   const submit = () => {
-    const msg = text.trim();
+    // a picture alone still needs words for Claude: ask what it shows
+    const msg = text.trim() || (pics.length ? 'What do you see in this picture?' : '');
     if (!msg) return;
-    if (queueing) { setQueue([...queue, msg]); setText(''); return; }
+    if (queueing) { setQueue([...queue, { text: msg, pics }]); setText(''); setPics([]); setPicErr([]); return; }
     if (locked) return;
-    setText('');
-    void sendNow(msg);
+    setText(''); setPics([]); setPicErr([]);
+    void sendNow(msg, pics);
   };
   // it finished while you watched: the queue goes, as one message (as Claude Code sends what you typed meanwhile)
   const wasQueueing = useRef(queueing);
   useEffect(() => {
     const was = wasQueueing.current; wasQueueing.current = queueing;
     if (queueing || locked || !queue.length) return;
-    const all = queue.join('\n\n');
+    const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics).slice(0, MAX_PICS);
     setQueue([]);
     // back on a chat that is free by now: the queue waits in the box for you (it never goes long after you wrote it)
-    if (was) void sendNow(all); else setText(t => (t ? `${all}\n\n${t}` : all));
+    if (was) void sendNow(all, qp); else { setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS)); }
   }, [queueing, locked]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sendNow = async (msg: string) => {
+  const sendNow = async (msg: string, withPics: Pic[] = []) => {
     if (pendingDraft.current) { pendingDraft.current.onSent?.(); pendingDraft.current = null; }
-    setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now() }]);
+    setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now(), ...(withPics.length ? { pics: withPics.map(p => p.url) } : {}) }]);
     const ac = new AbortController(); abort.current = ac;
     try {
-      const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}) }, ac.signal);
+      const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
       let finished = false;
       try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
       if (!finished && !ac.signal.aborted && !(await reattach())) update(t => ({ ...t, reply: { ...t.reply, error: t.reply.done ? undefined : 'Connection lost — the reply may still be in the journal below.' } }));
@@ -184,20 +208,25 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           {onPopOut && <button type="button" className="cw-b chat-pop" aria-label="Open in a window" title="Open in a window" onClick={onPopOut}><Icon name="popout" /></button>}
         </div>
       ) : (
-      <div className="chat-compose">
+      <div className="chat-compose" onDragOver={e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); }} onDrop={e => { const f = [...e.dataTransfer.files]; if (f.length) { e.preventDefault(); addFiles(f); } }}>
         {queue.length > 0 && <>
           <ul className="chat-queue" aria-label="Queued messages">
-            {queue.map((q, i) => <li key={i}><span className="cq-l">Queued</span><span className="cq-t" title={q}>{q}</span>
-              <button type="button" className="cq-x" aria-label={`Remove queued message: ${q}`} title="Remove" onClick={() => setQueue(queue.filter((_, j) => j !== i))}>×</button></li>)}
+            {queue.map((q, i) => <li key={i}><span className="cq-l">Queued</span><span className="cq-t" title={q.text}>{q.pics.length > 0 && `🖼 ${q.pics.length} · `}{q.text}</span>
+              <button type="button" className="cq-x" aria-label={`Remove queued message: ${q.text}`} title="Remove" onClick={() => setQueue(queue.filter((_, j) => j !== i))}>×</button></li>)}
           </ul>
           <small className="cq-h">Goes when Claude finishes · <kbd>↑</kbd> to edit the last one</small>
         </>}
+        {pics.length > 0 && <ul className="chat-pics" aria-label="Pictures">
+          {pics.map((p, i) => <li key={i}><img src={p.url} alt={`Picture ${i + 1}`} /><button type="button" className="cq-x" aria-label={`Remove picture ${i + 1}`} title="Remove" onClick={() => setPics(pics.filter((_, j) => j !== i))}>×</button></li>)}
+        </ul>}
+        {picErr.length > 0 && <small className="chat-picerr" role="alert">{picErr.join(' · ')}</small>}
         <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={3}
           onChange={e => setText(e.target.value)}
+          onPaste={e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addFiles(f); } }}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); return; }
             // like Claude Code: ↑ in an empty box takes the last queued message back to edit
-            if (e.key === 'ArrowUp' && !text && queue.length) { e.preventDefault(); setText(queue[queue.length - 1]); setQueue(queue.slice(0, -1)); }
+            if (e.key === 'ArrowUp' && !text && queue.length) { e.preventDefault(); const last = queue[queue.length - 1]; setText(last.text); setPics(p => [...last.pics, ...p].slice(0, MAX_PICS)); setQueue(queue.slice(0, -1)); }
           }} />
         <div className="chat-bar">
           <span className="chat-sel"><select aria-label="Model" value={model} onChange={e => setModel(e.target.value)} disabled={running}>{opts.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></span>
@@ -205,12 +234,14 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
             <option value="auto">Auto mode</option><option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="plan">Plan only</option></select></span>
           <span className="chat-sel"><select aria-label="Effort" value={effort} onChange={e => setEffort(e.target.value as ChatEffort | '')} disabled={running} title="How hard Claude thinks before it answers (claude --effort). Default keeps the session's own setting; higher thinks longer and uses more of your limits.">
             {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></span>
+          <input ref={filePick} type="file" multiple hidden aria-label="Attach pictures" accept={PIC_TYPES.join(',')} onChange={e => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
+          <button type="button" className="cw-b chat-attach" aria-label="Attach a picture" title="Attach a picture — or paste a screenshot (Ctrl V) or drop it here" onClick={() => filePick.current?.click()}><Icon name="image" /></button>
           <span style={{ flex: 1 }} />
           {onPopOut && <button type="button" className="cw-b chat-pop" aria-label="Open in a window" title="Open in a window" onClick={onPopOut}><Icon name="popout" /></button>}
           {running && <button className="btn danger" onClick={onStop}>■ Stop</button>}
           {queueing
-            ? <button className="btn chat-send" disabled={!text.trim()} onClick={submit} title="Queue it: it goes when Claude finishes (Enter)">Queue <kbd>↩</kbd></button>
-            : <button className="btn pri chat-send" disabled={locked || !text.trim()} onClick={submit} title="Send (Enter) · new line: Shift+Enter">Send <kbd>↩</kbd></button>}
+            ? <button className="btn chat-send" disabled={!text.trim() && !pics.length} onClick={submit} title="Queue it: it goes when Claude finishes (Enter)">Queue <kbd>↩</kbd></button>
+            : <button className="btn pri chat-send" disabled={locked || (!text.trim() && !pics.length)} onClick={submit} title="Send (Enter) · new line: Shift+Enter">Send <kbd>↩</kbd></button>}
         </div>
       </div>)}
   </>;
@@ -224,7 +255,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         <div className="chat-log">
           {shownTurns.map((t, i) => (
             <div key={i} className="turn">
-              {t.me && <div className="me">{t.me}<time>{hhmm(t.at)}</time></div>}
+              {t.me && <div className="me">{t.pics && <span className="me-pics">{t.pics.map((u, k) => <img key={k} src={u} alt={`Picture ${k + 1} you sent`} />)}</span>}{t.me}<time>{hhmm(t.at)}</time></div>}
               <div className="bot">
                 <span className="by"><span className="via">Claude · {modelLabel(t.reply.model ?? t.model).name}</span>{!t.me && <time>{hhmm(t.at)}</time>}</span>
                 {(() => {

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, answerOf } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, answerOf, userContent } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -194,6 +194,25 @@ describe('new session', () => {
     expect(answerOf(q, { allow: true, answers: ['Blue'] })).toBe('bad answers');
     expect(answerOf(q, { allow: true, answers: { a: 'x'.repeat(5001) } })).toBe('bad answers');
     expect(answerOf(q, { allow: true, answers: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`q${i}`, 'a'])) })).toBe('bad answers');
+  });
+
+  it('pictures: up to 5 png / jpeg / gif / webp, base64, 5 MB each; they go before the text as image blocks', () => {
+    const png = { mediaType: 'image/png', data: 'iVBORw0KGgo=' };
+    expect(validate({ ...ok(), images: [png] }, claudeDir)).toBeNull();
+    expect(userContent({ message: 'look', images: [png] })).toEqual([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }, { type: 'text', text: 'look' }]);
+    expect(userContent({ message: 'plain' })).toBe('plain');
+    expect(validate({ ...ok(), images: [{ ...png, mediaType: 'image/svg+xml' }] }, claudeDir)).toBe('bad images');
+    expect(validate({ ...ok(), images: [{ ...png, data: 'not base64!' }] }, claudeDir)).toBe('bad images');
+    expect(validate({ ...ok(), images: Array(6).fill(png) }, claudeDir)).toBe('bad images');
+    expect(validate({ ...ok(), images: [{ ...png, data: 'A'.repeat(7_000_004) }] }, claudeDir)).toBe('bad images');
+    expect(validate({ ...ok(), images: 'x' }, claudeDir)).toBe('bad images');
+  });
+
+  it('a message with a picture of a few MB gets through (the body limit is not 100 KB)', async () => {
+    const big = { mediaType: 'image/png', data: 'A'.repeat(3_000_000) };
+    const r = await post('/chat', { ...ok(), images: [big] });
+    expect(r.status).toBe(200);
+    await r.body!.cancel();
   });
 
   it('new must be a boolean and never a fork', () => {
