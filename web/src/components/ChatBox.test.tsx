@@ -248,6 +248,13 @@ describe('ChatBox docked in the Chat tab', () => {
     slot.remove();
   });
 
+  it('the dashboard’s own chat process (the helper runs it) is not called "open in a terminal"', () => {
+    const slot = slotted();
+    render(<ChatBox docked composeInto={slot} session={sess({ pid: 42, status: 'running' })} status={{ available: true, running: ['S'] }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(slot.querySelector('.chat-hint')).toBeNull();
+    slot.remove();
+  });
+
   it('the hint over the box is one short line; the full explanation is its tooltip', () => {
     const slot = slotted();
     render(<ChatBox docked composeInto={slot} session={sess({ pid: 42 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);

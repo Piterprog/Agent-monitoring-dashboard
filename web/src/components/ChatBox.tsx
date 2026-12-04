@@ -235,6 +235,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
     : branch ? `⑂ Continued in a chat branch (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
     : session.resumeId ? `Your message continues the chat branch (${session.resumeId.slice(0, 8)}) — the newest part of this conversation.`
+    // the process is the dashboard's own chat (the helper runs it), not a terminal
+    : running || status.running?.includes(session.id) ? null
     : session.pid ? `${session.kind === 'bg' ? 'Running in the background right now' : 'Open in a terminal right now'} — your message goes to a chat branch shown inside this card, with the full history (the ${session.kind === 'bg' ? 'background session' : 'terminal'} does not see it).`
     : null;
 
