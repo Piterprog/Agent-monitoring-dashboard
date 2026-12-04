@@ -58,6 +58,8 @@
 .ch-ph .ch-plus{opacity:0}
 .ch-ph:hover .ch-plus,.ch-ph:focus-within .ch-plus,.ch-ph .ch-plus[aria-expanded=true]{opacity:1}
 @media (hover:none){.ch-ph .ch-plus{opacity:1}}
+/* a folder's ⋯ (Rename, color, Delete folder) is always there */
+.ch-ph .ch-dots{opacity:.7}
 .ch-fh .ch-plus{opacity:.7}.ch-fh .ch-plus:hover,.ch-fh .ch-plus:focus-visible{opacity:1}
 .ch-proj+.ch-proj{margin-top:10px}
 
@@ -76,7 +78,9 @@
 .ch-li{position:relative;display:flex;align-items:center}
 .ch-li .ch-row{flex:1;min-width:0}
 .ch-mv{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:0;border-radius:6px;background:var(--panel2);color:var(--mut);font:inherit;line-height:1;cursor:pointer;opacity:0}
-.ch-li:hover .ch-mv,.ch-mv:focus-visible,.ch-li.menu .ch-mv{opacity:1}
+.ch-li:hover .ch-mv,.ch-mv:focus-visible,.ch-li.menu .ch-mv,.ch-li.cur .ch-mv{opacity:1}
+/* the open chat always shows its ⋯ (where Archive is), in place of its time */
+.ch-li.cur .ch-t,.ch-li.cur .ch-flag{visibility:hidden}
 .ch-mv:hover{color:var(--txt)}
 .ch-mv:focus-visible{outline:2px solid var(--run);outline-offset:0}
 .ch-li:hover .ch-t,.ch-li:hover .ch-flag,.ch-li.menu .ch-t{visibility:hidden}
@@ -87,6 +91,8 @@
 .ch-menu [role=menuitem]{display:flex;align-items:center;gap:8px;padding:6px 10px;border:0;border-radius:7px;background:none;color:var(--txt);font:inherit;font-size:var(--fs-sm);text-align:left;cursor:pointer}
 .ch-menu [role=menuitem]:hover,.ch-menu [role=menuitem]:focus-visible{background:var(--tile);outline:none}
 .ch-menu .danger{color:var(--err-ink)}
+.ch-menu [role=menuitem]:disabled{opacity:.5;cursor:not-allowed;background:none}
+.ch-menu .ch-sure{margin:4px 10px 6px;font-size:var(--fs-xs);color:var(--soft);line-height:1.4}
 .ch-sw{display:flex;flex-wrap:wrap;gap:6px;padding:6px 8px}
 .ch-swc{width:20px;height:20px;border-radius:50%;border:2px solid transparent;background:var(--fc);cursor:pointer;padding:0;box-shadow:inset 0 0 0 2px var(--panel)}
 .ch-swc[aria-checked=true]{border-color:var(--txt)}

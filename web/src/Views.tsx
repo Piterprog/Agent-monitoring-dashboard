@@ -87,7 +87,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         </>}
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
-        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} draft={draft} />}
+        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
         {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }} />}

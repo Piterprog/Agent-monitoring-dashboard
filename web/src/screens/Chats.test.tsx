@@ -190,12 +190,37 @@ describe('Chats screen: your folders', () => {
     const f = fakeFolders(sorted);
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} folders={f} />);
     await screen.findByRole('list', { name: 'Release' });
-    fireEvent.click(screen.getByRole('button', { name: 'Move Per-tenant rate limits to a folder' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Per-tenant rate limits' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Release' }));
     await waitFor(() => expect(f.move).toHaveBeenCalledWith('b1', 'r'));
-    fireEvent.click(screen.getByRole('button', { name: 'Move Refactor cart store to a folder' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Back to web-shop' }));
     await waitFor(() => expect(f.move).toHaveBeenCalledWith('a1', null));
+  });
+
+  it('a chat can be archived from its menu, after you confirm: it leaves the list, the open chat moves on', async () => {
+    const onArchive = vi.fn().mockResolvedValue(undefined);
+    const onFocus = vi.fn();
+    render(<Chats {...base} sessions={list} focus={{ sessionId: 'b1', agentId: 'main' }} onFocus={onFocus} onArchive={onArchive} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Per-tenant rate limits' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Archive chat/ }));
+    expect(onArchive).not.toHaveBeenCalled();
+    expect(screen.getByText(/transcript stays/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Yes, archive' }));
+    await waitFor(() => expect(onArchive).toHaveBeenCalledWith('b1'));
+    expect(onFocus).toHaveBeenCalledWith(null);
+  });
+
+  it('right-click on a chat opens its menu too', () => {
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={vi.fn()} />);
+    fireEvent.contextMenu(screen.getByRole('button', { name: /^Refactor cart store/ }));
+    expect(screen.getByRole('menuitem', { name: /Archive chat/ })).toBeInTheDocument();
+  });
+
+  it('a working chat cannot be archived until it is done', () => {
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Fix checkout totals' }));
+    expect(screen.getByRole('menuitem', { name: /Archive chat/ })).toBeDisabled();
   });
 
   it('dragging a chat onto a folder puts it there', async () => {

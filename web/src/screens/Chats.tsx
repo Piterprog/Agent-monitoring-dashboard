@@ -113,11 +113,13 @@ interface Props {
   sessions: LiveSession[]; events: AvEvent[];
   loadEvents: (q: { sessionId: string; agentId: string; limit: number }) => Promise<AvEvent[]>;
   /** the open chat (shared with the Agents screen's panel); none → the newest */
-  focus: Focus | null; onFocus: (f: Focus) => void;
+  focus: Focus | null; onFocus: (f: Focus | null) => void;
   /** open a chat in its own window */
   onChat?: (sessionId: string) => void;
   /** your folders (absent: the list shows projects only) */
   folders?: FolderApi;
+  /** archive a chat: hidden from the dashboard (its transcript stays in ~/.claude, its cost in Usage) */
+  onArchive?: (sessionId: string) => Promise<void>;
   /** Ask Claude: a prompt for the open chat's box, never sent by itself */
   draft?: { id: string; text: string; onSent?: () => void };
 }
@@ -125,7 +127,11 @@ interface Props {
 type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string };
 
 /** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
-export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, folders, draft }: Props) {
+export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, onChat, folders, onArchive, draft }: Props) {
+  // archived here: gone at once, before the live snapshot drops it
+  const [gone, setGone] = useState<Set<string>>(() => new Set());
+  const sessions = useMemo(() => (gone.size ? everyone.filter(s => !gone.has(s.id)) : everyone), [everyone, gone]);
+  const [sure, setSure] = useState<string | null>(null);
   const now = useTick(15_000);
   const [q, setQ] = useState('');
   const [more, setMore] = useState<Set<string>>(new Set());
@@ -145,6 +151,12 @@ export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, fo
   // folders live on the server and are shared by every open tab: pick up changes made elsewhere when this tab comes back
   useEffect(() => { window.addEventListener('focus', reload); return () => window.removeEventListener('focus', reload); }, [reload]);
   const act = (p: Promise<unknown>) => { setErr(null); void p.then(reload, (e: Error) => { setErr(`Could not save: ${e.message.replace(/^\d+ /, '')}`); reload(); }); };
+  const archive = (s: LiveSession) => {
+    setMenu(null); setSure(null); setErr(null);
+    setGone(g => new Set(g).add(s.id));
+    if (focus?.sessionId === s.id) onFocus(null);
+    void onArchive!(s.id).catch((e: Error) => { setGone(g => { const n = new Set(g); n.delete(s.id); return n; }); setErr(`Could not archive ${s.name}: ${e.message.replace(/^\d+ /, '')}`); });
+  };
   const move = (sid: string, fid: string | null) => { setMenu(null); setFold(f => { const items = { ...f.items }; if (fid) items[sid] = fid; else delete items[sid]; return { ...f, items }; }); if (folders) act(folders.move(sid, fid)); };
 
   const groups = useMemo(() => {
@@ -235,19 +247,29 @@ export function Chats({ sessions, events, loadEvents, focus, onFocus, onChat, fo
                   const st = sessionState(s, now), cur = s.id === open?.id, inF = fold.items[s.id] && fold.folders.some(x => x.id === fold.items[s.id]) ? fold.items[s.id] : null;
                   const flag = st.key === 'approval' ? (s.job?.state === 'blocked' ? 'Needs you' : 'Approval') : null;
                   const mOpen = menu?.kind === 'row' && menu.id === s.id;
-                  return <li key={s.id} className={`ch-li${mOpen ? ' menu' : ''}`}>
+                  return <li key={s.id} className={`ch-li${mOpen ? ' menu' : ''}${cur ? ' cur' : ''}`}>
                     <button type="button" className={`ch-row ${st.key}`} aria-current={cur ? 'true' : undefined} draggable={!!folders}
                       onDragStart={e => { e.dataTransfer?.setData(DRAG, s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
+                      onContextMenu={folders || onArchive ? e => { e.preventDefault(); setSure(null); setMenu({ kind: 'row', id: s.id }); } : undefined}
                       onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f ? ` · ${folderName(s.cwd)}` : ''}`}>
                       <span className={`sd ${st.dot}`} aria-hidden="true" />
                       <span className="ch-n">{s.name}</span>
                       {flag ? <span className="ch-flag">{flag}</span> : <span className="ch-t">{st.key === 'working' ? 'now' : agoShort(Math.max(0, now - (s.lastEventAt ?? now)))}</span>}
                     </button>
-                    {folders && <button type="button" className="ch-mv" aria-label={`Move ${s.name} to a folder`} title="Move to a folder" aria-haspopup="menu" aria-expanded={mOpen} onClick={() => setMenu(m => (m?.kind === 'row' && m.id === s.id ? null : { kind: 'row', id: s.id }))}>⋯</button>}
-                    {mOpen && <Menu label={`Move ${s.name}`} onClose={closeMenu}>
-                      {fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
-                      <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}>New folder…</button>
-                      {inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}
+                    {(folders || onArchive) && <button type="button" className="ch-mv" aria-label={`Actions for ${s.name}`} title={folders ? 'Move to a folder or archive' : 'Archive'} aria-haspopup="menu" aria-expanded={mOpen} onClick={() => { setSure(null); setMenu(m => (m?.kind === 'row' && m.id === s.id ? null : { kind: 'row', id: s.id })); }}>⋯</button>}
+                    {mOpen && <Menu label={`Actions for ${s.name}`} onClose={closeMenu}>
+                      {sure === s.id
+                        ? <>
+                          <p className="ch-sure">Archive “{s.name}”? It leaves the dashboard; its transcript stays in ~/.claude and its cost in Usage.</p>
+                          <button type="button" role="menuitem" className="danger" onClick={() => archive(s)}>Yes, archive</button>
+                          <button type="button" role="menuitem" onClick={() => setSure(null)}>Cancel</button>
+                        </>
+                        : <>
+                          {folders && fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
+                          {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}>New folder…</button>}
+                          {folders && inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}
+                          {onArchive && (() => { const busy = st.key === 'working'; return <button type="button" role="menuitem" className="danger" disabled={busy} title={busy ? 'Claude is working in it: archive it when it is done' : 'Hide it from the dashboard; the transcript stays'} onClick={() => setSure(s.id)}>Archive chat<small>{busy ? 'when it is done' : 'hide it from the dashboard'}</small></button>; })()}
+                        </>}
                     </Menu>}
                   </li>;
                 })}
