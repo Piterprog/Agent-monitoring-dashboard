@@ -449,3 +449,12 @@ describe('Extensions times', () => {
     expect(screen.queryByText(/42m 47s/)).toBeNull();
   });
 });
+
+describe('Extensions reads well', () => {
+  it('the subtitle starts with a capital; the hours chart has one name screen readers can read', async () => {
+    const { container } = render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue({ ...acct, hourCounts: { 9: 3, 14: 5 } })} />);
+    await screen.findByText(/MCP connected/);
+    expect(container.querySelector('.hf .psub')!.textContent).toMatch(/^Plan, models/);
+    expect(screen.getByRole('img', { name: /Sessions started by hour.*busiest 14:00 \(5\)/ })).toBeInTheDocument();
+  });
+});
