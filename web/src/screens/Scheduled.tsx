@@ -115,9 +115,10 @@ function TaskCard({ s, j, next, now, onOpen }: { s: LiveSession; j: ScheduleInfo
       <div className="st-side">
         <button type="button" className="st-s" onClick={() => onOpen(s.id)} aria-label={`Open session ${s.name}`} title={`${s.name}\nOpen this session · ${shortPath(s.cwd)}`}>
           <span className={`st-dot ${s.status}`} aria-hidden="true" /><span className="st-sn">{s.name}</span><span className="st-go" aria-hidden="true">›</span></button>
-        {long && <button type="button" className="st-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide prompt' : 'Show prompt'}</button>}
+        <button type="button" className="st-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide details' : 'Show details'}</button>
       </div>
-      {open && j.prompt && <div className="st-p open">{j.prompt}</div>}
+      {open && <div className="st-d">{tip.split('\n').map(l => <span key={l}>{l}</span>)}</div>}
+      {open && long && j.prompt && <div className="st-p open">{j.prompt}</div>}
     </div>
   );
 }

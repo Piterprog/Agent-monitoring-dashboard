@@ -78,15 +78,22 @@ describe('Scheduled tasks screen', () => {
     expect(m.getAttribute('title')).toMatch(/runs in its session, with the session's model/);
   });
 
-  it('a long prompt is folded; "Show prompt" opens it', () => {
+  it('a long prompt is folded; "Show details" opens it', () => {
     const long = 'Check the collectors.\n' + 'Step. '.repeat(80) + 'THE END';
     const { container } = render(<Scheduled sessions={[ses('A', 'S', [job({ id: 'x', human: 'Every 5 minutes', prompt: long })])]} onOpen={() => {}} />);
     expect(container.querySelector('.st-t')!.textContent).toBe('Check the collectors.');
     // the prompt is folded away until asked for (the title already says what the task does)
     expect(container.querySelector('.st-p')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show prompt' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(container.querySelector('.st-p.open')!.textContent).toContain('THE END');
-    expect(screen.getByRole('button', { name: 'Hide prompt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Hide details' })).toBeInTheDocument();
+  });
+
+  it('the schedule details (not only a hover tooltip) open with the button, even with a short prompt', () => {
+    const { container } = render(<Scheduled sessions={[ses('A', 'S', [job({ id: 'x', human: 'Every 5 minutes', prompt: 'Every 5 minutes' })])]} onOpen={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
+    expect(container.querySelector('.st-d')!.textContent).toMatch(/Ends when its session closes/);
+    expect(container.querySelector('.st-p')).toBeNull();
   });
 
   it('a run going on now: the clock says so; the last minute is marked', () => {

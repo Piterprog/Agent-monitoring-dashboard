@@ -18,7 +18,7 @@ describe('Scheduled tasks: one row per task', () => {
 
   it('a closed row has one line of the grid: the text and the session sit level with the middle of the clock', () => {
     expect(css).toMatch(/\.stask\{[^}]*grid-template-areas:"clock main side"[;}]/);
-    expect(css).toContain('.stask.open{grid-template-areas:"clock main side" ". prompt prompt"}');
+    expect(css).toContain('.stask.open{grid-template-areas:"clock main side" ". details details" ". prompt prompt"}');
     expect(css).not.toMatch(/\.st-clock\{[^}]*align-self:start/);
   });
 
