@@ -76,6 +76,14 @@ body.docked .chatwin{width:min(360px,calc(calc(100 * var(--vw)) - var(--drawerw,
 .chat-compose.locked{flex-direction:row;align-items:center;gap:10px;padding:12px 14px;border-style:dashed;background:color-mix(in srgb,var(--panel2) 60%,var(--panel));cursor:default;user-select:none}
 .chat-compose.locked:focus-within{border-color:var(--line);box-shadow:none}
 .chat-wait{color:var(--mut);font-size:var(--fs-sm);line-height:var(--lh-ui)}
+/* a background job waits on its question: how to answer it, instead of a box whose message could never arrive */
+.chat-compose.answer{gap:8px;padding:12px 14px;border-color:color-mix(in srgb,var(--wait) 55%,var(--line));background:color-mix(in srgb,var(--wait) 7%,var(--panel))}
+.chat-compose.answer:focus-within{box-shadow:none}
+.chat-compose.answer .chat-wait{color:var(--txt)}
+.ca-row{display:flex;align-items:center;gap:10px;min-width:0}
+.ca-row code{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm)}
+.ca-sug{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm)}
+.ca-sug i{font-style:normal;color:var(--mut);margin-right:4px}
 .chat-compose .chat-bar{gap:6px;flex-wrap:wrap}
 .chat-sel{position:relative;display:inline-flex;min-width:0}
 .chat-sel::after{content:"";position:absolute;right:9px;top:50%;width:5px;height:5px;margin-top:-4px;border-right:1.5px solid var(--mut);border-bottom:1.5px solid var(--mut);transform:rotate(45deg);pointer-events:none}

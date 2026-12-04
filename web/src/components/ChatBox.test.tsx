@@ -155,9 +155,21 @@ describe('ChatBox', () => {
     render(<ChatBox session={sess({ resumeId: 'BR-98765432', branches: [{ id: 'BR-98765432', startedAt: 0, lastEventAt: 1, tokens: 0, costUsd: 0 }] })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.getByText(/continues the chat branch \(BR-98765\)/)).toBeInTheDocument();
   });
-  it('a background job waiting on a question starts with Claude Code\'s suggested reply in the field (editable)', () => {
-    render(<ChatBox session={sess({ kind: 'bg', job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' } })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
-    expect((screen.getByLabelText('Message to this session') as HTMLTextAreaElement).value).toBe('yes, go ahead');
+  it('a background job waiting on a question: no box to queue into (it would never arrive) — how to answer it, with copy buttons', () => {
+    const send = vi.fn();
+    render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' } })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.queryByLabelText('Message to this session')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Queue/ })).toBeNull();
+    expect(screen.getByText(/answer it in the background session/i)).toBeInTheDocument();
+    expect(screen.getByText(/^claude attach /)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+    expect(screen.getByText(/yes, go ahead/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy suggested reply' })).toBeInTheDocument();
+  });
+  it('a blocked job with no suggested reply offers only the command', () => {
+    render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?' } })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copy suggested reply' })).toBeNull();
   });
 });
 

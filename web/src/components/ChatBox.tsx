@@ -7,6 +7,8 @@ import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
 import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
+import { attachCommand } from '../resume';
+import { CopyButton } from './CopyButton';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
 export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[] }
@@ -80,8 +82,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     setPicErr([...new Set(errs)]);
   };
   const setQueue = (q: QItem[]) => { if (q.length) queues.set(session.id, q); else queues.delete(session.id); setQueueState(q); };
-  // a background job waiting on a question: start from the reply Claude Code suggests (editable)
-  const [text, setText] = useState(() => draft?.text ?? (session.job?.state === 'blocked' ? session.job.suggestedReply ?? '' : ''));
+  const [text, setText] = useState(() => draft?.text ?? '');
   // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
   const pendingDraft = useRef(draft ?? null);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -156,6 +157,9 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
 
   /** Claude works (here or in its terminal): what you write now waits in the queue and goes when it finishes */
   const blocked = !status?.available || session.hasConversation === false;
+  // a background job waiting on its question only goes on once it is answered in the job itself:
+  // a queued message would wait forever (and then land in a chat branch, after the fact)
+  const jobAsks = session.job?.state === 'blocked' && !running;
   const queueing = !blocked && (busy || running);
   const submit = () => {
     // a picture alone still needs words for Claude: ask what it shows
@@ -216,7 +220,13 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
       <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>) : null;
   const bottom = <>
       {hint && !busy && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
-      {blocked ? (
+      {jobAsks && !blocked ? (
+        <div className="chat-compose answer" role="status">
+          <span className="chat-wait">Claude waits for your answer — answer it in the background session (the chat can't reach that question):</span>
+          <div className="ca-row"><code>{attachCommand(session.id)}</code><CopyButton text={attachCommand(session.id)} label="Copy command" /></div>
+          {session.job?.suggestedReply && <div className="ca-row"><span className="ca-sug"><i>Suggested reply</i> “{session.job.suggestedReply}”</span><CopyButton text={session.job.suggestedReply} label="Copy suggested reply" /></div>}
+        </div>
+      ) : blocked ? (
         // nothing to type into while it cannot take a message: one calm line, no field, no selectors
         <div className="chat-compose locked" role="status">
           <span className="chat-wait">Chat is not available for this session right now.</span>
