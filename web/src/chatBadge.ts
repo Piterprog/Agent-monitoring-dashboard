@@ -2,13 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { LiveSession } from '@av/shared';
 import { useChatStatus } from './components/SessionChat';
 
-/** What the Chats button in the rail shows while you are elsewhere. */
+/** What the Chats button in the rail shows: who waits for you (always), and what runs or finished while you are elsewhere. */
 export interface ChatBadge { running: number; needs: number; done: number }
 
-/** chats running from the dashboard, how many of them wait for you, and how many finished while you were away */
+/** chats running from the dashboard, every session waiting for you (the Needs you group of Chats), and how many finished while you were away */
 export function chatBadge(running: string[], sessions: Pick<LiveSession, 'id' | 'status'>[], doneUnseen: string[]): ChatBadge {
-  const waiting = new Set(sessions.filter(s => s.status === 'waiting').map(s => s.id));
-  return { running: running.length, needs: running.filter(id => waiting.has(id)).length, done: doneUnseen.length };
+  return { running: running.length, needs: sessions.filter(s => s.status === 'waiting').length, done: doneUnseen.length };
 }
 
 /** a chat that stopped running while you were not on Chats stays "finished, unseen" until you open Chats */

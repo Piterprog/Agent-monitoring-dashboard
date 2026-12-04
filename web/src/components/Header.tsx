@@ -41,13 +41,16 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
           const working = (snap?.sessions ?? []).filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
           const sched = scheduledCount(snap?.sessions);
           const fresh = (snap?.tips ?? []).filter(t => t.isNew).length;
-          const chatsTip = chats && tab !== 'chats' ? [chats.running ? `${chats.running} chat${chats.running === 1 ? '' : 's'} working` : '', chats.needs ? `${chats.needs} waiting for you` : '', chats.done ? `${chats.done} finished` : ''].filter(Boolean).join(' · ') : '';
+          const away = tab !== 'chats'; // what runs or finished is news only while you are elsewhere; who waits for you is shown always
+          const chatsTip = chats ? [chats.needs ? `${chats.needs} waiting for you` : '', away && chats.running ? `${chats.running} chat${chats.running === 1 ? '' : 's'} working` : '', away && chats.done ? `${chats.done} finished` : ''].filter(Boolean).join(' · ') : '';
           return TABS.map(([id, label, ic]) => (
             <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : id === 'scheduled' && sched > 0 ? `${label} — ${sched} running on a schedule` : id === 'chats' && chatsTip ? `${label} — ${chatsTip}` : id === 'tips' && fresh > 0 ? `${label} — ${fresh} new tip${fresh === 1 ? '' : 's'}` : label}><Icon name={ic} />{label}
               {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}
-              {id === 'chats' && tab !== 'chats' && chats && (chats.running > 0
-                ? <span className={`tabbadge${chats.needs ? ' wait' : ''}`} aria-hidden="true">{chats.needs ? '◆' : chats.running}</span>
-                : chats.done > 0 && <span className="tabbadge done" aria-hidden="true" />)}
+              {id === 'chats' && chats && (chats.needs > 0
+                ? <span className="tabbadge wait" aria-hidden="true">{chats.needs}</span>
+                : away && (chats.running > 0
+                  ? <span className="tabbadge" aria-hidden="true">{chats.running}</span>
+                  : chats.done > 0 && <span className="tabbadge done" aria-hidden="true" />))}
               {id === 'scheduled' && sched > 0 && <span className="tabbadge sched" aria-hidden="true">{sched}</span>}
               {id === 'tips' && fresh > 0 && <span className="tabbadge tips" aria-hidden="true">{fresh}</span>}</button>
           ));
