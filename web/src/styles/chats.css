@@ -246,3 +246,7 @@
 .md-copy:focus-visible{outline:2px solid var(--run);outline-offset:1px}
 @media (hover:none){.md-copy{opacity:1}}
 .chat-compact{flex:none;padding:2px 8px;font-family:var(--mono);color:var(--wait-ink);border-color:color-mix(in srgb,var(--wait) 45%,var(--line))}
+/* chats waiting for you: pinned on top, the group name in the waiting colour; the folded strip keeps a count */
+.ch-needs .ch-pn{color:var(--wait-ink)}
+.ch-needs .ch-pc{background:var(--waitbg);color:var(--wait-ink)}
+.ch-need{background:var(--waitbg);color:var(--wait-ink);border-color:color-mix(in srgb,var(--wait) 55%,var(--line));font-weight:700;font-variant-numeric:tabular-nums}

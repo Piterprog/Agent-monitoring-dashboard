@@ -46,7 +46,7 @@ describe('Chats screen', () => {
     const nav = screen.getByRole('navigation', { name: 'Chats' });
     const web = within(nav).getByRole('list', { name: 'web-shop' });
     expect(rows(web).map(b => b.textContent)).toEqual([
-      expect.stringContaining('Fix checkout totals'), expect.stringContaining('Add Stripe webhooks'), expect.stringContaining('Refactor cart store')]);
+      expect.stringContaining('Fix checkout totals'), expect.stringContaining('Refactor cart store')]); // the one waiting for you is pinned on top
     expect(screen.getByRole('region', { name: 'Session Fix checkout totals' })).toBeInTheDocument();
     expect(within(web).getByRole('button', { name: /^Fix checkout totals/ })).toHaveAttribute('aria-current', 'true');
   });
@@ -54,6 +54,31 @@ describe('Chats screen', () => {
   it('a chat waiting for you says so in the list', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     expect(screen.getByRole('button', { name: /^Add Stripe webhooks/ }).textContent).toMatch(/Approval/);
+  });
+
+  it('chats that need you are pinned on top in their own group (never behind Show more), with their folder', () => {
+    const many = [...Array.from({ length: 7 }, (_, i) => ses(`m${i}`, `Chat ${i}`, '/Users/me/big', i * 60_000)),
+      ses('w1', 'Old question', '/Users/me/big', 9 * 3_600_000, { status: 'waiting' })];
+    render(<Chats {...base} sessions={many} focus={null} onFocus={() => {}} />);
+    const nav = screen.getByRole('navigation', { name: 'Chats' });
+    const lists = within(nav).getAllByRole('list');
+    expect(lists[0]).toHaveAccessibleName('Needs you');
+    expect(rows(lists[0]).map(b => b.textContent)).toEqual([expect.stringContaining('Old question')]);
+    expect(rows(lists[0])[0].title).toContain('big');
+    expect(rows(within(nav).getByRole('list', { name: 'big' })).map(b => b.textContent)).not.toContainEqual(expect.stringContaining('Old question'));
+  });
+  it('no Needs you group when nothing waits', () => {
+    render(<Chats {...base} sessions={list.filter(s => s.status !== 'waiting')} focus={null} onFocus={() => {}} />);
+    expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
+  });
+  it('the folded strip still says how many chats need you, and opens the first', () => {
+    const onFocus = vi.fn();
+    render(<Chats {...base} sessions={list} focus={null} onFocus={onFocus} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide chat list' }));
+    const b = screen.getByRole('button', { name: '1 chat needs you' });
+    expect(b.textContent).toContain('1');
+    fireEvent.click(b);
+    expect(onFocus).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'a3' }));
   });
 
   it('a click opens that chat', () => {
@@ -172,7 +197,7 @@ describe('Chats screen: your folders', () => {
     expect(within(rel).getByRole('button', { name: /^Refactor cart store/ })).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'web-shop' })).queryByRole('button', { name: /^Refactor cart store/ })).toBeNull();
     const names = [...document.querySelectorAll('.ch-proj ul')].map(u => u.getAttribute('aria-label'));
-    expect(names[0]).toBe('Release');
+    expect(names.slice(0, 2)).toEqual(['Needs you', 'Release']); // only what waits for you is above your folders
   });
 
   it('New folder: a name and a color', async () => {

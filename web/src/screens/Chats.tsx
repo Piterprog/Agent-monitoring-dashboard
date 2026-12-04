@@ -135,7 +135,7 @@ interface Props {
   draft?: { id: string; text: string; onSent?: () => void };
 }
 
-type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string };
+type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string; /** the pinned group of chats waiting for you */ needs?: true };
 
 /** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
 export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, onChat, folders, onArchive, draft }: Props) {
@@ -170,14 +170,18 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
   };
   const move = (sid: string, fid: string | null) => { setMenu(null); setFold(f => { const items = { ...f.items }; if (fid) items[sid] = fid; else delete items[sid]; return { ...f, items }; }); if (folders) act(folders.move(sid, fid)); };
 
+  // a chat waiting for you (a question or an approval) is pinned on top, out of its folder or project, never behind Show more
+  const needsYou = useMemo(() => sessions.filter(s => sessionState(s, Date.now()).key === 'approval').sort(newest), [sessions]);
   const groups = useMemo(() => {
-    const hit = matcher(q), byId = new Map(fold.folders.map(f => [f.id, f]));
+    const hit = matcher(q), byId = new Map(fold.folders.map(f => [f.id, f])), pinned = new Set(needsYou.map(s => s.id));
     const inFolder = (s: LiveSession) => { const id = fold.items[s.id]; return id && byId.has(id) ? id : null; };
-    const out: Group[] = fold.folders.map(f => ({ key: `f:${f.id}`, name: f.name, title: `${f.name} — your folder`, folder: f, sessions: sessions.filter(s => inFolder(s) === f.id && hit(s)).sort(newest) }))
-      .filter(g => !q.trim() || g.sessions.length > 0);
-    for (const p of projectsOf(sessions.filter(s => !inFolder(s)), q)) out.push({ key: `p:${p.cwd}`, name: p.name, title: p.cwd, cwd: p.cwd, sessions: p.sessions });
+    const needs = needsYou.filter(hit);
+    const out: Group[] = needs.length ? [{ key: 'needs', name: 'Needs you', title: 'Chats waiting for your answer or approval', sessions: needs, needs: true }] : [];
+    out.push(...fold.folders.map(f => ({ key: `f:${f.id}`, name: f.name, title: `${f.name} — your folder`, folder: f, sessions: sessions.filter(s => !pinned.has(s.id) && inFolder(s) === f.id && hit(s)).sort(newest) }))
+      .filter(g => !q.trim() || g.sessions.length > 0));
+    for (const p of projectsOf(sessions.filter(s => !inFolder(s) && !pinned.has(s.id)), q)) out.push({ key: `p:${p.cwd}`, name: p.name, title: p.cwd, cwd: p.cwd, sessions: p.sessions });
     return out;
-  }, [sessions, q, fold]);
+  }, [sessions, q, fold, needsYou]);
   const newestS = useMemo(() => [...sessions].sort(newest)[0], [sessions]);
   // the chat you had open (this tab, also after a reload), else the newest one
   const last = (() => { try { return sessionStorage.getItem(OPEN_KEY); } catch { return null; } })();
@@ -215,6 +219,8 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
       {!listOpen ? <nav className="ch-list ch-strip" aria-label="Chats">
         <button type="button" className="ch-plus ch-tog" aria-label="Show chat list" title="Show the chat list" aria-expanded="false" onClick={toggleList}>»</button>
         <button type="button" className="ch-plus" aria-label="New session" title="New session (N)" onClick={() => newIn()}>+</button>
+        {needsYou.length > 0 && <button type="button" className="ch-plus ch-need" aria-label={`${needsYou.length} chat${needsYou.length === 1 ? '' : 's'} need${needsYou.length === 1 ? 's' : ''} you`}
+          title={`Needs you: ${needsYou.map(s => s.name).join(', ')}`} onClick={() => onFocus({ sessionId: needsYou[0].id, agentId: 'main', pane: 'chat' })}>{needsYou.length}</button>}
       </nav> : <nav className="ch-list" aria-label="Chats">
         <div className="ch-top">
           <button type="button" className="ch-plus ch-tog" aria-label="Hide chat list" title="Hide the chat list" aria-expanded="true" onClick={toggleList}>«</button>
@@ -234,9 +240,9 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
           {err && <p className="ch-err" role="alert">{err}</p>}
           {groups.length === 0 && <p className="ch-none">No chat matches “{q}”.</p>}
           {groups.map(g => {
-            const all = more.has(g.key), shown = all ? g.sessions : g.sessions.slice(0, FIRST);
+            const all = more.has(g.key) || g.needs, shown = all ? g.sessions : g.sessions.slice(0, FIRST);
             const f = g.folder;
-            return <section key={g.key} className={`ch-proj${f ? ' ch-fold' : ''}${dropOn === g.key ? ' drop' : ''}`} data-color={f?.color} {...dropProps(g)}>
+            return <section key={g.key} className={`ch-proj${f ? ' ch-fold' : ''}${g.needs ? ' ch-needs' : ''}${dropOn === g.key ? ' drop' : ''}`} data-color={f?.color} {...dropProps(g)}>
               {f && renaming === f.id
                 ? <FolderForm initial={{ name: f.name, color: f.color }} onCancel={() => setRenaming(null)} onDone={name => { setRenaming(null); if (name !== f.name) act(folders!.update(f.id, { name })); }} />
                 : <div className="ch-ph">
@@ -250,7 +256,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
                         <Swatches item value={f.color} onPick={c => { setMenu(null); setFold(x => ({ ...x, folders: x.folders.map(y => (y.id === f.id ? { ...y, color: c } : y)) })); act(folders!.update(f.id, { color: c })); }} />
                         <button type="button" role="menuitem" className="danger" title="The chats in it go back to their projects" onClick={() => { setMenu(null); act(folders!.remove(f.id)); }}><Icon name="trash" /><span><b>Delete folder</b><small>its chats go back to their projects</small></span></button>
                       </Menu>}</span>
-                    : <button type="button" className="ch-plus" aria-label={`New session in ${g.name}`} title={`New session in ${g.cwd}`} onClick={() => newIn(g.cwd)}>+</button>}
+                    : g.needs ? null : <button type="button" className="ch-plus" aria-label={`New session in ${g.name}`} title={`New session in ${g.cwd}`} onClick={() => newIn(g.cwd)}>+</button>}
                 </div>}
               <ul aria-label={g.name}>
                 {f && g.sessions.length === 0 && <li className="ch-empty">Drag chats here</li>}
@@ -262,7 +268,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
                     <button type="button" className={`ch-row ${st.key}`} aria-current={cur ? 'true' : undefined} draggable={!!folders}
                       onDragStart={e => { e.dataTransfer?.setData(DRAG, s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
                       onContextMenu={folders || onArchive ? e => { e.preventDefault(); setSure(null); setMenu({ kind: 'row', id: s.id }); } : undefined}
-                      onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f ? ` · ${folderName(s.cwd)}` : ''}`}>
+                      onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f || g.needs ? ` · ${folderName(s.cwd)}` : ''}`}>
                       <span className={`sd ${st.dot}`} aria-hidden="true" />
                       <span className="ch-n">{s.name}</span>
                       {flag ? <span className="ch-flag">{flag}</span> : <span className="ch-t">{st.key === 'working' ? 'now' : agoShort(Math.max(0, now - (s.lastEventAt ?? now)))}</span>}
