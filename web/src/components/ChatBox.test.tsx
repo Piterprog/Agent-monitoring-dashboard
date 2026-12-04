@@ -198,15 +198,6 @@ describe('ChatBox docked in the Chat tab', () => {
     expect(hint.title).toMatch(/with the full history/);
     slot.remove();
   });
-
-  it('"Open in a window" pops the chat out', () => {
-    const slot = slotted();
-    const onPopOut = vi.fn();
-    render(<ChatBox docked composeInto={slot} onPopOut={onPopOut} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
-    fireEvent.click(within(slot).getByRole('button', { name: /Open in a window/ }));
-    expect(onPopOut).toHaveBeenCalled();
-    slot.remove();
-  });
 });
 
 describe('ChatBox draft (Ask Claude)', () => {

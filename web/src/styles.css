@@ -1223,7 +1223,6 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .dcompose .chat-hint{font-size:var(--fs-2xs);color:var(--mut);line-height:var(--lh-ui);padding:0 4px 0 8px;border-left:2px solid var(--line)}
 .dcompose .chat .chat-compose textarea{min-height:26px}
 .dcompose .chat-compose.locked{padding:10px 12px}
-.dcompose .chat-compose.locked .chat-pop{margin-left:auto}
 .dc-win{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:var(--fs-sm)}
 .dc-win .btn{margin-left:auto}
 /* live turns (sent from here, still streaming) look like the history bubbles above them */

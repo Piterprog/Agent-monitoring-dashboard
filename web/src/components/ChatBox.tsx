@@ -42,8 +42,6 @@ interface Props {
   composeInto?: HTMLElement | null;
   /** docked: is this message already in the transcript? then its finished turn is not shown twice */
   seen?: (message: string, at: number) => boolean;
-  /** docked: move the chat to a window of its own */
-  onPopOut?: () => void;
   /** Ask Claude: a prompt put in the box for the user to read, edit and send (never sent by itself); a new id puts it again */
   draft?: { id: string; text: string; onSent?: () => void };
   /** what / offers (Claude Code's commands and your skills); loaded the first time you type / */
@@ -56,7 +54,7 @@ export const relTo = (text: string, cwd: string) => (cwd ? text.split(cwd.replac
 
 const BOX_MAX = 240;
 
-export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, onPopOut, draft, loadCommands = loadSlashCommands }: Props) {
+export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
   const [model, setModel] = useState(opts[0]?.id ?? '');
@@ -222,7 +220,6 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         // nothing to type into while it cannot take a message: one calm line, no field, no selectors
         <div className="chat-compose locked" role="status">
           <span className="chat-wait">Chat is not available for this session right now.</span>
-          {onPopOut && <button type="button" className="cw-b chat-pop" aria-label="Open in a window" title="Open in a window" onClick={onPopOut}><Icon name="popout" /></button>}
         </div>
       ) : (
       <div className="chat-compose" onDragOver={e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); }} onDrop={e => { const f = [...e.dataTransfer.files]; if (f.length) { e.preventDefault(); addFiles(f); } }}>
@@ -268,7 +265,6 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           <span style={{ flex: 1 }} />
           {session.contextLeftPct !== undefined && <span className={`chat-ctx${session.contextLevel ? ' low' : ''}`}
             title={session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'}>{session.contextLeftPct}% context left</span>}
-          {onPopOut && <button type="button" className="cw-b chat-pop" aria-label="Open in a window" title="Open in a window" onClick={onPopOut}><Icon name="popout" /></button>}
           {running && <button className="btn danger" onClick={onStop}>■ Stop</button>}
           {queueing
             ? <button className="btn chat-send" disabled={!text.trim() && !pics.length} onClick={submit} title="Queue it: it goes when Claude finishes (Enter)">Queue <kbd>↩</kbd></button>

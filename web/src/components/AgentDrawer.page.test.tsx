@@ -84,6 +84,12 @@ describe('the side panel on Agents: watch here, talk in Chats', () => {
     expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
   });
 
+  it('in Chats the box has no "Open in a window": you are already where you talk', async () => {
+    render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onReply={vi.fn()} onChat={vi.fn()} />);
+    await waitFor(() => expect(screen.getByLabelText('Message to this session')).toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: /Open in a window/ })).toBeNull();
+  });
+
   it('in Chats (page) the message box stays', async () => {
     render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onReply={vi.fn()} />);
     await waitFor(() => expect(screen.getByLabelText('Message to this session')).toBeInTheDocument());
