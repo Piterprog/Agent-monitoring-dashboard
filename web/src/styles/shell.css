@@ -20,3 +20,5 @@
 /* a helper that stopped reporting (Settings) */
 .fld small.warnc{color:var(--wait-ink)}
 
+/* on the Chats page the message box owns the bottom: the nudges sit under the header instead of on top of it */
+body:has(.chats .dcompose) .nudges{bottom:auto;top:72px}
