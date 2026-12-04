@@ -42,3 +42,12 @@ describe('chatReduce', () => {
     expect(s.parts.map(p => p.kind)).toEqual(['ask']);
   });
 });
+
+describe('Claude Code status in the stream (compacting)', () => {
+  it('a compacting status shows until Claude Code clears it', () => {
+    const on = run([{ type: 'system', subtype: 'status', status: 'compacting' }]);
+    expect(on.status).toBe('compacting');
+    expect(run([{ type: 'system', subtype: 'status', status: 'compacting' }, { type: 'system', subtype: 'status', status: null }]).status).toBeUndefined();
+    expect(run([{ type: 'system', subtype: 'status', status: 'requesting' }]).status).toBeUndefined();
+  });
+});

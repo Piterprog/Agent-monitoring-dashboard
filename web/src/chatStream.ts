@@ -1,5 +1,5 @@
 export type ChatPart = { kind: 'text' | 'tool' | 'denied'; text: string } | { kind: 'ask'; text: string; detail?: string; requestId: string; state: 'pending' | 'allowed' | 'denied' };
-export interface ChatState { model?: string; sessionId?: string; parts: ChatPart[]; done?: { ok: boolean; costUsd?: number; ms?: number }; error?: string }
+export interface ChatState { model?: string; sessionId?: string; parts: ChatPart[]; /** Claude Code says what it is busy with (compacting the conversation) */ status?: 'compacting'; done?: { ok: boolean; costUsd?: number; ms?: number }; error?: string }
 /** Claude Code's own plumbing — not worth a line in the chat */
 const HIDDEN = new Set(['ToolSearch', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet']);
 export const initialChat = (): ChatState => ({ parts: [] });
@@ -14,7 +14,9 @@ export function chatReduce(s: ChatState, l: any): ChatState {
   const parts = s.parts.slice();
   const last = parts[parts.length - 1];
   switch (l?.type) {
-    case 'system': return l.subtype === 'init' ? { ...s, ...(l.model ? { model: l.model } : {}), ...(l.session_id ? { sessionId: l.session_id } : {}) } : s;
+    case 'system':
+      if (l.subtype === 'status') { const { status: _, ...rest } = s; return l.status === 'compacting' ? { ...s, status: 'compacting' } : rest; }
+      return l.subtype === 'init' ? { ...s, ...(l.model ? { model: l.model } : {}), ...(l.session_id ? { sessionId: l.session_id } : {}) } : s;
     case 'stream_event': {
       const d = l.event?.delta;
       if (l.event?.type === 'content_block_delta' && d?.type === 'text_delta') {

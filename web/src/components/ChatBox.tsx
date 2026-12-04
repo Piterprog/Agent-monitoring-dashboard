@@ -248,7 +248,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
                   if (pending.length > 1) out.push(<button key="all" className="btn allowall" onClick={() => pending.forEach(p => reply(p.requestId, true))}>Allow all {pending.length}</button>);
                   return out;
                 })()}
-                {t.running && !t.reply.parts.length && <div className="typing"><i /><i /><i /></div>}
+                {t.running && t.reply.status === 'compacting' && <div className="cworking" role="status" aria-label="Compacting conversation"><div className="cw-1"><span className="ns-spin" aria-hidden="true" /><b>Compacting conversation…</b></div><div className="cw-2"><span aria-hidden="true">⎿</span><span>Claude Code summarizes the conversation so far to free up context</span></div></div>}
+                {t.running && !t.reply.parts.length && t.reply.status !== 'compacting' && <div className="typing"><i /><i /><i /></div>}
                 {t.reply.error && <div className="err">{t.reply.error}</div>}
                 {t.reply.done && <div className="meta mono">{t.reply.done.ok ? '✓' : '✗'} {[...(showCost && t.reply.done.costUsd !== undefined ? [usd(t.reply.done.costUsd)] : []), ...(t.reply.done.ms ? [`${(t.reply.done.ms / 1000).toFixed(1)}s`] : [])].join(' · ')}</div>}
               </div>

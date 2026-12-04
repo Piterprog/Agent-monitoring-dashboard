@@ -275,3 +275,16 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(screen.getByLabelText('Message to this session')).toHaveValue('later please');
   });
 });
+
+describe('ChatBox: what the run is doing right now', () => {
+  it('Claude Code compacting the conversation is a status line, not silent dots', async () => {
+    let push!: (o: object) => void;
+    const body = new ReadableStream({ start(c) { push = o => c.enqueue(new TextEncoder().encode(JSON.stringify(o) + '\n')); } });
+    render(<ChatBox session={sess({ id: 'C1' })} status={{ available: true }} models={models} send={vi.fn().mockResolvedValue(body)} stop={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'go on' } });
+    fireEvent.keyDown(screen.getByLabelText('Message to this session'), { key: 'Enter' });
+    await vi.waitFor(() => expect(push).toBeDefined());
+    push({ type: 'system', subtype: 'status', status: 'compacting' });
+    expect(await screen.findByRole('status', { name: 'Compacting conversation' })).toHaveTextContent(/Compacting conversation…/);
+  });
+});
