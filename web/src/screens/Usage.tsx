@@ -1,6 +1,6 @@
 import { pctCostTip, pctShown, resetLabel } from '../components/LimitsBar';
 import { planDisplay, valueLine, type PlanDisplay } from '../plan';
-import { modelLabel, shortPath } from '../format';
+import { modelLabel, projectName } from '../format';
 import { prettyMcp } from '../components/ToolChips';
 import { useEffect, useRef, useState } from 'react';
 import type { Limits } from '@av/shared';
@@ -191,7 +191,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
 
 /** "Top projects": the full folder with ~ for home (two folders with the same name stay apart), the full path in the tooltip. */
 export const projectRow = ([key, v]: [string, number]): Row => key.startsWith('/')
-  ? [shortPath(key), v, undefined, key]
+  ? [projectName(key), v, undefined, key]
   : key === 'Temporary folders' ? [key, v, undefined, "The dashboard's own throwaway chat tests (~/.agents-view/…) and OS temp folders (/tmp, /private/tmp, /var/folders)"] : [key, v];
 /** "Most used tools": MCP servers by the names the cards use, the raw id in the tooltip. */
 export const toolRow = ([key, v]: [string, number]): Row => key.startsWith('mcp:') ? [`MCP ${prettyMcp(key.slice(4))}`, v, undefined, key] : [key, v];

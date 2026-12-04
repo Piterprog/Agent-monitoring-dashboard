@@ -479,3 +479,11 @@ describe('Usage by day on a narrow screen', () => {
     expect(labelEvery(7.6)).toBe(8);
   });
 });
+
+describe('names match Analysis', () => {
+  it('the home folder reads "Home folder (~)" in Top projects, as in Analysis', async () => {
+    const { projectRow } = await import('./Usage');
+    expect(projectRow(['/Users/me', 2])[0]).toBe('Home folder (~)');
+    expect(projectRow(['/Users/me/shop', 2])[0]).toBe('~/shop');
+  });
+});

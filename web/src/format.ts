@@ -102,6 +102,8 @@ export const tokTitle = (s: { tokens: number; cacheReadTokens?: number }) =>
 
 /** A folder path with the home folder written as ~ (shorter, nothing else cut). */
 export const shortPath = (p: string) => p.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
+/** A project folder as Usage and Analysis name it: "~/shop", the home folder itself "Home folder (~)". */
+export const projectName = (k: string) => { const n = k.startsWith('/') ? shortPath(k) : k; return n === '~' ? 'Home folder (~)' : n; };
 
 /** "just now", "2m ago", "3h ago", "3d ago": a coarse age for notes that do not tick every second. */
 export function agoShort(ms: number): string {
