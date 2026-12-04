@@ -308,6 +308,18 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it('queueing for a terminal that is busy says where it will go: a chat branch the terminal does not see', () => {
+    const slot = document.createElement('div'); document.body.appendChild(slot);
+    render(<ChatBox docked composeInto={slot} session={sess({ id: 'Q7', status: 'running', pid: 42 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /Queue/ })).toBeInTheDocument();
+    expect(slot.querySelector('.chat-hint')?.textContent).toMatch(/chat branch; the terminal won’t see it/);
+    slot.remove();
+  });
+  it('a closed session says your message continues it', () => {
+    render(<ChatBox session={sess({ id: 'Z1', status: 'idle' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Message to this session')).toHaveAttribute('placeholder', 'Continue this conversation…');
+  });
+
   it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
     render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     type('one'); enter(); type('two'); enter();

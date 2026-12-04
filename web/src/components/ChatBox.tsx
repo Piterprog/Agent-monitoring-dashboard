@@ -196,7 +196,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
       const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
       let finished = false;
       try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
-      if (!finished && !ac.signal.aborted && !(await reattach())) update(t => ({ ...t, reply: { ...t.reply, error: t.reply.done ? undefined : 'Connection lost — the reply may still be in the journal below.' } }));
+      if (!finished && !ac.signal.aborted && !(await reattach())) update(t => ({ ...t, reply: { ...t.reply, error: t.reply.done ? undefined : 'Connection lost — the reply may still show up in the conversation (Activity has every step).' } }));
     } catch (e) {
       if (!ac.signal.aborted) update(t => ({ ...t, reply: { ...t.reply, error: String((e as Error).message || e) } }));
     } finally { update(t => ({ ...t, running: false })); abort.current = null; }
@@ -212,7 +212,6 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
 
   const hint = !status || !status.available ? null
     : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
-    : busy ? (session.status === 'waiting' ? 'The session waits for an approval in its terminal — chat unlocks once it awaits your reply.' : 'The session is running — chat unlocks once it awaits your reply.')
     : branch ? `⑂ Continued in a chat branch (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
     : session.resumeId ? `Your message continues the chat branch (${session.resumeId.slice(0, 8)}) — the newest part of this conversation.`
     : session.pid ? `${session.kind === 'bg' ? 'Running in the background right now' : 'Open in a terminal right now'} — your message goes to a chat branch shown inside this card, with the full history (the ${session.kind === 'bg' ? 'background session' : 'terminal'} does not see it).`
@@ -222,14 +221,14 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const where = session.kind === 'bg' ? 'background session' : 'terminal';
   const shortHint = !hint ? null
     : branch ? `⑂ Continues in a chat branch (${branch.slice(0, 8)}); the ${where} is left as it is`
-    : session.resumeId && !busy && hint.startsWith('Your message continues') ? `Continues the chat branch (${session.resumeId.slice(0, 8)})`
-    : session.pid && !busy && session.hasConversation !== false ? `${session.kind === 'bg' ? 'In the background' : 'Open in a terminal'} — this goes to a chat branch; the ${where} won’t see it`
+    : session.resumeId && hint.startsWith('Your message continues') ? `Continues the chat branch (${session.resumeId.slice(0, 8)})`
+    : session.pid && session.hasConversation !== false ? `${session.kind === 'bg' ? 'In the background' : 'Open in a terminal'} — this goes to a chat branch; the ${where} won’t see it`
     : hint;
   const off = status && !status.available ? (
     <div className="chat-off"><b>Chat helper is not running.</b> Start it once on this computer (localhost only, uses your own <code>claude</code>):
       <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>) : null;
   const bottom = <>
-      {hint && !busy && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
+      {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
       {jobAsks && !blocked ? (
         <div className="chat-compose answer" role="status">
           <span className="chat-wait">Claude waits for your answer — answer it in the background session (the chat can't reach that question):</span>
@@ -268,7 +267,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           </ul>
           <div className="cc-foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> navigate · <kbd>↵</kbd> select · <kbd>esc</kbd> close</div>
         </div>}
-        <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={1}
+        <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : session.pid ? 'Write to this session…' : 'Continue this conversation…'} value={text} rows={1}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addFiles(f); } }}
           role="combobox" aria-autocomplete="list" aria-expanded={cmdOpen} aria-controls={cmdOpen ? 'chat-cmds' : undefined} aria-activedescendant={cmdOpen ? `chat-cmd-${cmdSel}` : undefined}
