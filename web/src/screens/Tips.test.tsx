@@ -38,13 +38,24 @@ describe('Tips screen', () => {
     expect(await screen.findByText('Compact at a breakpoint you choose')).toBeInTheDocument();
   });
 
-  it('For you now groups live tips by session (its name opens it) and across sessions', () => {
+  it('For you now: one card per tip, with the sessions it fired in (a name opens its session)', () => {
     const onOpen = vi.fn();
-    render(<Tips tips={[tip({ key: 'a', sessionId: 'S' }), tip({ key: 'b', title: 'Pick the model per task', rule: 'model-mix' })]} sessions={[sess]} handlers={h} onOpenSession={onOpen} />);
+    const s2 = { ...sess, id: 'S2', name: 'Cart work' } as LiveSession;
+    render(<Tips tips={[tip({ key: 'a', sessionId: 'S' }), tip({ key: 'a2', sessionId: 'S2' }), tip({ key: 'b', title: 'Pick the model per task', rule: 'model-mix' })]} sessions={[sess, s2]} handlers={h} onOpenSession={onOpen} />);
     const now = screen.getByRole('region', { name: 'For you now' });
-    fireEvent.click(within(now).getByRole('button', { name: /Fix login/ }));
-    expect(onOpen).toHaveBeenCalledWith('S');
-    expect(within(now).getByText('Across your sessions')).toBeInTheDocument();
+    expect(within(now).getAllByText('Compact at this breakpoint')).toHaveLength(1);
+    fireEvent.click(within(now).getByRole('button', { name: /Cart work/ }));
+    expect(onOpen).toHaveBeenCalledWith('S2');
+    expect(within(now).getByText('Pick the model per task')).toBeInTheDocument();
+  });
+
+  it('For you now shows the first 5 tips, the rest behind "Show N more"', () => {
+    const many = Array.from({ length: 8 }, (_, i) => tip({ key: `t${i}`, rule: `r${i}`, title: `Tip ${i}` }));
+    render(<Tips tips={many} sessions={[]} handlers={h} onOpenSession={() => {}} />);
+    const now = screen.getByRole('region', { name: 'For you now' });
+    expect(within(now).queryByText('Tip 5')).toBeNull();
+    fireEvent.click(within(now).getByRole('button', { name: 'Show 3 more' }));
+    expect(within(now).getByText('Tip 7')).toBeInTheDocument();
   });
 
   it('your habits: progress in use, out of what the dashboard can see', async () => {

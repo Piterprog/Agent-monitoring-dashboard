@@ -5,7 +5,7 @@ import { TipCard } from '../components/TipCard';
 import { CopyButton } from '../components/CopyButton';
 import { ClaudeCodeNews } from '../components/ClaudeCodeNews';
 import { SkillMeter } from '../components/SkillMeter';
-import { tipsBySession } from '../tips';
+import { tipsByRule } from '../tips';
 import type { TipHandlers } from '../tipHandlers';
 import { shortPath } from '../format';
 import { filterLibrary, habitProgress } from '../library';
@@ -101,6 +101,8 @@ function RecipeTile({ e, current, handlers, cardRef }: { e: LibraryEntry; curren
  * pay off most for you, and the Library — guides on three levels, ready recipes, and how to write your own skill.
  * Everything is bundled and checked against the Claude Code docs; only the version check (on by default) goes online.
  */
+const NOW_FIRST = 5;
+
 export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] | undefined; sessions: LiveSession[]; handlers: TipHandlers; onOpenSession: (id: string) => void }) {
   const [report, setReport] = useState<LibraryReport | null>(null);
   const [news, setNews] = useState<News | null>(null);
@@ -112,7 +114,8 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
   const [current, setCurrent] = useState<string | null>(null);
   const cards = useRef(new Map<string, HTMLElement>());
   useEffect(() => { let on = true; void api.tipLibrary().then(r => { if (on) setReport(r); }).catch(() => {}); void api.tipsPicked().then(p => { if (on) setPicked(p); }).catch(() => {}); void api.claudeCodeNews?.().then(n => { if (on) setNews(n); }).catch(() => {}); return () => { on = false; }; }, []);
-  const g = useMemo(() => tipsBySession(tips ?? []), [tips]);
+  const g = useMemo(() => tipsByRule(tips ?? []), [tips]);
+  const [allNow, setAllNow] = useState(false);
   const byId = useMemo(() => new Map(sessions.map(s => [s.id, s])), [sessions]);
   const entries = report?.entries ?? [];
   const habits = report?.habits ?? {};
@@ -197,15 +200,14 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
         <div className="tips-left">
         <section className="tips-now" aria-labelledby="tips-now-h">
           <h3 id="tips-now-h">For you now</h3>
-          {!g.sessions.length && !g.account.length && <p className="tips-empty">{EMPTY_NOW}</p>}
-          {g.sessions.map(({ sessionId, tips: ts }) => {
-            const s = byId.get(sessionId);
-            return <div key={sessionId} className="tips-group">
-              <button type="button" className="tips-sess" onClick={() => onOpenSession(sessionId)} title={`Open this session${s ? ` · ${shortPath(s.cwd)}` : ''}`}>{s?.name ?? sessionId.slice(0, 8)} <span aria-hidden="true">→</span></button>
-              <div className="tips-cards">{ts.map(card)}</div>
-            </div>;
-          })}
-          {!!g.account.length && <div className="tips-group"><h4 className="tips-acc">Across your sessions</h4><div className="tips-cards">{g.account.map(card)}</div></div>}
+          {!g.length && <p className="tips-empty">{EMPTY_NOW}</p>}
+          {/* one card per tip, with the sessions it fired in; the strongest first, the rest behind "Show N more" */}
+          <div className="tips-cards">{(allNow ? g : g.slice(0, NOW_FIRST)).map(({ tip: t, sessionIds }) => <div key={t.key} className="tips-one">
+            {card(t)}
+            {sessionIds.length > 0 && <div className="tips-in"><span className="sub">In</span>{sessionIds.map(id => { const s = byId.get(id);
+              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open this session${s ? ` · ${shortPath(s.cwd)}` : ''}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>}
+          </div>)}</div>
+          {!allNow && g.length > NOW_FIRST && <button type="button" className="linkbtn tips-more" onClick={() => setAllNow(true)}>Show {g.length - NOW_FIRST} more</button>}
           {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h4>Habits picked up</h4>
             <ul>{picked.map(p => <li key={`${p.rule}:${p.subject}`}><span aria-hidden="true">✓</span> {p.text}</li>)}</ul></div>}
         </section>
