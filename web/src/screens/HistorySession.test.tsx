@@ -212,3 +212,14 @@ describe('HistorySession', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('HistorySession: an API error', () => {
+  it('reads as an API error in the timeline (marked bad), not as an answer', async () => {
+    const errApi = { ...(api as object), events: async () => [ev('e', 4500, { kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' })] } as never;
+    const { container } = render(<HistorySession api={errApi} id="S" onBack={() => {}} />);
+    await screen.findByText(/Login expired/);
+    const row = container.querySelector('.ll')!;
+    expect(row).toHaveClass('bad');
+    expect(row.textContent).toContain('API error');
+  });
+});

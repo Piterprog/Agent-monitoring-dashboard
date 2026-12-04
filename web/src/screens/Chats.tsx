@@ -291,7 +291,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
                   </li>;
                 })}
               </ul>
-              {g.sessions.length > FIRST && <button type="button" className="ch-more" onClick={() => setMore(m => { const n = new Set(m); if (all) n.delete(g.key); else n.add(g.key); return n; })}>
+              {!g.needs && g.sessions.length > FIRST && <button type="button" className="ch-more" onClick={() => setMore(m => { const n = new Set(m); if (all) n.delete(g.key); else n.add(g.key); return n; })}>
                 {all ? 'Show fewer' : `Show ${g.sessions.length - FIRST} more`}</button>}
             </section>;
           })}

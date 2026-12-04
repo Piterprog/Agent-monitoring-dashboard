@@ -1,5 +1,5 @@
 import { Md } from './Markdown';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AvEvent } from '@av/shared';
 import { fmtDay, fmtTime } from '../format';
 import { ToolIcon } from './ToolIcon';
@@ -221,7 +221,7 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
       {group.map(r => r.type === 'steps'
         ? <Steps key={r.id} steps={r.steps} />
         : r.type === 'compact' ? null
-        : r.type === 'narration' && r.error ? <div key={r.id} data-row={r.id} className="cfail" role="alert" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{r.text}</span></div>
+        : r.type === 'narration' && r.error ? <div key={r.id} data-row={r.id} className="cfail" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{r.text}</span></div>
         : <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.text} me={me} onReuse={me && w === 'me' ? onReuse : undefined} /></div>)}
     </div>);
   }
@@ -240,10 +240,14 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
 /** what a step ran: a long command is folded to its first lines, one click shows all of it */
 function Target({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
-  const long = text.length > 480 || text.split('\n').length > 6;
+  const box = useRef<HTMLSpanElement>(null);
+  // folded when the box clips it (a long one-liner wraps past it too); many lines or characters count before layout
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => { const el = box.current; if (el && !open) setClipped(el.scrollHeight > el.clientHeight + 1); }, [text, open]);
+  const long = clipped || text.length > 480 || text.split('\n').length > 6;
   return <>
-    <span className={`mono jtarget${open ? ' open' : ''}`}>{text}</span>
-    {long && <button type="button" className="jmore" aria-expanded={open} aria-label={open ? 'Show less of the command' : 'Show the whole command'} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show all'}</button>}
+    <span ref={box} className={`mono jtarget${open ? ' open' : ''}`}>{text}</span>
+    {long && <button type="button" className="jmore" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show all'}</button>}
   </>;
 }
 

@@ -67,6 +67,13 @@ describe('Chats screen', () => {
     expect(rows(lists[0])[0].title).toContain('big');
     expect(rows(within(nav).getByRole('list', { name: 'big' })).map(b => b.textContent)).not.toContainEqual(expect.stringContaining('Old question'));
   });
+  it('Needs you shows every chat that waits, with no Show more / fewer button', () => {
+    const many = Array.from({ length: 7 }, (_, i) => ses(`w${i}`, `Waiting ${i}`, '/Users/me/big', i * 60_000, { status: 'waiting' }));
+    render(<Chats {...base} sessions={many} focus={null} onFocus={() => {}} />);
+    const needs = screen.getByRole('list', { name: 'Needs you' });
+    expect(rows(needs)).toHaveLength(7);
+    expect(screen.queryByRole('button', { name: /Show fewer|Show \d+ more/ })).toBeNull();
+  });
   it('no Needs you group when nothing waits', () => {
     render(<Chats {...base} sessions={list.filter(s => s.status !== 'waiting')} focus={null} onFocus={() => {}} />);
     expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();

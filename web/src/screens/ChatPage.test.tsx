@@ -33,6 +33,13 @@ describe('ChatPage (#/chat/<id>, its own browser window)', () => {
     expect(container.querySelector('header nav, .tabs')).toBeNull();
     expect(document.title).toContain('fix login');
   });
+  it('an API error is a failure line, not an answer', () => {
+    const live: AvEvent[] = [{ id: 'e1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' }];
+    const { container } = render(<ChatPage id="S" session={sess()} loaded events={live} />);
+    const row = screen.getByText(/Login expired/).closest('.cfail');
+    expect(row).not.toBeNull();
+    expect(container.querySelector('.bot .cfail, .bot')?.textContent ?? '').not.toContain('Login expired');
+  });
   it('opens scrolled to the newest message', async () => {
     const { container } = render(<ChatPage id="S" session={sess()} loaded events={[]} />);
     const box = container.querySelector<HTMLElement>('.cp-conv')!;

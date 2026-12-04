@@ -463,7 +463,7 @@ describe('AgentJournal: an API error is not an answer', () => {
     const { container } = render(<AgentJournal events={err} view="chat" />);
     const row = screen.getByText(/Login expired/).closest('[data-row]')!;
     expect(row).toHaveClass('cfail');
-    expect(row.getAttribute('role')).toBe('alert');
+    expect(row.getAttribute('role')).toBeNull(); // old errors are not announced as live alerts when the chat opens
     expect(container.querySelectorAll('.cb').length).toBe(1); // only your message is a bubble
   });
   it('it counts in Errors and is never the Result', () => {
@@ -481,13 +481,28 @@ describe('AgentJournal: a long command reads in full', () => {
   ];
   it('folded at first with "Show all"; open, the whole command; a short one has no button', () => {
     const { container } = render(<AgentJournal events={evs2} view="activity" />);
-    const btn = screen.getByRole('button', { name: 'Show the whole command' });
-    expect(screen.getAllByRole('button', { name: /whole command/ })).toHaveLength(1);
+    const btn = screen.getByRole('button', { name: 'Show all' }); // the name is the visible text
+    expect(screen.getAllByRole('button', { name: /Show all/ })).toHaveLength(1);
     const box = container.querySelector('[data-row="c1"] .jtarget')!;
     expect(box.textContent).toBe(long);
     expect(box).not.toHaveClass('open');
     fireEvent.click(btn);
     expect(box).toHaveClass('open');
     expect(btn).toHaveAttribute('aria-expanded', 'true');
+  });
+});
+
+describe('AgentJournal: a long one-line command that the box clips still offers Show all', () => {
+  it('measured: the box is taller inside than it shows', () => {
+    const sh = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight'), ch = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('jtarget') ? 300 : 0; } });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('jtarget') ? 120 : 0; } });
+    try {
+      render(<AgentJournal events={[{ sessionId: 'S', agentId: 'A1', id: 'c1', ts: 1, kind: 'tool_call', tool: 'Bash', target: 'x '.repeat(200), callId: 't' }]} view="activity" />);
+      expect(screen.getByRole('button', { name: 'Show all' })).toBeInTheDocument();
+    } finally {
+      if (sh) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', sh);
+      if (ch) Object.defineProperty(HTMLElement.prototype, 'clientHeight', ch);
+    }
   });
 });

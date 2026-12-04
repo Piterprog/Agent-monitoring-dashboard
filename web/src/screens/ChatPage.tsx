@@ -61,6 +61,7 @@ export function ChatPage({ id, session, loaded, events }: { id: string; session:
           : conv.map(e => (
             <div key={e.id} className="turn">
               {e.kind === 'prompt' ? <div className="me" title={agoShort(now - e.ts)}>{e.target}</div>
+                : e.tool === 'ApiError' ? <div className="cfail" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{e.snippet}</span></div>
                 : <div className="bot"><Md text={e.snippet ?? ''} /></div>}
             </div>))}
       </div>
