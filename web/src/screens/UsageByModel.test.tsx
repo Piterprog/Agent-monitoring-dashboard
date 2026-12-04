@@ -72,10 +72,10 @@ describe('Usage by day: which model worked, and today at a glance', () => {
     expect([...card.querySelectorAll('.legend span')].map(s => s.textContent)).toEqual(['output', 'cache write', 'cache read', 'input']);
   });
 
-  it('today is labelled with its tokens, even when its bar is tiny', async () => {
+  it("today is labelled in the chart's own unit (its share), even when its bar is tiny", async () => {
     const { container } = show();
     await screen.findByText('Usage by day');
-    expect(container.querySelector('.uchart .todaylab')!.textContent).toBe('Today · 362.5k');
+    expect(container.querySelector('.uchart .todaylab')!.textContent).toBe('Today · 4%');
   });
 
   it('a whole-height hover area per day tells the tokens, the share and each model', async () => {

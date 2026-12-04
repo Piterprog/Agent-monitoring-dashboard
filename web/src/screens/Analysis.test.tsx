@@ -169,8 +169,11 @@ describe('Analysis tab', () => {
   });
 
   it('honest empty states, and still no $', async () => {
-    const { container } = render(<Analysis load={loader(EMPTY)} retentionDays={30} />);
+    const { container } = render(<Analysis load={loader(EMPTY)} retentionDays={30} onSettings={() => {}} />);
     await screen.findByText(/No limit readings yet/);
+    // one call to action (the Plan & limits card): the pace card points to it, and an empty burn chart is not drawn
+    expect(screen.queryByRole('button', { name: /enable limits/i })).toBeNull();
+    expect(container.querySelector('[data-chart=models] [aria-label="Weekly limit burned per day"]')).toBeNull();
     expect(screen.getByText(/No weekly limit reading: the last 7 days/)).toBeInTheDocument();
     expect(screen.getByText('No usage in this period.')).toBeInTheDocument();
     expect(screen.getByText('No activity in this period.')).toBeInTheDocument();

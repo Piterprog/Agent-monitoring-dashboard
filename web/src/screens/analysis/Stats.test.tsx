@@ -14,7 +14,7 @@ describe('statTiles (Claude Code /stats, the same eight answers)', () => {
   it('names and values like /stats', () => {
     const t = Object.fromEntries(statTiles(st).map(x => [x.label, x.value]));
     expect(t['Favorite model']).toBe('Opus 5.5');
-    expect(t['Total tokens']).toBe('11.9B');
+    expect(t['All tokens incl. cache reads']).toBe('11.9B'); // not the dashboard's "tokens" (which leave cache reads out)
     expect(t['Sessions']).toBe('121');
     expect(t['Longest session']).toBe('28d 1h 3m');
     expect(t['Active days']).toBe('72/113');

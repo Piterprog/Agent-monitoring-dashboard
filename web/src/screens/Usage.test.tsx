@@ -279,6 +279,14 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     byTask: { today: [], d7: [], d30: [{ key: 'ticket:DS-1', kind: 'ticket', label: 'DS-1', costUsd: 3, tokens: 10, lastActive: now, sessions: [] }] } };
   const show = (plan = pd('team', 200, false), limits: unknown = lim) => render(<Usage load={vi.fn().mockResolvedValue(rep)} limits={limits as never} budget={40} onBudget={() => {}} plan={plan} retentionDays={30} />);
 
+  it('Token mix bars use the same measure as its text: share of usage (tokens in the tooltip)', async () => {
+    const { container } = show();
+    await screen.findByText('Usage by day');
+    const card = [...container.querySelectorAll('.card')].find(c => c.querySelector('h4')?.textContent?.startsWith('Token mix'))!;
+    expect([...card.querySelectorAll('.hb .v')].map(v => v.textContent)).toEqual(['67%', '33%', '0%', '0%']);
+    expect(card.querySelector('.hb .t')!.getAttribute('title')).toMatch(/tokens/);
+  });
+
   it('no $ anywhere but the plan price; shares of usage instead of $; limits as one line', async () => {
     const { container } = show();
     await screen.findByText('Usage by day');

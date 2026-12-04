@@ -172,9 +172,9 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
           // the last label ends at the edge instead of being cut by it
           return <g key={d.day}>{parts}{((days.length - 1 - i) % every === 0) && <text className="dlab" x={last ? W - 2 : pad + i * bw + bw / 2} y={H - 3} textAnchor={last ? 'end' : 'middle'}>{d.day.slice(5)}</text>}</g>;
         })}
-        {today && newTokens(today) > 0 && (() => {
-          // above the grid, right-aligned over today's column: never on top of another day's bar
-          return <text className="todaylab" x={W - 2} y={10} textAnchor="end">Today · {ktok(newTokens(today))}</text>;
+        {today && (newTokens(today) > 0 || today.costUsd > 0) && (() => {
+          // above the grid, right-aligned over today's column, in the chart's own unit (share or $); tokens are in the hover
+          return <text className="todaylab" x={W - 2} y={10} textAnchor="end">Today · {share ? pctOf(today.costUsd) : usd(today.costUsd)}</text>;
         })()}
         {/* on top: one hover area per day, the full height, so a tiny bar still has its numbers */}
         {days.map((d, i) => <rect key={'h' + d.day} className="dayhit" x={pad + i * bw} y={0} width={bw} height={base} fill="transparent"><title>{tip(d)}</title></rect>)}
@@ -258,8 +258,15 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Most used tools <small>calls</small></h4><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
-        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Token mix ({span}d)</h4>
-          <HBars rows={[['output', r.tokenMix.output], ['cache write', r.tokenMix.cacheWrite], ['cache read', r.tokenMix.cacheRead], ['input', r.tokenMix.input]]} fmt={ktok} colors={{ output: COL.output, 'cache write': COL.cacheWrite, 'cache read': COL.cacheRead, input: COL.input }} />
+        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Token mix ({span}d) <small>{showCost ? '$' : 'share of usage'} · tokens in the tooltip</small></h4>
+          {(() => {
+            // the bars use the text's measure: each type's share of usage (weighted by API prices; $ when shown); tokens in the tooltip
+            const c = r.costByType, mix = r.tokenMix, keys = [['output', 'output'], ['cache write', 'cacheWrite'], ['cache read', 'cacheRead'], ['input', 'input']] as const;
+            const colors = { output: COL.output, 'cache write': COL.cacheWrite, 'cache read': COL.cacheRead, input: COL.input };
+            if (!c) return <HBars rows={keys.map(([n, k]) => [n, mix[k]] as Row)} fmt={ktok} colors={colors} />;
+            const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1;
+            return <HBars rows={keys.map(([n, k]) => [n, showCost ? c[k] : (c[k] / t) * 100, undefined, `${n} · ${ktok(mix[k])} tokens`] as Row)} fmt={showCost ? usd : pct1} full={showCost ? t : 100} colors={colors} />;
+          })()}
           <div className="sub" style={{ marginTop: 8 }}>{(() => { const c = r.costByType; if (!c) return null; const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1; const pc = (v: number) => Math.round((v / t) * 100);
               if (!showCost) return `Cache reads are ${pc(c.cacheRead)}% of usage (weighted by API prices), cache writes ${pc(c.cacheWrite)}%, output ${pc(c.output)}%, input ${pc(c.input)}%. A cache read is cheap per token, but every turn re-reads the whole conversation.`;
               return `Cache reads are ${pc(c.cacheRead)}% of the cost (${usd(c.cacheRead)}), cache writes ${pc(c.cacheWrite)}%, output ${pc(c.output)}%, input ${pc(c.input)}%. A cache read is cheap per token, but every turn re-reads the whole conversation.`; })()}</div></div>
