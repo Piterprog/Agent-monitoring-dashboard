@@ -19,6 +19,7 @@ const P: Record<string, string> = {
   dot: '<circle cx="8" cy="8" r="2.5"/>',
   sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/>',
   moon: '<path d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6z"/>',
+  chats: '<path class="c-bub" d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11a1.5 1.5 0 0 1-1.5-1.5z"/><circle class="c-dot" cx="5.5" cy="6.75" r=".75" fill="currentColor" stroke="none"/><circle class="c-dot" cx="8" cy="6.75" r=".75" fill="currentColor" stroke="none"/><circle class="c-dot" cx="10.5" cy="6.75" r=".75" fill="currentColor" stroke="none"/>',
   chat: '<path d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11a1.5 1.5 0 0 1-1.5-1.5z"/>',
   minimize: '<path d="M4 11.5h8"/>',
   restore: '<path d="M4 9.5l4-4 4 4"/>',

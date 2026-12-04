@@ -11,7 +11,7 @@ import '../styles/header.css';
 import { limitRows, pctShown } from './LimitsBar';
 
 export type Tab = 'graph' | 'chats' | 'scheduled' | 'tips' | 'usage' | 'analysis' | 'toolkit' | 'history';
-export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['chats', 'Chats', 'chat'], ['scheduled', 'Scheduled tasks', 'scheduled'], ['tips', 'Tips', 'tips'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
+export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['chats', 'Chats', 'chats'], ['scheduled', 'Scheduled tasks', 'scheduled'], ['tips', 'Tips', 'tips'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
 
 interface Props {
   tab: Tab; onTab: (t: Tab) => void; snap: LiveSnapshot | null; settings: Settings; onTheme: (t: 'light' | 'dim') => void;

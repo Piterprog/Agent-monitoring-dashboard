@@ -1099,6 +1099,14 @@ nav.tabs.rail button:hover .s-hand{animation:rail-sweep .7s cubic-bezier(.2,.8,.
 nav.tabs.rail button:hover .s-btn{animation:rail-press .3s ease}
 @keyframes rail-sweep{from{transform:rotate(0)}to{transform:rotate(360deg)}}
 @keyframes rail-press{50%{transform:translateY(1px)}}
+/* Chats: the bubble tilts and its three dots type, one after another */
+nav.tabs.rail button .c-bub{transform-origin:20% 100%}
+nav.tabs.rail button:hover .c-bub{animation:rail-tilt .6s cubic-bezier(.2,.8,.2,1)}
+nav.tabs.rail button:hover .c-dot{animation:rail-type .9s ease-in-out infinite}
+nav.tabs.rail button:hover .c-dot:nth-of-type(2){animation-delay:.15s}
+nav.tabs.rail button:hover .c-dot:nth-of-type(3){animation-delay:.3s}
+@keyframes rail-tilt{30%{transform:rotate(-6deg)}65%{transform:rotate(3deg)}}
+@keyframes rail-type{0%,60%,100%{transform:none;opacity:1}30%{transform:translateY(-1.6px);opacity:.45}}
 @media (prefers-reduced-motion:reduce){nav.tabs.rail button .ti *{animation:none!important;transition:none!important;transform:none!important}}
 /* the bell count: a green dot for new finished turns (amber when someone needs you, above) */
 header .bell:not(.urgent) .bell-n{background:var(--ok);color:#fff;border-color:#111418}

@@ -226,3 +226,15 @@ describe('Tips tab badge', () => {
     expect(onNew).toHaveBeenCalled();
   });
 });
+
+describe('Chats rail icon', () => {
+  it('comes alive on hover like the others: a bubble whose three dots type', async () => {
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{} as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const btn = container.querySelector('nav.rail button[data-label="Chats"]')!;
+    expect(btn.querySelectorAll('.c-dot')).toHaveLength(3);
+    const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');
+    expect(css).toMatch(/nav\.tabs\.rail button:hover \.c-dot\{animation:rail-type/);
+    expect(css).toMatch(/@keyframes rail-type/);
+  });
+});
