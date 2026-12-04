@@ -370,6 +370,22 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(sessionStorage.getItem('av-draft:D1')).toBeNull();
   });
 
+  it('the model picker takes the session\'s model once it is known (the chat may open before the snapshot or the account list)', () => {
+    const { rerender } = render(<ChatBox session={sess({ id: 'M1', model: undefined })} status={{ available: true }} models={[]} send={vi.fn()} stop={vi.fn()} />);
+    rerender(<ChatBox session={sess({ id: 'M1', model: undefined })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const send = vi.fn().mockResolvedValue(done());
+    rerender(<ChatBox session={sess({ id: 'M1', model: 'claude-haiku-5-5' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Model')).toHaveValue('claude-haiku-5-5');
+    type('hi'); enter();
+    expect(send.mock.calls[0][0].model).toBe('claude-haiku-5-5');
+  });
+  it('a model you picked yourself stays', () => {
+    const { rerender } = render(<ChatBox session={sess({ id: 'M2', model: undefined })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-opus-5-5' } });
+    rerender(<ChatBox session={sess({ id: 'M2', model: 'claude-haiku-5-5' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Model')).toHaveValue('claude-opus-5-5');
+  });
+
   it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
     render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     type('one'); enter(); type('two'); enter();

@@ -62,7 +62,9 @@ const BOX_MAX = 240;
 export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
-  const [model, setModel] = useState(opts[0]?.id ?? '');
+  // the session's own model (or the account's first) until you pick one: either may arrive after the chat opened
+  const [picked, setPicked] = useState<string | null>(null);
+  const model = picked ?? opts[0]?.id ?? '';
   // same mode as the session itself (auto mode stays auto mode); bypass is never offered
   const [mode, setMode] = useState<ChatMode>(fromSession(session.permissionMode));
   const [effort, setEffort] = useState<ChatEffort | ''>('');
@@ -294,7 +296,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
             if (e.key === 'ArrowUp' && !text && queue.length) { e.preventDefault(); const last = queue[queue.length - 1]; setText(last.text); setPics(p => [...last.pics, ...p].slice(0, MAX_PICS)); setQueue(queue.slice(0, -1)); }
           }} />
         <div className="chat-bar">
-          <span className="chat-sel"><select aria-label="Model" value={model} onChange={e => setModel(e.target.value)} disabled={running}>{opts.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></span>
+          <span className="chat-sel"><select aria-label="Model" value={model} onChange={e => setPicked(e.target.value)} disabled={running}>{opts.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></span>
           <span className="chat-sel"><select aria-label="Permissions" value={mode} onChange={e => setMode(e.target.value as ChatMode)} disabled={running} title="Same rules as the terminal. Ask me: approve each action here. Allow edits: file edits run without asking. Auto mode: Claude decides what is safe. Plan: no changes.">
             <option value="auto">Auto mode</option><option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="plan">Plan only</option></select></span>
           <span className="chat-sel"><select aria-label="Effort" value={effort} onChange={e => setEffort(e.target.value as ChatEffort | '')} disabled={running} title="How hard Claude thinks before it answers (claude --effort). Default keeps the session's own setting; higher thinks longer and uses more of your limits.">
