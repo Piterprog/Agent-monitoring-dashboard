@@ -197,7 +197,10 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     update(t => ({ ...t, reply: answerAsk(t.reply, requestId, allow) }));
     void (answers ? answer?.(session.id, requestId, allow, answers) : answer?.(session.id, requestId, allow));
   };
-  const onStop = () => { stop(session.id); abort.current?.abort(); update(t => ({ ...t, running: false, reply: { ...t.reply, error: 'Stopped' } })); };
+  const onStop = () => {
+    // an interrupt, like Esc in Claude Code: what you queued meanwhile comes back into the box instead of going
+    if (queue.length) { const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics); setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS)); }
+    stop(session.id); abort.current?.abort(); update(t => ({ ...t, running: false, reply: { ...t.reply, error: 'Stopped' } })); };
 
   const hint = !status ? 'Checking the chat helper…'
     : !status.available ? null

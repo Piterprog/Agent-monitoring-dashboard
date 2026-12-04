@@ -269,6 +269,22 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(screen.queryByRole('list', { name: 'Queued messages' })).toBeNull();
   });
 
+  it('Stop takes the queue back into the box (like an interrupt in Claude Code) — it does not go by itself', async () => {
+    let push!: (o: object) => void;
+    const send = vi.fn().mockResolvedValue(new ReadableStream({ start(c) { push = o => c.enqueue(new TextEncoder().encode(JSON.stringify(o) + '\n')); } }));
+    const { rerender } = render(<ChatBox session={sess({ id: 'Q9' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('start'); enter();
+    await vi.waitFor(() => expect(push).toBeDefined());
+    type('and then this'); enter();
+    expect(screen.getByRole('list', { name: 'Queued messages' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Stop/ }));
+    rerender(<ChatBox session={sess({ id: 'Q9', status: 'idle' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    await new Promise(r => setTimeout(r, 20));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('list', { name: 'Queued messages' })).toBeNull();
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('and then this');
+  });
+
   it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
     render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     type('one'); enter(); type('two'); enter();
