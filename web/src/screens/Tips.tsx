@@ -160,7 +160,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
   return (
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Tips</h2>
-        <div className="psub">Habits worth changing, from your own sessions · every command checked against the Claude Code docs · your data never leaves this computer</div></div></div>
+        <div className="psub">Habits worth changing, from your own sessions · every command checked against the Claude Code docs · your data never leaves this computer (only the version check, if on, asks GitHub)</div></div></div>
       <div className="tipsview">
         {report && progress.total > 0 && <div className="tips-top">
           <div className="habits">

@@ -13,7 +13,9 @@ export function weekDelta(s: SkillReport, now: number): number | null {
 
 /** 30 days as a line (x by date, y 0–100) */
 function Spark({ s, now }: { s: SkillReport; now: number }) {
-  if (s.history.length < 2) return null;
+  // a line needs a week of samples: two days drew a stray dash at the right end
+  const h = s.history;
+  if (h.length < 5 || dayMs(h[h.length - 1].day) - dayMs(h[0].day) < 7 * DAY) return null;
   const x0 = now - 30 * DAY, pts = s.history.map(h => `${Math.max(0, Math.min(100, (dayMs(h.day) - x0) / (30 * DAY) * 100)).toFixed(1)},${(30 - h.score * 0.28).toFixed(1)}`).join(' ');
   return <svg className="sk-spark" viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><polyline points={pts} /></svg>;
 }
