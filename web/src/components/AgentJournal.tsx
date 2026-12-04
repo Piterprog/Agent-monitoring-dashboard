@@ -188,7 +188,7 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
   useEffect(() => {
     const el = end.current;
     if (!el || typeof IntersectionObserver === 'undefined') return;
-    const o = new IntersectionObserver(([e]) => { atEndNow.current = e.isIntersecting; setAtEnd(e.isIntersecting); }, { root: el.closest('.dscroll') });
+    const o = new IntersectionObserver(([e]) => { atEndNow.current = e.isIntersecting; setAtEnd(e.isIntersecting); }, { root: el.closest('.dscroll'), rootMargin: '0px 0px 48px 0px' });
     o.observe(el);
     return () => o.disconnect();
   }, []);

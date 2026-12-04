@@ -440,10 +440,31 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
       h = 1500;
       rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n2', ts: 3000, kind: 'narration', snippet: 'More.' }]} loadEvents={async () => []} onClose={() => {}} />);
       expect(sc.scrollTop).toBe(1500);
-      fireEvent.wheel(sc);
-      sc.scrollTop = 200; h = 2000;
+      sc.scrollTop = 200; fireEvent.scroll(sc); h = 2000;
       rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n3', ts: 4000, kind: 'narration', snippet: 'Even more.' }]} loadEvents={async () => []} onClose={() => {}} />);
       expect(sc.scrollTop).toBe(200);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  it('at the end, a click in the chat does not let it drift up; scrolled back to the end, it follows again', () => {
+    let h = 900;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    const more = (n: number) => [...talk, ...Array.from({ length: n }, (_, i) => ({ ...m, id: `x${i}`, ts: 3000 + i, kind: 'narration', snippet: `More ${i}.` }) as AvEvent)];
+    try {
+      const { container, rerender } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      fireEvent.pointerDown(sc); fireEvent.keyDown(sc, { key: 'a' });
+      h = 1500;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={more(1)} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(1500);
+      sc.scrollTop = 300; fireEvent.scroll(sc);
+      h = 1800;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={more(2)} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(300);
+      sc.scrollTop = 1800; fireEvent.scroll(sc);
+      h = 2400;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={more(3)} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(2400);
     } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 

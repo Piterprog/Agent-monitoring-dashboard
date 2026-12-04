@@ -118,7 +118,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const seen = (msg: string, at: number) => jrows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && promptKey(r.text) === promptKey(msg));
   // the chat opens at its newest message and stays pinned there while its history loads, until you scroll it yourself
-  // (later messages then keep you at the end only when you read at the end — ChatLog does that)
+  // (and while you read at the end, everything that grows it — new messages, steps, their output — keeps you there)
   const chatPane = useRef<HTMLDivElement>(null);
   const pinned = useRef<string | null>(null);
   useEffect(() => { pinned.current = agent.id; }, [agent.id]);
@@ -137,7 +137,11 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     ro.observe(el);
     return () => ro.disconnect();
   }, [agent.id, hasChat]);
-  const unpin = () => { pinned.current = null; };
+  // pinned = you read at the end: scrolling up lets go, scrolling back down holds again (a click or a key does not let go)
+  const onChatScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 ? agent.id : null;
+  };
   const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.length]];
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
   const name = agent.id === 'main' ? session.name : agent.description || agent.id;
@@ -194,7 +198,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       {(() => {
       const chatPaneEl = <>
       {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
-        <div ref={chatPane} className="dscroll" onWheel={unpin} onTouchMove={unpin} onKeyDown={unpin} onPointerDown={unpin}>
+        <div ref={chatPane} className="dscroll" onScroll={onChatScroll}>
           <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} working={agent.id === 'main' ? session.status === 'running' : agent.status === 'running'} onReuse={canWrite && !inWindow ? text => setReuse({ id: `reuse:${Date.now()}`, text }) : undefined} />
           {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} draft={reuse ?? draft} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
         </div>
