@@ -126,3 +126,12 @@ describe('a question from a run started here is answered here, not in a terminal
     expect(onReply).toHaveBeenCalledWith('S');
   });
 });
+
+describe('a sent message is recognised in the transcript (so it is shown once)', () => {
+  it('also when it came with pictures: the transcript says [Image] in front', async () => {
+    const { promptKey } = await import('./AgentDrawer');
+    expect(promptKey('[Image] What is  this?')).toBe(promptKey('What is this?'));
+    expect(promptKey('[Image ×2] compare')).toBe(promptKey('compare'));
+    expect(promptKey('[Image #1] look')).toBe(promptKey('[Image #1] look'));
+  });
+});

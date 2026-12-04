@@ -62,6 +62,9 @@ interface Props {
   onShowSide?: () => void;
 }
 
+/** a prompt as the transcript and the chat box both know it: spaces folded, the transcript's "[Image]" mark for pictures dropped */
+export const promptKey = (t: string) => t.replace(/^\[Image(?: ×\d+)?\] /, '').replace(/\s+/g, ' ').trim().slice(0, 190);
+
 export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, actions, onReply, onHideSide, onShowSide }: Props) {
   const page = layout === 'page';
   const Root = page ? 'section' : 'aside';
@@ -111,8 +114,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const models = useChatModels(canWrite);
   const inWindow = useChatWindows().some(w => w.id === session.id);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  const norm = (t: string) => t.replace(/\s+/g, ' ').trim().slice(0, 190);
-  const seen = (msg: string, at: number) => jrows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && norm(r.text) === norm(msg));
+  const seen = (msg: string, at: number) => jrows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && promptKey(r.text) === promptKey(msg));
   // the chat opens at its newest message and stays pinned there while its history loads, until you scroll it yourself
   // (later messages then keep you at the end only when you read at the end — ChatLog does that)
   const chatPane = useRef<HTMLDivElement>(null);
