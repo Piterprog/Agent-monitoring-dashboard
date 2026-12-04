@@ -109,3 +109,19 @@ describe('redact: key files pasted into a command (heredocs are kept whole now)'
     expect(r).toContain('"type":"service_account"');
   });
 });
+
+describe('redact: secrets the review found getting through', () => {
+  it('a PGP private key block in a heredoc', () => {
+    const r = redact("cat > key.asc <<'EOF'\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGXabc/def+ghi\n=Ab1c\n-----END PGP PRIVATE KEY BLOCK-----\nEOF");
+    expect(r).not.toContain('lQOYBGXabc');
+    expect(r).toContain('cat > key.asc');
+  });
+  it('a JWT', () => {
+    expect(redact('curl -H x: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c')).not.toContain('eyJzdWIi');
+  });
+  it('--password VALUE and a *_PAT variable; PATH stays', () => {
+    expect(redact('mysql -u root --password hunter2 db')).toBe('mysql -u root --password [REDACTED] db');
+    expect(redact('export GITHUB_PAT=abc123def456')).toBe('export GITHUB_PAT=[REDACTED]');
+    expect(redact('export PATH=/usr/bin:$PATH')).toBe('export PATH=/usr/bin:$PATH');
+  });
+});
