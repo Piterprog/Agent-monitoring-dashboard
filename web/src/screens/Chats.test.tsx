@@ -217,6 +217,14 @@ describe('Chats screen: your folders', () => {
     expect(screen.getByRole('menuitem', { name: /Archive chat/ })).toBeInTheDocument();
   });
 
+  it('the destructive items stand apart: a trash icon and a bold name', () => {
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
+    const item = screen.getByRole('menuitem', { name: /Archive chat/ });
+    expect(item.querySelector('svg.ti')).not.toBeNull();
+    expect(item.querySelector('b')?.textContent).toBe('Archive chat');
+  });
+
   it('a working chat cannot be archived until it is done', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Actions for Fix checkout totals' }));

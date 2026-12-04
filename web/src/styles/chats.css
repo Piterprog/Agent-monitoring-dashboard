@@ -102,8 +102,17 @@
 .ch-ffb{display:flex;justify-content:flex-end;gap:6px}
 .ch-ffb .btn{padding:3px 10px;font-size:var(--fs-xs)}
 @media (prefers-reduced-motion:no-preference){.ch-mv{transition:opacity var(--m-fast,.15s) var(--m-ease,ease)}}
-.ch-menu .danger{flex-direction:column;align-items:flex-start;gap:1px}
+/* a destructive item stands apart: a line above it, a trash icon, its name bold and red, a red wash on hover */
+.ch-menu .danger{position:relative;margin-top:7px;align-items:flex-start;gap:9px}
+.ch-menu .danger::before{content:'';position:absolute;left:4px;right:4px;top:-4px;border-top:1px solid var(--line)}
+.ch-menu .danger .ti{flex:none;width:15px;height:15px;margin-top:1px}
+.ch-menu .danger span{display:flex;flex-direction:column;gap:1px}
+.ch-menu .danger b{font-weight:600}
 .ch-menu .danger small{color:var(--mut);font-size:var(--fs-2xs)}
+.ch-menu .danger:not(:disabled):hover,.ch-menu .danger:not(:disabled):focus-visible{background:color-mix(in srgb,var(--err-ink) 14%,transparent)}
+/* in the confirm step, Yes stands apart by its wash alone */
+.ch-menu .ch-sure+.danger{margin-top:0;background:color-mix(in srgb,var(--err-ink) 10%,transparent)}
+.ch-menu .ch-sure+.danger::before{display:none}
 /* folding: the chat list to a thin strip, the Details column from its own edge */
 .chats.folded{grid-template-columns:44px minmax(0,1fr)}
 .ch-strip{align-items:center;gap:8px;padding-top:12px}

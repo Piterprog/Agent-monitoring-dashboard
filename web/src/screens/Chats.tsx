@@ -7,6 +7,7 @@ import { useEscape } from '../escStack';
 import { sessionState } from '../sessionStatus';
 import { agoShort } from '../format';
 import { useTick } from '../useTick';
+import { Icon } from '../components/icons';
 import type { Focus } from '../Views';
 import '../styles/chats.css';
 
@@ -237,7 +238,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
                       {menu?.kind === 'folder' && menu.id === f.id && <Menu label={`Folder ${f.name}`} onClose={closeMenu}>
                         <button type="button" role="menuitem" onClick={() => { setMenu(null); setRenaming(f.id); }}>Rename</button>
                         <Swatches item value={f.color} onPick={c => { setMenu(null); setFold(x => ({ ...x, folders: x.folders.map(y => (y.id === f.id ? { ...y, color: c } : y)) })); act(folders!.update(f.id, { color: c })); }} />
-                        <button type="button" role="menuitem" className="danger" title="The chats in it go back to their projects" onClick={() => { setMenu(null); act(folders!.remove(f.id)); }}>Delete folder<small>its chats go back to their projects</small></button>
+                        <button type="button" role="menuitem" className="danger" title="The chats in it go back to their projects" onClick={() => { setMenu(null); act(folders!.remove(f.id)); }}><Icon name="trash" /><span><b>Delete folder</b><small>its chats go back to their projects</small></span></button>
                       </Menu>}</span>
                     : <button type="button" className="ch-plus" aria-label={`New session in ${g.name}`} title={`New session in ${g.cwd}`} onClick={() => newIn(g.cwd)}>+</button>}
                 </div>}
@@ -268,7 +269,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
                           {folders && fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
                           {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}>New folder…</button>}
                           {folders && inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}
-                          {onArchive && (() => { const busy = st.key === 'working'; return <button type="button" role="menuitem" className="danger" disabled={busy} title={busy ? 'Claude is working in it: archive it when it is done' : 'Hide it from the dashboard; the transcript stays'} onClick={() => setSure(s.id)}>Archive chat<small>{busy ? 'when it is done' : 'hide it from the dashboard'}</small></button>; })()}
+                          {onArchive && (() => { const busy = st.key === 'working'; return <button type="button" role="menuitem" className="danger" disabled={busy} title={busy ? 'Claude is working in it: archive it when it is done' : 'Hide it from the dashboard; the transcript stays'} onClick={() => setSure(s.id)}><Icon name="trash" /><span><b>Archive chat</b><small>{busy ? 'when it is done' : 'hide it from the dashboard'}</small></span></button>; })()}
                         </>}
                     </Menu>}
                   </li>;

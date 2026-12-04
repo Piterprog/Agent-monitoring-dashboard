@@ -21,6 +21,7 @@ const P: Record<string, string> = {
   moon: '<path d="M13 9.6A5.5 5.5 0 0 1 6.4 3a5.5 5.5 0 1 0 6.6 6.6z"/>',
   chats: '<path class="c-bub" d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11a1.5 1.5 0 0 1-1.5-1.5z"/><circle class="c-dot" cx="5.5" cy="6.75" r=".75" fill="currentColor" stroke="none"/><circle class="c-dot" cx="8" cy="6.75" r=".75" fill="currentColor" stroke="none"/><circle class="c-dot" cx="10.5" cy="6.75" r=".75" fill="currentColor" stroke="none"/>',
   chat: '<path d="M2.5 4a1.5 1.5 0 0 1 1.5-1.5h8A1.5 1.5 0 0 1 13.5 4v5.5A1.5 1.5 0 0 1 12 11H7l-3 2.5V11a1.5 1.5 0 0 1-1.5-1.5z"/>',
+  trash: '<path d="M2.5 4.5h11"/><path d="M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5"/><path d="M4 4.5l.7 9a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9l.7-9"/><path d="M6.8 7v4.5M9.2 7v4.5"/>',
   minimize: '<path d="M4 11.5h8"/>',
   restore: '<path d="M4 9.5l4-4 4 4"/>',
   popout: '<path d="M9.5 2.5h4v4"/><path d="M13.5 2.5L8 8"/><path d="M11.5 9.5v3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3"/>',
