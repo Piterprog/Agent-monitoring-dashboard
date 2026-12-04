@@ -15,12 +15,14 @@ const prompt: AvEvent = { id: 'p1', ts: 1, sessionId: 'S', agentId: 'main', kind
 const tip: Tip = { key: 'ctx-churn:S:2', rule: 'ctx-churn', level: 'tip', topic: 'context', sessionId: 'S', subject: 'S', title: 'Save progress to a file, then start fresh', why: 'Compacted 2 times', action: { kind: 'prompt', text: 'Write the plan to PROGRESS.md' }, docUrl: 'https://code.claude.com/docs/en/commands', firedAt: 1 };
 
 describe('AgentDrawer tips', () => {
-  it('Details starts with the session’s tips; Ask Claude goes to the chat', async () => {
+  it('Details starts with the numbers, then the session’s tips; Ask Claude goes to the chat', async () => {
     const onTipAsk = vi.fn();
     render(<AgentDrawer session={session} agent={main} liveEvents={[prompt]} loadEvents={async () => []} onClose={() => {}} tips={[tip]} pane="details" onTipAct={() => {}} onTipMute={() => {}} onTipAsk={onTipAsk} />);
     const panel = document.getElementById('dpane-details')!;
     await waitFor(() => expect(panel.hidden).toBe(false));
     expect(panel.querySelector('.tipcard')!.textContent).toContain('Save progress to a file');
+    const stats = panel.querySelector('.stats')!, tips = panel.querySelector('.dtips')!;
+    expect(stats.compareDocumentPosition(tips) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Ask Claude' }));
     expect(onTipAsk).toHaveBeenCalledWith(tip);
   });

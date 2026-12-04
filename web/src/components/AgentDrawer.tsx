@@ -218,9 +218,6 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       </div>}
       </>;
       const details = <>
-      {agent.id === 'main' && !!tips?.length && onTipAct && <section className="dtips" aria-label="Tips for this session">
-        {tips.map(t => <TipCard key={t.key} tip={t} onAct={onTipAct} onMute={r => onTipMute?.(r)} onAsk={onTipAsk} askDisabled={tipAskDisabled?.(t)} />)}
-      </section>}
       <div className="stats">
         {(() => { // a woken sub-agent is running again; anything left in a closed session stopped when it closed
           const end = agent.status === 'running' ? undefined : agent.endedAt ?? (session.status === 'ended' ? session.lastEventAt : undefined);
@@ -240,6 +237,10 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           {note && <span className="ctxnote">{note}{pending ? ' — the context size shows after the next request' : ''}</span>}
         </div>;
       })()}
+      {/* tips after the numbers: what you came to Details for comes first */}
+      {agent.id === 'main' && !!tips?.length && onTipAct && <section className="dtips" aria-label="Tips for this session">
+        {tips.map(t => <TipCard key={t.key} tip={t} onAct={onTipAct} onMute={r => onTipMute?.(r)} onAsk={onTipAsk} askDisabled={tipAskDisabled?.(t)} />)}
+      </section>}
       {agent.id === 'main' && <CostSplit sessionId={session.id} />}
       {agent.id === 'main' && session.branches?.length ? <ChatBranches session={session} now={now} /> : null}
       {agent.id === 'main' && session.schedules?.length ? <Schedules list={session.schedules} now={now} /> : null}
