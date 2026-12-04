@@ -85,7 +85,9 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     setPicErr([...new Set(errs)]);
   };
   const setQueue = (q: QItem[]) => { if (q.length) queues.set(session.id, q); else queues.delete(session.id); setQueueState(q); };
-  const [text, setText] = useState(() => draft?.text ?? '');
+  // what you started writing waits for you per chat (this tab, also after a reload); sending clears it
+  const [text, setText] = useState(() => draft?.text ?? (() => { try { return sessionStorage.getItem(`av-draft:${session.id}`) ?? ''; } catch { return ''; } })());
+  useEffect(() => { try { if (text.trim()) sessionStorage.setItem(`av-draft:${session.id}`, text); else sessionStorage.removeItem(`av-draft:${session.id}`); } catch { /* private mode */ } }, [text, session.id]);
   // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
   const pendingDraft = useRef(draft ?? null);
   const box = useRef<HTMLTextAreaElement>(null);

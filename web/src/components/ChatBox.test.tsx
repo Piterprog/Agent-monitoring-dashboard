@@ -340,6 +340,20 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     window.removeEventListener('av-chat-started', seen);
   });
 
+  it('what you started writing waits for you when you switch chats and come back (this tab only); sending clears it', () => {
+    const send = vi.fn().mockResolvedValue(done());
+    const a = render(<ChatBox session={sess({ id: 'D1' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('half a thought');
+    a.unmount();
+    const b = render(<ChatBox session={sess({ id: 'D2' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('');
+    b.unmount();
+    render(<ChatBox session={sess({ id: 'D1' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('half a thought');
+    enter();
+    expect(sessionStorage.getItem('av-draft:D1')).toBeNull();
+  });
+
   it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
     render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     type('one'); enter(); type('two'); enter();
