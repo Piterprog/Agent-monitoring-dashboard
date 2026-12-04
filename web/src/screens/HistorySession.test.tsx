@@ -55,6 +55,13 @@ describe('HistorySession', () => {
     expect(screen.queryByRole('button', { name: /Load older/ })).toBeNull();
     expect(screen.getByText(/620 events/).textContent).not.toMatch(/latest/);
   });
+  it('the activity list has no scroll of its own: the page scrolls, older events load on demand', async () => {
+    const { container } = render(<HistorySession api={api} id="S" onBack={() => {}} />);
+    await waitFor(() => expect(container.querySelector('.lb .ll')).not.toBeNull());
+    const lb = container.querySelector<HTMLElement>('.lb')!;
+    expect(lb.style.maxHeight).toBe('');
+    expect(lb.style.overflow).toBe('');
+  });
   it('a session that is gone says so instead of loading forever', async () => {
     const a = { session: () => Promise.reject(new Error('404 {"error":"not found"}')), events: async () => [] } as never;
     const onBack = vi.fn();

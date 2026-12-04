@@ -179,7 +179,7 @@ export function HistorySession({ api, id, onBack, live, retentionDays, at }: { a
           </select>}
           {day !== undefined && <button type="button" className="btn" onClick={() => setDay(undefined)}>Back to latest</button>}
         </div>
-        <div className={`lb ${dated ? 'dated' : ''}`} style={{ maxHeight: 320, overflow: 'auto', padding: '4px 8px' }}>
+        <div className={`lb ${dated ? 'dated' : ''}`} style={{ padding: '4px 8px' }}>
           {rows.map(e => { const text = e.kind === 'narration' ? (e.snippet ?? '') : e.target ?? '';
             const open = () => { setSel(e.agentId); setHl(e.id); };
             return <div key={e.id} className="ll" role="button" tabIndex={0} onClick={open} onKeyDown={k => { if (k.key === 'Enter') open(); }} title="Open this event in the agent's journal">
