@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { SessionSummary } from '@av/shared';
 import { History } from './History';
@@ -9,6 +9,7 @@ import { useTick } from '../useTick';
 vi.mock('../download', async (orig) => ({ ...(await orig<typeof import('../download')>()), download: vi.fn() }));
 
 const NOW = Date.now();
+beforeEach(() => { sessionStorage.clear(); }); // the list keeps its view per tab
 const row = (id: string, cwd: string, minutes: number, p: Partial<SessionSummary> = {}): SessionSummary => ({ id, name: 'name-' + id, cwd, branch: 'main', source: 'cli', startedAt: NOW - 3_600_000, endedAt: null, lastEventAt: NOW - 3_600_000 + minutes * 60_000, agents: 0, tokens: 1000, costUsd: 1, ...p });
 
 describe('History', () => {
@@ -446,5 +447,18 @@ describe('History: the day summary card', () => {
     render(<History api={{ sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30)]) } as never} retentionDays={30} onOpen={() => {}} />);
     await screen.findByText('name-a');
     expect(screen.queryByRole('region', { name: 'Day summary' })).toBeNull();
+  });
+});
+
+describe('coming back from a replay', () => {
+  it('keeps your search, filters and sort (this tab only)', async () => {
+    sessionStorage.clear();
+    const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w', 30), row('b', '/x', 30)]) };
+    const first = render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('Search sessions'), { target: { value: 'name-a' } });
+    first.unmount(); // the replay replaces the list
+    render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);
+    expect(await screen.findByLabelText('Search sessions')).toHaveValue('name-a');
+    sessionStorage.clear();
   });
 });

@@ -71,7 +71,12 @@ const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contN
     </tr>);
 });
 
-export function History({ api, retentionDays, onOpen, live = [] }: { api: Pick<Api, 'sessions' | 'removeSession'> & Partial<Pick<Api, 'get'>>; retentionDays: number; onOpen: (id: string) => void; live?: LiveSession[] }) {
+const VIEW_KEY = 'av.sessions.view';
+type View = { range?: number; proj?: string; status?: string; q?: string; hideTiny?: boolean; sort?: { key: SortKey; dir: 1 | -1 }; scroll?: number };
+function readView(): View { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? '{}') as View; } catch { return {}; } }
+function saveView(v: View) { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...readView(), ...v })); } catch { /* private mode */ } }
+
+export function History({ api, retentionDays, onOpen: openReplay, live = [] }: { api: Pick<Api, 'sessions' | 'removeSession'> & Partial<Pick<Api, 'get'>>; retentionDays: number; onOpen: (id: string) => void; live?: LiveSession[] }) {
   const perToken = usePerToken(); // $ is real spend with an API key, API-equivalent on a plan
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const costName = perToken ? 'Spend' : 'API-equivalent cost';
@@ -82,10 +87,22 @@ export function History({ api, retentionDays, onOpen, live = [] }: { api: Pick<A
   const [usageTotal, setUsageTotal] = useState<number | null>(null);
   // only ranges inside the history kept are offered; a range past it (retention shortened) falls back to the largest one shown
   const ranges = [1, 7, 14, 30].filter(n => n <= retentionDays);
-  const [picked0, setRange] = useState(Math.min(30, retentionDays));
+  // what you had set comes back after a replay (this tab only): range, filters, search, sort and where you were in the list
+  const [kept] = useState(readView);
+  const [picked0, setRange] = useState(kept.range ?? Math.min(30, retentionDays));
   const range = ranges.includes(picked0) ? picked0 : Math.max(1, ...ranges);
-  const [proj, setProj] = useState(''); const [status, setStatus] = useState(''); const [q, setQ] = useState(''); const [hideTiny, setHideTiny] = useState(true);
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'last', dir: -1 });
+  const [proj, setProj] = useState(kept.proj ?? ''); const [status, setStatus] = useState(kept.status ?? ''); const [q, setQ] = useState(kept.q ?? ''); const [hideTiny, setHideTiny] = useState(kept.hideTiny ?? true);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>(kept.sort ?? { key: 'last', dir: -1 });
+  useEffect(() => { saveView({ range: picked0, proj, status, q, hideTiny, sort }); }, [picked0, proj, status, q, hideTiny, sort]);
+  // a replay remembers where you were in the list; back from it, the list scrolls there again (once its rows are in)
+  const onOpen = useCallback((id: string) => { saveView({ scroll: document.getElementById('vH')?.scrollTop ?? 0 }); openReplay(id); }, [openReplay]);
+  const [restored, setRestored] = useState(false);
+  useEffect(() => {
+    if (restored || !rows) return;
+    setRestored(true);
+    const y = kept.scroll;
+    if (y) requestAnimationFrame(() => { const v = document.getElementById('vH'); if (v) v.scrollTop = y; });
+  }, [rows, restored, kept.scroll]);
   useEffect(() => {
     let on = true;
     const load = async () => {

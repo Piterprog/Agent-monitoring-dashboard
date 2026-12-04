@@ -159,8 +159,8 @@ describe('Toolkit', () => {
   });
   it('"updated … ago" in the subtitle never breaks inside', async () => {
     const { container } = render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} />);
-    await screen.findByText(/updated .* ago/);
-    const meta = [...container.querySelectorAll('.psub span')].find(e => /^updated .* ago$/.test(e.textContent!))!;
+    await screen.findByText(/updated (just now|.* ago)/);
+    const meta = [...container.querySelectorAll('.psub span')].find(e => /^updated (just now|.* ago)$/.test(e.textContent!))!;
     expect(meta.classList.contains('nowrap')).toBe(true);
   });
   it('QA3: skills used counts only skills in the list; speed chips say speed; a failed refresh is visible', async () => {
@@ -428,5 +428,17 @@ describe('All available skills', () => {
     expect(within(cloud as HTMLElement).getByText(/skill-65/)).toBeInTheDocument();
     fireEvent.click(more);
     expect(cloud.querySelectorAll('.chip')).toHaveLength(70);
+  });
+});
+
+describe('Extensions times', () => {
+  it('say minutes, not seconds (the page does not redraw every second)', async () => {
+    forgetToolkitScan();
+    const t0 = Date.now() - (42 * 60 + 47) * 1000;
+    const row = { ...tk.mcp[0], name: 'jenkins', status: 'connected', calls: 3, lastUsed: t0, statusAt: t0 };
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue({ ...tk, mcp: [row] })} loadAccount={vi.fn().mockResolvedValue(acct)} />);
+    const cell = (await screen.findAllByText('42m ago'))[0];
+    expect(cell).toBeInTheDocument();
+    expect(screen.queryByText(/42m 47s/)).toBeNull();
   });
 });
