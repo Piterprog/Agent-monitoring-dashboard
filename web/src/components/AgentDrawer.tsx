@@ -120,27 +120,29 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   // the chat opens at its newest message and stays pinned there while its history loads, until you scroll it yourself
   // (and while you read at the end, everything that grows it — new messages, steps, their output — keeps you there)
   const chatPane = useRef<HTMLDivElement>(null);
+  // pinned per conversation: every session's main agent is 'main', so the session is part of the key
+  const pinKey = `${session.id}:${agent.id}`;
   const pinned = useRef<string | null>(null);
-  useEffect(() => { pinned.current = agent.id; }, [agent.id]);
+  useEffect(() => { pinned.current = pinKey; }, [pinKey]);
   const chatLen = jrows.length;
   useEffect(() => {
     const el = chatPane.current;
-    if (tab !== 'chat' || !el || pinned.current !== agent.id) return;
+    if (tab !== 'chat' || !el || pinned.current !== pinKey) return;
     el.scrollTop = el.scrollHeight;
-  }, [tab, hasChat, agent.id, chatLen]);
+  }, [tab, hasChat, pinKey, chatLen]);
   // late layout (formatting, fonts, the composer's hint) grows the chat after that scroll: follow it while pinned
   useEffect(() => {
     const el = chatPane.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => { if (pinned.current === agent.id && !el.closest('[hidden]')) el.scrollTop = el.scrollHeight; });
+    const ro = new ResizeObserver(() => { if (pinned.current === pinKey && !el.closest('[hidden]')) el.scrollTop = el.scrollHeight; });
     for (const c of Array.from(el.children)) ro.observe(c);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [agent.id, hasChat]);
+  }, [pinKey, hasChat]);
   // pinned = you read at the end: scrolling up lets go, scrolling back down holds again (a click or a key does not let go)
   const onChatScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
-    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 ? agent.id : null;
+    pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 48 ? pinKey : null;
   };
   const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.length]];
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;

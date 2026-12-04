@@ -468,6 +468,21 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
     } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 
+  it('switching to another conversation opens it at its newest message, even after you scrolled up in the last one', () => {
+    let h = 900;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    try {
+      const { container, rerender } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      sc.scrollTop = 100; fireEvent.scroll(sc);
+      h = 1300;
+      const other = { ...ses, id: 'S2' };
+      const evs2 = talk.map(e => ({ ...e, sessionId: 'S2', id: `b${e.id}` }));
+      rerender(<AgentDrawer session={other} agent={main} liveEvents={evs2} loadEvents={async () => []} onClose={() => {}} />);
+      expect((container.querySelector('#dpane-chat .dscroll') as HTMLElement).scrollTop).toBe(1300);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
   it('arrow keys move between the tabs', () => {
     open();
     fireEvent.keyDown(screen.getByRole('tab', { name: /Chat/ }), { key: 'ArrowRight' });
