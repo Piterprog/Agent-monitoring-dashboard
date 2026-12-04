@@ -283,7 +283,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : session.pid ? 'Write to this session…' : 'Continue this conversation…'} value={text} rows={1}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addFiles(f); } }}
-          role="combobox" aria-autocomplete="list" aria-expanded={cmdOpen} aria-controls={cmdOpen ? 'chat-cmds' : undefined} aria-activedescendant={cmdOpen ? `chat-cmd-${cmdSel}` : undefined}
+          data-esc-own role="combobox" aria-autocomplete="list" aria-expanded={cmdOpen} aria-controls={cmdOpen ? 'chat-cmds' : undefined} aria-activedescendant={cmdOpen ? `chat-cmd-${cmdSel}` : undefined}
           onKeyDown={e => {
             if (cmdOpen && cmdList) {
               if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = cmdList.length; setCmdSel(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n); return; }

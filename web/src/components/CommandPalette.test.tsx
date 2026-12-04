@@ -248,6 +248,12 @@ describe('CommandPalette', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(under).not.toHaveBeenCalled();
   });
+  it('Esc pressed in its search field (where the cursor is) closes it', () => {
+    const onClose = vi.fn();
+    render(<CommandPalette open onClose={onClose} sessions={live} loadHistory={async () => []} theme="light" on={actions()} />);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 
   it('a click on the backdrop closes it', () => {
     const { onClose } = setup();

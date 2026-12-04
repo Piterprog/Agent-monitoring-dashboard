@@ -18,7 +18,7 @@ describe('useEscape', () => {
   });
   it('an open list in the field you type in (a combobox) takes Esc first; the layers under it stay', () => {
     const layer = vi.fn(), own = vi.fn();
-    render(<><Layer fn={layer} /><textarea role="combobox" aria-expanded="true" aria-controls="x" onKeyDown={e => { if (e.key === 'Escape') own(); }} /></>);
+    render(<><Layer fn={layer} /><textarea data-esc-own role="combobox" aria-expanded="true" aria-controls="x" onKeyDown={e => { if (e.key === 'Escape') own(); }} /></>);
     const box = document.querySelector('textarea')!;
     box.focus();
     fireEvent.keyDown(box, { key: 'Escape' });
