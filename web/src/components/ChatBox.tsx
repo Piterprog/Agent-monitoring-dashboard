@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useLayoutEffect } from 'react';
+import { Fragment, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import type { ChatEffort, LiveSession } from '@av/shared';
@@ -234,12 +234,20 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           {pics.map((p, i) => <li key={i}><img src={p.url} alt={`Picture ${i + 1}`} /><button type="button" className="cq-x" aria-label={`Remove picture ${i + 1}`} title="Remove" onClick={() => setPics(pics.filter((_, j) => j !== i))}>×</button></li>)}
         </ul>}
         {picErr.length > 0 && <small className="chat-picerr" role="alert">{picErr.join(' · ')}</small>}
-        {cmdOpen && <ul className="chat-cmds" id="chat-cmds" role="listbox" aria-label="Commands">
-          {cmdList!.slice(0, 50).map((c, i) => <li key={c.name} id={`chat-cmd-${i}`} role="option" aria-selected={i === cmdSel}
-            ref={i === cmdSel ? el => el?.scrollIntoView?.({ block: 'nearest' }) : undefined}
-            onMouseDown={e => { e.preventDefault(); pickCmd(c); }} onMouseEnter={() => setCmdSel(i)}>
-            <span className="cc-n">/{c.name}</span><span className="cc-d">{c.desc}</span></li>)}
-        </ul>}
+        {cmdOpen && <div className="chat-cmds">
+          <ul id="chat-cmds" role="listbox" aria-label="Commands">
+            {cmdList!.slice(0, 50).map((c, i, a) => { const cut = c.name.lastIndexOf(':') + 1;
+              return <Fragment key={c.name}>
+                {(i === 0 || a[i - 1].kind !== c.kind) && <li role="presentation" className="cc-h">{c.kind === 'command' ? 'Commands' : 'Skills'}</li>}
+                <li id={`chat-cmd-${i}`} role="option" aria-selected={i === cmdSel}
+                  ref={i === cmdSel ? el => { if (i === 0) { const ul = el?.parentElement; if (ul) ul.scrollTop = 0; } else el?.scrollIntoView?.({ block: 'nearest' }); } : undefined} // the first one keeps its group title in view
+                  onMouseDown={e => { e.preventDefault(); pickCmd(c); }} onMouseEnter={() => setCmdSel(i)}>
+                  <span className="cc-n">/{cut > 0 && <span className="cc-p">{c.name.slice(0, cut)}</span>}<b>{c.name.slice(cut)}</b></span>
+                  {c.desc && <span className="cc-d" title={c.desc}>{c.desc}</span>}</li>
+              </Fragment>; })}
+          </ul>
+          <div className="cc-foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> navigate · <kbd>↵</kbd> select · <kbd>esc</kbd> close</div>
+        </div>}
         <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={1}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addFiles(f); } }}

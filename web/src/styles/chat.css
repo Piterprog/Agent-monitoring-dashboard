@@ -116,8 +116,17 @@ body.docked .chatwin{width:min(360px,calc(calc(100 * var(--vw)) - var(--drawerw,
 @media (prefers-reduced-motion:reduce){.chatwin,.chatwin.min{animation:none}.chat-compose,.cw-b{transition:none}}
 /* / in the message box: Claude Code's commands and your skills, in a list just above the box */
 .chat-compose{position:relative}
-.chat-cmds{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:20;max-height:min(258px, calc(40 * var(--vh)));overflow:auto;margin:0;padding:4px;list-style:none;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 10px 28px var(--shadow)}
-.chat-cmds li{display:flex;align-items:baseline;gap:12px;padding:6px 10px;border-radius:7px;cursor:pointer;min-width:0}
-.chat-cmds li[aria-selected=true]{background:color-mix(in srgb,var(--brand) 16%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
-.chat-cmds .cc-n{flex:none;font:500 var(--fs-sm)/1.3 var(--mono);color:var(--txt)}
+.chat-cmds{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px -8px var(--shadow);overflow:hidden;animation:ccin .12s ease-out}
+@keyframes ccin{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.chat-cmds{animation:none}}
+.chat-cmds ul{max-height:min(300px, calc(40 * var(--vh)));overflow:auto;margin:0;padding:4px;list-style:none}
+.chat-cmds .cc-h{padding:8px 10px 4px;font:600 10px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.chat-cmds [role=option]{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);align-items:baseline;column-gap:14px;padding:6px 10px;border-radius:8px;cursor:pointer}
+.chat-cmds [role=option][aria-selected=true]{background:color-mix(in srgb,var(--brand) 14%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.chat-cmds .cc-n{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 var(--fs-sm)/1.35 var(--mono);color:var(--soft)}
+.chat-cmds .cc-n b{font-weight:600;color:var(--txt)}
+.chat-cmds .cc-p{color:var(--mut)}
 .chat-cmds .cc-d{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);color:var(--mut)}
+.chat-cmds [role=option][aria-selected=true] .cc-d{color:var(--soft)}
+.chat-cmds .cc-foot{display:flex;align-items:center;gap:4px;padding:6px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--mut)}
+.chat-cmds .cc-foot kbd{min-width:16px;padding:0 4px;border:1px solid var(--line);border-radius:4px;font:500 10px/15px var(--sans);text-align:center;color:var(--soft)}

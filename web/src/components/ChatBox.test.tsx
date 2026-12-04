@@ -440,6 +440,15 @@ describe('ChatBox: / shows the commands and skills, like Claude Code', () => {
     fireEvent.keyDown(box, { key: 'Enter' });
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ message: '/compact' }), expect.anything());
   });
+  it('the list reads at a glance: Commands and Skills apart, the plugin name quiet, the keys at the bottom', async () => {
+    const { box } = setup();
+    fireEvent.change(box, { target: { value: '/' } });
+    const list = await screen.findByRole('listbox', { name: 'Commands' });
+    expect([...list.querySelectorAll('.cc-h')].map(h => h.textContent)).toEqual(['Commands', 'Skills']);
+    const skill = within(list).getByRole('option', { name: /design-critique/ });
+    expect(skill.querySelector('.cc-p')!.textContent).toBe('design:');
+    expect(document.querySelector('.chat-cmds .cc-foot')!.textContent).toMatch(/↑↓ navigate · ↵ select · esc close/);
+  });
   it('a click picks one; Esc closes the list and keeps what you typed', async () => {
     const { box } = setup();
     fireEvent.change(box, { target: { value: '/c' } });

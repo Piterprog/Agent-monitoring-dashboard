@@ -23,18 +23,23 @@ const DESC = new Map(BUILTIN);
 /** the first sentence of a skill's description, short enough for one line */
 const first = (d: string) => { const t = d.trim(); const m = /^(.+?[.!?])(\s|$)/.exec(t); return (m ? m[1] : t).slice(0, 160); };
 
-const item = (name: string, skills: Set<string>, info: Record<string, string>): SlashItem => {
-  const skill = name.includes(':') || skills.has(name) || name in info;
-  const own = DESC.get(name);
-  return { name, desc: own ?? (info[name] ? first(info[name]) : skill ? 'Skill' : 'Command'), kind: skill && !own ? 'skill' : 'command' };
+const own = (n: string) => n.slice(n.lastIndexOf(':') + 1);
+
+const item = (name: string, isSkill: (n: string) => boolean, info: Record<string, string>): SlashItem => {
+  const mine = DESC.get(name);
+  return { name, desc: mine ?? (info[name] ? first(info[name]) : ''), kind: !mine && isSkill(name) ? 'skill' : 'command' };
 };
 
-/** what / offers: the names Claude Code reported at the start of a chat, or (none yet) the built-ins and your skills */
+/** what / offers: the names Claude Code reported at the start of a chat, or (none yet) the built-ins and your skills.
+ *  Claude Code's own commands come first, in a useful order; then skills (and your commands) by their own name */
 export function slashItems(cli: string[], skills: string[], info: Record<string, string> = {}): SlashItem[] {
-  const sk = new Set(skills);
-  if (cli.length) return cli.map(n => item(n, sk, info));
-  const names = [...BUILTIN.map(b => b[0]), ...skills.filter(s => !DESC.has(s))];
-  return names.map(n => item(n, sk, info));
+  const names = new Set(cli.length ? cli : [...BUILTIN.map(b => b[0]), ...skills]);
+  // a skill is plugin:name or one of your skills; any other name Claude Code reports is one of its commands (/config)
+  const sk = new Set(skills), isSkill = (n: string) => n.includes(':') || sk.has(n) || n in info;
+  const byName = (a: string, b: string) => own(a).localeCompare(own(b)) || a.localeCompare(b);
+  const known = BUILTIN.map(b => b[0]).filter(n => names.has(n));
+  const rest = [...names].filter(n => !DESC.has(n));
+  return [...known, ...rest.filter(n => !isSkill(n)).sort(byName), ...rest.filter(isSkill).sort(byName)].map(n => item(n, isSkill, info));
 }
 
 /** the entries for what is typed: null unless the message is a bare /word. Like Claude Code, a letter narrows it:
@@ -44,11 +49,11 @@ export function slashMatch(text: string, items: SlashItem[]): SlashItem[] | null
   const m = /^\/(\S*)$/.exec(text);
   if (!m) return null;
   const q = m[1].toLowerCase();
-  const own = (n: string) => n.slice(n.lastIndexOf(':') + 1);
   const lower = items.map(i => [i.name.toLowerCase(), i] as const);
   const starts = [...lower.filter(([n]) => n.startsWith(q)), ...lower.filter(([n]) => !n.startsWith(q) && own(n).startsWith(q))].map(([, i]) => i);
-  if (starts.length || q.length < 3) return starts;
-  return lower.filter(([n]) => n.includes(q)).map(([, i]) => i);
+  const found = starts.length || q.length < 3 ? starts : lower.filter(([n]) => n.includes(q)).map(([, i]) => i);
+  // the groups stay: commands, then skills
+  return [...found.filter(i => i.kind === 'command'), ...found.filter(i => i.kind === 'skill')];
 }
 
 /** the list for the message box: Claude Code's names (from the last chat's start) and your skills */
