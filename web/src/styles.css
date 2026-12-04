@@ -1203,6 +1203,9 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .drawer .dhead{flex:none;border-bottom:1px solid var(--line);background:var(--drawer)}
 .drawer .dhead .hd{border-bottom:0;padding-bottom:10px}
 .drawer .dhead .permbox{margin:0 18px 10px}
+/* the question in the header box: two lines at most (the whole text is in its tooltip), the header stays short */
+.permbox .jq{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.drawer.page .dhead .permbox{padding:8px 12px}
 .drawer .dpane[hidden]{display:none!important}
 .dtabs{display:flex;gap:2px;padding:0 12px}
 .dtabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:9px 10px 8px;color:var(--mut);font:inherit;font-size:var(--fs-sm);font-weight:500;cursor:pointer;display:inline-flex;align-items:baseline;gap:6px;border-radius:6px 6px 0 0}

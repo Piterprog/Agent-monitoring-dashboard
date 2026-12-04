@@ -28,6 +28,18 @@ describe('AgentDrawer', () => {
     // the Terminal button attaches it, and says why in its tooltip
     expect(screen.getByRole('button', { name: 'Terminal' }).title).toMatch(/claude attach[\s\S]*running in the background/i);
   });
+  it('a question is said once: the header pill is just "Needs you", the box below quotes it (clamped, whole text in its tooltip)', () => {
+    const q = 'drag the picture into the chat or save it to ~/Desktop and send the path';
+    const job = { ...session, kind: 'bg', status: 'waiting' as const, waitingFor: q, job: { state: 'blocked', needs: q }, hasConversation: true, pid: 9, agents: [{ ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const }] };
+    const { container } = render(<AgentDrawer session={job as never} agent={job.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const pill = container.querySelector('.dhead .spill')!;
+    expect(pill.textContent).toMatch(/^Needs you · /);
+    expect(pill.textContent).not.toContain('drag the picture');
+    const quote = container.querySelector('.permbox .jq')!;
+    expect(quote.textContent).toContain(q);
+    expect(quote.getAttribute('title')).toBe(q);
+    expect(quote.nextElementSibling?.tagName).not.toBe('BR'); // the quote is a block: no empty line after it
+  });
   it('the session panel shows the whole session: its tokens incl. sub-agents, no "· –" filler, and the last prompt as task', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', task: '', description: '', tokens: 100_000 };
     const ses = { ...session, branch: '', tokens: 1_500_000, cacheReadTokens: 80_000_000, lastPrompt: { text: 'fix the login bug', ts: 1 }, agents: [main, { ...agent, tokens: 1_400_000 }] };
