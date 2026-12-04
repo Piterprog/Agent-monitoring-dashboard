@@ -431,7 +431,7 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
     } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 
-  it('history that loads after opening keeps the chat at the newest message, until you scroll it yourself', () => {
+  it('history that loads after opening keeps the chat at the newest message; any new message brings you back down', () => {
     let h = 900;
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
     try {
@@ -442,11 +442,11 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
       expect(sc.scrollTop).toBe(1500);
       sc.scrollTop = 200; fireEvent.scroll(sc); h = 2000;
       rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n3', ts: 4000, kind: 'narration', snippet: 'Even more.' }]} loadEvents={async () => []} onClose={() => {}} />);
-      expect(sc.scrollTop).toBe(200);
+      expect(sc.scrollTop).toBe(2000);
     } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 
-  it('at the end, a click in the chat does not let it drift up; scrolled back to the end, it follows again', () => {
+  it('a click in the chat does not let it drift up; a new step or answer brings you down even after you scrolled up', () => {
     let h = 900;
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
     const more = (n: number) => [...talk, ...Array.from({ length: n }, (_, i) => ({ ...m, id: `x${i}`, ts: 3000 + i, kind: 'narration', snippet: `More ${i}.` }) as AvEvent)];
@@ -460,7 +460,7 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
       sc.scrollTop = 300; fireEvent.scroll(sc);
       h = 1800;
       rerender(<AgentDrawer session={ses} agent={main} liveEvents={more(2)} loadEvents={async () => []} onClose={() => {}} />);
-      expect(sc.scrollTop).toBe(300);
+      expect(sc.scrollTop).toBe(1800);
       sc.scrollTop = 1800; fireEvent.scroll(sc);
       h = 2400;
       rerender(<AgentDrawer session={ses} agent={main} liveEvents={more(3)} loadEvents={async () => []} onClose={() => {}} />);

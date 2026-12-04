@@ -117,19 +117,21 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const inWindow = useChatWindows().some(w => w.id === session.id);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   const seen = (msg: string, at: number) => jrows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && promptKey(r.text) === promptKey(msg));
-  // the chat opens at its newest message and stays pinned there while its history loads, until you scroll it yourself
-  // (and while you read at the end, everything that grows it — new messages, steps, their output — keeps you there)
+  // the chat opens at its newest message; every new message, step or answer takes you back down to it, even after you
+  // scrolled up (between them you can read back); while you read at the end, anything that grows it keeps you there
   const chatPane = useRef<HTMLDivElement>(null);
   // pinned per conversation: every session's main agent is 'main', so the session is part of the key
   const pinKey = `${session.id}:${agent.id}`;
   const pinned = useRef<string | null>(null);
   useEffect(() => { pinned.current = pinKey; }, [pinKey]);
   const chatLen = jrows.length;
+  const chatLast = jrows.at(-1)?.id;
   useEffect(() => {
     const el = chatPane.current;
-    if (tab !== 'chat' || !el || pinned.current !== pinKey) return;
+    if (tab !== 'chat' || !el) return;
+    pinned.current = pinKey;
     el.scrollTop = el.scrollHeight;
-  }, [tab, hasChat, pinKey, chatLen]);
+  }, [tab, hasChat, pinKey, chatLen, chatLast]);
   // late layout (formatting, fonts, the composer's hint) grows the chat after that scroll: follow it while pinned
   useEffect(() => {
     const el = chatPane.current;
