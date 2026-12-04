@@ -3,6 +3,9 @@ import type { LiveSession } from '@av/shared';
 import { api } from '../api';
 import { ChatBox, type ChatStatus } from './ChatBox';
 
+import { CHAT_STARTED as STARTED } from '../chatStarted';
+export { chatStarted } from '../chatStarted';
+
 /** The chat bridge's state, polled: is it up, and which sessions is it running right now. */
 export function useChatStatus(on: boolean): ChatStatus | null {
   const [status, setStatus] = useState<ChatStatus | null>(null);
@@ -11,7 +14,8 @@ export function useChatStatus(on: boolean): ChatStatus | null {
     let live = true;
     const poll = () => void api.chatStatus().then(s => live && setStatus(s)).catch(() => live && setStatus({ available: false, reason: 'not-running' }));
     poll(); const t = setInterval(poll, 5000);
-    return () => { live = false; clearInterval(t); };
+    window.addEventListener(STARTED, poll);
+    return () => { live = false; clearInterval(t); window.removeEventListener(STARTED, poll); };
   }, [on]);
   return status;
 }

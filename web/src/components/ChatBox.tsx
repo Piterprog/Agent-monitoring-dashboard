@@ -9,6 +9,7 @@ import { useCostVisible } from '../plan';
 import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
 import { attachCommand } from '../resume';
 import { CopyButton } from './CopyButton';
+import { chatStarted } from '../chatStarted';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
 export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[] }
@@ -201,6 +202,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     const ac = new AbortController(); abort.current = ac;
     try {
       const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
+      chatStarted();
       let finished = false;
       try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
       if (!finished && !ac.signal.aborted && !(await reattach())) update(t => ({ ...t, reply: { ...t.reply, error: t.reply.done ? undefined : 'Connection lost — the reply may still show up in the conversation (Activity has every step).' } }));

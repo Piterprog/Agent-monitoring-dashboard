@@ -332,6 +332,14 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(stop).not.toHaveBeenCalled();
   });
 
+  it('a run that starts tells the page at once (so its first approval is Allow / Deny here, not "go to the terminal")', async () => {
+    const seen = vi.fn(); window.addEventListener('av-chat-started', seen);
+    render(<ChatBox session={sess({ id: 'R1' })} status={{ available: true }} models={models} send={vi.fn().mockResolvedValue(new ReadableStream({ start() {} }))} stop={vi.fn()} />);
+    type('go'); enter();
+    await vi.waitFor(() => expect(seen).toHaveBeenCalledTimes(1));
+    window.removeEventListener('av-chat-started', seen);
+  });
+
   it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
     render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     type('one'); enter(); type('two'); enter();
