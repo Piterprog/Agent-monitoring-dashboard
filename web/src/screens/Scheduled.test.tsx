@@ -103,8 +103,8 @@ describe('Scheduled tasks screen', () => {
 
   it('the title of a task: the first sentence or line of its prompt, short; a /loop drops its command', async () => {
     const { taskTitle } = await import('./Scheduled');
-    expect(taskTitle(job({ prompt: 'Проверка OTel-коллекторов (prod: кластер a, ns monitoring). Только наблюдение.' }))).toBe('Проверка OTel-коллекторов');
-    expect(taskTitle(job({ via: 'loop', prompt: '/loop Следить за RS-8100: проверять деплой' }))).toBe('Следить за RS-8100');
+    expect(taskTitle(job({ prompt: 'Check the log collectors (prod: cluster a, ns monitoring). Watch only.' }))).toBe('Check the log collectors');
+    expect(taskTitle(job({ via: 'loop', prompt: '/loop Watch the deploy: check every run' }))).toBe('Watch the deploy');
     expect(taskTitle(job({ prompt: 'x'.repeat(200) }))).toMatch(/^x{69}…$/);
     // a long one is cut at a word, not inside it
     expect(taskTitle(job({ prompt: 'Check the public GitHub repo Piterprog/Agent-monitoring-dashboard for anything new since the last check: issues' }))).toBe('Check the public GitHub repo Piterprog/Agent-monitoring-dashboard for…');

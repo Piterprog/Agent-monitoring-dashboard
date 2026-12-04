@@ -59,7 +59,7 @@ export function taskTitle(j: ScheduleInfo): string {
   let t = p.split('\n')[0].trim();
   const m = /^(.+?[.!?])(\s|$)/.exec(t);
   if (m) t = m[1];
-  // the subject before its details: "Проверка OTel-коллекторов (prod: …)" → "Проверка OTel-коллекторов"
+  // the subject before its details: "Check the log collectors (prod: …)" → "Check the log collectors"
   const cut = t.search(/\s\(|:\s|\s—\s/);
   if (cut >= 12) t = t.slice(0, cut);
   t = t.trim();
