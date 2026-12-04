@@ -124,11 +124,18 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const locked = busy || running || !status?.available || session.hasConversation === false;
   const update = (fn: (t: Turn) => Turn) => setTurns(ts => ts.map((t, i) => (i === ts.length - 1 ? fn(t) : t)));
 
+  // leaving the chat lets go of its streams (each holds one of the browser's few connections); the run goes on in the
+  // helper and coming back re-attaches to it
+  const gone = useRef(false);
+  const readers = useRef(new Set<ReadableStreamDefaultReader<Uint8Array>>());
+  useEffect(() => { gone.current = false; const rs = readers.current; return () => { gone.current = true; for (const r of rs) void r.cancel().catch(() => {}); rs.clear(); }; }, []);
   /** fold a stream into the last turn; resolves true when the run reported its result */
   const consume = async (body: ReadableStream<Uint8Array>, fresh: boolean) => {
     if (fresh) update(t => ({ ...t, reply: initialChat() }));
     const rd = body.getReader(); const dec = new TextDecoder(); let buf = ''; let finished = false;
-    for (;;) {
+    if (gone.current) { void rd.cancel().catch(() => {}); return false; }
+    readers.current.add(rd);
+    try { for (;;) {
       const { value, done } = await rd.read();
       if (done) break;
       buf += dec.decode(value, { stream: true });
@@ -140,13 +147,13 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         if (o.type === 'result' || o.type === 'bridge_error') finished = true;
         update(t => ({ ...t, reply: chatReduce(t.reply, o) }));
       }
-    }
+    } } finally { readers.current.delete(rd); }
     return finished;
   };
   /** the connection dropped: the run goes on in the helper — re-attach and replay it */
   const reattach = async (): Promise<boolean> => {
     if (!attach) return false;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 30 && !gone.current; i++) {
       const body = await attach(session.id).catch(() => undefined);
       if (body === null) return false; // nothing running any more
       if (body) { try { return await consume(body, true); } catch { /* dropped again */ } }

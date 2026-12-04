@@ -320,6 +320,18 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(screen.getByLabelText('Message to this session')).toHaveAttribute('placeholder', 'Continue this conversation…');
   });
 
+  it('leaving the chat mid-run lets go of its stream (the run goes on in the helper; coming back re-attaches)', async () => {
+    const cancel = vi.fn();
+    const body = new ReadableStream({ start() { /* never ends */ }, cancel });
+    const stop = vi.fn();
+    const { unmount } = render(<ChatBox session={sess({ id: 'L1' })} status={{ available: true }} models={models} send={vi.fn().mockResolvedValue(body)} stop={stop} />);
+    type('long job'); enter();
+    await new Promise(r => setTimeout(r, 10));
+    unmount();
+    await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
+    expect(stop).not.toHaveBeenCalled();
+  });
+
   it('↑ in an empty box takes the last queued message back to edit; × drops one', () => {
     render(<ChatBox session={sess({ id: 'Q2', status: 'running' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     type('one'); enter(); type('two'); enter();
