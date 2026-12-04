@@ -62,7 +62,7 @@ export function sourceOf(entrypoint: unknown): Source | undefined {
 export function targetOf(name: string, input: J | undefined): string | undefined {
   if (!input || typeof input !== 'object') return undefined;
   switch (name) {
-    case 'Bash': return typeof input.command === 'string' ? truncate(redact(input.command), 300) : undefined;
+    case 'Bash': return typeof input.command === 'string' ? truncate(redact(input.command), 4000) : undefined; // whole, for the journal (cards clamp it)
     case 'WebFetch': return typeof input.url === 'string' ? redactUrl(input.url) : undefined;
     case 'WebSearch': return typeof input.query === 'string' ? truncate(redact(input.query), 200) : undefined;
     case 'Read': case 'Edit': case 'Write': case 'NotebookEdit': return str(input.file_path) ?? str(input.notebook_path);

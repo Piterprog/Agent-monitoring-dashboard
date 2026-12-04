@@ -271,7 +271,7 @@ export class LiveState {
       if (e.kind === 'tool_call' && e.tool?.startsWith('mcp__')) (a.mcpSet ??= new Set()).add(e.tool.split('__')[1]);
       if (e.kind === 'tool_call' || e.kind === 'agent_spawn') {
         a.toolCalls++;
-        if (!a.last || e.ts >= a.last.ts) a.last = { tool: e.tool ?? '', ...(e.target ? { target: e.target } : {}), ts: e.ts };
+        if (!a.last || e.ts >= a.last.ts) a.last = { tool: e.tool ?? '', ...(e.target ? { target: e.target.length > 300 ? `${e.target.slice(0, 300)}…` : e.target } : {}), ts: e.ts }; // the card shows a line: the whole command stays in the journal
       }
       if (e.kind === 'agent_done') { a.finished = true; a.endedAt = Math.max(a.endedAt ?? 0, e.ts); } // a resumed agent's later end wins over a replayed first one
       if (e.kind === 'compact' && e.agentId === MAIN && e.ts >= (s.compactedAt ?? 0)) {

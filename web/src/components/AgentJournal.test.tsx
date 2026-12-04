@@ -472,3 +472,22 @@ describe('AgentJournal: an API error is not an answer', () => {
     expect(screen.queryByTestId('journal-result')).toBeNull();
   });
 });
+
+describe('AgentJournal: a long command reads in full', () => {
+  const long = 'python3 -c "\n' + Array.from({ length: 14 }, (_, i) => `line ${i}`).join('\n') + '\n" && git commit -qm "fix(web): pinned Details is roomier"';
+  const evs2: AvEvent[] = [
+    { sessionId: 'S', agentId: 'A1', id: 'c1', ts: 1000, kind: 'tool_call', tool: 'Bash', target: long, callId: 't1' },
+    { sessionId: 'S', agentId: 'A1', id: 'c2', ts: 2000, kind: 'tool_call', tool: 'Bash', target: 'ls', callId: 't2' },
+  ];
+  it('folded at first with "Show all"; open, the whole command; a short one has no button', () => {
+    const { container } = render(<AgentJournal events={evs2} view="activity" />);
+    const btn = screen.getByRole('button', { name: 'Show the whole command' });
+    expect(screen.getAllByRole('button', { name: /whole command/ })).toHaveLength(1);
+    const box = container.querySelector('[data-row="c1"] .jtarget')!;
+    expect(box.textContent).toBe(long);
+    expect(box).not.toHaveClass('open');
+    fireEvent.click(btn);
+    expect(box).toHaveClass('open');
+    expect(btn).toHaveAttribute('aria-expanded', 'true');
+  });
+});

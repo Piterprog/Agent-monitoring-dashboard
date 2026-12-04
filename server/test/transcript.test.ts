@@ -7,6 +7,13 @@ const asst = (content: unknown[], extra: Record<string, unknown> = {}, usage: Re
   JSON.stringify({ type: 'assistant', uuid: 'u1', timestamp: ts, requestId: 'req1', gitBranch: 'main', cwd: '/w/p_x', message: { id: 'msg1', model: 'claude-opus-5-5', content, usage }, ...extra });
 
 describe('parseLine', () => {
+  it('a long Bash command is kept whole for the journal (up to 4000 characters), secrets still redacted', () => {
+    const cmd = 'cd /repo && ' + 'echo step && '.repeat(60) + 'git commit -qm "fix(web): pinned Details is roomier"';
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tu9', name: 'Bash', input: { command: cmd } }]), ctx);
+    expect(r.events[0].target).toBe(cmd);
+    const huge = parseLine(asst([{ type: 'tool_use', id: 'tu8', name: 'Bash', input: { command: 'x'.repeat(9000) } }]), ctx);
+    expect(huge.events[0].target!.length).toBeLessThanOrEqual(4001);
+  });
   it('Bash tool_use becomes a redacted tool_call event', () => {
     const r = parseLine(asst([{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'curl -H "Authorization: Bearer SECRET" x' } }]), ctx);
     expect(r.events).toHaveLength(1);

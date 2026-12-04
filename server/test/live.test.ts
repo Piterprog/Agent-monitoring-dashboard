@@ -16,6 +16,13 @@ function mk() {
 }
 
 describe('LiveState', () => {
+  it('a card\'s last action carries a short command (the whole one is in the journal): snapshots stay light', () => {
+    const l = mk();
+    l.applyEvents([{ id: 'e1', ts: NOW - 10, sessionId: 'A', agentId: 'main', kind: 'tool_call', tool: 'Bash', target: 'x'.repeat(4000) }]);
+    const last = l.snapshot(NOW).sessions.find(s => s.id === 'A')!.agents.find(a => a.id === 'main')!.last!;
+    expect(last.target!.length).toBeLessThanOrEqual(301);
+  });
+
   it('orders waiting before running before stale', () => {
     expect(mk().snapshot(NOW).sessions.map(s => s.id)).toEqual(['B', 'A', 'C']);
   });

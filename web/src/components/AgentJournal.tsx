@@ -128,7 +128,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
                     <span className="jmeta">{r.added !== undefined && <span className="mono jdiff"><span className="plus">+{r.added}</span> <span className="minus">−{r.removed}</span></span>}
                       {r.ok === true && <span className="okc">✓</span>}{r.ok === false && <span className="badc">✗{r.exitCode !== undefined ? ` exit ${r.exitCode}` : ''}{r.interrupted ? ' interrupted' : ''}{r.timedOut ? ' timeout' : ''}</span>}
                       {r.ok === undefined && <span className="sub">running…</span>}<span className="mono sub">{dur(r.durationMs)}</span></span></span>
-                  {r.target && <span className="mono jtarget">{r.target}</span>}
+                  {r.target && <Target text={r.target} />}
                   {r.ok === false && r.error && <span className="jerr mono">{r.error}</span>}
                 </div>)}
         {!shown.length && <div className="sub" style={{ padding: 12 }}>Nothing here yet.</div>}
@@ -235,6 +235,16 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
       <div ref={end} className="cend" aria-hidden="true" />
     </div>
   );
+}
+
+/** what a step ran: a long command is folded to its first lines, one click shows all of it */
+function Target({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 480 || text.split('\n').length > 6;
+  return <>
+    <span className={`mono jtarget${open ? ' open' : ''}`}>{text}</span>
+    {long && <button type="button" className="jmore" aria-expanded={open} aria-label={open ? 'Show less of the command' : 'Show the whole command'} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show all'}</button>}
+  </>;
 }
 
 /** the work between two messages, folded to one line: how many steps, which tools, how many failed; Claude's thinking too */

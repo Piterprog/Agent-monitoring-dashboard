@@ -382,6 +382,10 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 .jr .jt b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .jr .jmeta{margin-left:auto;flex:none}
 .jr .jtarget{grid-column:2;display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--fs-2xs);line-height:var(--lh-ui);color:var(--soft);background:var(--panel2);border-radius:5px;padding:4px 8px;margin-top:4px;max-height:9.5em;overflow:hidden}
+.jr .jtarget.open{max-height:none}
+.jr .jmore{grid-column:2;justify-self:start;margin-top:2px;padding:0;border:0;background:none;color:var(--run-ink);font:inherit;font-size:var(--fs-2xs);cursor:pointer}
+.jr .jmore:hover{text-decoration:underline}
+.jr .jmore:focus-visible{outline:2px solid var(--run);outline-offset:2px;border-radius:3px}
 .jr .jerr{grid-column:2}
 .drawer,.drawer *{max-width:100%}.drawer{min-width:340px}
 /* visible resize handle */
