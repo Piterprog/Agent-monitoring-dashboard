@@ -3,6 +3,7 @@ import type { Repo } from '../db/repo.js';
 import type { ToolkitReport } from '../ingest/toolkit.js';
 import type { CatalogPlugin } from '../ingest/pluginCatalog.js';
 import type { WorkSignal } from './pluginMap.js';
+import { cmdHead } from '../ingest/cmdHead.js';
 
 /** A rule noticed something. The engine turns it into a Tip with the catalog's wording. */
 export interface TipHit {
@@ -87,6 +88,7 @@ export function historyFacts(repo: Repo, now: number, retentionDays: number, ope
   for (const r of db.prepare("SELECT session_id, tool, target FROM events WHERE ts >= ? AND kind = 'tool_call' AND tool IN ('Edit','MultiEdit','Write','NotebookEdit','Bash') AND target IS NOT NULL").all(from) as Row[]) {
     const t = String(r.target);
     if (r.tool === 'Bash') {
+      const t = cmdHead(String(r.target)); // the command itself, not its heredoc or quoted text
       if (/\bgit\s+(commit|push)\b|\bgh\s+pr\s+create\b/.test(t)) f.work.commits++;
       if (/\bgh\s+pr\s+create\b/.test(t)) f.work.prs++;
       if (/\b(playwright|cypress)\b/.test(t)) f.work.browserTests++;

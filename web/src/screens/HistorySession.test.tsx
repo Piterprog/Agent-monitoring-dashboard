@@ -223,3 +223,13 @@ describe('HistorySession: an API error', () => {
     expect(row.textContent).toContain('API error');
   });
 });
+
+describe('HistorySession: a long last command', () => {
+  it('the replayed card carries a short line (the whole command stays in the timeline)', async () => {
+    const longApi = { ...(api as object), events: async () => [ev('b', 3000, { tool: 'Bash', target: 'echo ' + 'x'.repeat(3990) })] } as never;
+    const { container } = render(<HistorySession api={longApi} id="S" onBack={() => {}} />);
+    await waitFor(() => expect(container.querySelector('.ll')).not.toBeNull());
+    const now = await waitFor(() => { const el = container.querySelector('.rnow'); expect(el).not.toBeNull(); return el!; });
+    expect((now.getAttribute('title') ?? '').length).toBeLessThan(400);
+  });
+});

@@ -130,7 +130,7 @@ export function HistorySession({ api, id, onBack, live, retentionDays, at }: { a
     // events stored before the server learned to skip them can hold a compaction summary or an interrupt marker as a "prompt"
     const prompt = cardEvents.find(e => e.kind === 'prompt' && e.target && !isSyntheticPrompt(e.target));
     return { ...base, ...(prompt ? { lastPrompt: { text: prompt.target!, ts: prompt.ts } } : {}),
-      agents: base.agents.map(a => { const l = lastOf(a.id); return l && !a.last ? { ...a, last: { tool: l.tool ?? l.kind, ...(l.target ? { target: l.target } : {}), ts: l.ts } } : a; }) };
+      agents: base.agents.map(a => { const l = lastOf(a.id); return l && !a.last ? { ...a, last: { tool: l.tool ?? l.kind, ...(l.target ? { target: l.target.length > 300 ? `${l.target.slice(0, 300)}…` : l.target } : {}), ts: l.ts } } : a; }) };
   }, [base, cardEvents, live]);
   const links = useSessionNames(s ? [s.forkOf, s.continuesFrom] : [], api.get);
   const linkName = (lid: string) => { const n = links.get(lid); return n === null ? 'a removed session' : n ?? lid.slice(0, 8); };

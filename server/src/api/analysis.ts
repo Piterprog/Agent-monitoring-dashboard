@@ -6,6 +6,7 @@ import type { Repo } from '../db/repo.js';
 import type { LiveState } from '../live/liveState.js';
 import { forecast, rising } from '../live/forecast.js';
 import { localDays, projectKey } from './usage.js';
+import { cmdHead } from '../ingest/cmdHead.js';
 
 /**
  * The Analysis tab: six read-only reports over the stored events, usage, agents and limit readings.
@@ -455,7 +456,7 @@ export function outcomes(repo: Repo, o: PeriodOpts): OutcomesReport {
     s.last = ts; s.times.push(ts);
     if (r.kind !== 'tool_call') continue;
     if (EDIT_TOOLS.has(String(r.tool))) s.edits++;
-    if (r.tool === 'Bash' && typeof r.target === 'string') { if (COMMIT.test(r.target)) s.commits++; if (PR.test(r.target)) s.prs++; }
+    if (r.tool === 'Bash' && typeof r.target === 'string') { const c = cmdHead(r.target); if (COMMIT.test(c)) s.commits++; if (PR.test(c)) s.prs++; }
   }
   const counts: OutcomesReport['counts'] = { pr: 0, commit: 0, edited: 0, explored: 0, abandoned: 0 };
   const sessions: OutcomesReport['sessions'] = [];

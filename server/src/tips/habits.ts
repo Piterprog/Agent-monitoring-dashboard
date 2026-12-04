@@ -1,6 +1,7 @@
 import type { HabitState, LibraryEntry, LibraryLevel } from '@av/shared';
 import type { Repo } from '../db/repo.js';
 import type { ToolkitReport } from '../ingest/toolkit.js';
+import { cmdHead } from '../ingest/cmdHead.js';
 
 const DAY = 86_400_000;
 type Row = Record<string, any>;
@@ -29,7 +30,7 @@ export function habits(repo: Repo, now: number, retentionDays: number, tk: Toolk
   const none = `Not seen ${span}`;
   const tool = (names: string[]) => n((db.prepare(`SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'tool_call' AND tool IN (${names.map(() => '?').join(',')})`).get(from, ...names) as Row).c);
   const kind = (k: string, target?: string) => n((db.prepare(`SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = ?${target ? ' AND target = ?' : ''}`).get(from, k, ...(target ? [target] : [])) as Row).c);
-  const bash = (re: RegExp) => (db.prepare("SELECT target FROM events WHERE ts >= ? AND kind = 'tool_call' AND tool = 'Bash' AND target IS NOT NULL").all(from) as Row[]).filter(r => re.test(String(r.target))).length;
+  const bash = (re: RegExp) => (db.prepare("SELECT target FROM events WHERE ts >= ? AND kind = 'tool_call' AND tool = 'Bash' AND target IS NOT NULL").all(from) as Row[]).filter(r => re.test(cmdHead(String(r.target)))).length;
   const h: Record<string, HabitState> = {};
   const set = (id: string, count: number, yes: (c: number) => string) => { h[id] = count > 0 ? { doing: true, evidence: yes(count) } : { doing: false, evidence: none }; };
 
