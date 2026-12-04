@@ -104,3 +104,25 @@ describe('Chats header: no model / mode badges (the message box below shows and 
     expect(p.container.querySelector('.hd .mbadge')).not.toBeNull();
   });
 });
+
+describe('a question from a run started here is answered here, not in a terminal', () => {
+  it('Chats: no "switch to the terminal" box — the question waits in the chat below', async () => {
+    const { api } = await import('../api');
+    (api.chatStatus as any).mockResolvedValue({ available: true, running: ['S'] });
+    render(<AgentDrawer layout="page" session={{ ...session, status: 'waiting' }} agent={{ ...main, status: 'waiting' }} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    await waitFor(() => expect(api.chatStatus).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 0));
+    expect(screen.queryByText(/Switch to the terminal/)).toBeNull();
+    expect(screen.queryByText(/Waiting for your permission/)).toBeNull();
+  });
+  it('the Agents panel says to answer it in Chats', async () => {
+    const { api } = await import('../api');
+    (api.chatStatus as any).mockResolvedValue({ available: true, running: ['S'] });
+    const onReply = vi.fn();
+    render(<AgentDrawer session={{ ...session, status: 'waiting' }} agent={{ ...main, status: 'waiting' }} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onReply={onReply} />);
+    expect(await screen.findByText(/Claude asks you in the chat/)).toBeInTheDocument();
+    expect(screen.queryByText(/Switch to the terminal/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Answer in Chats' }));
+    expect(onReply).toHaveBeenCalledWith('S');
+  });
+});

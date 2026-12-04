@@ -70,6 +70,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const [width, setWidth] = useState(savedW);
   const now = useTick(1000);
   const chat = useChatStatus(agent.id === 'main');
+  /** this conversation runs from the dashboard chat right now: its questions are answered there */
+  const viaChat = !!chat && chat.available && !!chat.running?.includes(session.id);
   // docked: the page content shrinks so nothing hides behind the panel
   useEffect(() => { if (page) return; document.body.classList.add('docked'); return () => document.body.classList.remove('docked'); }, [page]);
   useEffect(() => { if (!page) document.documentElement.style.setProperty('--drawerw', `${width}px`); }, [width, page]);
@@ -155,7 +157,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
         <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}{name}{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
-        {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && <TermButton session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} />}
+        {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && <TermButton session={session} viaChat={viaChat} />}
           {agent.id === 'main' && !page && onReply && <button type="button" className="btn" onClick={() => onReply(session.id)} title="Talk to this session on the Chats screen">Open in Chats</button>}{actions}</div>}
         {agent.id === 'main' && session.hasConversation === false && <NoConversation session={session} />}
         <div className="sub">{/* in Chats the message box shows and sets the model and mode: no second copy up here */}{!page && <ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />}{agent.id === 'main' && !page && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
@@ -164,7 +166,10 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           ? (session.branch ? <span className="mono"> ⎇ {session.branch}</span> : null)
           : <> {agent.type} · in {session.name}{agent.sessionId && agent.sessionId !== session.id ? <> <span className="forkbadge" title={`Ran in a dashboard chat branch of this conversation (session ${agent.sessionId})`}>⑂ chat</span></> : null}{parent && parent.id !== 'main' ? ` · child of ${parent.description || parent.id}` : ''}</>}</div>
       </div>
-      {agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
+      {agent.status === 'waiting' && agent.id === 'main' && viaChat
+        // a run started from the dashboard asks its questions in the chat (Allow / Deny, a plan, Claude's own question)
+        ? (page ? null : <div className="permbox"><b>Claude asks you in the chat</b><br />This run was started from the dashboard, so the question waits in Chats.{onReply && <> <button type="button" className="linkbtn" onClick={() => onReply(session.id)}>Answer in Chats</button></>}</div>)
+        : agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
         ? <div className="permbox"><b>Waiting for your answer</b>{session.job.needs ? <><br />“{session.job.needs}”</> : null}{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : <br />}Answer it in its terminal: <code>{attachCommand(session.id)}</code>.</div>
         : <div className="permbox"><b>{agent.id === 'main' && session.permissionAsk ? `Claude needs your permission to use ${session.permissionAsk.tool}` : 'Waiting for your permission'}</b>{agent.id === 'main' && session.permissionAsk?.target ? <code className="askt">{session.permissionAsk.target}</code> : null}<br />{(() => { // a background session has no terminal of its own: it is reached with claude attach
           let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }

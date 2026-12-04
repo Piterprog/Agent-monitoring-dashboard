@@ -163,9 +163,10 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   });
 
   app.post('/api/chat/answer', async (req, reply) => {
-    const b = (req.body ?? {}) as { sessionId?: string; requestId?: string; allow?: boolean };
+    const b = (req.body ?? {}) as { sessionId?: string; requestId?: string; allow?: boolean; answers?: unknown };
     try {
-      const r = await call('/answer', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId, requestId: b.requestId, allow: b.allow === true }) });
+      // answers: your picks when Claude asked you something (AskUserQuestion); the bridge checks their shape
+      const r = await call('/answer', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId, requestId: b.requestId, allow: b.allow === true, ...(b.answers !== undefined ? { answers: b.answers } : {}) }) });
       // answered (or no longer pending at the bridge): the card is Working again once no question is left
       const a = typeof b.sessionId === 'string' ? active.get(b.sessionId) : undefined;
       if (a && typeof b.requestId === 'string' && (r.ok || r.status === 404) && a.asked.delete(b.requestId)) setWaiting(b.sessionId!);

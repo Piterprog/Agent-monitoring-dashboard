@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import type { ChatEffort, LiveSession } from '@av/shared';
-import { answerAsk, chatReduce, initialChat, type ChatState } from '../chatStream';
+import { answerAsk, chatReduce, initialChat, type AskQuestion, type ChatState } from '../chatStream';
 import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
@@ -23,7 +23,7 @@ interface Props {
   models: { id: string; label: string }[];
   send: (r: ChatRequest, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
   stop: (sessionId: string) => void;
-  answer?: (sessionId: string, requestId: string, allow: boolean) => Promise<unknown>;
+  answer?: (sessionId: string, requestId: string, allow: boolean, answers?: Record<string, string>) => Promise<unknown>;
   /** reconnect to a run that is still going (after a dropped connection or when the panel is reopened) */
   attach?: (sessionId: string) => Promise<ReadableStream<Uint8Array> | null>;
   /** how many permission questions wait for Allow / Deny (a minimized chat window shows it) */
@@ -150,9 +150,9 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
       if (!ac.signal.aborted) update(t => ({ ...t, reply: { ...t.reply, error: String((e as Error).message || e) } }));
     } finally { update(t => ({ ...t, running: false })); abort.current = null; }
   };
-  const reply = (requestId: string, allow: boolean) => {
+  const reply = (requestId: string, allow: boolean, answers?: Record<string, string>) => {
     update(t => ({ ...t, reply: answerAsk(t.reply, requestId, allow) }));
-    void answer?.(session.id, requestId, allow);
+    void (answers ? answer?.(session.id, requestId, allow, answers) : answer?.(session.id, requestId, allow));
   };
   const onStop = () => { stop(session.id); abort.current?.abort(); update(t => ({ ...t, running: false, reply: { ...t.reply, error: 'Stopped' } })); };
 
@@ -192,7 +192,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           </ul>
           <small className="cq-h">Goes when Claude finishes · <kbd>↑</kbd> to edit the last one</small>
         </>}
-        <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={3}
+        <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={3}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); return; }
@@ -228,7 +228,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
               <div className="bot">
                 <span className="by"><span className="via">Claude · {modelLabel(t.reply.model ?? t.model).name}</span>{!t.me && <time>{hhmm(t.at)}</time>}</span>
                 {(() => {
-                  const pending = t.reply.parts.filter(p => p.kind === 'ask' && p.state === 'pending') as { requestId: string }[];
+                  // Allow all is for permission questions only: a plan or Claude's own question needs you to read it
+                  const pending = t.reply.parts.filter(p => p.kind === 'ask' && p.state === 'pending' && !p.plan && !p.questions) as { requestId: string }[];
                   const out: React.ReactNode[] = []; let steps: string[] = [];
                   const flush = (k: string) => { if (steps.length) { const list = steps; out.push(<details key={k} className="steps"><summary>› {list.length} step{list.length === 1 ? '' : 's'}</summary>{list.map((x, n) => <div key={n} className="tl mono">{x}</div>)}</details>); steps = []; } };
                   t.reply.parts.forEach((p, j) => {
@@ -236,6 +237,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
                     flush(`s${j}`);
                     if (p.kind === 'text') out.push(<Md key={j} text={p.text} />);
                     else if (p.kind === 'denied') out.push(<div key={j} className="tl mono denied">⛔ {p.text}</div>);
+                    else if (p.kind === 'ask' && p.plan) out.push(<PlanAsk key={j} plan={p.plan} state={p.state} onAnswer={ok => reply(p.requestId, ok)} />);
+                    else if (p.kind === 'ask' && p.questions) out.push(<QuestionAsk key={j} questions={p.questions} state={p.state} onAnswer={a => reply(p.requestId, !!a, a ?? undefined)} />);
                     else if (p.kind === 'ask') out.push(
                       <div key={j} className={`ask ${p.state}`} title={p.detail}>
                         <span className="ask-i">◆</span><code className="ask-c" title={p.text}>{relTo(p.text, session.cwd)}</code>
@@ -262,3 +265,44 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   );
 }
 
+
+/** ExitPlanMode: the plan Claude wants to carry out, in full, with Approve plan / Keep planning */
+function PlanAsk({ plan, state, onAnswer }: { plan: string; state: 'pending' | 'allowed' | 'denied'; onAnswer: (ok: boolean) => void }) {
+  return <div className={`ask-card ${state}`} role="group" aria-label="Plan to approve">
+    <div className="ak-h"><span className="ak-i" aria-hidden="true">◆</span><b>Plan ready</b><small>Claude will start once you approve it</small></div>
+    <div className="ak-b"><Md text={plan} /></div>
+    <div className="ak-f">{state === 'pending'
+      ? <><button className="btn pri" onClick={() => onAnswer(true)}>Approve plan</button><button className="btn" onClick={() => onAnswer(false)} title="Claude stays in plan mode; tell it what to change in your next message">Keep planning</button></>
+      : <small className="ask-r">{state === 'allowed' ? '✓ Approved' : '✗ Kept planning'}</small>}</div>
+  </div>;
+}
+
+/** AskUserQuestion: each question with its choices (one, or several when it says so) or your own words; Answer sends them all */
+function QuestionAsk({ questions, state, onAnswer }: { questions: AskQuestion[]; state: 'pending' | 'allowed' | 'denied'; onAnswer: (answers: Record<string, string> | null) => void }) {
+  const [picked, setPicked] = useState<Record<number, string[]>>({});
+  const [other, setOther] = useState<Record<number, string>>({});
+  const OTHER = '\u0000other';
+  const value = (i: number) => (picked[i] ?? []).map(v => (v === OTHER ? (other[i] ?? '').trim() : v)).filter(Boolean).join(', ');
+  const ready = questions.every((_, i) => value(i));
+  const toggle = (i: number, v: string, multi?: boolean) => setPicked(p => ({ ...p, [i]: multi ? ((p[i] ?? []).includes(v) ? (p[i] ?? []).filter(x => x !== v) : [...(p[i] ?? []), v]) : [v] }));
+  const done = state !== 'pending';
+  return <div className={`ask-card ${state}`} role="group" aria-label="Claude asks you">
+    <div className="ak-h"><span className="ak-i" aria-hidden="true">?</span><b>Claude asks you</b></div>
+    {questions.map((q, i) => <fieldset key={i} className="ak-q" disabled={done}>
+      <legend>{q.header && <span className="ak-tag">{q.header}</span>}{q.question}{q.multiSelect && <small> · pick any</small>}</legend>
+      {[...q.options, { label: 'Other', description: 'Your own answer' }].map((o, k) => {
+        const v = k === q.options.length ? OTHER : o.label;
+        const on = (picked[i] ?? []).includes(v);
+        return <label key={k} className={`ak-o${on ? ' on' : ''}`}>
+          <input type={q.multiSelect ? 'checkbox' : 'radio'} name={`q${i}`} checked={on} onChange={() => toggle(i, v, q.multiSelect)} />
+          <span><b>{o.label}</b>{o.description && <small>{o.description}</small>}</span>
+        </label>;
+      })}
+      {(picked[i] ?? []).includes(OTHER) && <input className="ak-other" aria-label={`Your answer to: ${q.question}`} value={other[i] ?? ''} onChange={e => setOther(x => ({ ...x, [i]: e.target.value }))} autoFocus />}
+    </fieldset>)}
+    <div className="ak-f">{done
+      ? <small className="ask-r">{state === 'allowed' ? '✓ Answered' : '✗ Skipped'}</small>
+      : <><button className="btn pri" disabled={!ready} onClick={() => onAnswer(Object.fromEntries(questions.map((q, i) => [q.question, value(i)])))}>Answer</button>
+        <button className="btn" onClick={() => onAnswer(null)} title="Claude goes on without your answer">Skip</button></>}</div>
+  </div>;
+}

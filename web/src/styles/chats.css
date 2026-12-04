@@ -175,3 +175,24 @@
 .cq-x:focus-visible{outline:2px solid var(--run);outline-offset:1px}
 .cq-h{display:block;margin:0 0 6px 2px;font-size:var(--fs-2xs);color:var(--dim)}
 .cq-h kbd{font-size:inherit}
+/* Claude asks you: a plan to approve, or a question with choices */
+.ask-card{margin:6px 0;border:1px solid var(--line);border-radius:12px;background:var(--panel);max-width:min(720px,100%);overflow:hidden}
+.ask-card.pending{border-color:color-mix(in srgb,var(--brand) 55%,var(--line))}
+.ak-h{display:flex;align-items:baseline;gap:8px;padding:9px 12px 6px;font-size:var(--fs-sm)}
+.ak-h small{color:var(--mut);font-size:var(--fs-xs)}
+.ak-i{color:var(--brand-ink);font-weight:700}
+.ak-b{padding:2px 14px 8px;max-height:50vh;overflow:auto;font-size:var(--fs-sm);border-top:1px solid var(--line2)}
+.ak-f{display:flex;gap:8px;align-items:center;padding:8px 12px;border-top:1px solid var(--line2)}
+.ak-q{margin:0;padding:8px 12px;border:0;border-top:1px solid var(--line2);display:flex;flex-direction:column;gap:4px;min-width:0}
+.ak-q legend{float:left;width:100%;padding:0 0 4px;font-size:var(--fs-sm);font-weight:600}
+.ak-q legend small{font-weight:400;color:var(--mut)}
+.ak-tag{display:inline-block;margin-right:8px;padding:1px 7px;border-radius:999px;background:var(--tile);color:var(--mut);font-size:var(--fs-2xs);font-weight:600;vertical-align:1px}
+.ak-o{display:flex;gap:9px;align-items:flex-start;padding:6px 9px;border:1px solid var(--line2);border-radius:9px;cursor:pointer;font-size:var(--fs-sm)}
+.ak-o:hover{border-color:var(--line)}
+.ak-o.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent)}
+.ak-o input{margin-top:3px;accent-color:var(--brand)}
+.ak-o span{display:flex;flex-direction:column;gap:1px;min-width:0}
+.ak-o small{color:var(--mut);font-size:var(--fs-xs)}
+.ak-q:disabled .ak-o{cursor:default;opacity:.75}
+.ak-other{margin:2px 0 0 26px;padding:6px 9px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--txt);font:inherit;font-size:var(--fs-sm)}
+.ak-other:focus-visible{outline:2px solid var(--run);outline-offset:1px}

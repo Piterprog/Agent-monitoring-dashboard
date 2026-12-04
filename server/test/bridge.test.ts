@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, answerOf } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -182,6 +182,18 @@ describe('new session', () => {
     expect(validate({ ...ok(), effort: 'ultra; rm -rf /' }, claudeDir)).toBe('bad effort');
     expect(validate({ ...ok(), effort: 3 }, claudeDir)).toBe('bad effort');
     expect(claudeArgs(ok())).not.toContain('--effort');
+  });
+
+  it('the answer to a question: Allow keeps the input; your picks for Claude\'s questions go along as answers; Deny says who denied', () => {
+    const q = { questions: [{ question: 'Which color?', options: [{ label: 'Red' }, { label: 'Blue' }] }] };
+    expect(answerOf(q, { allow: true })).toEqual({ behavior: 'allow', updatedInput: q });
+    expect(answerOf(q, { allow: true, answers: { 'Which color?': 'Blue' } })).toEqual({ behavior: 'allow', updatedInput: { ...q, answers: { 'Which color?': 'Blue' } } });
+    expect(answerOf(q, { allow: false })).toEqual({ behavior: 'deny', message: 'Denied by the user in Agent Monitor' });
+    // only plain text answers, a handful of them
+    expect(answerOf(q, { allow: true, answers: { 'Which color?': 7 } })).toBe('bad answers');
+    expect(answerOf(q, { allow: true, answers: ['Blue'] })).toBe('bad answers');
+    expect(answerOf(q, { allow: true, answers: { a: 'x'.repeat(5001) } })).toBe('bad answers');
+    expect(answerOf(q, { allow: true, answers: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`q${i}`, 'a'])) })).toBe('bad answers');
   });
 
   it('new must be a boolean and never a fork', () => {

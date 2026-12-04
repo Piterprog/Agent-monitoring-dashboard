@@ -51,3 +51,15 @@ describe('Claude Code status in the stream (compacting)', () => {
     expect(run([{ type: 'system', subtype: 'status', status: 'requesting' }]).status).toBeUndefined();
   });
 });
+
+describe('questions that are not about permissions', () => {
+  it('a plan to approve (ExitPlanMode) keeps the plan text', () => {
+    const s = run([{ type: 'control_request', request_id: 'P1', request: { subtype: 'can_use_tool', tool_name: 'ExitPlanMode', input: { plan: '## Plan\n1. Read\n2. Fix' } } }]);
+    expect(s.parts[0]).toMatchObject({ kind: 'ask', requestId: 'P1', plan: '## Plan\n1. Read\n2. Fix', state: 'pending' });
+  });
+  it('Claude asking you (AskUserQuestion) keeps the questions and their options', () => {
+    const questions = [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: 'warm' }, { label: 'Blue' }] }];
+    const s = run([{ type: 'control_request', request_id: 'Q1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions } } }]);
+    expect(s.parts[0]).toMatchObject({ kind: 'ask', requestId: 'Q1', questions });
+  });
+});

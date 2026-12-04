@@ -56,7 +56,7 @@ export const api = {
   },
   folders: () => j<{ folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] }>('/api/sessions/folders').then(r => r.folders),
   chatStop: (sessionId: string) => j<{ stopped: boolean }>('/api/chat/stop', { method: 'POST', body: JSON.stringify({ sessionId }) }).catch(() => undefined),
-  chatAnswer: (sessionId: string, requestId: string, allow: boolean) => j<{ ok: true }>('/api/chat/answer', { method: 'POST', body: JSON.stringify({ sessionId, requestId, allow }) }).catch(() => undefined),
+  chatAnswer: (sessionId: string, requestId: string, allow: boolean, answers?: Record<string, string>) => j<{ ok: true }>('/api/chat/answer', { method: 'POST', body: JSON.stringify({ sessionId, requestId, allow, ...(answers ? { answers } : {}) }) }).catch(() => undefined),
   chatAttach: async (sessionId: string): Promise<ReadableStream<Uint8Array> | null> => {
     const r = await fetch(`/api/chat/attach/${encodeURIComponent(sessionId)}`);
     if (r.status === 404) return null;

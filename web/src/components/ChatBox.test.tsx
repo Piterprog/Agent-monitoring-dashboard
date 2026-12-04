@@ -288,3 +288,55 @@ describe('ChatBox: what the run is doing right now', () => {
     expect(await screen.findByRole('status', { name: 'Compacting conversation' })).toHaveTextContent(/Compacting conversation…/);
   });
 });
+
+describe('ChatBox: Claude asks you — a plan to approve, a question with choices', () => {
+  const start = async (answer = vi.fn().mockResolvedValue(undefined)) => {
+    let push!: (o: object) => void;
+    const body = new ReadableStream({ start(c) { push = o => c.enqueue(new TextEncoder().encode(JSON.stringify(o) + '\n')); } });
+    render(<ChatBox session={sess({ id: 'A1' })} status={{ available: true }} models={models} send={vi.fn().mockResolvedValue(body)} stop={vi.fn()} answer={answer} />);
+    fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'go' } });
+    fireEvent.keyDown(screen.getByLabelText('Message to this session'), { key: 'Enter' });
+    await vi.waitFor(() => expect(push).toBeDefined());
+    return { push: (o: object) => push(o), answer };
+  };
+
+  it('the plan is shown in full; Approve plan lets Claude go on, Keep planning sends it back', async () => {
+    const { push, answer } = await start();
+    push({ type: 'control_request', request_id: 'P1', request: { subtype: 'can_use_tool', tool_name: 'ExitPlanMode', input: { plan: '## Steps\n1. Read the config\n2. Fix the bug' } } });
+    const card = await screen.findByRole('group', { name: 'Plan to approve' });
+    expect(within(card).getByText('Read the config')).toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Allow' })).toBeNull();
+    fireEvent.click(within(card).getByRole('button', { name: 'Approve plan' }));
+    expect(answer).toHaveBeenCalledWith('A1', 'P1', true);
+    expect(await within(card).findByText(/Approved/)).toBeInTheDocument();
+  });
+
+  it('a question shows its choices; your pick is sent as the answer', async () => {
+    const { push, answer } = await start();
+    push({ type: 'control_request', request_id: 'Q1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions: [
+      { question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: 'warm' }, { label: 'Blue', description: 'calm' }] },
+      { question: 'Which sizes?', header: 'Size', multiSelect: true, options: [{ label: 'S' }, { label: 'M' }, { label: 'L' }] },
+    ] } } });
+    const card = await screen.findByRole('group', { name: 'Claude asks you' });
+    expect(within(card).getByText('warm')).toBeInTheDocument();
+    const send = within(card).getByRole('button', { name: 'Answer' });
+    expect(send).toBeDisabled(); // every question needs a pick
+    fireEvent.click(within(card).getByRole('radio', { name: /Blue/ }));
+    fireEvent.click(within(card).getByRole('checkbox', { name: /^S/ }));
+    fireEvent.click(within(card).getByRole('checkbox', { name: /^L/ }));
+    fireEvent.click(send);
+    expect(answer).toHaveBeenCalledWith('A1', 'Q1', true, { 'Which color?': 'Blue', 'Which sizes?': 'S, L' });
+    expect(await within(card).findByText(/Answered/)).toBeInTheDocument();
+  });
+
+  it('your own words instead of a choice ("Other")', async () => {
+    const { push, answer } = await start();
+    push({ type: 'control_request', request_id: 'Q2', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions: [
+      { question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red' }, { label: 'Blue' }] }] } } });
+    const card = await screen.findByRole('group', { name: 'Claude asks you' });
+    fireEvent.click(within(card).getByRole('radio', { name: /Other/ }));
+    fireEvent.change(within(card).getByLabelText('Your answer to: Which color?'), { target: { value: 'Teal' } });
+    fireEvent.click(within(card).getByRole('button', { name: 'Answer' }));
+    expect(answer).toHaveBeenCalledWith('A1', 'Q2', true, { 'Which color?': 'Teal' });
+  });
+});

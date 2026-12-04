@@ -100,6 +100,18 @@ export function validate(b, claudeDir = CLAUDE_DIR, home = HOME) {
   return null;
 }
 
+/** the control response for a question: Allow (with your picks when Claude asked you something, AskUserQuestion) or Deny;
+ *  answers = { question text: chosen label(s) } — plain text only, at most 20 */
+export function answerOf(input, b) {
+  if (!b?.allow) return { behavior: 'deny', message: 'Denied by the user in Agent Monitor' };
+  if (b.answers === undefined) return { behavior: 'allow', updatedInput: input ?? {} };
+  const a = b.answers;
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return 'bad answers';
+  const e = Object.entries(a);
+  if (e.length > 20 || e.some(([k, v]) => typeof v !== 'string' || k.length > 2000 || v.length > 5000)) return 'bad answers';
+  return { behavior: 'allow', updatedInput: { ...(input ?? {}), answers: a } };
+}
+
 export function claudeArgs(b) {
   // fork: the session is open in a terminal / running in the background → continue in a copy, leave the original alone.
   // Never resume an open session in place: both processes append to the same transcript from their own in-memory history,
@@ -184,8 +196,9 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
       const r = runs.get(b?.sessionId);
       const q = r?.pending.get(b?.requestId);
       if (!r || !q) return send(res, 404, { error: 'no such question' });
+      const response = answerOf(q.input, b);
+      if (typeof response === 'string') return send(res, 400, { error: response });
       r.pending.delete(b.requestId);
-      const response = b.allow ? { behavior: 'allow', updatedInput: q.input ?? {} } : { behavior: 'deny', message: 'Denied by the user in Agent Monitor' };
       r.p.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: b.requestId, response } }) + '\n');
       return send(res, 200, { ok: true });
     }
