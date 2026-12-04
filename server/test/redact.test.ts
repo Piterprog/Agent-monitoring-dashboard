@@ -91,3 +91,21 @@ describe('truncate', () => {
     expect(redact('k=Zq8_vR2-xT6_mN4-pL9_wK3-yH7_bJ5-cF1_dG8_eA2')).toContain('[REDACTED]');
   });
 });
+
+describe('redact: key files pasted into a command (heredocs are kept whole now)', () => {
+  it('a PEM private key block is masked whole, the command around it stays', () => {
+    const cmd = "cat > key.pem <<'EOF'\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1x/abc+def/ghi\nQ2xvdWQgaXMgbm90IGEgc2VjcmV0/xyz==\n-----END RSA PRIVATE KEY-----\nEOF\nchmod 600 key.pem";
+    const r = redact(cmd);
+    expect(r).not.toContain('MIIEowIBAAKCAQEA');
+    expect(r).not.toContain('Q2xvdWQ');
+    expect(r).toContain('cat > key.pem');
+    expect(r).toContain('chmod 600 key.pem');
+  });
+  it('a service-account JSON: private_key and client_secret values are masked', () => {
+    const r = redact('{"type":"service_account","private_key_id":"abc123def456","private_key":"-----BEGIN PRIVATE KEY-----\\nMIIEvQ/xyz\\n-----END PRIVATE KEY-----\\n","client_secret":"s3cr3t-value","client_email":"x"}');
+    expect(r).not.toContain('MIIEvQ');
+    expect(r).not.toContain('abc123def456');
+    expect(r).not.toContain('s3cr3t-value');
+    expect(r).toContain('"type":"service_account"');
+  });
+});

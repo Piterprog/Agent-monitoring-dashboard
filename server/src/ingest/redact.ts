@@ -8,6 +8,10 @@ function readableName(m: string): boolean {
 
 // Order matters: specific token shapes first, then key=value forms, then generic long secrets.
 const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
+  // a private key pasted whole (a heredoc, a JSON string with \n): the block goes, the command around it stays
+  [/-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/g, MASK],
+  // private_key / private_key_id in JSON or key=value
+  [/((?:^|[^\w])"?[a-z0-9_]*private[_-]?key[a-z0-9_]*"?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,}]+)/gi, `$1${MASK}`],
   [/(Authorization\s*:\s*)[^"'\n]+/gi, `$1${MASK}`],
   [/((?:Cookie|Set-Cookie|X-Api-Key|Api-Key|Proxy-Authorization)\s*:\s*)[^"'\n]+/gi, `$1${MASK}`],
   // credentials embedded in any URL: scheme://user:pass@host
@@ -21,7 +25,7 @@ const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\bxox[abpr]-[A-Za-z0-9-]+/g, MASK],
   [/\bAKIA[0-9A-Z]{16}\b/g, MASK],
   [/\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*)=("[^"]*"|'[^']*'|\S+)/g, `$1=${MASK}`],
-  [/\b([a-z0-9_-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|auth))(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&"']+)/gi, `$1$2${MASK}`],
+  [/\b([a-z0-9_-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|auth))(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&"']+)/gi, `$1$2${MASK}`],
   // long opaque tokens: no '/', must mix letters and digits (so paths and kebab-case names survive)
   [/(?<![\w/.-])[A-Za-z0-9+_-]{40,}={0,2}(?![\w/.-])/g, (m: string) => (/[0-9]/.test(m) && /[A-Za-z]/.test(m) && !readableName(m) ? MASK : m)],
 ];
