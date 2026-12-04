@@ -30,7 +30,7 @@ readline.createInterface({ input: process.stdin }).once('line', l => {
   const m = JSON.parse(l);
   if (process.argv.includes('--session-id')) fs.writeFileSync('.args', process.argv.slice(2).join(' '));
   const fork = process.argv.includes('--fork-session');
-  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[Math.max(process.argv.indexOf('--resume'), process.argv.indexOf('--session-id')) + 1] }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', slash_commands: ['compact', 'review', 'superpowers:brainstorming', 'bad name <x>'], session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[Math.max(process.argv.indexOf('--resume'), process.argv.indexOf('--session-id')) + 1] }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'result', result: 'echo: ' + m.message.content, args: process.argv.slice(2).join(' ') }) + '\\n');
 });
 `, { mode: 0o755 });
@@ -53,6 +53,11 @@ describe('chat API', () => {
     expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
   });
 
+  it('the slash commands Claude Code reports at the start of a chat are kept for the message box (names only, odd ones dropped)', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/chat/commands' })).json()).toEqual({ names: [] });
+    await chat({ sessionId: SID, message: 'hi', model: 'claude-haiku-5-5', mode: 'ask' });
+    expect((await app.inject({ method: 'GET', url: '/api/chat/commands' })).json()).toEqual({ names: ['compact', 'review', 'superpowers:brainstorming'] });
+  });
   it('sends to the session in its own folder and streams the reply', async () => {
     const r = await chat({ sessionId: SID, message: 'hi', model: 'claude-haiku-5-5', mode: 'ask' });
     expect(r.statusCode).toBe(200);

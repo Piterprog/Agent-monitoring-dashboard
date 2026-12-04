@@ -410,3 +410,47 @@ describe('ChatBox: how much context is left', () => {
     expect(screen.queryByText(/context left/)).toBeNull();
   });
 });
+
+describe('ChatBox: / shows the commands and skills, like Claude Code', () => {
+  const items = [{ name: 'compact', desc: 'Summarize the conversation to free context', kind: 'command' as const }, { name: 'context', desc: 'What fills the context', kind: 'command' as const }, { name: 'design:design-critique', desc: 'Skill', kind: 'skill' as const }];
+  const setup = () => {
+    const send = vi.fn().mockResolvedValue(streamOf([{ type: 'result', is_error: false }]));
+    render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} loadCommands={async () => items} />);
+    return { box: screen.getByLabelText('Message to this session') as HTMLTextAreaElement, send };
+  };
+  it('typing / lists them; typing more narrows the list', async () => {
+    const { box } = setup();
+    fireEvent.change(box, { target: { value: '/' } });
+    const list = await screen.findByRole('listbox', { name: 'Commands' });
+    expect(within(list).getAllByRole('option')).toHaveLength(3);
+    expect(within(list).getByText('Summarize the conversation to free context')).toBeInTheDocument();
+    fireEvent.change(box, { target: { value: '/con' } });
+    expect(within(screen.getByRole('listbox', { name: 'Commands' })).getAllByRole('option').map(o => o.textContent)).toEqual([expect.stringContaining('/context')]);
+  });
+  it('↓ and Enter pick one into the box (not sent); Tab too', async () => {
+    const { box, send } = setup();
+    fireEvent.change(box, { target: { value: '/' } });
+    await screen.findByRole('listbox', { name: 'Commands' });
+    fireEvent.keyDown(box, { key: 'ArrowDown' });
+    expect(screen.getAllByRole('option')[1]).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(box.value).toBe('/context ');
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.queryByRole('listbox')).toBeNull();
+    fireEvent.change(box, { target: { value: '/des' } });
+    await screen.findByRole('listbox', { name: 'Commands' });
+    fireEvent.keyDown(box, { key: 'Tab' });
+    expect(box.value).toBe('/design:design-critique ');
+  });
+  it('a click picks one; Esc closes the list and keeps what you typed', async () => {
+    const { box } = setup();
+    fireEvent.change(box, { target: { value: '/c' } });
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /\/compact/ }));
+    expect(box.value).toBe('/compact ');
+    fireEvent.change(box, { target: { value: '/co' } });
+    await screen.findByRole('listbox', { name: 'Commands' });
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(box.value).toBe('/co');
+  });
+});

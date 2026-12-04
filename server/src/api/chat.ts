@@ -31,6 +31,10 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     onChange();
   };
 
+  /** the slash commands Claude Code reported at the start of the last chat (names only), for the message box's / list */
+  let slash: string[] = [];
+  app.get('/api/chat/commands', async () => ({ names: slash }));
+
   app.get('/api/chat/status', async () => {
     const t = token();
     if (!t) return { available: false, reason: 'no-token' };
@@ -61,10 +65,14 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
           for (const line of buf.slice(0, end).split('\n')) {
             const init = !seen && line.includes('"init"'), ask = line.includes('"can_use_tool"');
             if (!init && !ask) continue;
-            let o: { type?: string; subtype?: string; session_id?: string; request_id?: string; request?: { subtype?: string } } | null = null;
+            let o: { type?: string; subtype?: string; session_id?: string; slash_commands?: unknown; request_id?: string; request?: { subtype?: string } } | null = null;
             try { o = JSON.parse(line); } catch { /* not JSON */ }
             if (o?.type === 'control_request' && o.request?.subtype === 'can_use_tool' && typeof o.request_id === 'string') { asked.add(o.request_id); setWaiting(t.root); continue; }
             const id = o?.type === 'system' && o.subtype === 'init' ? o.session_id : undefined;
+            if (o?.type === 'system' && o.subtype === 'init' && Array.isArray(o.slash_commands)) {
+              const names = o.slash_commands.filter((n): n is string => typeof n === 'string' && /^[A-Za-z0-9][A-Za-z0-9:_.-]{0,63}$/.test(n)).slice(0, 500);
+              if (names.length) slash = names;
+            }
             if (id && /^[0-9a-f-]{36}$/.test(id)) {
               seen = true;
               if (id !== t.resume) { live.setForkOf(id, t.root); repo?.setForkOf(id, t.root); running.add(id); live.setChat(id, true, now()); onChange(); }

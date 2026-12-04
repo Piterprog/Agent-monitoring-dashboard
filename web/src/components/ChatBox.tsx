@@ -6,6 +6,7 @@ import { answerAsk, chatReduce, initialChat, type AskQuestion, type ChatState } 
 import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
+import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
 export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[] }
@@ -45,6 +46,8 @@ interface Props {
   onPopOut?: () => void;
   /** Ask Claude: a prompt put in the box for the user to read, edit and send (never sent by itself); a new id puts it again */
   draft?: { id: string; text: string; onSent?: () => void };
+  /** what / offers (Claude Code's commands and your skills); loaded the first time you type / */
+  loadCommands?: () => Promise<SlashItem[]>;
 }
 
 /** Write to an existing session from its panel; the turn is added to that same session. */
@@ -53,7 +56,7 @@ export const relTo = (text: string, cwd: string) => (cwd ? text.split(cwd.replac
 
 const BOX_MAX = 240;
 
-export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, onPopOut, draft }: Props) {
+export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, onPopOut, draft, loadCommands = loadSlashCommands }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
   const [model, setModel] = useState(opts[0]?.id ?? '');
@@ -87,6 +90,16 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   // one line to start, growing with what you write up to BOX_MAX, then it scrolls
   useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, BOX_MAX)}px`; }, [text, composeInto]);
   useEffect(() => { if (!draft) return; pendingDraft.current = draft; setText(draft.text); box.current?.focus(); }, [draft?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // / at the start lists Claude Code's commands and your skills, like the terminal: ↑↓ pick, Enter / Tab put it in, Esc closes
+  const [cmds, setCmds] = useState<SlashItem[] | null>(null);
+  const [cmdSel, setCmdSel] = useState(0);
+  const [cmdShut, setCmdShut] = useState<string | null>(null); // Esc closed the list for this text
+  const asked = useRef(false);
+  useEffect(() => { if (text.startsWith('/') && !asked.current) { asked.current = true; void loadCommands().then(setCmds).catch(() => setCmds([])); } }, [text, loadCommands]);
+  const cmdList = cmds && cmdShut !== text ? slashMatch(text, cmds) : null;
+  const cmdOpen = !!cmdList && cmdList.length > 0;
+  useEffect(() => setCmdSel(0), [text]);
+  const pickCmd = (c: SlashItem) => { setText(`/${c.name} `); setCmdShut(null); box.current?.focus(); };
   const [turns, setTurns] = useState<Turn[]>([]);
   const abort = useRef<AbortController | null>(null);
   const end = useRef<HTMLDivElement>(null);
@@ -224,10 +237,22 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           {pics.map((p, i) => <li key={i}><img src={p.url} alt={`Picture ${i + 1}`} /><button type="button" className="cq-x" aria-label={`Remove picture ${i + 1}`} title="Remove" onClick={() => setPics(pics.filter((_, j) => j !== i))}>×</button></li>)}
         </ul>}
         {picErr.length > 0 && <small className="chat-picerr" role="alert">{picErr.join(' · ')}</small>}
+        {cmdOpen && <ul className="chat-cmds" id="chat-cmds" role="listbox" aria-label="Commands">
+          {cmdList!.slice(0, 50).map((c, i) => <li key={c.name} id={`chat-cmd-${i}`} role="option" aria-selected={i === cmdSel}
+            ref={i === cmdSel ? el => el?.scrollIntoView?.({ block: 'nearest' }) : undefined}
+            onMouseDown={e => { e.preventDefault(); pickCmd(c); }} onMouseEnter={() => setCmdSel(i)}>
+            <span className="cc-n">/{c.name}</span><span className="cc-d">{c.desc}</span></li>)}
+        </ul>}
         <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : 'Write to this session…'} value={text} rows={1}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addFiles(f); } }}
+          role="combobox" aria-autocomplete="list" aria-expanded={cmdOpen} aria-controls={cmdOpen ? 'chat-cmds' : undefined} aria-activedescendant={cmdOpen ? `chat-cmd-${cmdSel}` : undefined}
           onKeyDown={e => {
+            if (cmdOpen && cmdList) {
+              if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const n = cmdList.length; setCmdSel(i => (i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n); return; }
+              if ((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) || e.key === 'Tab') { e.preventDefault(); pickCmd(cmdList[Math.min(cmdSel, cmdList.length - 1)]); return; }
+              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setCmdShut(text); return; }
+            }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); return; }
             // like Claude Code: ↑ in an empty box takes the last queued message back to edit
             if (e.key === 'ArrowUp' && !text && queue.length) { e.preventDefault(); const last = queue[queue.length - 1]; setText(last.text); setPics(p => [...last.pics, ...p].slice(0, MAX_PICS)); setQueue(queue.slice(0, -1)); }
