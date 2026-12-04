@@ -21,6 +21,10 @@ describe('detectSeat (what a Team seat costs, from the usage it carries)', () =>
     expect(detectSeat('default_claude_ai', 'team_tier_1')).toEqual({ seat: 'Standard', priceUsd: 25 });
     expect(detectSeat(null, 'team_tier_1')).toEqual({ seat: 'Standard', priceUsd: 25 });
   });
+  it('a seat that names itself wins over the tier', () => {
+    expect(detectSeat('default_claude_ai', 'team_premium')).toEqual({ seat: 'Premium', priceUsd: 125 });
+    expect(detectSeat('default_claude_max_5x', 'team_standard')).toEqual({ seat: 'Standard', priceUsd: 25 });
+  });
   it('not a Team seat: nothing to detect (Enterprise is by contract; other plans have a fixed price)', () => {
     expect(detectSeat('default_claude_max_5x', 'enterprise_tier_1')).toBeNull();
     expect(detectSeat('default_claude_max_5x', null)).toBeNull();
