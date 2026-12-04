@@ -92,3 +92,16 @@ describe('costVisible: $ on a plan only when asked for', () => {
     expect(planDisplay({ plan: null, planPriceUsd: null }, 'api').showCost).toBe(true);
   });
 });
+
+describe('planDisplay: a Team seat detected from the account', () => {
+  const premium = { seat: 'Premium' as const, priceUsd: 125 };
+  it('no price typed: the detected seat sets it, and the label names the seat', () => {
+    expect(planDisplay({ plan: null, planPriceUsd: null }, 'team', premium)).toMatchObject({ label: 'Team · Premium seat', price: 125, priceText: '$125 / seat / month' });
+  });
+  it('a typed price wins (an annual seat, a discount)', () => {
+    expect(planDisplay({ plan: null, planPriceUsd: 100 }, 'team', premium)).toMatchObject({ price: 100 });
+  });
+  it('a plan picked by hand that is not Team ignores the seat', () => {
+    expect(planDisplay({ plan: 'max', planPriceUsd: null }, 'team', premium)).toMatchObject({ label: 'Max', price: 100 });
+  });
+});

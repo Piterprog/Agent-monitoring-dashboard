@@ -25,6 +25,11 @@ describe('PlanPicker', () => {
     fireEvent.change(price, { target: { value: '200' } });
     expect(onChange).toHaveBeenLastCalledWith({ plan: 'team', priceUsd: 200 });
   });
+  it('a Team seat found in the account prices the card by itself; typing a price is only to change it', () => {
+    render(<PlanPicker detected="team" seat={{ seat: 'Premium', priceUsd: 125 }} value={{ plan: 'team', priceUsd: null }} onChange={() => {}} />);
+    expect(screen.getByRole('radio', { name: /Team/ }).textContent).toContain('$125 / seat / mo · Premium');
+    expect(screen.getByLabelText('Seat price per month (USD)')).toHaveAttribute('placeholder', '125 — Premium seat, detected');
+  });
   it('API key: no price field (you pay per token)', () => {
     render(<PlanPicker detected="api" value={{ plan: 'api', priceUsd: null }} onChange={() => {}} />);
     expect(screen.queryByLabelText('Seat price per month (USD)')).toBeNull();

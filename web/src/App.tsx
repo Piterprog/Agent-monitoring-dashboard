@@ -1,7 +1,7 @@
 import { deliverWarnings } from './limitAlerts';
 import { useDaySummaryNotice } from './daySummaryNotice';
-import { detectPlan, PLANS, type PlanId } from '@av/shared';
-import { CostVisibleContext, PerTokenContext, effectivePlan, planDisplay } from './plan';
+import { detectPlan, detectSeat, PLANS, type PlanId } from '@av/shared';
+import { CostVisibleContext, PerTokenContext, effectivePlan, planDisplay, type DetectedSeat } from './plan';
 import { ChatDock } from './components/ChatDock';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PlanConfirmBanner } from './components/PlanPicker';
@@ -69,6 +69,7 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsFocus, setSettingsFocus] = useState<'limits' | undefined>(undefined);
   const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
+  const [seat, setSeat] = useState<DetectedSeat | null>(null); // a Team seat (Premium / Standard) read from the account
   const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
   const [help, setHelp] = useState(false);
   // + New: the dialog, then the session that was just started until its card exists
@@ -124,7 +125,7 @@ export default function App() {
   useEffect(() => { const t = setInterval(() => setNowTick(Date.now()), 15_000); return () => clearInterval(t); }, []);
   const live = useLive();
   const [plan, setPlan] = useState<{ tier: string; seat?: string; since?: string } | null>(null);
-  useEffect(() => { void api.get<{ plan: { tier: string | null; seat: string | null; since: string | null } | null }>('/api/account').then(a => (setDetected(detectPlan(a.plan?.tier ?? null, a.plan?.seat ?? null)), setPlan(a.plan ? { tier: tierName(a.plan.tier), ...(a.plan.seat ? { seat: tierName(a.plan.seat) } : {}), ...(a.plan.since ? { since: a.plan.since } : {}) } : { tier: 'API key' }))).catch(() => {}); }, []);
+  useEffect(() => { void api.get<{ plan: { tier: string | null; seat: string | null; since: string | null } | null }>('/api/account').then(a => (setDetected(detectPlan(a.plan?.tier ?? null, a.plan?.seat ?? null)), setSeat(detectSeat(a.plan?.tier ?? null, a.plan?.seat ?? null)), setPlan(a.plan ? { tier: tierName(a.plan.tier), ...(a.plan.seat ? { seat: tierName(a.plan.seat) } : {}), ...(a.plan.since ? { since: a.plan.since } : {}) } : { tier: 'API key' }))).catch(() => {}); }, []);
   const [focusAgent, setFocusAgent] = useState<Focus | null>(null);
 
   useEffect(() => { void Promise.all([api.getProfile(), api.getSettings()]).then(([p, s]) => { setProfile(p); setSettings(s); setTab(tabFromHash(location.hash) ?? 'graph'); /* the graph is the one live view (a saved 'wall' from before it was removed opens it too) */ applyTheme(s.theme); }).catch(() => setProfile(null)); }, []);
@@ -138,7 +139,7 @@ export default function App() {
   useEffect(() => {
     const ws = live.snapshot?.limits?.warnings; if (!ws?.length || !settings) return;
     // limits belong to a plan: an API key never gets limit notifications (an unknown account neither, until it is known)
-    const onPlan = (settings.plan ?? detected) !== null && !planDisplay(settings, detected).perToken;
+    const onPlan = (settings.plan ?? detected) !== null && !planDisplay(settings, detected, seat).perToken;
     deliverWarnings(ws, { enabled: settings.notifyLimits && onPlan, seen: limitSeen.current, now: Date.now(), ack: k => void api.limitWarningShown(k),
       notify: (t, w) => { let shown = false; if (settings.notifySound && document.visibilityState === 'visible') { chime('approval'); shown = true; } /* the chime only in a tab you can see, not in every open tab */ if (typeof Notification !== 'undefined' && Notification.permission === 'granted') { new Notification(`⏳ ${t.title}`, { body: t.body, tag: `av-limit-${w.key}`, icon: '/favicon.svg' }); shown = true; } return shown; } });
   }, [live.snapshot?.limits?.warnings, settings?.notifyLimits, settings?.plan, detected]);
@@ -245,7 +246,7 @@ export default function App() {
 
   if (profile === undefined || !settings) return <div className="view-empty">Loading…</div>;
   // no subscription: $ is real spend — never assumed while the account is unknown
-  const perToken = planDisplay(settings, detected).perToken;
+  const perToken = planDisplay(settings, detected, seat).perToken;
   if (intro) return <Onboarding api={api} detected={detected} onCancel={closeIntro} initial={profile ? { name: profile.name, retentionDays: settings.retentionDays, plan: { plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd }, checkUpdates: settings.checkUpdates } : undefined} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); closeIntro(); }} />;
   if (!profile) return <Onboarding api={api} detected={detected} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); }} />;
 
@@ -264,10 +265,10 @@ export default function App() {
         onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} onNew={() => setNewOpen(true)} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
-        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={() => openSettings('limits')} detected={detected} onTab={goTab} />
+        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={() => openSettings('limits')} detected={detected} seat={seat} onTab={goTab} />
       </main>
       {/* floating chat windows, one per session (not modal: the graph stays usable) */}
-      <ErrorBoundary label="chat windows"><PerTokenContext.Provider value={perToken}><CostVisibleContext.Provider value={planDisplay(settings, detected).showCost}>
+      <ErrorBoundary label="chat windows"><PerTokenContext.Provider value={perToken}><CostVisibleContext.Provider value={planDisplay(settings, detected, seat).showCost}>
         <ChatDock sessions={live.snapshot?.sessions ?? []} reserveRight={tab === 'graph' && focusAgent ? drawerWidth() : 0} />
       </CostVisibleContext.Provider></PerTokenContext.Provider></ErrorBoundary>
       {health && !health.claudeDirOk && <div className="banner err" role="alert">Can't read Claude Code data at {health.claudeDir} — check the ~/.claude volume in docker-compose.yml</div>}
@@ -286,7 +287,7 @@ export default function App() {
         {/* names the plan in force: a plan picked by hand (not yet confirmed) is not called "detected" */}
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
       </div>
-      {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} focus={settingsFocus} onClose={() => setShowSettings(false)}
+      {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} seat={seat} focus={settingsFocus} onClose={() => setShowSettings(false)}
         onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={{ ...upd, open: () => { setShowSettings(false); setUpdSnap(upd.status); setShowUpdate(true); } }} />}
       {showUpdate && dlgStatus?.latest && <UpdateDialog status={dlgStatus} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(dlgStatus.latest!.version); setSkipped(dlgStatus.latest!.version); setShowUpdate(false); }}
         onUpdateNow={async () => { await api.runUpdate(); const t = Date.now() - 2000; markUpdateStarted(t); setUpdStarted(t); }}

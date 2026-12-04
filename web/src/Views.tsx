@@ -4,7 +4,7 @@ import { Tips } from './screens/Tips';
 import { Chats, type FolderApi } from './screens/Chats';
 
 const chatFolders: FolderApi = { load: api.chatFolders, add: api.addChatFolder, update: api.updateChatFolder, remove: api.removeChatFolder, move: api.moveToChatFolder };
-import { CostVisibleContext, PerTokenContext, planDisplay } from './plan';
+import { CostVisibleContext, PerTokenContext, planDisplay, type DetectedSeat } from './plan';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BUCKETS, bucketOf } from './sessionStatus';
 import { useCallback, useMemo, useEffect, useState } from 'react';
@@ -30,6 +30,8 @@ export interface ViewProps {
   onSettings?: () => void;
   /** the plan detected from the account (the default when none is chosen); null while the account is unknown */
   detected?: PlanId | null;
+  /** a Team seat read from the account: prices the plan until one is typed */
+  seat?: DetectedSeat | null;
   /** switch tabs (from App: closes the old tab's panels like a click) */
   onTab?: (t: Tab) => void;
   /** smart tips: what a tip's buttons do (App owns them: the toast and the Tips tab use them too) */
@@ -39,9 +41,9 @@ export interface ViewProps {
 /** what the side panel opens on: a session or agent, optionally one exact event, a tab, or a chat draft (Ask Claude) */
 export interface Focus { sessionId: string; agentId: string; eventId?: string; pane?: 'chat' | 'details' | 'activity'; /** Ask Claude */ draft?: { id: string; text: string; tipKey: string } }
 
-export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, onTab, tipHandlers }: ViewProps) {
+export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, seat = null, onTab, tipHandlers }: ViewProps) {
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
-  const plan = planDisplay(settings, detected);
+  const plan = planDisplay(settings, detected, seat);
   const all = live.snapshot?.sessions ?? [];
   const [q, setQ] = useState('');
   // filtered once per content change (not per socket message): the graph's layout memo keys on this array

@@ -1,7 +1,7 @@
 import { CopyButton } from '../components/CopyButton';
 import { useInstallCmd } from '../installCmd';
 import { PlanPicker } from '../components/PlanPicker';
-import { costVisible, effectivePlan } from '../plan';
+import { costVisible, effectivePlan, type DetectedSeat } from '../plan';
 import { perTokenPlan, planWarnsOnLimits, type PlanId } from '@av/shared';
 import { useEscape } from '../escStack';
 import { ShortcutTable } from '../components/ShortcutHelp';
@@ -16,7 +16,7 @@ import { webUrl } from '../statusline';
 
 const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
-export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; focus?: 'limits' | 'set-tips';
+export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, seat = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; /** a Team seat read from the account */ seat?: DetectedSeat | null; focus?: 'limits' | 'set-tips';
   /** the installed version and the version check (App's useUpdate) */
   update?: UpdateHandle }) {
   const [name, setName] = useState(profile.name);
@@ -119,7 +119,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <h4 className="sethead" id="set-plan-h">Plan</h4>
           <section className="setcard" id="set-plan" aria-labelledby="set-plan-h">
         <div id="plan-limits" className={`fld setsec ${focus === 'limits' ? 'spot' : ''}`} ref={limitsRef}>
-          <PlanPicker detected={detected} value={planDraft} onChange={onPlan} />
+          <PlanPicker detected={detected} seat={seat} value={planDraft} onChange={onPlan} />
           {/* $ on a plan is only what the work would cost through the API: hidden unless asked for; an API key always shows its spend */}
           {!(inForce && perTokenPlan(inForce)) && <label className="fld chk"><input type="checkbox" className="switch" checked={!!settings.showCost} onChange={e => save({ showCost: e.target.checked })} /><span>Show API-equivalent cost
             <small style={{ display: 'block' }}>What the same work would cost through the API — not a bill. Off: limits and shares of usage instead.</small></span></label>}
