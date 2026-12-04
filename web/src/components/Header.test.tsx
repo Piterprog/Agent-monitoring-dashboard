@@ -215,6 +215,7 @@ describe('Tips tab badge', () => {
     const snap = { sessions: [], kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, serverTime: 0, tips: [tip('a', true), tip('b', true), tip('c', false)] };
     render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(screen.getByRole('button', { name: /Tips/ }).querySelector('.tabbadge')!.textContent).toBe('2');
+    expect(screen.getByRole('button', { name: /Tips/ })).toHaveAttribute('title', 'Tips — 2 new tips');
   });
 
   it('+ New starts a session (only when the page offers it)', () => {
