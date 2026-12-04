@@ -124,7 +124,7 @@ body.docked .chatwin{width:min(360px,calc(calc(100 * var(--vw)) - var(--drawerw,
 @media (prefers-reduced-motion:reduce){.chatwin,.chatwin.min{animation:none}.chat-compose,.cw-b{transition:none}}
 /* / in the message box: Claude Code's commands and your skills, in a list just above the box */
 .chat-compose{position:relative}
-.chat-cmds{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px -8px var(--shadow);overflow:hidden;animation:ccin .12s ease-out}
+.chat-cmds{position:absolute;left:0;width:min(560px,100%);bottom:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px -8px var(--shadow);overflow:hidden;animation:ccin .12s ease-out}
 @keyframes ccin{from{opacity:0;transform:translateY(4px)}}
 @media (prefers-reduced-motion:reduce){.chat-cmds{animation:none}}
 .chat-cmds ul{max-height:min(300px, calc(40 * var(--vh)));overflow:auto;margin:0;padding:4px;list-style:none}

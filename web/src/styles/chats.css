@@ -250,3 +250,5 @@
 .ch-needs .ch-pn{color:var(--wait-ink)}
 .ch-needs .ch-pc{background:var(--waitbg);color:var(--wait-ink)}
 .ch-need{background:var(--waitbg);color:var(--wait-ink);border-color:color-mix(in srgb,var(--wait) 55%,var(--line));font-weight:700;font-variant-numeric:tabular-nums}
+/* Details and Activity on the wide page read at the chat's width, not stretched across the screen */
+.drawer.page #dpane-details>*,.drawer.page #dpane-activity>*{max-width:860px;margin-left:auto;margin-right:auto}
