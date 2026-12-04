@@ -294,6 +294,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           <span style={{ flex: 1 }} />
           {session.contextLeftPct !== undefined && <span className={`chat-ctx${session.contextLevel ? ' low' : ''}`}
             title={session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'}>{session.contextLeftPct}% context left</span>}
+          {session.contextLevel && session.contextLeftPct !== undefined && !running && <button type="button" className="btn tiny chat-compact" title="Summarize the conversation now to free context (Claude Code's /compact) — it goes into the box, you send it" onClick={() => { setText('/compact'); box.current?.focus(); }}>/compact</button>}
           {running && <button className="btn danger" onClick={onStop}>■ Stop</button>}
           {queueing
             ? <button className="btn chat-send" disabled={!text.trim() && !pics.length} onClick={submit} title="Queue it: it goes when Claude finishes (Enter)">Queue <kbd>↩</kbd></button>

@@ -245,3 +245,4 @@
 .md-code:hover .md-copy,.md-copy:focus-visible{opacity:1}
 .md-copy:focus-visible{outline:2px solid var(--run);outline-offset:1px}
 @media (hover:none){.md-copy{opacity:1}}
+.chat-compact{flex:none;padding:2px 8px;font-family:var(--mono);color:var(--wait-ink);border-color:color-mix(in srgb,var(--wait) 45%,var(--line))}

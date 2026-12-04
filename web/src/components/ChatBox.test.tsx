@@ -447,6 +447,17 @@ describe('ChatBox: how much context is left', () => {
     expect(c).toHaveClass('low');
     expect(c).toHaveAttribute('title', expect.stringMatching(/compact/i));
   });
+  it('low context offers /compact in one click (it goes into the box, you send it)', () => {
+    const send = vi.fn();
+    render(<ChatBox session={sess({ id: 'X3', contextLeftPct: 9, contextLevel: 'low' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: '/compact' }));
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('/compact');
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('no /compact button while there is room', () => {
+    render(<ChatBox session={sess({ id: 'X4', contextLeftPct: 62 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: '/compact' })).toBeNull();
+  });
   it('nothing when it is not known', () => {
     render(<ChatBox session={sess({ id: 'X2' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.queryByText(/context left/)).toBeNull();
