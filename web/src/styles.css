@@ -505,6 +505,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .onb-go:disabled{opacity:.45;cursor:default}
 .onb-launch{position:relative;display:flex;flex-direction:column;align-items:center;gap:14px;font:400 12px "Press Start 2P",monospace;color:var(--brand-ink)}
 [data-theme=dim] .onb{--brand-ink:var(--brand2)}
+.onb-count{align-self:flex-end;margin-top:-6px;font:var(--fs-2xs) var(--mono);color:var(--mut)}
 .onb .linkbtn.onb-back{color:var(--mut)}.onb .linkbtn.onb-back:hover{color:var(--txt)}
 .onb-top{display:flex;align-items:flex-start;gap:12px}.onb-top .onb-steps{flex:1}.onb-top .onb-back{padding-top:8px;white-space:nowrap}
 .onb-steps span[aria-current]{font-weight:700}

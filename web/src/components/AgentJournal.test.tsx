@@ -516,3 +516,18 @@ describe('mdPlain (the folded answer preview)', () => {
     expect(mdPlain('use my_var_name * 2')).toBe('use my_var_name * 2');
   });
 });
+
+describe('agent launches', () => {
+  it('a background launch (answers at once) shows no duration; a finished agent shows how long it ran', () => {
+    const ev: AvEvent[] = [
+      { ...base, id: 's1', ts: 1000, kind: 'agent_spawn', tool: 'Agent', target: 'Bg research', callId: 'a1' },
+      { ...base, id: 's1r', ts: 1040, kind: 'tool_result', callId: 'a1', ok: true },
+      { ...base, id: 's2', ts: 2000, kind: 'agent_spawn', tool: 'Agent', target: 'Fg review', callId: 'a2' },
+      { ...base, id: 's2r', ts: 95_000, kind: 'tool_result', callId: 'a2', ok: true },
+    ];
+    render(<AgentJournal events={ev} done />);
+    const row = (t: string) => screen.getByText(t).closest('.jr') as HTMLElement;
+    expect(row('Bg research').textContent).not.toMatch(/\d+ms|\d\.\ds/);
+    expect(row('Fg review').textContent).toContain('93.0s');
+  });
+});

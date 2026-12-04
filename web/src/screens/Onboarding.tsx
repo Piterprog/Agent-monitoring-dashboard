@@ -99,7 +99,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
             <li><i className="f-cost">◔</i>Usage &amp; limits</li>
           </ul>
           <button className="onb-press" onClick={() => setStep('name')} autoFocus>PRESS START</button>
-          <div className="onb-hint"><kbd>⏎</kbd> Enter · <kbd>␣</kbd> Space · click</div>
+          <div className="onb-hint"><kbd>⏎</kbd> Enter · <kbd>␣</kbd> Space · click · <kbd>T</kbd> theme</div>
         </div>
       )}
       {step === 'name' && (
@@ -109,6 +109,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
           <label htmlFor="onb-name" className="onb-q">What should I call you?</label>
           <input id="onb-name" autoFocus maxLength={40} value={name} onChange={e => { setName(e.target.value); setBlank(false); }} placeholder="Your name" autoComplete="off"
             aria-invalid={blank || undefined} aria-describedby={blank ? 'onb-blank' : undefined} onKeyDown={e => { if (e.key === 'Enter' && !name.trim()) setBlank(true); }} />
+          {name.length >= 30 && <small className="onb-count" aria-live="polite">{name.length} / 40</small>}
           {blank && <div id="onb-blank" className="onb-err" role="alert">Enter a name to continue</div>}
           <div className={`onb-greet ${name.trim() ? 'show' : ''}`}>{greeting()}, <b>{name.trim() || '…'}</b> 👋</div>
           <div className="onb-q">Keep history for</div>

@@ -127,7 +127,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
                   <span className="jt"><ToolIcon tool={r.tool} target={r.target} ts={r.ts} /> <b className="mono" title={r.tool}>{toolLabel(r.tool)}</b>
                     <span className="jmeta">{r.added !== undefined && <span className="mono jdiff"><span className="plus">+{r.added}</span> <span className="minus">−{r.removed}</span></span>}
                       {r.ok === true && <span className="okc">✓</span>}{r.ok === false && <span className="badc">✗{r.exitCode !== undefined ? ` exit ${r.exitCode}` : ''}{r.interrupted ? ' interrupted' : ''}{r.timedOut ? ' timeout' : ''}</span>}
-                      {r.ok === undefined && <span className="sub">running…</span>}<span className="mono sub">{dur(r.durationMs)}</span></span></span>
+                      {r.ok === undefined && <span className="sub">running…</span>}<span className="mono sub">{r.spawn && (r.durationMs ?? 0) < 1000 ? '' : dur(r.durationMs)}</span></span></span>
                   {r.target && <Target text={r.target} />}
                   {r.ok === false && r.error && <span className="jerr mono">{r.error}</span>}
                 </div>)}

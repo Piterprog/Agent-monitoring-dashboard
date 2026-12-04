@@ -196,4 +196,15 @@ describe('Onboarding promise', () => {
     expect(container.querySelector('.onb-field rect')).not.toBeNull();
     expect(container.querySelector('.onb-tree, .onb-node, .onb-edge')).toBeNull();
   });
+  it('the start page says T switches the theme', () => {
+    render(<Onboarding api={{ setProfile: vi.fn(), updateSettings: vi.fn() } as never} onDone={() => {}} />);
+    expect(screen.getByText(/theme/).textContent).toMatch(/T theme/);
+  });
+  it('the name field counts down near its 40-character limit', async () => {
+    const { input } = await toName();
+    fireEvent.change(input, { target: { value: 'x'.repeat(20) } });
+    expect(screen.queryByText(/\/ 40/)).toBeNull();
+    fireEvent.change(input, { target: { value: 'x'.repeat(33) } });
+    expect(screen.getByText('33 / 40')).toBeInTheDocument();
+  });
 });
