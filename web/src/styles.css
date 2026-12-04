@@ -1187,6 +1187,9 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .cg.me{align-self:flex-end;align-items:flex-end;max-width:min(80%,60ch)}
 .cg-h{display:inline-flex;align-items:center;gap:6px;padding:0 6px 1px;font-size:var(--fs-2xs);font-weight:500;color:var(--mut)}
 .cb{display:flex;flex-direction:column;max-width:100%;min-width:0}
+/* an API error Claude Code showed in place of a reply: a failure line, never an answer bubble */
+.cfail{display:flex;gap:8px;align-items:flex-start;max-width:88%;padding:8px 12px;border:1px solid color-mix(in srgb,var(--err) 40%,var(--line));border-left:3px solid var(--err);border-radius:10px;background:var(--errbg);color:var(--txt);font-size:var(--fs-sm);line-height:var(--lh-ui);overflow-wrap:anywhere}
+.cfail>span:first-child{color:var(--err);flex:none}
 .cb-b{max-width:100%;min-width:0;padding:9px 13px;border-radius:16px;font-size:var(--fs-sm);line-height:1.55;color:var(--txt);overflow-wrap:anywhere}
 .cg.ai .cb-b{background:var(--bubble);border:1px solid var(--line2);border-top-left-radius:6px;box-shadow:0 1px 2px var(--shadow)}
 .cg.me .cb-b{background:color-mix(in srgb,var(--run) 17%,var(--bubble));border:1px solid color-mix(in srgb,var(--run) 22%,transparent);border-top-right-radius:6px}

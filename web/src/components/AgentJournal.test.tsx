@@ -452,3 +452,23 @@ describe('a slash command in the chat', () => {
     expect(rows).toEqual([{ type: 'prompt', id: 'c1:cmd', ts: 1, text: '/context' }, { type: 'narration', id: 'o1:out', ts: 2, text: '## Context Usage' }]);
   });
 });
+
+describe('AgentJournal: an API error is not an answer', () => {
+  const m = { sessionId: 'S', agentId: 'main' };
+  const err: AvEvent[] = [
+    { ...m, id: 'p1', ts: 1000, kind: 'prompt', target: 'hi' },
+    { ...m, id: 'e1', ts: 2000, kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' },
+  ];
+  it('in the chat it is a failure line, not a Claude bubble', () => {
+    const { container } = render(<AgentJournal events={err} view="chat" />);
+    const row = screen.getByText(/Login expired/).closest('[data-row]')!;
+    expect(row).toHaveClass('cfail');
+    expect(row.getAttribute('role')).toBe('alert');
+    expect(container.querySelectorAll('.cb').length).toBe(1); // only your message is a bubble
+  });
+  it('it counts in Errors and is never the Result', () => {
+    render(<AgentJournal events={err} done view="activity" />);
+    expect(screen.getByRole('radio', { name: /Errors/ }).textContent).toContain('1');
+    expect(screen.queryByTestId('journal-result')).toBeNull();
+  });
+});

@@ -10,7 +10,7 @@ const toolLabel = (t: string) => (t.startsWith('mcp__') ? `${prettyMcp(t.split('
 
 /** `chat`: the row comes from a dashboard chat branch of the conversation (another session id) */
 export type JRow = (
-  | { type: 'narration'; id: string; ts: number; text: string }
+  | { type: 'narration'; id: string; ts: number; text: string; /** an API error Claude Code showed in place of a reply */ error?: true }
   /** what you typed: the whole text when the server kept it (snippet), else the first 200 characters */
   | { type: 'prompt'; id: string; ts: number; text: string; /** sent by a scheduled job (CronCreate, /loop), not typed */ auto?: true }
   | { type: 'tool'; id: string; resultId?: string; ts: number; tool: string; target?: string; spawn: boolean; ok?: boolean; exitCode?: number; durationMs?: number; added?: number; removed?: number; error?: string; interrupted?: boolean; timedOut?: boolean; /** what it printed (first lines), as Claude Code shows under the call */ output?: string }
@@ -30,7 +30,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
     if (e.kind === 'prompt') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? e.target ?? '' });
     else if (e.kind === 'schedule_fire') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? 'Scheduled run', auto: true });
     else if (e.kind === 'command' && e.agentId === 'main' && e.target) rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.target }); // a slash command you typed (its name)
-    else if (e.kind === 'narration' || e.kind === 'command_output') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '' }); // what it printed reads as the answer
+    else if (e.kind === 'narration' || e.kind === 'command_output') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '', ...(e.tool === 'ApiError' ? { error: true as const } : {}) }); // what it printed reads as the answer
     else if (e.kind === 'tool_call' || e.kind === 'agent_spawn') {
       const r = e.callId ? results.get(e.callId) : undefined;
       rows.push({ type: 'tool', id: e.id, ts: e.ts, tool: e.tool ?? '', ...(e.target ? { target: e.target } : {}), spawn: e.kind === 'agent_spawn',
@@ -81,7 +81,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   // the chat also shows the work between messages, folded into steps
   const chatSteps = rows.filter(r => r.type !== 'done');
   const work = rows.filter((r): r is Exclude<JRow, { type: 'thought' | 'compact' }> => r.type !== 'thought' && r.type !== 'compact');
-  const allShown = f === 'chat' ? [] : work.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
+  const allShown = f === 'chat' ? [] : work.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' || (r.type === 'narration' && !!r.error) : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
   // opened from the activity log: jump to that event (also past the first page) and flash it
   const hlRow = highlightId ? rows.find(r => r.id === highlightId || (r.type === 'tool' && r.resultId === highlightId))?.id : undefined;
   const hlIndex = hlRow ? work.slice().reverse().findIndex(r => r.id === hlRow) : -1;
@@ -96,11 +96,11 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const shown = allShown.slice(0, limit);
   const hl = (id: string) => (id === hlRow ? ' hl' : '');
   const handback = [...rows].reverse().find(r => r.type === 'tool' && /handback|report/i.test(r.tool));
-  const lastNarr = [...rows].reverse().find(r => r.type === 'narration');
+  const lastNarr = [...rows].reverse().find(r => r.type === 'narration' && !r.error);
   const result = done ? (lastNarr ?? (handback && handback.type === 'tool' && handback.target ? { type: 'narration' as const, id: handback.id, ts: handback.ts, text: handback.target } : undefined)) : undefined;
   const files = new Map<string, { reads: number; writes: number; add: number; rem: number }>();
   for (const r of rows) if (r.type === 'tool' && r.target && ['Read', 'Edit', 'Write', 'NotebookEdit'].includes(r.tool)) { const x = files.get(r.target) ?? { reads: 0, writes: 0, add: 0, rem: 0 }; if (r.tool === 'Read') x.reads++; else x.writes++; x.add += r.added ?? 0; x.rem += r.removed ?? 0; files.set(r.target, x); }
-  const errors = rows.filter(r => (r.type === 'tool' && r.ok === false) || r.type === 'denied').length;
+  const errors = rows.filter(r => (r.type === 'tool' && r.ok === false) || r.type === 'denied' || (r.type === 'narration' && r.error)).length;
   if (view === 'chat') return <div className="journal"><ChatLog rows={chatSteps} working={working} onReuse={onReuse} /></div>;
   return (
     <div className="journal">
@@ -117,7 +117,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
         {shown.map(r => r.type === 'prompt'
           ? <div key={r.id} data-row={r.id} className={`jr prompt${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">👤 {r.text.length > 220 ? r.text.replace(/\s+/g, ' ').slice(0, 220) + '…' : r.text}</span></div>
           : r.type === 'narration'
-          ? <div key={r.id} data-row={r.id} className={`jr narr${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><Answer text={r.text} /></div>
+          ? <div key={r.id} data-row={r.id} className={`jr narr${r.error ? ' bad' : ''}${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><Answer text={r.text} /></div>
           : r.type === 'denied'
             ? <div key={r.id} data-row={r.id} className={`jr denied${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">⛔ Permission denied{r.text ? ` — ${r.text}` : ''}</span></div>
             : r.type === 'done'
@@ -221,6 +221,7 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
       {group.map(r => r.type === 'steps'
         ? <Steps key={r.id} steps={r.steps} />
         : r.type === 'compact' ? null
+        : r.type === 'narration' && r.error ? <div key={r.id} data-row={r.id} className="cfail" role="alert" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{r.text}</span></div>
         : <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.text} me={me} onReuse={me && w === 'me' ? onReuse : undefined} /></div>)}
     </div>);
   }

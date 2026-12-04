@@ -114,6 +114,13 @@ describe('parseLine', () => {
     expect(parseLine(sys('<local-command-stdout>x</local-command-stdout>'), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
   });
 
+  it('an API error Claude Code shows as its reply (isApiErrorMessage) is marked, so it never reads as an answer', () => {
+    const line = JSON.stringify({ type: 'assistant', uuid: 'e1', timestamp: ts, isApiErrorMessage: true, error: 'authentication_failed', message: { model: '<synthetic>', role: 'assistant', content: [{ type: 'text', text: 'Login expired · Please run /login' }] } });
+    expect(parseLine(line, ctx).events).toEqual([expect.objectContaining({ id: 'e1:t0', kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' })]);
+    const ok = JSON.stringify({ type: 'assistant', uuid: 'e2', timestamp: ts, message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } });
+    expect(parseLine(ok, ctx).events[0].tool).toBeUndefined();
+  });
+
   it('a slash command you typed becomes a command event with its name only (never its arguments); still no prompt', () => {
     const line = (content: string, o: Record<string, unknown> = {}) => JSON.stringify({ type: 'user', uuid: 'c1', timestamp: ts, message: { role: 'user', content }, ...o });
     const r = parseLine(line('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>'), ctx);

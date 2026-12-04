@@ -246,7 +246,8 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
         return;
       }
       if (c?.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
-        out.events.push({ ...base, id: `${d.uuid}:t${i}`, kind: 'narration', snippet: truncate(redact(c.text.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')), 8000) });
+        // an API error Claude Code shows in place of a reply ("Login expired · Please run /login") is marked: never an answer
+        out.events.push({ ...base, id: `${d.uuid}:t${i}`, kind: 'narration', ...(d.isApiErrorMessage === true ? { tool: 'ApiError' } : {}), snippet: truncate(redact(c.text.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')), 8000) });
         return;
       }
       if (c?.type !== 'tool_use' || typeof c.name !== 'string') return;
