@@ -419,7 +419,7 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
     expect(within(pane()).getAllByText(/sub-agents/i).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('tab', { name: /Activity/ }));
     expect(within(pane()).getByText('npm test')).toBeInTheDocument();
-    expect(within(pane()).getAllByRole('radio').map(r => r.textContent!.replace(/\s+\d+$/, ''))).toEqual(['All', 'Errors', 'Files', 'Narration']);
+    expect(within(pane()).getAllByRole('radio').map(r => r.textContent!.replace(/\s+\d+$/, ''))).toEqual(['All', 'Errors', 'Edits', 'Narration']);
   });
 
   it('each tab scrolls on its own, under the fixed header', () => {

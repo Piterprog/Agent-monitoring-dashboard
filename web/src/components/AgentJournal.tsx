@@ -107,7 +107,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
       {result && result.type === 'narration' && <div className="jresult" data-testid="journal-result"><i>Result</i><Answer text={result.text} /></div>}
       <div className="jbar">
         <div className="seg" role="radiogroup" aria-label="Journal filter">
-          {([...(hasChat ? [['chat', 'Chat', chat.length]] : []), ['all', 'All', work.length], ['errors', 'Errors', errors], ['files', 'Files', rows.filter(r => r.type === 'tool' && FILE_TOOLS.has(r.tool)).length], ['narration', 'Narration', rows.filter(r => r.type === 'narration').length]] as [Filter, string, number][]).map(([k, l, n]) =>
+          {([...(hasChat ? [['chat', 'Chat', chat.length]] : []), ['all', 'All', work.length], ['errors', 'Errors', errors], ['files', 'Edits', rows.filter(r => r.type === 'tool' && FILE_TOOLS.has(r.tool)).length], ['narration', 'Narration', rows.filter(r => r.type === 'narration').length]] as [Filter, string, number][]).map(([k, l, n]) =>
             <button key={k} role="radio" aria-checked={f === k} className={f === k ? 'on' : ''} onClick={() => setF(k)}>{l} <span className="mono" style={{ color: 'var(--dim)' }}>{n}</span></button>)}
         </div>
         {onExport && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => onExport(rows)} title="Download this agent's journal as Markdown">⬇ .md</button>}

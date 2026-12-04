@@ -22,12 +22,12 @@ describe('AgentJournal', () => {
     expect(j[2]).toMatchObject({ ok: true, added: 12, removed: 3, durationMs: 200 });
   });
 
-  it('filters: Errors and Files (file changes)', () => {
+  it('filters: Errors and Edits (file changes; the Files row also lists reads)', () => {
     render(<AgentJournal events={evs} done />);
     fireEvent.click(screen.getByRole('radio', { name: /Errors/ }));
     expect(screen.getByText('gh search issues')).toBeInTheDocument();
     expect(screen.queryByText('server/tail.ts')).toBeNull();
-    fireEvent.click(screen.getByRole('radio', { name: /^Files/ }));
+    fireEvent.click(screen.getByRole('radio', { name: /^Edits/ }));
     expect(screen.getByText('server/tail.ts')).toBeInTheDocument();
     expect(screen.getByText('+12')).toBeInTheDocument();
   });
