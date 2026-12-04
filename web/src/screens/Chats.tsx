@@ -17,7 +17,7 @@ const OPEN_KEY = 'av.chats.open';
 const SIDE_KEY = 'av.chats.side';
 const LIST_KEY = 'av.chats.list';
 /** the Details column needs room next to the chat */
-const WIDE = '(min-width: 1180px)';
+const WIDE = '(min-width: 1320px)'; // list (≤300) + Details (≤360) still leave the chat ~650 px to read
 /** what a dragged chat carries */
 const DRAG = 'text/x-av-session';
 const COLOR_NAME: Record<ChatFolderColor, string> = { red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', teal: 'Teal', blue: 'Blue', purple: 'Purple', pink: 'Pink', gray: 'Gray' };

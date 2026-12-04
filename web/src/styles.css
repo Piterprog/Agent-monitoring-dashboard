@@ -802,6 +802,7 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 .costsplit{padding:10px 20px 12px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px}.costsplit>i{font-style:normal;font-size:var(--label-size);font-weight:var(--label-weight);color:var(--label-color);letter-spacing:0;text-transform:none;margin-bottom:4px}
 .cs-row{display:grid;grid-template-columns:92px 74px 1fr 62px 34px;gap:8px;align-items:center;font-size:var(--fs-xs);font-variant-numeric:tabular-nums}.cs-t,.cs-p{color:var(--mut);text-align:right}.cs-u{text-align:right}
 .costsplit.nousd .cs-row{grid-template-columns:92px 74px 1fr 34px}.cs-t{white-space:nowrap}
+.cs-row .cs-l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cs-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.cs-bar em{display:block;height:100%;background:var(--run)}
 .limchip{border:1px solid var(--line);background:var(--panel2);color:var(--mut);border-radius:999px;padding:3px 10px;font:600 11.5px var(--mono);cursor:pointer;margin-left:8px}
 .limchip.warn{color:var(--wait-ink);border-color:color-mix(in srgb,var(--wait) 50%,var(--line))}.limchip.hot{color:#fff;background:var(--err);border-color:var(--err)}.limchip.stale{opacity:.6}

@@ -145,6 +145,18 @@ describe('Chats screen', () => {
     expect(screen.queryByText(/open in another terminal/)).toBeNull();
   });
 
+  it('Details is pinned beside the chat only where the chat keeps room to read (about 650 px): from 1320 px wide', () => {
+    const qs: string[] = [];
+    const mm = window.matchMedia;
+    window.matchMedia = ((q: string) => { qs.push(q); return { matches: false, media: q, addEventListener() {}, removeEventListener() {} }; }) as never;
+    try {
+      localStorage.setItem('av.chats.side', 'on');
+      render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+      expect(qs).toContain('(min-width: 1320px)');
+      expect(document.querySelector('.dside')).toBeNull(); // narrower: Details stays a tab
+    } finally { window.matchMedia = mm; }
+  });
+
   it('the chat list folds to a thin strip and back, and stays as you left it', () => {
     const { unmount } = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Hide chat list' }));
