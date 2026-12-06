@@ -219,11 +219,16 @@ describe('NewSession', () => {
     await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));
   });
 
-  it('says what the chosen permissions mean', () => {
-    setup();
-    expect(screen.getByText(/You approve each action/)).toBeInTheDocument();
+  it('says what the chosen permissions mean, and where Claude\'s questions reach you', () => {
+    const p = setup({ status: { available: true, approvals: true } });
+    const help = () => document.querySelector('.ns-modehelp')!.textContent;
+    expect(help()).toBe('Ask me: Claude asks before every file edit and command. You answer in its Chat here.');
     fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'plan' } });
-    expect(screen.getByText(/Claude reads and plans; it changes nothing/)).toBeInTheDocument();
+    expect(help()).toMatch(/^Plan only: Claude only reads and writes a plan; it changes nothing until you approve the plan\./);
+    // approvals off: the questions wait in the session itself
+    p.rerender({ status: { available: true } });
+    fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'ask' } });
+    expect(help()).toMatch(/You answer in its terminal \(claude attach\) — or here, once Settings → Connections → “Answer terminal prompts and questions here” is on\./);
   });
 
   it('the chat helper is off: says how to start it, and Start stays off', async () => {

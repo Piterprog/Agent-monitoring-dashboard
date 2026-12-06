@@ -44,11 +44,15 @@ export interface NewSessionProps {
 
 /** what each permission mode means, in one line */
 const MODE_HELP: Record<ChatMode, string> = {
-  ask: 'You approve each action here, with Allow / Deny — like the terminal.',
-  edits: 'File edits run without asking; commands still ask you.',
-  auto: 'Claude decides what is safe to run; risky actions still ask.',
-  plan: 'Claude reads and plans; it changes nothing.',
+  ask: 'Claude asks before every file edit and command.',
+  edits: 'Claude edits files without asking; it asks before running commands.',
+  auto: 'Claude runs what it judges safe; it asks before risky actions.',
+  plan: 'Claude only reads and writes a plan; it changes nothing until you approve the plan.',
 };
+/** a background session asks in itself: here only through the hook (Settings → Connections) */
+const askWhere = (s: ChatStatus | null | undefined) => (s?.available && s.approvals
+  ? 'You answer in its Chat here.'
+  : 'You answer in its terminal (claude attach) — or here, once Settings → Connections → “Answer terminal prompts and questions here” is on.');
 
 /** what the dialog remembers for next time, in this browser only */
 const KEY = 'av.newSession';
@@ -310,7 +314,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         {ideas.length > 0 && !run && !cont && !pickerOpen && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
           {ideas.map(r => <button type="button" key={r.title} className="ns-idea" title={r.text} onClick={() => addIdea(r.text)}>{r.title}</button>)}
         </div>}
-        <p className="ns-modehelp"><b>{({ ask: 'Ask me', edits: 'Allow edits', auto: 'Auto mode', plan: 'Plan only' } as Record<string, string>)[mode]}:</b> {MODE_HELP[mode]}</p>
+        <p className="ns-modehelp"><b>{({ ask: 'Ask me', edits: 'Allow edits', auto: 'Auto mode', plan: 'Plan only' } as Record<string, string>)[mode]}:</b> {MODE_HELP[mode]} {askWhere(status)}</p>
         {err && <p className="ns-err" role="alert">{err}</p>}
         {untrusted === 'cc' && !run && (() => { const f = cwd.trim().replace(/\/+$/, ''); const cmd = `cd ${/^[\w/.~-]+$/.test(f) ? f : `'${f.replace(/'/g, `'\\''`)}'`} && claude`;
           return <div className="ns-trust" role="alert">
