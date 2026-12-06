@@ -232,10 +232,12 @@ export class Repo {
     // the newest activity of any part, and the sums run over all its parts (usage is keyed by message id:requestId,
     // so the history a copy repeats is stored once — the sums never count it twice)
     const g = fold ? GROUPS : 'SELECT id, id AS root FROM sessions';
-    const members = 'SELECT g.id FROM g WHERE g.root = s.id';
+    // an archived branch is out of the conversation's totals (the live card leaves it out too); its cost stays in Usage
+    const members = 'SELECT gv.id FROM gv WHERE gv.root = s.id';
     // hidden sessions stay hidden until their transcript shows activity after the hide
     const conds = ['NOT EXISTS (SELECT 1 FROM hidden_sessions h WHERE h.id = s.id AND s.last_event_at <= h.hidden_at)', ...where];
     const sql = `WITH g AS (${g}),
+      gv AS MATERIALIZED (SELECT g.id, g.root FROM g JOIN sessions m ON m.id = g.id WHERE g.id = g.root OR NOT EXISTS (SELECT 1 FROM hidden_sessions h WHERE h.id = g.id AND m.last_event_at <= h.hidden_at)),
       conv AS (SELECT r.id, r.name, r.cwd, r.branch, r.source, r.started_at, r.permission_mode, r.continues_from, r.started_provisional,
         (SELECT MAX(m.last_event_at) FROM g JOIN sessions m ON m.id = g.id WHERE g.root = r.id) AS last_event_at,
         (SELECT m.ended_at FROM g JOIN sessions m ON m.id = g.id WHERE g.root = r.id ORDER BY m.last_event_at DESC, (m.id = g.root) DESC LIMIT 1) AS ended_at,
