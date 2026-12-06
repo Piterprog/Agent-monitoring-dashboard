@@ -153,6 +153,39 @@ describe('a run that ends by a signal', () => {
   });
 });
 
+describe('nobody watching', () => {
+  it('a run that is working goes on when every connection drops (a long task is never cut off for that)', async () => {
+    const slow = path.join(dir, 'slow-claude.mjs');
+    fs.writeFileSync(slow, `#!/usr/bin/env node
+import readline from 'node:readline';
+readline.createInterface({ input: process.stdin }).once('line', () => setTimeout(() => process.stdout.write(JSON.stringify({ type: 'result', result: 'done' }) + '\\n'), 400));
+`, { mode: 0o755 });
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin: slow, orphanMs: 50 });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(b2.address() as AddressInfo).port}`;
+    const ac = new AbortController();
+    const r = await fetch(url + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(ok()), signal: ac.signal });
+    expect(r.status).toBe(200); ac.abort();
+    await new Promise(res => setTimeout(res, 200)); // well past orphanMs: still running
+    const h = await (await fetch(url + '/health', { headers: { authorization: 'Bearer T0K' } })).json();
+    expect(h.running).toEqual([SID]);
+    const att = await fetch(url + `/attach?sessionId=${SID}`, { headers: { authorization: 'Bearer T0K' } });
+    expect((await att.text())).toContain('"result":"done"');
+    b2.close();
+  });
+
+  it('a question left unanswered that long stops the run, and says why', async () => {
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin, orphanMs: 150 });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(b2.address() as AddressInfo).port}`;
+    const r = await fetch(url + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(ok()) });
+    const lines = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+    expect(lines.at(-1)).toMatchObject({ type: 'bridge_error', message: expect.stringMatching(/question .* unanswered/i) });
+    expect(lines.filter(l => l.type === 'bridge_error')).toHaveLength(1);
+    b2.close();
+  });
+});
+
 describe('new session', () => {
   const NEW = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
   const nb = (o: object = {}) => ({ ...ok(), sessionId: NEW, new: true, ...o });

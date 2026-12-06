@@ -20,7 +20,8 @@ const PORT = Number(process.env.AV_BRIDGE_PORT || 7421);
 const HOST = process.env.AV_BRIDGE_HOST || '127.0.0.1';
 const CLAUDE = process.env.AV_CLAUDE_BIN || 'claude';
 // ask = like the terminal: every action that needs approval is sent to the dashboard as a question
-const ORPHAN_MS = Number(process.env.AV_BRIDGE_ORPHAN_MS || 15 * 60_000);
+/** how long an Allow / Deny question may wait unanswered before the run is stopped */
+const ORPHAN_MS = Number(process.env.AV_BRIDGE_ORPHAN_MS || 4 * 3600_000);
 // the session's own mode (auto / plan) can be reused; bypassPermissions is never offered
 const MODES = { ask: 'manual', edits: 'acceptEdits', auto: 'auto', plan: 'plan' };
 /** `claude --effort` levels; none = the session's own default */
@@ -197,7 +198,7 @@ export function updateRunning(stateDir = DIR, now = Date.now()) {
   } catch { return false; }
 }
 
-export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo = REPO, startUpdate = spawnUpdate, stateDir = DIR, home = HOME } = {}) {
+export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo = REPO, startUpdate = spawnUpdate, stateDir = DIR, home = HOME } = {}) {
   const runs = new Map();
   const authed = req => {
     const h = req.headers.authorization ?? '';
@@ -205,13 +206,19 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     return a.length === e.length && crypto.timingSafeEqual(a, e);
   };
   const body = req => new Promise((res, rej) => { let d = ''; req.on('data', c => { d += c; if (d.length > 40_000_000) rej(new Error('too big')); /* pictures: 5 × 5 MB */ }); req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch (e) { rej(e); } }); });
-  /** a dropped connection never stops the run; nobody watching for 15 min (e.g. an unanswered question) → stop it */
+  /** a dropped connection never stops the run (a long task goes on with nobody watching) */
   const follow = (run, res) => {
-    run.listeners.add(res); clearTimeout(run.orphanTimer);
-    res.on('close', () => {
-      run.listeners.delete(res);
-      if (!run.listeners.size) run.orphanTimer = setTimeout(() => run.p.kill('SIGINT'), ORPHAN_MS);
-    });
+    run.listeners.add(res);
+    res.on('close', () => run.listeners.delete(res));
+  };
+  /** an Allow / Deny question nobody answers keeps claude waiting for ever: after orphanMs, stop the run and say why */
+  const watchQuestions = (run, emit) => {
+    clearTimeout(run.orphanTimer);
+    if (!run.pending.size) return;
+    run.orphanTimer = setTimeout(() => {
+      emit(JSON.stringify({ type: 'bridge_error', message: `Stopped: a question waited ${orphanMs >= 3600_000 ? `${Math.round(orphanMs / 3600_000)} h` : `${Math.round(orphanMs / 60_000)} min`} unanswered. Send the message again to continue.` }));
+      run.stopped = true; run.p.kill('SIGINT');
+    }, orphanMs);
   };
   const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 
@@ -245,7 +252,7 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
       if (!r || !q) return send(res, 404, { error: 'no such question' });
       const response = answerOf(q.input, b);
       if (typeof response === 'string') return send(res, 400, { error: response });
-      r.pending.delete(b.requestId);
+      r.pending.delete(b.requestId); r.watchQuestions();
       r.p.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: b.requestId, response } }) + '\n');
       return send(res, 200, { ok: true });
     }
@@ -270,8 +277,10 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     const run = { p, pending: new Map(), lines: [], listeners: new Set(), message: b.message, orphanTimer: null };
     runs.set(key, run);
     res.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
+    res.flushHeaders(); // the dashboard knows at once that the run started
     follow(run, res);
     const emit = line => { run.lines.push(line); for (const l of run.listeners) l.write(line + '\n'); };
+    run.watchQuestions = () => watchQuestions(run, emit);
     let buf = '';
     p.stdout.on('data', c => {
       buf += c;
@@ -280,8 +289,8 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         if (!line.trim()) continue;
         let o = null; try { o = JSON.parse(line); } catch { /* pass through */ }
-        if (o?.type === 'control_request' && o.request?.subtype === 'can_use_tool') run.pending.set(o.request_id, { input: o.request.input });
         emit(line);
+        if (o?.type === 'control_request' && o.request?.subtype === 'can_use_tool') { run.pending.set(o.request_id, { input: o.request.input }); run.watchQuestions(); }
         if (o?.type === 'result') p.stdin.end(); // one turn per message
       }
     });

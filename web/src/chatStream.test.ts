@@ -74,6 +74,7 @@ describe('chat errors say what to do', () => {
     expect(run({ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }).error).toMatch(/run `claude` in a terminal and \/login/);
     expect(run({ type: 'bridge_error', code: 1, stderr: "error: unknown option '--thinking-display'" }).error).toMatch(/update Claude Code/i);
     expect(run({ type: 'bridge_error', code: -2, stderr: 'spawn claude ENOENT' }).error).toMatch(/could not find Claude Code/);
+    expect(run({ type: 'bridge_error', message: 'Stopped: a question waited 4 h unanswered. Send the message again to continue.' }).error).toBe('Stopped: a question waited 4 h unanswered. Send the message again to continue.');
     expect(run({ type: 'bridge_error', code: null, signal: 'SIGKILL', stderr: '' }).error).toMatch(/Claude stopped unexpectedly \(SIGKILL\)/);
   });
 });

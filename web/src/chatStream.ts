@@ -62,7 +62,7 @@ export function chatReduce(s: ChatState, l: any): ChatState {
       return { ...s, parts };
     case 'result': return { ...s, done: { ok: !l.is_error, costUsd: l.total_cost_usd, ms: l.duration_ms }, ...(l.is_error && l.result ? { error: String(l.result) } : {}) };
     // Claude's own words (a usage limit, a bad session…) came first: the exit that follows says nothing more
-    case 'bridge_error': return s.error ? s : { ...s, error: helpFor(String(l.stderr || '').trim().split('\n').filter(Boolean).pop() || (l.signal ? `Claude stopped unexpectedly (${l.signal})` : `claude exited with code ${l.code}`)) };
+    case 'bridge_error': return s.error ? s : { ...s, error: l.message ? String(l.message).slice(0, 400) : helpFor(String(l.stderr || '').trim().split('\n').filter(Boolean).pop() || (l.signal ? `Claude stopped unexpectedly (${l.signal})` : `claude exited with code ${l.code}`)) };
     default: return s;
   }
 }

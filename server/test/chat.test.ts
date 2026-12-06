@@ -206,6 +206,34 @@ readline.createInterface({ input: process.stdin }).on('line', l => {
     } finally { await app3.close(); b3.close(); }
   });
 
+  it('the server keeps following a run after the browser leaves: a question asked later still makes the card Approval needed', async () => {
+    const bin4 = path.join(dir, 'late-asking-claude');
+    fs.writeFileSync(bin4, `#!/usr/bin/env node
+import readline from 'node:readline';
+const out = o => process.stdout.write(JSON.stringify(o) + '\\n');
+readline.createInterface({ input: process.stdin }).once('line', () => {
+  out({ type: 'system', subtype: 'init', session_id: process.argv[process.argv.indexOf('--resume') + 1] });
+  setTimeout(() => out({ type: 'control_request', request_id: 'R9', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } }), 400);
+});
+`, { mode: 0o755 });
+    const b4 = createBridge({ token: 'TT', claudeDir: path.join(dir, 'claude'), bin: bin4 });
+    await new Promise<void>(r => b4.listen(0, '127.0.0.1', r));
+    live.applyRegistry([]);
+    const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(b4.address() as AddressInfo).port}` });
+    const app4 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live, hub: new Hub(), now: () => Date.now() });
+    await app4.listen({ port: 0, host: '127.0.0.1' });
+    const card = () => live.snapshot(Date.now()).sessions.find(x => x.id === SID)!;
+    try {
+      const ac = new AbortController();
+      const r = await fetch(`http://127.0.0.1:${(app4.server.address() as AddressInfo).port}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:7420' }, body: JSON.stringify({ sessionId: SID, message: 'hi', mode: 'ask' }), signal: ac.signal });
+      expect(r.status).toBe(200);
+      ac.abort(); // the tab is closed before Claude asks
+      for (let i = 0; i < 100 && card().status !== 'waiting'; i++) await new Promise(res => setTimeout(res, 20));
+      expect(card()).toMatchObject({ status: 'waiting', waitingFor: 'permission prompt' });
+      await fetch(`http://127.0.0.1:${(b4.address() as AddressInfo).port}/stop`, { method: 'POST', headers: { authorization: 'Bearer TT' }, body: JSON.stringify({ sessionId: SID }) });
+    } finally { app4.server.closeAllConnections(); await app4.close(); b4.close(); }
+  });
+
   it('attach to a run that is not there → 404; status lists running sessions', async () => {
     expect((await app.inject({ method: 'GET', url: `/api/chat/attach/${SID}` })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });

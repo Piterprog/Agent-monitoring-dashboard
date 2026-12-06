@@ -1,7 +1,7 @@
 import { appVersion } from '../update/updateCheck.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { Readable, Transform, pipeline } from 'node:stream';
+import { PassThrough, Readable, Transform, pipeline } from 'node:stream';
 import type { FastifyInstance } from 'fastify';
 import type { Config } from '../config.js';
 import type { LiveState } from '../live/liveState.js';
@@ -92,12 +92,20 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
         cb(null, chunk);
       },
     });
-    // pipeline (not pipe): a dropped bridge connection ends this reply instead of crashing the server,
-    // and a closed browser tab stops reading from the bridge
+    // pipeline (not pipe): a dropped bridge connection ends this reply instead of crashing the server
     const src = Readable.fromWeb(r.body as never);
     pipeline(src, tap, err => { if (err) tap.destroy(); });
     tap.on('close', () => { src.destroy(); void untilDone(t.root, () => [...running]); });
     return tap;
+  };
+  /** The browser's copy of a run: closing the tab ends only this copy — the server reads the run to its end,
+   *  so a question asked with nobody watching still makes the card "Approval needed". */
+  const browserCopy = (tap: Transform) => {
+    const out = new PassThrough();
+    tap.on('data', c => { if (!out.destroyed) out.write(c); });
+    tap.on('end', () => out.end());
+    tap.on('close', () => { if (!out.writableEnded) out.end(); });
+    return out;
   };
 
   app.post('/api/chat', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
@@ -121,8 +129,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     reply.header('content-type', 'application/x-ndjson').header('cache-control', 'no-store');
-    const tap = relay(r, t);
-    return reply.send(tap);
+    return reply.send(browserCopy(relay(r, t)));
   });
 
   /** Start a new session in a folder of yours: the server makes the id, the bridge checks the folder and runs `claude --session-id`.
@@ -162,7 +169,8 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
 
   /** The browser may drop (reload, sleep, server restart) — the run goes on; status follows the bridge, not the socket. */
   const untilDone = async (id: string, ids: () => string[] = () => [id]) => {
-    for (let i = 0; i < 900; i++) {
+    // as long as the bridge runs it (a long task, a question waiting up to 4 h), capped at 12 h
+    for (let i = 0; i < 21_600; i++) {
       try {
         const h = await (await call('/health', { signal: AbortSignal.timeout(1500) })).json() as { running?: string[] };
         if (!h.running?.includes(id)) break;
