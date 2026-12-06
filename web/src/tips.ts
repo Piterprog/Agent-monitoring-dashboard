@@ -21,7 +21,7 @@ export function tipsBySession(tips: Tip[]): { sessions: { sessionId: string; tip
  * Tips → For you now, one card per tip: the same advice (rule + title) firing in nine sessions is one card that lists
  * them, not nine cards. Strongest first (level, then newest); a tip across your sessions has no session list.
  */
-export function tipsByRule(tips: Tip[]): { tip: Tip; sessionIds: string[] }[] {
+export function tipsByRule(tips: Tip[], nameOf?: (sessionId: string) => string | undefined): { tip: Tip; sessionIds: string[] }[] {
   const by = new Map<string, { tip: Tip; sessionIds: string[] }>();
   for (const t of [...tips].sort(order)) {
     const k = `${t.rule}\u0000${t.title}`;
@@ -29,6 +29,10 @@ export function tipsByRule(tips: Tip[]): { tip: Tip; sessionIds: string[] }[] {
     if (t.sessionId && !g.sessionIds.includes(t.sessionId)) g.sessionIds.push(t.sessionId);
   }
   // one card for several sessions: its numbers are the first one's (the strongest), so "this session" names that one
-  const many = (why: string) => why.replace(/^This session\b/, 'The first session listed').replace(/\bin this session\b/g, 'in the first session listed');
-  return [...by.values()].map(g => (g.sessionIds.length > 1 && g.tip.why ? { ...g, tip: { ...g.tip, why: many(g.tip.why) } } : g));
+  const many = (why: string, sid: string | undefined) => {
+    const n = sid ? nameOf?.(sid)?.trim() : undefined;
+    const lead = n ? `“${n}”` : 'The first session listed', inside = n ? `in “${n}”` : 'in the first session listed';
+    return why.replace(/^This session\b/, lead).replace(/\bin this session\b/g, inside);
+  };
+  return [...by.values()].map(g => (g.sessionIds.length > 1 && g.tip.why ? { ...g, tip: { ...g.tip, why: many(g.tip.why, g.tip.sessionId ?? g.sessionIds[0]) } } : g));
 }

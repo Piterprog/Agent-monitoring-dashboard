@@ -43,7 +43,7 @@
 .tips-sess:hover{color:var(--brand-ink)}
 .tips-one{display:flex;flex-direction:column;gap:6px}
 /* the sessions a tip fired in: small chips under its card, each opens its session */
-.tips-in{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 4px}
+.tips-in{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 8px}
 .tips-in .tips-sess{font-size:var(--fs-xs);font-weight:500;padding:2px 9px;border:1px solid var(--line);border-radius:999px;color:var(--soft);max-width:240px}
 .tips-in .tips-sess:hover{border-color:var(--hover);color:var(--txt)}
 .tips-more{align-self:flex-start;margin-top:10px}
@@ -72,7 +72,7 @@
 .ddraft{margin:8px 0 4px;padding:10px 12px;border:1px solid var(--line, rgba(127,127,127,.3));border-radius:10px;display:flex;flex-direction:column;gap:8px;font-size:13px}
 
 /* Tips v2: habits, Next for you, the Library's tabs and levels */
-.tips-top{grid-column:1/-1;display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,2fr);gap:16px;align-items:stretch}
+.tips-top{grid-column:1/-1;display:grid;grid-template-columns:minmax(260px,.8fr) minmax(0,2fr);gap:16px;align-items:start}
 .habits{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(160deg,color-mix(in srgb,var(--brand) 9%,var(--panel)),var(--panel) 70%)}
 .hb-head{display:flex;flex-direction:column;gap:2px}
 .hb-k{font-size:var(--fs-xs);text-transform:uppercase;letter-spacing:.06em;color:var(--dim);font-weight:600}

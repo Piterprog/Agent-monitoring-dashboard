@@ -16,6 +16,8 @@ interface Props {
   compact?: boolean;
   /** the session it belongs to, shown on the Tips screen */
   sessionLabel?: React.ReactNode;
+  /** the sessions it fired in (Tips → For you now), under the reason */
+  sessions?: React.ReactNode;
   /** an allow-rule tip's Add rule (the chat helper writes it to ~/.claude/settings.json) */
   addRule?: (rule: string) => Promise<{ added: boolean }>;
 }
@@ -26,7 +28,7 @@ const unbroken = (t: string) => t.split(/(\s+|@)/).map((x, i) => (x === '@' ? <F
 const LEVEL: Record<Tip['level'], string> = { urgent: 'Now', tip: 'Tip', idea: 'Idea' };
 
 /** One tip: the habit, the reason from your own data, one action (Copy / Ask Claude / Open), Docs · Not now · Got it. */
-export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessionLabel, addRule = api.addAllowRule }: Props) {
+export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessionLabel, sessions, addRule = api.addAllowRule }: Props) {
   const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
   // Add rule: ask → (busy) → added / already there / error
   const [rule, setRule] = useState<{ ask?: boolean; busy?: boolean; done?: 'added' | 'there'; error?: string }>({});
@@ -51,6 +53,7 @@ export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessi
       <h4 className="tc-t">{tip.plugin ? `Plugin: ${tip.plugin.name}` : tip.title}</h4>
       {tip.plugin && <div className="tc-plug"><span>{tip.plugin.description}</span></div>}
       <p className="tc-why">{tip.why}</p>
+      {sessions}
       {a.kind !== 'open' && <div className="tc-act">
         <code className={`tc-code${a.kind === 'prompt' ? ' prompt' : ''}`}>{a.kind === 'prompt' ? a.text : unbroken(a.text)}</code>
         <div className="tc-btns">

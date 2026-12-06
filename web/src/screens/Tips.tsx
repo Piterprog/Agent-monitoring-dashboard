@@ -114,9 +114,9 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
   const [current, setCurrent] = useState<string | null>(null);
   const cards = useRef(new Map<string, HTMLElement>());
   useEffect(() => { let on = true; void api.tipLibrary().then(r => { if (on) setReport(r); }).catch(() => {}); void api.tipsPicked().then(p => { if (on) setPicked(p); }).catch(() => {}); void api.claudeCodeNews?.().then(n => { if (on) setNews(n); }).catch(() => {}); return () => { on = false; }; }, []);
-  const g = useMemo(() => tipsByRule(tips ?? []), [tips]);
   const [allNow, setAllNow] = useState(false);
   const byId = useMemo(() => new Map(sessions.map(s => [s.id, s])), [sessions]);
+  const g = useMemo(() => tipsByRule(tips ?? [], id => byId.get(id)?.name), [tips, byId]);
   const entries = report?.entries ?? [];
   const habits = report?.habits ?? {};
   const progress = useMemo(() => habitProgress(entries, habits), [entries, habits]);
@@ -159,7 +159,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
     ? <RecipeTile key={e.id} e={e} current={current === e.id} handlers={handlers} cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />
     : <GuideRow key={e.id} e={e} report={report!} open={open.has(e.id)} fixed={fixed} current={current === e.id} onToggle={() => toggle(e.id)} handlers={handlers}
     cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />;
-  const card = (t: Tip) => <TipCard key={t.key} tip={t} onAct={handlers.act} onMute={handlers.mute} onAsk={handlers.ask} askDisabled={handlers.askDisabled(t)} />;
+  const card = (t: Tip, inSessions?: React.ReactNode) => <TipCard key={t.key} tip={t} onAct={handlers.act} onMute={handlers.mute} onAsk={handlers.ask} askDisabled={handlers.askDisabled(t)} sessions={inSessions} />;
   const next = (report?.next ?? []).map(n => ({ ...n, e: entries.find(x => x.id === n.id) })).filter((n): n is { id: string; reason: string; e: LibraryEntry } => !!n.e);
   const ownSkill = habits['own-skill'];
 
@@ -209,9 +209,8 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           {!g.length && <p className="tips-empty">{EMPTY_NOW}</p>}
           {/* one card per tip, with the sessions it fired in; the strongest first, the rest behind "Show N more" */}
           <div className="tips-cards">{(allNow ? g : g.slice(0, NOW_FIRST)).map(({ tip: t, sessionIds }) => <div key={t.key} className="tips-one">
-            {card(t)}
-            {sessionIds.length > 0 && <div className="tips-in"><span className="sub">In</span>{sessionIds.map(id => { const s = byId.get(id);
-              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open ${s ? `${s.name} · ${shortPath(s.cwd)}` : 'this session'}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>}
+            {card(t, sessionIds.length > 0 && <div className="tips-in"><span className="sub">In</span>{sessionIds.map(id => { const s = byId.get(id);
+              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open ${s ? `${s.name} · ${shortPath(s.cwd)}` : 'this session'}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>)}
           </div>)}</div>
           {!allNow && g.length > NOW_FIRST && <button type="button" className="linkbtn tips-more" onClick={() => setAllNow(true)}>Show {g.length - NOW_FIRST} more</button>}
           {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h4>Habits picked up</h4>

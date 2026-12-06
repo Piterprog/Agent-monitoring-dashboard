@@ -40,4 +40,9 @@ describe('tipsByRule', () => {
     expect(g[0]!.tip.why).toBe('The first session listed was compacted 8 times. Bash failed 3 times in the first session listed');
     expect(tipsByRule([tip({ key: 'a', rule: 'ctx', sessionId: 'S1', why: 'This session was compacted 8 times' })])[0]!.tip.why).toBe('This session was compacted 8 times');
   });
+  it('a card for several sessions names the one its numbers are from, when its name is known', () => {
+    const g = tipsByRule([tip({ key: 'a', rule: 'ctx', sessionId: 'S1', firedAt: 5, why: 'This session was compacted 8 times. Bash failed 3 times in this session' }), tip({ key: 'b', rule: 'ctx', sessionId: 'S2', firedAt: 3, why: 'x' })],
+      id => (id === 'S1' ? 'fix login' : undefined));
+    expect(g[0]!.tip.why).toBe('“fix login” was compacted 8 times. Bash failed 3 times in “fix login”');
+  });
 });
