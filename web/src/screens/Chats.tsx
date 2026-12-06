@@ -40,8 +40,6 @@ export interface FolderApi {
 
 const folderName = (cwd: string) => cwd.replace(/\/+$/, '').split('/').pop() || cwd || 'No folder';
 const newest = (a: LiveSession, b: LiveSession) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0);
-/** what kind of Claude Code session a chat is, shown under its name */
-const kindOf = (s: LiveSession): string => s.kind === 'bg' ? 'Background session' : s.source === 'desktop' ? 'Desktop session' : s.source === 'sdk' ? 'SDK session' : 'Terminal session';
 const matcher = (q: string) => { const n = q.trim().toLowerCase(); return (s: LiveSession) => !n || [s.name, s.cwd, s.branch].some(v => (v ?? '').toLowerCase().includes(n)); };
 
 /** The sessions as projects (by folder): newest activity first, and the newest chat first inside each. */
@@ -341,7 +339,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                       onContextMenu={folders || onArchive ? e => { e.preventDefault(); setSure(null); setMenu({ kind: 'row', id: s.id }); } : undefined}
                       onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f || g.needs ? ` · ${folderName(s.cwd)}` : ''}`}>
                       <span className={`sd ${st.dot}`} aria-hidden="true" />
-                      <span className="ch-nb"><span className="ch-n">{s.name}</span><span className="ch-kind">{kindOf(s)}</span></span>
+                      <span className="ch-n">{s.name}</span>
                       {flag ? <span className="ch-flag">{flag}</span> : <span className="ch-t">{st.key === 'working' ? 'now' : agoShort(Math.max(0, now - (s.lastEventAt ?? now)))}</span>}
                     </button>
                     {(folders || onArchive) && <button type="button" className="ch-mv" aria-label={`Actions for ${s.name}`} title={folders ? 'Move to a folder or archive' : 'Archive'} aria-haspopup="menu" aria-expanded={mOpen} onClick={() => { setSure(null); setMenu(m => (m?.kind === 'row' && m.id === s.id ? null : { kind: 'row', id: s.id })); }}>⋯</button>}

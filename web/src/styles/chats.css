@@ -26,9 +26,6 @@
 .ch-row:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
 .ch-row .sd{animation:none}
 .ch-n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* what kind of session (background, terminal, desktop), under its name */
-.ch-nb{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.ch-kind{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2xs);color:var(--mut)}
 .ch-t{flex:none;color:var(--dim);font-size:var(--fs-2xs);font-variant-numeric:tabular-nums}
 .ch-row.working .ch-t{color:var(--live-ink)}
 .ch-flag{flex:none;font-size:var(--fs-2xs);font-weight:600;color:var(--wait-ink);background:var(--waitbg);border-radius:999px;padding:1px 7px}

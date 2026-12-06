@@ -66,17 +66,14 @@ describe('Chats screen', () => {
     expect(head.querySelector('.ch-pn')!.getAttribute('title')).toMatch(/web-shop$/);
   });
 
-  it('a chat row says what kind of session it is under its name (not its branch: that is in the message box)', () => {
+  it('a chat row is just its name: no session kind ("Terminal session") and no branch (that is in the message box)', () => {
     render(<Chats {...base} sessions={[
       ses('g1', 'Admins auth', '/w/a', 60_000, { branch: 'feat/sso-login', kind: 'bg', pid: 7 }),
       ses('g2', 'In my terminal', '/w/a', 120_000, { pid: 8 }),
-      ses('g3', 'From the app', '/w/a', 180_000, { source: 'desktop' }),
     ]} focus={null} onFocus={() => {}} />);
-    const kind = (n: RegExp) => screen.getByRole('button', { name: n }).querySelector('.ch-kind')?.textContent;
-    expect(kind(/^Admins auth/)).toBe('Background session');
-    expect(kind(/^In my terminal/)).toBe('Terminal session');
-    expect(kind(/^From the app/)).toBe('Desktop session');
-    expect(screen.getByRole('button', { name: /^Admins auth/ }).textContent).not.toContain('feat/sso-login');
+    for (const n of [/^Admins auth/, /^In my terminal/]) expect(screen.getByRole('button', { name: n }).querySelector('.ch-kind')).toBeNull();
+    expect(screen.getByRole('button', { name: /^In my terminal/ }).textContent).not.toMatch(/Terminal session/);
+    expect(screen.getByRole('button', { name: /^Admins auth/ }).textContent).not.toMatch(/feat\/sso-login|Background session/);
   });
 
   it('a chat waiting for you says so in the list', () => {
