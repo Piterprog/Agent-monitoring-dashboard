@@ -1,26 +1,13 @@
-import { useEffect, useState, useSyncExternalStore, type MouseEvent } from 'react';
+import { useEffect, useState, type MouseEvent } from 'react';
 import type { LiveSession } from '@av/shared';
 import { api } from '../api';
+import { useChatStatus } from './SessionChat';
 import '../styles/promptanswer.css';
 
 type Answer = (sessionId: string, id: string, allow: boolean) => Promise<unknown>;
 
 /** a new prompt's buttons wake up after this long: a click meant for the row that was there cannot answer the one that took its place */
 export const ARM_MS = 700;
-
-/* one chat-helper check for every PromptAnswer on screen (not one per card): answerable only while the helper runs, is current and has it on */
-let ready = false, subs = 0, timer: ReturnType<typeof setInterval> | undefined;
-const listeners = new Set<() => void>();
-const check = () => void api.chatStatus().then(s => s.available && !s.outdated && s.approvals === true, () => false)
-  .then(v => { if (v !== ready) { ready = v; listeners.forEach(l => l()); } });
-function subscribe(l: () => void) {
-  listeners.add(l);
-  if (subs++ === 0) { check(); timer = setInterval(check, 10_000); }
-  return () => { listeners.delete(l); if (--subs === 0) { clearInterval(timer); timer = undefined; } };
-}
-const useAnswerReady = () => useSyncExternalStore(subscribe, () => ready);
-/** tests: set the shared state */
-export const _setReady = (v: boolean) => { ready = v; listeners.forEach(l => l()); };
 
 /**
  * Allow / Deny for a terminal session's permission prompt, from the dashboard. Shown only while the local hook holds that one
@@ -30,8 +17,9 @@ export const _setReady = (v: boolean) => { ready = v; listeners.forEach(l => l()
  */
 export function PromptAnswer({ session, now, answer = api.answerPrompt, compact = false, ready: forced }: { session: LiveSession; now: number; answer?: Answer; compact?: boolean; ready?: boolean }) {
   const ask = session.permissionAsk;
-  const shared = useAnswerReady();
-  const ok = forced ?? shared;
+  // answerable only while the chat helper runs, is current and has it on (the tab's one shared status poll)
+  const st = useChatStatus(forced === undefined);
+  const ok = forced ?? (!!st && st.available && !st.outdated && st.approvals === true);
   const [state, setState] = useState<{ id: string; sent?: 'allow' | 'deny'; busy?: boolean; error?: string } | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
   useEffect(() => {

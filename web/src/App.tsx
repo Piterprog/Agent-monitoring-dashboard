@@ -5,7 +5,7 @@ import { CostVisibleContext, PerTokenContext, effectivePlan, planDisplay, type D
 import { ChatDock } from './components/ChatDock';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PlanConfirmBanner } from './components/PlanPicker';
-import { tabFromHash, hashForTab, hashFitsTab } from './route';
+import { tabFromHash, hashForTab, hashFitsTab, chatFromHash } from './route';
 import { modalOpen, typingIn } from './escStack';
 import { revealFilter } from './components/SessionFilter';
 import { useCallback, useEffect, useState } from 'react';
@@ -67,8 +67,18 @@ export default function App() {
     if (tabFromHash(h)) history.pushState(null, '', want); else history.replaceState(null, '', want);
   }, [tab, loaded, intro]);
   // Back / Forward is a tab switch like a click: the old tab's panels close too
-  useEffect(() => { const h = () => { const t = tabFromHash(location.hash); if (t) goTabRef.current(t); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
-  const [showSettings, setShowSettings] = useState(false);
+  // #/settings opens the Settings dialog (it is no screen); an address that names nothing goes back to the open tab's
+  useEffect(() => {
+    const h = () => {
+      const hs = location.hash, t = tabFromHash(hs);
+      if (t) { goTabRef.current(t); return; }
+      if (hs === '#/settings') setShowSettings(true);
+      if (hs !== '#/welcome' && !chatFromHash(hs)) history.replaceState(null, '', hashForTab(tabRef.current));
+    };
+    window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h);
+  }, []);
+  const [showSettings, setShowSettings] = useState(() => location.hash === '#/settings');
+  const tabRef = useRef(tab); tabRef.current = tab;
   const [settingsFocus, setSettingsFocus] = useState<'limits' | undefined>(undefined);
   const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
   const [seat, setSeat] = useState<DetectedSeat | null>(null); // a Team seat (Premium / Standard) read from the account
@@ -131,7 +141,7 @@ export default function App() {
   const [focusAgent, setFocusAgent] = useState<Focus | null>(null);
 
   useEffect(() => { void Promise.all([api.getProfile(), api.getSettings()]).then(([p, s]) => { setProfile(p); setSettings(s); setTab(tabFromHash(location.hash) ?? 'graph'); /* the graph is the one live view (a saved 'wall' from before it was removed opens it too) */ applyTheme(s.theme); }).catch(() => setProfile(null)); }, []);
-  const patch = useCallback(async (p: Partial<S>) => { const s = await api.updateSettings(p); setSettings(s); if (p.theme) applyTheme(s.theme); return s; }, []);
+  const patch = useCallback(async (p: Partial<S>) => { const s = await api.updateSettings(p); setSettings(s); applyTheme(s.theme); /* another tab may have changed it: the page follows what the server holds */ return s; }, []);
 
   useEffect(() => { void api.get<{ claudeDirOk: boolean; claudeDir: string }>('/api/health').then(setHealth).catch(() => {}); }, []);
   useEffect(() => { if (live.connected) setEverConnected(true); }, [live.connected]);
