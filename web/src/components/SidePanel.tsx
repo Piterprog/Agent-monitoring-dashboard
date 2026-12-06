@@ -297,11 +297,17 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
             // git first when it has something (or Claude edited nothing); the reader's pick wins
             const tab = changesTab ?? (gitN || !files.length ? 'git' : 'claude');
             return <>
-              <div className="sp-seg" role="tablist" aria-label="Changes">
-                <button type="button" role="tab" aria-selected={tab === 'git'} className={tab === 'git' ? 'on' : ''} title="What git shows as changed in the folder now, whoever changed it" onClick={() => setChangesTab('git')}>Uncommitted{gitN ? <span className="sp-count">{gitN}</span> : null}</button>
-                <button type="button" role="tab" aria-selected={tab === 'claude'} className={tab === 'claude' ? 'on' : ''} title="Every edit Claude made in this conversation, in order" onClick={() => setChangesTab('claude')}>By Claude{files.length ? <span className="sp-count">{files.length}</span> : null}</button>
+              <div className="sp-seg" role="tablist" aria-label="Changes" onKeyDown={e => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+                e.preventDefault();
+                const next = e.key === 'Home' ? 'git' : e.key === 'End' ? 'claude' : tab === 'git' ? 'claude' : 'git';
+                setChangesTab(next);
+                e.currentTarget.querySelector<HTMLElement>(`#sp-ch-${next}`)?.focus();
+              }}>
+                <button type="button" role="tab" id="sp-ch-git" aria-controls="sp-ch-panel" tabIndex={tab === 'git' ? 0 : -1} aria-selected={tab === 'git'} className={tab === 'git' ? 'on' : ''} title="What git shows as changed in the folder now, whoever changed it" onClick={() => setChangesTab('git')}>Uncommitted{gitN ? <span className="sp-count">{gitN}</span> : null}</button>
+                <button type="button" role="tab" id="sp-ch-claude" aria-controls="sp-ch-panel" tabIndex={tab === 'claude' ? 0 : -1} aria-selected={tab === 'claude'} className={tab === 'claude' ? 'on' : ''} title="Every edit Claude made in this conversation, in order" onClick={() => setChangesTab('claude')}>By Claude{files.length ? <span className="sp-count">{files.length}</span> : null}</button>
               </div>
-              <div role="tabpanel">{tab === 'git' ? <GitChanges sessionId={evSession} load={git} onCount={setGitN} /> : byClaude}</div>
+              <div role="tabpanel" id="sp-ch-panel" aria-labelledby={`sp-ch-${tab}`}>{tab === 'git' ? <GitChanges sessionId={evSession} load={git} onCount={setGitN} /> : byClaude}</div>
             </>;
           })()}
           {cur.v === 'tasks' && (tasks.items.length

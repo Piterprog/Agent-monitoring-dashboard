@@ -126,12 +126,13 @@ export function useTips(cols?: number, across = 1) {
   };
   const onKeyDown = (e: React.KeyboardEvent) => {
     const step = e.key === 'ArrowRight' ? across : e.key === 'ArrowLeft' ? -across : e.key === 'ArrowDown' ? (cols ?? 1) : e.key === 'ArrowUp' ? -(cols ?? 1) : 0;
-    if (!step || !box.current) return;
+    const edge = e.key === 'Home' ? -1 : e.key === 'End' ? 1 : 0; // the first / the last mark (today)
+    if ((!step && !edge) || !box.current) return;
     const marks = [...box.current.querySelectorAll<HTMLElement | SVGElement>('[data-mark]')];
     const i = marks.indexOf(document.activeElement as HTMLElement);
     if (i < 0) return;
     e.preventDefault();
-    const next = marks[Math.min(marks.length - 1, Math.max(0, i + step))];
+    const next = edge ? marks[edge < 0 ? 0 : marks.length - 1] : marks[Math.min(marks.length - 1, Math.max(0, i + step))];
     (next as HTMLElement).focus();
   };
   const layer = (

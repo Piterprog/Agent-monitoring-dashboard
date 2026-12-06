@@ -291,6 +291,10 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     fireEvent.keyDown(hits[0], { key: 'ArrowRight' });
     expect(document.activeElement).toBe(hits[1]);
     expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.keyDown(hits[1], { key: 'End' }); // today in one key
+    expect(document.activeElement).toBe(hits[hits.length - 1]);
+    fireEvent.keyDown(hits[hits.length - 1], { key: 'Home' });
+    expect(document.activeElement).toBe(hits[0]);
   });
   it('one way to set up limits (the plan row), not a second link in the note', async () => {
     const { container } = show(undefined, null);

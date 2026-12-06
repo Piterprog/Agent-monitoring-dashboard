@@ -185,7 +185,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pinned.current = pinKey;
     else if (up) pinned.current = null;
   };
-  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.length]];
+  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.filter(r => r.type !== 'thought' && r.type !== 'compact').length]]; // the same count as its All filter
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
   const name = agent.id === 'main' ? session.name : agent.description || agent.id;
   // the original of a copy / the conversation this one continues, by name (as the card shows it); the id only until it is known
@@ -196,8 +196,9 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   // filled while the body renders below, then handed to the side panel (plain locals: nothing kept between renders)
   let sideDetails: React.ReactNode = null, sideActivity: React.ReactNode = null;
   return (
-    <Root className={`drawer${page ? ' page' : ''}${sideShown ? ' withside' : ''}${sideShown && sideOver ? ' sideover' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
-      {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize · double-click to reset"
+    <Root role="region" className={`drawer${page ? ' page' : ''}${sideShown ? ' withside' : ''}${sideShown && sideOver ? ' sideover' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
+      {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0} aria-valuenow={width} title="Drag to resize · double-click to reset · arrow keys"
+        onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); setWidth(clampW(width + (e.key === 'ArrowLeft' ? 24 : -24))); }}
         onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
         onPointerMove={e => { if (drag.current) { const w = clampW(drag.current.w + drag.current.x - e.clientX); setWidth(w); } }}
         onPointerUp={e => { if (!drag.current) return; const w = clampW(drag.current.w + drag.current.x - e.clientX); endDrag(); setWidth(w); }}

@@ -46,7 +46,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
 }
 
 const dur = (ms?: number) => (ms === undefined ? '' : ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms + 'ms');
-const FILE_TOOLS = new Set(['Edit', 'Write', 'NotebookEdit']);
+const FILE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 
 export function journalToMarkdown(name: string, task: string, rows: JRow[]): string {
   const out = [`# ${name}`, '', `**Task:** ${task}`, ''];

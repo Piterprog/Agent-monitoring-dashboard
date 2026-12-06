@@ -213,7 +213,7 @@ describe('taskKeyOf: what a session works on', () => {
     expect(taskKeyOf({ name: 'Work', branch: 'feature/traces-tab', cwd: '/w/a' })).toEqual({ key: 'branch:/w/a:feature/traces-tab', kind: 'branch', label: 'feature/traces-tab', project: '/w/a' });
   });
   it('main / master / develop are the main line of their project', () => {
-    for (const b of ['main', 'master', 'develop']) expect(taskKeyOf({ name: 'Work', branch: b, cwd: '/w/a/' })).toEqual({ key: 'main:/w/a', kind: 'main', label: 'main line', project: '/w/a' });
+    for (const b of ['main', 'master', 'develop']) expect(taskKeyOf({ name: 'Work', branch: b, cwd: '/w/a/' })).toEqual({ key: 'main:/w/a', kind: 'main', label: b, project: '/w/a' });
   });
   it('no branch (or a detached HEAD): the project folder', () => {
     expect(taskKeyOf({ name: 'Work', branch: '', cwd: '/w/a' })).toEqual({ key: 'project:/w/a', kind: 'project', label: '/w/a', project: '/w/a' });

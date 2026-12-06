@@ -201,6 +201,9 @@ describe('SidePanel', () => {
     expect(await screen.findByText('2 uncommitted files')).toBeTruthy();
     fireEvent.click(within(tabs).getByRole('tab', { name: /By Claude/ }));
     expect(screen.getByText('BY CLAUDE')).toBeTruthy();
+    fireEvent.keyDown(within(tabs).getByRole('tab', { name: /By Claude/ }), { key: 'ArrowLeft' }); // arrows move between the two
+    expect(within(tabs).getByRole('tab', { name: /Uncommitted/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName(/Uncommitted/);
   });
   it('Changes with nothing uncommitted opens on what Claude edited; a sub-agent has no git view', async () => {
     const gitFn = vi.fn(async () => ({ root: '/w', branch: 'main', truncated: false, diff: '', files: [] }));
