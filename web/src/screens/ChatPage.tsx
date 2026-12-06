@@ -11,7 +11,7 @@ import { Md } from '../components/Markdown';
 import { Icon } from '../components/icons';
 import { SessionChat, useChatModels, useChatStatus } from '../components/SessionChat';
 import { ErrorBoundary } from '../components/ErrorBoundary';
-import { ChatEdit, editRow, FILE_TOOLS } from '../components/AgentJournal';
+import { blankAnswer, ChatEdit, editRow, FILE_TOOLS } from '../components/AgentJournal';
 import { applyTheme } from '../App';
 
 /** How much of the conversation the standalone chat shows above the box. */
@@ -38,7 +38,7 @@ export function ChatPage({ id, session, loaded, events }: { id: string; session:
     const seen = new Set<string>(); const out: AvEvent[] = [];
     for (const e of [...events, ...hist]) {
       const edit = e.kind === 'tool_call' && FILE_TOOLS.has(e.tool ?? '') && !!e.target; // file edits show as in the terminal
-      if (seen.has(e.id) || !ids.has(e.sessionId) || e.agentId !== 'main' || (e.kind !== 'prompt' && e.kind !== 'narration' && !edit) || (e.kind === 'narration' && e.tool !== 'ApiError' && !(e.snippet ?? '').trim())) continue;
+      if (seen.has(e.id) || !ids.has(e.sessionId) || e.agentId !== 'main' || (e.kind !== 'prompt' && e.kind !== 'narration' && !edit) || (e.kind === 'narration' && blankAnswer(e))) continue;
       seen.add(e.id); out.push(e);
     }
     return out.sort((a, b) => a.ts - b.ts).slice(-RECENT);
