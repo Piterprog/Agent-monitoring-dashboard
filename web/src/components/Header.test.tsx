@@ -218,13 +218,9 @@ describe('Tips tab badge', () => {
     expect(screen.getByRole('button', { name: /Tips/ })).toHaveAttribute('title', 'Tips — 2 new tips · key 4'); // the number key is its place in the rail
   });
 
-  it('+ New starts a session (only when the page offers it)', () => {
-    const onNew = vi.fn();
-    const { rerender } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
-    expect(screen.queryByRole('button', { name: 'New session' })).toBeNull();
-    rerender(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} onNew={onNew} />);
-    fireEvent.click(screen.getByRole('button', { name: 'New session' }));
-    expect(onNew).toHaveBeenCalled();
+  it('the header has no New button: a new session starts in Chats (New session, N, Ctrl K)', () => {
+    render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    expect(screen.queryByRole('button', { name: /New/ })).toBeNull();
   });
 });
 

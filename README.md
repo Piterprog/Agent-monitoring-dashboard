@@ -31,7 +31,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - ⏰ **Scheduled tasks** — every `CronCreate` job and `/loop` in your open sessions, with a countdown to the next run, how often it ran, its session and the model each run uses.
 - 🔔 **Who needs you** — questions and permission prompts stand out, with a bell, browser notifications and optional desktop alerts.
 - 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; bypass-permissions is never offered.
-- ➕ **Start a session from the dashboard** — **+ New** (or `N`, Ctrl K → New session, or **+** next to a project on the graph): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
+- ➕ **Start a session from the dashboard** — **New session** in Chats (or `N`, Ctrl K → New session, or **+** next to a project on the graph or in the chat list): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
 - ⏱ **Plan limits like `/usage`** — the 5-hour session and weekly limits straight from Claude Code, a forecast of whether you run out before the reset, warnings at 80 % and 95 %.
 - 📊 **Usage** — tokens by day, project, task, agent type and model; API-equivalent $ only when you turn it on.
 - 🧠 **Analysis** — where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, and your `/stats`.
@@ -185,7 +185,7 @@ answer no, it does not ask again.
 If the session is open elsewhere (a terminal, a background job), the message goes to a copy (fork) of it, shown with a
 "⑂ copy" badge, so the original is not disturbed.
 
-**+ New** (key `N`) starts a new session the same way (`claude -p --session-id <new id>`) in a folder you pick: one
+**New session** (in Chats, or key `N` anywhere) starts a new session the same way (`claude -p --session-id <new id>`) in a folder you pick: one
 of your recent project folders, a path you type, or **Browse**: walk the folders of your home (git repositories and
 folders with past sessions are marked), listed by the bridge. The bridge starts it only in an existing folder inside your home
 folder, never in `~/.claude` or `~/.agents-view`. The side panel opens on its Chat; from the second message on it is an

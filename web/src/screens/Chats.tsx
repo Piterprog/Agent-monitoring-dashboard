@@ -220,7 +220,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
     <div className={`chats${listOpen ? '' : ' folded'}`}>
       {!listOpen ? <nav className="ch-list ch-strip" aria-label="Chats">
         <button type="button" className="ch-plus ch-tog" aria-label="Show chat list" title="Show the chat list" aria-expanded="false" onClick={toggleList}>»</button>
-        <button type="button" className="ch-plus" aria-label="New session" title="New session (N)" onClick={() => newIn()}>+</button>
+        <button type="button" className="ch-plus" aria-label="New session" title="New session: start Claude Code in a folder of yours (N)" onClick={() => newIn()}>+</button>
         {needsYou.length > 0 && <button type="button" className="ch-plus ch-need" aria-label={`${needsYou.length} chat${needsYou.length === 1 ? '' : 's'} need${needsYou.length === 1 ? 's' : ''} you`}
           title={`Needs you: ${needsYou.map(s => s.name).join(', ')}`} onClick={() => onFocus({ sessionId: needsYou[0].id, agentId: 'main', pane: 'chat' })}>{needsYou.length}</button>}
         {working.map(s => <button key={s.id} type="button" className="ch-plus ch-mini" aria-label={`${s.name} — Working`} title={`${s.name} — Working`} aria-current={open?.id === s.id ? 'true' : undefined}
@@ -229,7 +229,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
         <div className="ch-top">
           <button type="button" className="ch-plus ch-tog" aria-label="Hide chat list" title="Hide the chat list" aria-expanded="true" onClick={toggleList}>«</button>
           <input type="search" className="ch-q" data-search aria-label="Search chats" placeholder="Search chats…  /" value={q} onChange={e => setQ(e.target.value)} />
-          <button type="button" className="btn ch-new" onClick={() => newIn()} title="New session (N)">+ New</button>
+          <button type="button" className="btn ch-new" onClick={() => newIn()} title="Start Claude Code in a folder of yours and chat with it here (N)">New session</button>
         </div>
         <div className="ch-projects">
           {folders && <div className="ch-fh">

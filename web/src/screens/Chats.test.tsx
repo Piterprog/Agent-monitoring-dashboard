@@ -194,6 +194,18 @@ describe('Chats screen', () => {
     expect(await screen.findByRole('tab', { name: 'Details' })).toBeInTheDocument();
   });
 
+  it('the chat list starts with a plain "New session" button (not a bare "+ New")', () => {
+    const h = vi.fn();
+    window.addEventListener(NEW_SESSION_EVENT, h);
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    const b = within(screen.getByRole('navigation', { name: 'Chats' })).getByRole('button', { name: 'New session' });
+    expect(b).toHaveTextContent('New session');
+    expect(b.title).toMatch(/folder of yours.*\(N\)/);
+    fireEvent.click(b);
+    window.removeEventListener(NEW_SESSION_EVENT, h);
+    expect(h).toHaveBeenCalled();
+  });
+
   it('no sessions: says so and offers New session', () => {
     const h = vi.fn();
     window.addEventListener(NEW_SESSION_EVENT, h);

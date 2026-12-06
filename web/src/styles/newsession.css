@@ -1,8 +1,4 @@
 /* + New: start a Claude Code session from the dashboard */
-.newbtn{flex:none;display:inline-flex;align-items:center;gap:4px;padding:3px 12px;border:1px solid var(--pri);border-radius:999px;background:var(--pri);color:var(--onbrand);font:inherit;font-size:var(--fs-xs);font-weight:700;line-height:1.6;white-space:nowrap;cursor:pointer;transition:filter var(--m-fast,.15s) var(--m-ease,ease)}
-.newbtn span{font-size:1.15em;line-height:1}
-.newbtn:hover{filter:brightness(1.08)}
-.newbtn:focus-visible{outline:2px solid var(--run);outline-offset:2px}
 .modal.ns{width:min(600px,calc(calc(100 * var(--vw)) - 32px));gap:14px}
 .ns h3{margin:0}
 .ns .sub{margin:-8px 0 0;color:var(--dim);font-size:var(--fs-sm,13px)}
@@ -24,7 +20,7 @@
 .ns-spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--brand) 30%,transparent);border-top-color:var(--brand);animation:ns-spin .8s linear infinite;flex:none}
 @keyframes ns-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ns-spin{animation:none}}
-@media (max-width:560px){.ns-row{grid-template-columns:1fr}.newbtn{padding:3px 9px}}
+@media (max-width:560px){.ns-row{grid-template-columns:1fr}}
 .ns-frow{display:flex;gap:8px;min-width:0}
 .ns-frow .ns-in{flex:1}
 .ns-brbtn[aria-expanded=true]{border-color:var(--brand);color:var(--brand-ink)}
