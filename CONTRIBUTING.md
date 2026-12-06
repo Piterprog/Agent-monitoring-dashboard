@@ -22,7 +22,7 @@ npm -w server run dev              # http://127.0.0.1:7420
 npm -w web run dev                 # optional: Vite with hot reload
 ```
 
-Node 22.5+ (24 recommended, `.nvmrc`). Or just `sh start.sh` / `docker compose up -d --build`.
+Node 24 (`.nvmrc`; 22.5+ only if its `node:sqlite` has FTS5). Or just `sh start.sh` / `docker compose up -d --build`.
 
 ## Before you open a pull request
 
