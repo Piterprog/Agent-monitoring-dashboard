@@ -63,6 +63,18 @@ test('install subscribes the hook to the live signals (permission prompts, faile
   assert.equal(hooks.PreToolUse.length, 1, 'never added twice');
 });
 
+test('the permission-prompt hook gets a 600 s timeout (it may hold a prompt for 570 s); an older install without one gets it on re-install', PY, () => {
+  const { h, settings } = home();
+  fs.writeFileSync(settings, JSON.stringify({ hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: 'sh /x/agents-view-hook.sh' }] }] } }));
+  assert.equal(install(h, ['--yes']).status, 0);
+  const pr = JSON.parse(fs.readFileSync(settings, 'utf8')).hooks.PermissionRequest;
+  assert.equal(pr.length, 1);
+  assert.equal(pr[0].hooks[0].timeout, 600);
+  const { h: h2, settings: s2 } = home();
+  assert.equal(install(h2, ['--yes']).status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(s2, 'utf8')).hooks.PermissionRequest[0].hooks[0].timeout, 600);
+});
+
 test('re-running the installer when everything is enabled refreshes the helper copies (an update ships new ones), settings untouched', PY, () => {
   const { h, settings } = home();
   assert.equal(install(h, ['--yes']).status, 0);

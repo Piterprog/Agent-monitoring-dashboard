@@ -9,6 +9,8 @@ STATE = os.environ.get("AV_STATE_DIR") or os.path.join(HOME, ".agents-view")
 BIN = os.path.join(STATE, "bin")
 PREV = os.path.join(STATE, "previous-statusline.json")
 # PreToolUse / UserPromptSubmit / SessionStart: the permission mode; the rest: live signals (what a prompt asks, a failed turn, compaction, session end)
+# seconds Claude Code lets the hook run: a held permission prompt waits up to 570 s for the dashboard
+HOOK_TIMEOUT = {"PermissionRequest": 600}
 HOOK_EVENTS = {"PreToolUse": "*", "UserPromptSubmit": None, "SessionStart": None, "PermissionRequest": "*", "StopFailure": None, "PreCompact": None, "PostCompact": None, "SessionEnd": None}
 MARK_HOOK, MARK_LINE = "agents-view-hook", "agents-view-statusline"
 
@@ -112,9 +114,16 @@ def install(yes):
     hooks = d.setdefault("hooks", {})
     for ev, matcher in HOOK_EVENTS.items():
         groups = hooks.setdefault(ev, [])
-        if any(has_ours(g, MARK_HOOK) for g in groups):
+        ours = [g for g in groups if has_ours(g, MARK_HOOK)]
+        if ours:
+            # an older install: the permission-prompt hook had no timeout (it may hold a prompt for 570 s)
+            for g in ours:
+                for x in (g.get("hooks") if isinstance(g, dict) and isinstance(g.get("hooks"), list) else []):
+                    if ev in HOOK_TIMEOUT and isinstance(x, dict) and MARK_HOOK in json.dumps(x) and x.get("timeout") != HOOK_TIMEOUT[ev]:
+                        old = dict(x); x["timeout"] = HOOK_TIMEOUT[ev]
+                        changes.append((f"hooks.{ev}", old, x))
             continue
-        g = {"hooks": [{"type": "command", "command": hook_cmd}]}
+        g = {"hooks": [{"type": "command", "command": hook_cmd, **({"timeout": HOOK_TIMEOUT[ev]} if ev in HOOK_TIMEOUT else {})}]}
         if matcher:
             g = {"matcher": matcher, **g}
         groups.append(g)

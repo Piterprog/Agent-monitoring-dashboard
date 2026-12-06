@@ -253,11 +253,13 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   /** The browser may drop (reload, sleep, server restart) — the run goes on; status follows the bridge, not the socket. */
   const untilDone = async (id: string, ids: () => string[] = () => [id]) => {
     // as long as the bridge runs it (a long task, a question waiting up to 4 h), capped at 12 h
-    for (let i = 0; i < 21_600; i++) {
+    // one slow or failed answer is no proof the run ended (the helper may be busy for a moment): give up after 3 in a row
+    for (let i = 0, miss = 0; i < 21_600; i++) {
       try {
-        const h = await (await call('/health', { signal: AbortSignal.timeout(1500) })).json() as { running?: string[] };
+        const h = await (await call('/health', { signal: AbortSignal.timeout(3000) })).json() as { running?: string[] };
         if (!h.running?.includes(id)) break;
-      } catch { break; }
+        miss = 0;
+      } catch { if (++miss >= 3) break; }
       await new Promise(r => setTimeout(r, 2000));
     }
     for (const x of ids()) live.setChat(x, false, now());
