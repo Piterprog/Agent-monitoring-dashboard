@@ -366,7 +366,19 @@ The dashboard works the same. Differences:
 - **Chat:** on Linux the container cannot reach the host's `127.0.0.1`, so `sh helper/bridge.sh` listens on the
   Docker bridge address (`docker0`, usually `172.17.0.1`) by itself and says so. It is still reachable only from this
   computer and its containers and still needs the token; the helper refuses `0.0.0.0`. Another address:
-  `AV_BRIDGE_HOST=<ip> sh helper/bridge.sh`. A firewall such as `ufw` may need to allow port 7421 from Docker.
+  `AV_BRIDGE_HOST=<ip> sh helper/bridge.sh`.
+- **Firewall (ufw on Ubuntu, firewalld on Fedora):** it drops connections from Docker to the host by default, so the
+  chat says *"The chat helper does not answer"*. The dashboard's container sits on its own Compose network (usually
+  `172.18.0.0/16`), not on `docker0`. `sh helper/bridge.sh` checks this from inside the container and prints the exact
+  rule for your machine, for example:
+  `sudo ufw allow from 172.18.0.0/16 to 172.17.0.1 port 7421 proto tcp`
+  (or for any Docker network: `sudo ufw allow from 172.16.0.0/12 to any port 7421 proto tcp`).
+- **Stop session** works the same: on Linux Claude Code records a process's start as clock ticks since boot
+  (`/proc/<pid>/stat`) instead of a date; the chat helper compares it that way.
+- **Development:** use Node 24 (`.nvmrc`). Older Node 22 builds (e.g. 22.14) have `node:sqlite` without FTS5 and the
+  server tests fail with `no such module: fts5`. Without a local Node 24, run the tests in Docker:
+  `docker run --rm -u $(id -u):$(id -g) -e HOME=/tmp -v "$PWD":/app -w /app/server node:24-bookworm-slim npx vitest run`
+  (a few tests also need `git` and `ps` in the image).
 - `CLAUDE_CONFIG_DIR`: Claude Code then keeps `.claude.json` inside that folder, but `docker-compose.yml` mounts
   `~/.claude.json`. `start.sh` explains how to link it.
 

@@ -56,7 +56,11 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
         ...(h.approvals === true && (newestHookVersion(cfg.modesDir) ?? 0) >= HOOK_VERSION ? { background: true } : {}),
         // a scheduled task can be stopped from here (the installed hook reads stops)
         ...((newestHookVersion(cfg.modesDir) ?? 0) >= HOOK_STOPS ? { stops: true } : {}) };
-    } catch { return { available: false, reason: 'not-running' }; }
+    } catch (e) {
+      // refused = nothing listens; no answer at all = something drops the packets — on native Linux Docker, a host firewall
+      // (ufw, firewalld) between the container and the helper on the Docker bridge address
+      return { available: false, reason: (e as Error)?.name === 'TimeoutError' ? 'no-answer' : 'not-running' };
+    }
   });
 
   /** Follow a run the bridge started: the card is Working, an Allow / Deny question makes it "Approval needed", a new copy

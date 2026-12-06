@@ -20,3 +20,7 @@ export function useHelperCmds(): HelperCmds {
 
 /** The helper install command (limits + live permission mode). */
 export const useInstallCmd = (): string => useHelperCmds().install;
+
+/** Native Linux Docker: the container reaches the chat helper on the Docker bridge address; a host firewall (ufw on Ubuntu)
+ *  drops that by default. Docker's networks are in 172.16.0.0/12; the helper listens only on the bridge address anyway. */
+export const FIREWALL_CMD = 'sudo ufw allow from 172.16.0.0/12 to any port 7421 proto tcp';

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { LiveSession } from '@av/shared';
-import { ChatBox } from './ChatBox';
+import { ChatBox, HelperOff } from './ChatBox';
 import { CostVisibleContext } from '../plan';
 
 const sess = (p: Partial<LiveSession> = {}): LiveSession => ({ id: 'S', name: 'n', cwd: '/w', branch: '', source: 'cli', status: 'idle', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0, agents: [], model: 'claude-opus-5-5', ...p });
@@ -752,5 +752,14 @@ describe('ChatBox: / shows the commands and skills, like Claude Code', () => {
     fireEvent.keyDown(box, { key: 'Escape' });
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(box.value).toBe('/co');
+  });
+});
+
+describe('HelperOff', () => {
+  it('no answer from the helper (a firewall, Linux): names the firewall rule, keeps the start command', () => {
+    render(<HelperOff reason="no-answer" cmd="sh /r/helper/bridge.sh" />);
+    expect(screen.getByText(/does not answer/)).toBeInTheDocument();
+    expect(screen.getByText('sudo ufw allow from 172.16.0.0/12 to any port 7421 proto tcp')).toBeInTheDocument();
+    expect(screen.getByText('sh /r/helper/bridge.sh')).toBeInTheDocument();
   });
 });

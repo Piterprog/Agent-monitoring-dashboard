@@ -79,3 +79,25 @@ if ! kill -0 "$pid" 2>/dev/null; then
   exit 1
 fi
 echo "chat bridge running (${AV_BRIDGE_HOST:-127.0.0.1}:$PORT, log: $LOG)"
+
+# native Linux: can the dashboard container reach it? A host firewall (ufw, firewalld) drops Docker → host by default,
+# and the chat then only says "does not answer". Ask from inside the container (any HTTP answer, even 401, means reachable).
+if [ -n "${d0:-}" ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker ps -q --filter 'name=^agents-view$' 2>/dev/null)" ]; then
+  seen=$(docker exec agents-view node -e '
+    fetch(`http://host.docker.internal:${process.argv[1]}/health`, { signal: AbortSignal.timeout(3000) })
+      .then(() => console.log("ok")).catch(e => console.log(e.name === "TimeoutError" ? "timeout" : "refused"))' "$PORT" 2>/dev/null || echo unknown)
+  case "$seen" in
+    ok) echo "  the dashboard container reaches it ✓" ;;
+    timeout)
+      net=$(docker inspect agents-view -f '{{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}}' 2>/dev/null | awk '{print $1}')
+      sub=$(docker network inspect "$net" -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null | awk '{print $1}')
+      echo "  ✗ the dashboard container cannot reach it: a firewall on this computer drops the connection from Docker."
+      if command -v ufw >/dev/null 2>&1; then
+        echo "    Allow it once (ufw):       sudo ufw allow from ${sub:-172.16.0.0/12} to $d0 port $PORT proto tcp"
+      fi
+      if command -v firewall-cmd >/dev/null 2>&1; then
+        echo "    Allow it once (firewalld): sudo firewall-cmd --permanent --zone=trusted --add-source=${sub:-172.16.0.0/12} && sudo firewall-cmd --reload"
+      fi
+      echo "    Then reload the dashboard page. More: README → Linux." ;;
+  esac
+fi

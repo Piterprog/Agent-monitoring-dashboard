@@ -251,6 +251,13 @@ describe('Settings: deferred fixes', () => {
     expect(screen.getByText(/after a restart of the computer/i)).toBeInTheDocument();
     f.mockRestore();
   });
+  it('Connections: the helper does not answer at all (Linux: a firewall drops Docker → host) — says so, with the firewall rule', async () => {
+    const f = await withConn({ available: false, reason: 'no-answer' });
+    expect(screen.getByText(/Chat helper · no answer/)).toBeInTheDocument();
+    expect(screen.getAllByText(/sudo ufw allow from 172\.16\.0\.0\/12 to any port 7421 proto tcp/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('sh /r/helper/bridge.sh').length).toBeGreaterThan(0); // it may also just not run
+    f.mockRestore();
+  });
   it('Connections: a chat helper from an older version asks for a restart', async () => {
     const f = await withConn({ available: true, outdated: true });
     expect(screen.getByText(/started from an older version/)).toBeInTheDocument();
