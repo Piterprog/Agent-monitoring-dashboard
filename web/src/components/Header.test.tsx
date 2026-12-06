@@ -37,7 +37,7 @@ describe('Header counts', () => {
     const { container, rerender } = render(<Header tab="usage" onTab={() => {}} snap={snap('running') as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const badge = () => container.querySelector('nav.tabs .tabbadge');
     expect(badge()!.textContent).toBe('1');
-    expect(badge()!.closest('button')!.getAttribute('title')).toBe('Agents — 1 session working');
+    expect(badge()!.closest('button')!.getAttribute('title')).toBe('Agents — 1 session working · key 1');
     rerender(<Header tab="usage" onTab={() => {}} snap={snap('idle') as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(badge()).toBeNull();
   });
@@ -200,7 +200,7 @@ describe('left rail: project link', () => {
     expect([...container.querySelectorAll('nav.rail button')].map(b => b.getAttribute('data-label'))).toEqual(['Agents', 'Chats', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
     const b = container.querySelector('button[data-label="Scheduled tasks"]')!;
     expect(b.querySelector('.tabbadge')!.textContent).toBe('2');
-    expect(b.getAttribute('title')).toBe('Scheduled tasks — 2 running on a schedule');
+    expect(b.getAttribute('title')).toBe('Scheduled tasks — 2 running on a schedule · key 3');
     fireEvent.click(b);
     expect(onTab).toHaveBeenCalledWith('scheduled');
     rerender(<Header {...props} snap={snap(0) as never} />);
@@ -215,7 +215,7 @@ describe('Tips tab badge', () => {
     const snap = { sessions: [], kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, serverTime: 0, tips: [tip('a', true), tip('b', true), tip('c', false)] };
     render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(screen.getByRole('button', { name: /Tips/ }).querySelector('.tabbadge')!.textContent).toBe('2');
-    expect(screen.getByRole('button', { name: /Tips/ })).toHaveAttribute('title', 'Tips — 2 new tips');
+    expect(screen.getByRole('button', { name: /Tips/ })).toHaveAttribute('title', 'Tips — 2 new tips · key 4'); // the number key is its place in the rail
   });
 
   it('+ New starts a session (only when the page offers it)', () => {

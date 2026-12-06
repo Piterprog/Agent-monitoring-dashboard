@@ -86,13 +86,13 @@ tokens per minute, your plan limits) and a bell.
 | View | What it shows |
 |---|---|
 | **Agents** (`1`) | One card per session: title, status and for how long, permission mode (auto, plan, accept edits …), model, git branch, what it is doing right now, skills and MCP servers used, tokens and how much context is left. Sub-agents hang off their session — as small tiles, each with its own line from the session, when a session runs several at once. Filters **Needs input / Working / Completed / All**; `/` searches. Several busy sessions sit side by side. |
-| **Chats** (`8`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. |
-| **Scheduled tasks** (`6`) | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends. A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
-| **Tips** (`7`) | Short tips picked from how you actually use Claude Code, and what's new in Claude Code (with the version check on). |
-| **Usage** (`2`) | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
-| **Analysis** (`3`) | Will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
-| **Extensions** (`4`) | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
-| **Sessions** (`5`) | Every session in your retention window: filters, search, CSV export, replay of a session, archive from the dashboard. |
+| **Chats** (`2`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. |
+| **Scheduled tasks** (`3`) | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends. A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
+| **Tips** (`4`) | Short tips picked from how you actually use Claude Code, and what's new in Claude Code (with the version check on). |
+| **Usage** (`5`) | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
+| **Analysis** (`6`) | Will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
+| **Extensions** (`7`) | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
+| **Sessions** (`8`) | Every session in your retention window: filters, search, CSV export, replay of a session, archive from the dashboard. |
 
 Click a card to open the **session panel** (it opens over the graph): the journal with full agent answers, each
 agent's activity, files changed, the command to reopen the session in a terminal (`claude --resume …`, or
@@ -104,7 +104,7 @@ ago) · **Idle** (open, 2 h or more) · **Closed** (the Claude Code process has 
 output for a while shows **No output · 12m**; one that is compacting shows **Compacting…** with a running bar.
 
 The **bell** counts what is new since you last opened it — green for finished turns, amber when someone needs you —
-and the browser can notify you. Keyboard: `1`–`8` views (as in the table), `/` search, `Ctrl K` jump anywhere, `T` theme,
+and the browser can notify you. Keyboard: `1`–`8` views (in the rail's order), `/` search, `Ctrl K` jump anywhere, `T` theme,
 `F` kiosk mode, `Esc` close; the full list is in ⚙ Settings → Keyboard shortcuts (or press `?`).
 
 ## Privacy

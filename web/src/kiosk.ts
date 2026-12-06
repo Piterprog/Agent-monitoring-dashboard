@@ -1,9 +1,10 @@
-import type { Tab } from './components/Header';
+import { TABS as RAIL, type Tab } from './components/Header';
 
 export const titleFor = (n: number) => (n > 0 ? `(${n}) Agent Monitor` : 'Agent Monitor');
 
-// 1–5 as before; Scheduled tasks and Tips came later and are 6 and 7, so no key moved
-const TABS: Tab[] = ['graph', 'usage', 'analysis', 'toolkit', 'history', 'scheduled', 'tips', 'chats'];
+/** 1–8: the views in the rail's order, top to bottom — the number is the place you see */
+const TABS: Tab[] = RAIL.map(t => t[0]);
+export const keyOf = (tab: Tab) => String(TABS.indexOf(tab) + 1);
 export function shortcutFor(key: string): { tab: Tab } | { action: 'kiosk' | 'theme' | 'help' | 'search' | 'new' } | null {
   if (/^[1-8]$/.test(key)) return { tab: TABS[Number(key) - 1] };
   const k = key.toLowerCase();

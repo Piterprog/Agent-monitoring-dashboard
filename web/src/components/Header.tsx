@@ -43,8 +43,8 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
           const fresh = (snap?.tips ?? []).filter(t => t.isNew).length;
           const away = tab !== 'chats'; // what runs or finished is news only while you are elsewhere; who waits for you is shown always
           const chatsTip = chats ? [chats.needs ? `${chats.needs} waiting for you` : '', away && chats.running ? `${chats.running} chat${chats.running === 1 ? '' : 's'} working` : '', away && chats.done ? `${chats.done} finished` : ''].filter(Boolean).join(' · ') : '';
-          return TABS.map(([id, label, ic]) => (
-            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : id === 'scheduled' && sched > 0 ? `${label} — ${sched} running on a schedule` : id === 'chats' && chatsTip ? `${label} — ${chatsTip}` : id === 'tips' && fresh > 0 ? `${label} — ${fresh} new tip${fresh === 1 ? '' : 's'}` : label}><Icon name={ic} />{label}
+          return TABS.map(([id, label, ic], i) => (
+            <button key={id} data-label={label} className={tab === id ? 'on' : ''} aria-current={tab === id ? 'page' : undefined} onClick={() => (id === 'graph' && onAgents ? onAgents() : onTab(id))} title={(id === 'graph' && working > 0 ? `${label} — ${working} session${working === 1 ? '' : 's'} working` : id === 'scheduled' && sched > 0 ? `${label} — ${sched} running on a schedule` : id === 'chats' && chatsTip ? `${label} — ${chatsTip}` : id === 'tips' && fresh > 0 ? `${label} — ${fresh} new tip${fresh === 1 ? '' : 's'}` : label) + ` · key ${i + 1}`}><Icon name={ic} />{label}
               {id === 'graph' && working > 0 && <span className="tabbadge" aria-hidden="true">{working}</span>}
               {id === 'chats' && chats && (chats.needs > 0
                 ? <span className="tabbadge wait" aria-hidden="true">{chats.needs}</span>
