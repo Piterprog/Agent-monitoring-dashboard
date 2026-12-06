@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GitChangesResponse, GitFile } from '@av/shared';
 import { api } from '../api';
 import { shortPath } from '../format';
 import { DiffTable } from './FileChanges';
 import '../styles/files.css';
 
-type Get = <T>(url: string) => Promise<T>;
+type Load = (sessionId: string) => Promise<GitChangesResponse>;
 const POLL_MS = 15_000;
 const FILES_SHOWN = 100;
 
@@ -64,24 +64,27 @@ const why = (e: unknown): string => {
  * "Uncommitted": what git shows as changed in the session's folder right now — whoever changed it (Claude, you, a tool).
  * Read through the chat helper (it alone sees your disk), asked again every 15 s while open; nothing is stored.
  */
-export function GitChanges({ sessionId, get = api.get as Get }: { sessionId: string; get?: Get }) {
+export function GitChanges({ sessionId, load: ask = api.gitChanges, onCount }: { sessionId: string; load?: Load; onCount?: (n: number) => void }) {
   const [data, setData] = useState<GitChangesResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [all, setAll] = useState(false);
-  const load = useCallback((on: () => boolean = () => true) => {
+  // only the newest request's answer counts (a slow poll must not overwrite a newer Refresh), and none after unmount
+  const seq = useRef(0);
+  const count = useRef(onCount); count.current = onCount;
+  const load = useCallback(() => {
+    const n = ++seq.current, on = () => seq.current === n;
     setBusy(true);
-    return Promise.resolve().then(() => get<GitChangesResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/git`))
-      .then(r => { if (on() && r && Array.isArray(r.files)) { setData(r); setErr(null); } }, e => { if (on()) { setErr(why(e)); setData(null); } })
-      .finally(() => on() && setBusy(false));
-  }, [sessionId, get]);
+    return Promise.resolve().then(() => ask(sessionId))
+      .then(r => { if (on() && r && Array.isArray(r.files)) { setData(r); setErr(null); count.current?.(r.files.length); } }, e => { if (on()) { setErr(why(e)); setData(null); } })
+      .finally(() => { if (on()) setBusy(false); });
+  }, [sessionId, ask]);
   useEffect(() => {
-    let live = true;
     setData(null); setErr(null); setOpen(new Set());
-    void load(() => live);
-    const t = setInterval(() => void load(() => live), POLL_MS);
-    return () => { live = false; clearInterval(t); };
+    void load();
+    const t = setInterval(() => void load(), POLL_MS);
+    return () => { seq.current++; clearInterval(t); };
   }, [load]);
   const bodies = useMemo(() => splitDiff(data?.diff ?? ''), [data?.diff]);
   const totals = useMemo(() => (data?.files ?? []).reduce((a, f) => ({ added: a.added + (f.added ?? 0), removed: a.removed + (f.removed ?? 0) }), { added: 0, removed: 0 }), [data]);

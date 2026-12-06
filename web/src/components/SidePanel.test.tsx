@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { SidePanel, linksOf, plansOf, tasksOf } from './SidePanel';
 import { api } from '../api';
@@ -190,8 +190,9 @@ describe('SidePanel', () => {
   });
   it('Changes: what git shows as uncommitted (anyone’s) next to what Claude edited; the row says how many', async () => {
     const git = { root: '/w', branch: 'main', truncated: false, diff: '', files: [{ path: 'x.ts', status: 'M', staged: false, added: 2, removed: 0 }, { path: 'y.ts', status: '?', staged: false }] };
-    const get = vi.fn(async (u: string) => (u.endsWith('/git') ? git : u.includes('/files') ? { files: [{ path: '/w/a.ts', lastTs: 1 }], total: 1 } : []));
-    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} />);
+    const gitFn = vi.fn(async () => git);
+    const get = vi.fn(async (u: string) => (u.includes('/files') ? { files: [{ path: '/w/a.ts', lastTs: 1 }], total: 1 } : []));
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} git={gitFn as never} />);
     const row = await screen.findByRole('button', { name: 'Changes, 1' });
     await waitFor(() => expect(row).toHaveAccessibleDescription(/^2 uncommitted · a\.ts/));
     fireEvent.click(row);
@@ -202,16 +203,17 @@ describe('SidePanel', () => {
     expect(screen.getByText('BY CLAUDE')).toBeTruthy();
   });
   it('Changes with nothing uncommitted opens on what Claude edited; a sub-agent has no git view', async () => {
-    const get = vi.fn(async (u: string) => (u.endsWith('/git') ? { root: '/w', branch: 'main', truncated: false, diff: '', files: [] } : u.includes('/files') ? { files: [{ path: '/w/a.ts', lastTs: 1 }], total: 1 } : []));
-    const { unmount } = render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} />);
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/sessions/S1/git'));
+    const gitFn = vi.fn(async () => ({ root: '/w', branch: 'main', truncated: false, diff: '', files: [] }));
+    const get = vi.fn(async (u: string) => (u.includes('/files') ? { files: [{ path: '/w/a.ts', lastTs: 1 }], total: 1 } : []));
+    const { unmount } = render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} git={gitFn as never} />);
+    await waitFor(() => expect(gitFn).toHaveBeenCalledWith('S1'));
     fireEvent.click(await screen.findByRole('button', { name: 'Changes, 1' }));
     expect(screen.getByText('BY CLAUDE')).toBeTruthy();
-    unmount(); get.mockClear();
-    render(<SidePanel session={session} agent={{ ...agent, id: 'sub1' } as never} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} />);
+    unmount(); get.mockClear(); gitFn.mockClear();
+    render(<SidePanel session={session} agent={{ ...agent, id: 'sub1' } as never} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} git={gitFn as never} />);
     expect(await screen.findByText('BY CLAUDE')).toBeTruthy(); // the remembered section: Changes
     expect(screen.queryByRole('tablist', { name: 'Changes' })).toBeNull();
-    expect(get).not.toHaveBeenCalledWith('/api/sessions/S1/git');
+    expect(gitFn).not.toHaveBeenCalled();
   });
   it('resizable: drag its left edge (wider to the left), the width is remembered; double-click resets; arrow keys too', () => {
     localStorage.removeItem('av.chats.sideW');
@@ -245,6 +247,28 @@ describe('SidePanel', () => {
     const grip = screen.getByRole('separator', { name: 'Resize the side panel' });
     fireEvent.keyDown(grip, { key: 'ArrowLeft' });
     expect(screen.getByRole('complementary').style.getPropertyValue('--spw')).toBe('580px');
+    localStorage.removeItem('av.chats.sideW');
+  });
+  it('it slides open once: the opening animation does not replay after a drag (or any later re-render)', () => {
+    const { rerender } = render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} resizable opening />);
+    const aside = screen.getByRole('complementary');
+    expect(aside).toHaveClass('opening');
+    act(() => { aside.dispatchEvent(Object.assign(new Event('animationend'), { animationName: 'sp-grow' })); });
+    expect(aside).not.toHaveClass('opening');
+    rerender(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} resizable opening />);
+    expect(aside).not.toHaveClass('opening');
+  });
+  it('a smaller window shrinks a remembered width at once; the edge says its range', () => {
+    localStorage.setItem('av.chats.sideW', '1000');
+    Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} resizable />);
+    expect(screen.getByRole('complementary').style.getPropertyValue('--spw')).toBe('1000px');
+    Object.defineProperty(window, 'innerWidth', { value: 1000, configurable: true });
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(screen.getByRole('complementary').style.getPropertyValue('--spw')).toBe('700px');
+    const grip = screen.getByRole('separator', { name: 'Resize the side panel' });
+    expect(grip).toHaveAttribute('aria-valuemin', '320');
+    expect(grip).toHaveAttribute('aria-valuenow', '700');
     localStorage.removeItem('av.chats.sideW');
   });
   it('not resizable while it slides over the chat (narrow window)', () => {

@@ -13,7 +13,7 @@ import '../styles/sidepanel.css';
 
 /** The column beside the chat on the Chats screen, like Claude Desktop's: a menu of what this conversation made
  *  (changes, tasks, plan, links) and how to open it in a terminal. Only what the dashboard already reads from the
- *  transcript: no git, no file contents. */
+ *  transcript, plus Changes → Uncommitted (git through the chat helper, never stored); no file contents. */
 export type SideView = 'details' | 'activity' | 'changes' | 'tasks' | 'plan' | 'links' | 'terminal';
 const VIEW_KEY = 'av.chats.sideView';
 const W_KEY = 'av.chats.sideW';
@@ -146,9 +146,11 @@ interface Props {
   resizable?: boolean;
   now?: number;
   get?: <T>(url: string) => Promise<T>;
+  /** what git shows as uncommitted (POST through the chat helper) */
+  git?: (sessionId: string) => Promise<GitChangesResponse>;
 }
 
-export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, resizable = false, now = Date.now(), get = api.get }: Props) {
+export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, resizable = false, now = Date.now(), get = api.get, git = api.gitChanges }: Props) {
   // its width: the default (CSS) until you drag its left edge; remembered per browser
   const [width, setWidthState] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(W_KEY)); return v > 0 ? v : null; } catch { return null; } });
   const asideRef = useRef<HTMLElement>(null);
@@ -156,6 +158,25 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   const setWidth = (w: number | null) => { setWidthState(w); try { if (w) localStorage.setItem(W_KEY, String(w)); else localStorage.removeItem(W_KEY); } catch { /* private mode */ } };
   const room = () => asideRef.current?.parentElement?.offsetWidth ?? 0;
   const endDrag = () => { drag.current = null; document.body.classList.remove('dragging-x'); };
+  // a zoomed page: pointer moves are in screen px, widths in layout px
+  const zoom = () => { const a = asideRef.current; const r = a?.getBoundingClientRect().width ?? 0; return a && a.offsetWidth > 0 && r > 0 ? r / a.offsetWidth : 1; };
+  // a smaller window shrinks the remembered width at once (it is clamped on every render)
+  const [, reflow] = useState(0);
+  useEffect(() => {
+    if (!resizable) return;
+    const on = () => reflow(n => n + 1);
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, [resizable]);
+  // it slides open once: after the animation the class goes, so a drag (which pauses animations) never replays it
+  const [grown, setGrown] = useState(false);
+  useEffect(() => { if (opening) setGrown(false); }, [opening]);
+  useEffect(() => {
+    const a = asideRef.current; if (!a) return;
+    const done = (e: Event) => { if (e.target === a && (e as AnimationEvent).animationName === 'sp-grow') setGrown(true); };
+    a.addEventListener('animationend', done);
+    return () => a.removeEventListener('animationend', done);
+  }, []);
   useEffect(() => { window.addEventListener('blur', endDrag); return () => { window.removeEventListener('blur', endDrag); endDrag(); }; }, []);
   // the journal holds only the newest 500 events: the task list, plans and links come from the whole conversation
   const [older, setOlder] = useState<AvEvent[]>([]);
@@ -177,10 +198,10 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
     void Promise.all([evSession, ...(before ? [before] : [])].map(ask)).then(lists => { if (on) { setOlder(lists.flat()); setLoaded(true); } });
     void get<FileChangesResponse>(`/api/sessions/${encodeURIComponent(evSession)}/files${q}`)
       .then(r => { if (on && Array.isArray(r?.files)) setEdited([...r.files].sort((a, b) => b.lastTs - a.lastTs).map(f => f.path)); }).catch(() => {});
-    if (agent.id === 'main') void Promise.resolve().then(() => get<GitChangesResponse>(`/api/sessions/${encodeURIComponent(evSession)}/git`))
+    if (agent.id === 'main') void Promise.resolve().then(() => git(evSession))
       .then(r => { if (on && Array.isArray(r?.files)) setGitN(r.files.length); }).catch(() => {});
     return () => { on = false; };
-  }, [evSession, before, agent.id, get]);
+  }, [evSession, before, agent.id, get, git]);
   const events = useMemo(() => {
     if (!older.length) return live;
     const seen = new Set(live.map(e => e.id));
@@ -240,13 +261,13 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   const full = rows.filter(r => !r.empty), empty = rows.filter(r => r.empty);
   const cur = view && rows.find(r => r.v === view);
   return (
-    <aside ref={asideRef} id="av-side-panel" className={`dscroll dside sp${opening ? ' opening' : ''}${leaving ? ' leaving' : ''}`} aria-label="Side panel"
+    <aside ref={asideRef} id="av-side-panel" className={`dscroll dside sp${opening && !grown ? ' opening' : ''}${leaving ? ' leaving' : ''}`} aria-label="Side panel"
       style={resizable && width ? { '--spw': `${clampSideW(width, room())}px` } as CSSProperties : undefined}>
-      {resizable && <div className="sp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabIndex={0}
-        aria-valuenow={width ?? undefined} title="Drag to resize · double-click to reset"
+      {resizable && <div className="sp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabIndex={0} aria-valuemin={320} aria-valuenow={width ? clampSideW(width, room()) : undefined}
+        title="Drag to resize · double-click to reset"
         onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width ?? asideRef.current?.offsetWidth ?? 400 }; document.body.classList.add('dragging-x'); }}
-        onPointerMove={e => { if (drag.current) setWidthState(clampSideW(drag.current.w + drag.current.x - e.clientX, room())); }}
-        onPointerUp={e => { if (!drag.current) return; const w = clampSideW(drag.current.w + drag.current.x - e.clientX, room()); endDrag(); setWidth(w); }}
+        onPointerMove={e => { if (drag.current) setWidthState(clampSideW(drag.current.w + (drag.current.x - e.clientX) / zoom(), room())); }}
+        onPointerUp={e => { if (!drag.current) return; const w = clampSideW(drag.current.w + (drag.current.x - e.clientX) / zoom(), room()); endDrag(); setWidth(w); }}
         onPointerCancel={endDrag} onLostPointerCapture={endDrag}
         onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const cur = width ?? asideRef.current?.offsetWidth ?? 400; setWidth(clampSideW(cur + (e.key === 'ArrowLeft' ? 24 : -24), room())); }}
         onDoubleClick={() => setWidth(null)} />}
@@ -280,7 +301,7 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
                 <button type="button" role="tab" aria-selected={tab === 'git'} className={tab === 'git' ? 'on' : ''} title="What git shows as changed in the folder now, whoever changed it" onClick={() => setChangesTab('git')}>Uncommitted{gitN ? <span className="sp-count">{gitN}</span> : null}</button>
                 <button type="button" role="tab" aria-selected={tab === 'claude'} className={tab === 'claude' ? 'on' : ''} title="Every edit Claude made in this conversation, in order" onClick={() => setChangesTab('claude')}>By Claude{files.length ? <span className="sp-count">{files.length}</span> : null}</button>
               </div>
-              <div role="tabpanel">{tab === 'git' ? <GitChanges sessionId={evSession} get={get} /> : byClaude}</div>
+              <div role="tabpanel">{tab === 'git' ? <GitChanges sessionId={evSession} load={git} onCount={setGitN} /> : byClaude}</div>
             </>;
           })()}
           {cur.v === 'tasks' && (tasks.items.length
