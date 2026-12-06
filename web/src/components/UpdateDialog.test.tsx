@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { UpdateStatus } from '@av/shared';
 import { UpdateDialog } from './UpdateDialog';
+import { UpdateError } from '../api';
 
 const status: UpdateStatus = { installed: '0.1.2', enabled: true, checkedAt: 1, error: null, available: true,
   command: "cd '/Users/me/My Projects/agent-monitor' && git pull && sh start.sh",
@@ -123,5 +124,13 @@ describe('UpdateDialog', () => {
     render(<UpdateDialog status={{ ...status, latest: { ...status.latest!, url: 'javascript:alert(1)' } }} onLater={() => {}} onClose={() => {}} />);
     expect(screen.queryByRole('link', { name: /GitHub/ })).toBeNull();
   });
+  it('Update now refused with a fix (Linux firewall): the reason and the exact command with Copy', async () => {
+    const rule = 'sudo ufw allow from 172.18.0.0/16 to 172.17.0.1 port 7421 proto tcp';
+    const onUpdateNow = vi.fn().mockRejectedValue(new UpdateError('The dashboard cannot reach the chat helper: it does not answer.', rule));
+    render(<UpdateDialog status={status} onLater={() => {}} onClose={() => {}} onUpdateNow={onUpdateNow} />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Update now' })); });
+    expect(screen.getByRole('alert')).toHaveTextContent(/does not answer/);
+    expect(screen.getByText(rule)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy the fix' })).toBeInTheDocument();
+  });
 });
-

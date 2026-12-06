@@ -36,7 +36,7 @@ export const api = {
   /** Rename: Claude Code's own session name (the chat helper appends what /rename writes); rejects with the reason */
   renameSession: async (sessionId: string, name: string): Promise<void> => {
     const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
-    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string; fix?: string }; throw new UpdateError(e.error ?? `HTTP ${r.status}`, e.fix); }
   },
   setProjectColor: (cwd: string, color: ChatFolderColor | null) => j<{ ok: true }>('/api/chat-folders/project-color', { method: 'PUT', body: JSON.stringify({ cwd, color }) }),
   moveToChatFolder: (sessionId: string, folderId: string | null) => j<{ ok: true }>(`/api/chat-folders/items/${encodeURIComponent(sessionId)}`, { method: 'PUT', body: JSON.stringify({ folderId }) }),
@@ -111,3 +111,9 @@ export const api = {
   get: <T,>(url: string) => j<T>(url),
 };
 export type Api = typeof api;
+
+/** "Update now" could not start: the reason, and the one command that fixes it on this system (a firewall rule on Linux,
+ *  starting the chat helper), when there is one */
+export class UpdateError extends Error {
+  constructor(message: string, readonly fix?: string) { super(message); this.name = 'UpdateError'; }
+}

@@ -273,6 +273,18 @@ readline.createInterface({ input: process.stdin }).once('line', () => {
     } finally { process.off('uncaughtException', onErr); await app2.close(); evil.close(); }
   });
 
+  it('bridge silent (a firewall dropping Docker → host on Linux) → no-answer, not "not running"', async () => {
+    const net = await import('node:net');
+    const silent = net.createServer(() => { /* accepts, never answers: like a dropped packet, the request only times out */ });
+    await new Promise<void>(r => silent.listen(0, '127.0.0.1', r));
+    const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(silent.address() as AddressInfo).port}` });
+    const app2 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live, hub: new Hub(), now: () => NOW });
+    try {
+      const s = (await app2.inject({ method: 'GET', url: '/api/chat/status' })).json();
+      expect(s).toMatchObject({ available: false, reason: 'no-answer' });
+    } finally { await app2.close(); silent.close(); }
+  });
+
   it('bridge down → status explains how to start it', async () => {
     bridge.close(); await new Promise(r => setTimeout(r, 20));
     const s = (await app.inject({ method: 'GET', url: '/api/chat/status' })).json();

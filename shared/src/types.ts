@@ -552,6 +552,26 @@ export interface CcStats {
 
 
 /** GET /api/update: the installed version and, when the user turned the check on, the newest GitHub release */
+/** Where the dashboard runs, so its hints name the right commands. From ~/.agents-view/host.json, which the chat helper's
+ *  start script writes on the host (`from: 'helper'`), else guessed from the container's kernel (`from: 'guess'`). */
+export interface HostInfo {
+  /** the computer Claude Code and the helpers run on */
+  os: 'mac' | 'linux' | 'wsl' | 'unknown';
+  /** Docker Desktop (a VM: reaches the host's 127.0.0.1) or Docker Engine on Linux itself (only the Docker bridge address) */
+  docker: 'desktop' | 'native' | 'unknown';
+  from: 'helper' | 'guess';
+  /** the address the chat helper listens on (127.0.0.1, or the Docker bridge address on Linux) */
+  bridgeAddr?: string;
+  bridgePort?: number;
+  /** an active host firewall that drops Docker → host (Linux) */
+  firewall?: 'ufw' | 'firewalld';
+  /** the exact rule for this machine that lets the dashboard reach the helper */
+  firewallCmd?: string;
+  /** whether the dashboard container reached the helper when it was last started */
+  reachable?: boolean;
+  at?: number;
+}
+
 export interface UpdateStatus {
   installed: string;
   enabled: boolean;
