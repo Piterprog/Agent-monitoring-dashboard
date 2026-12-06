@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEscape } from '../escStack';
 import { api } from '../api';
 import type { AvEvent, FileChangesResponse, GitChangesResponse, LiveAgent, LiveSession } from '@av/shared';
@@ -16,6 +16,9 @@ import '../styles/sidepanel.css';
  *  transcript: no git, no file contents. */
 export type SideView = 'details' | 'activity' | 'changes' | 'tasks' | 'plan' | 'links' | 'terminal';
 const VIEW_KEY = 'av.chats.sideView';
+const W_KEY = 'av.chats.sideW';
+/** the panel's width: at least 320 px, at most 70% of the window, and the chat beside it keeps at least 420 px (`room` = the page's width) */
+const clampSideW = (w: number, room = 0) => Math.round(Math.max(320, Math.min(w, window.innerWidth * 0.7, room > 0 ? room - 420 : Infinity)));
 const VIEWS: SideView[] = ['details', 'activity', 'changes', 'tasks', 'plan', 'links', 'terminal'];
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed';
@@ -139,11 +142,21 @@ interface Props {
   onClose?: () => void;
   /** closing: it plays its slide-out before the drawer drops it */
   leaving?: boolean;
+  /** a column beside the chat: its left edge can be dragged (not while it slides over the chat) */
+  resizable?: boolean;
   now?: number;
   get?: <T>(url: string) => Promise<T>;
 }
 
-export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, now = Date.now(), get = api.get }: Props) {
+export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, resizable = false, now = Date.now(), get = api.get }: Props) {
+  // its width: the default (CSS) until you drag its left edge; remembered per browser
+  const [width, setWidthState] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(W_KEY)); return v > 0 ? v : null; } catch { return null; } });
+  const asideRef = useRef<HTMLElement>(null);
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  const setWidth = (w: number | null) => { setWidthState(w); try { if (w) localStorage.setItem(W_KEY, String(w)); else localStorage.removeItem(W_KEY); } catch { /* private mode */ } };
+  const room = () => asideRef.current?.parentElement?.offsetWidth ?? 0;
+  const endDrag = () => { drag.current = null; document.body.classList.remove('dragging-x'); };
+  useEffect(() => { window.addEventListener('blur', endDrag); return () => { window.removeEventListener('blur', endDrag); endDrag(); }; }, []);
   // the journal holds only the newest 500 events: the task list, plans and links come from the whole conversation
   const [older, setOlder] = useState<AvEvent[]>([]);
   // until the whole conversation's data is in, an empty section says "Loading", not "nothing yet"
@@ -227,7 +240,16 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   const full = rows.filter(r => !r.empty), empty = rows.filter(r => r.empty);
   const cur = view && rows.find(r => r.v === view);
   return (
-    <aside id="av-side-panel" className={`dscroll dside sp${opening ? ' opening' : ''}${leaving ? ' leaving' : ''}`} aria-label="Side panel">
+    <aside ref={asideRef} id="av-side-panel" className={`dscroll dside sp${opening ? ' opening' : ''}${leaving ? ' leaving' : ''}`} aria-label="Side panel"
+      style={resizable && width ? { '--spw': `${clampSideW(width, room())}px` } as CSSProperties : undefined}>
+      {resizable && <div className="sp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabIndex={0}
+        aria-valuenow={width ?? undefined} title="Drag to resize · double-click to reset"
+        onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width ?? asideRef.current?.offsetWidth ?? 400 }; document.body.classList.add('dragging-x'); }}
+        onPointerMove={e => { if (drag.current) setWidthState(clampSideW(drag.current.w + drag.current.x - e.clientX, room())); }}
+        onPointerUp={e => { if (!drag.current) return; const w = clampSideW(drag.current.w + drag.current.x - e.clientX, room()); endDrag(); setWidth(w); }}
+        onPointerCancel={endDrag} onLostPointerCapture={endDrag}
+        onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const cur = width ?? asideRef.current?.offsetWidth ?? 400; setWidth(clampSideW(cur + (e.key === 'ArrowLeft' ? 24 : -24), room())); }}
+        onDoubleClick={() => setWidth(null)} />}
       <div className="sp-h">
         {cur ? <button type="button" className="sp-back" aria-label="All sections" title="All sections (Esc)" onClick={() => setView(null)}><span className="sp-chev" aria-hidden="true" /></button> : null}
         <h2 ref={head} id={titleId} tabIndex={-1} className="sp-title">{cur ? cur.label : 'This conversation'}</h2>

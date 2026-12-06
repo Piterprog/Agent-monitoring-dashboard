@@ -213,6 +213,44 @@ describe('SidePanel', () => {
     expect(screen.queryByRole('tablist', { name: 'Changes' })).toBeNull();
     expect(get).not.toHaveBeenCalledWith('/api/sessions/S1/git');
   });
+  it('resizable: drag its left edge (wider to the left), the width is remembered; double-click resets; arrow keys too', () => {
+    localStorage.removeItem('av.chats.sideW');
+    Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
+    const { unmount } = render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} resizable />);
+    const aside = screen.getByRole('complementary');
+    const grip = screen.getByRole('separator', { name: 'Resize the side panel' });
+    expect(aside.style.getPropertyValue('--spw')).toBe('');
+    Object.defineProperty(aside, 'offsetWidth', { value: 400, configurable: true });
+    fireEvent.pointerDown(grip, { button: 0, clientX: 1000 });
+    fireEvent.pointerMove(grip, { clientX: 900 });
+    fireEvent.pointerUp(grip, { clientX: 800 });
+    expect(aside.style.getPropertyValue('--spw')).toBe('600px');
+    expect(localStorage.getItem('av.chats.sideW')).toBe('600');
+    fireEvent.keyDown(grip, { key: 'ArrowLeft' });
+    expect(aside.style.getPropertyValue('--spw')).toBe('624px');
+    fireEvent.pointerDown(grip, { button: 0, clientX: 1000 });
+    fireEvent.pointerUp(grip, { clientX: -2000 }); // never wider than 70% of the window
+    expect(aside.style.getPropertyValue('--spw')).toBe('1120px');
+    unmount();
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} resizable />);
+    expect(screen.getByRole('complementary').style.getPropertyValue('--spw')).toBe('1120px');
+    fireEvent.doubleClick(screen.getByRole('separator', { name: 'Resize the side panel' }));
+    expect(screen.getByRole('complementary').style.getPropertyValue('--spw')).toBe('');
+    expect(localStorage.getItem('av.chats.sideW')).toBeNull();
+  });
+  it('the chat beside it keeps at least 420 px', () => {
+    localStorage.setItem('av.chats.sideW', '900');
+    Object.defineProperty(window, 'innerWidth', { value: 1600, configurable: true });
+    render(<div style={{ width: 1000 }} ref={el => { if (el) Object.defineProperty(el, 'offsetWidth', { value: 1000, configurable: true }); }}><SidePanel session={session} agent={agent} events={[]} details={null} changes={null} resizable /></div>);
+    const grip = screen.getByRole('separator', { name: 'Resize the side panel' });
+    fireEvent.keyDown(grip, { key: 'ArrowLeft' });
+    expect(screen.getByRole('complementary').style.getPropertyValue('--spw')).toBe('580px');
+    localStorage.removeItem('av.chats.sideW');
+  });
+  it('not resizable while it slides over the chat (narrow window)', () => {
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} />);
+    expect(screen.queryByRole('separator', { name: 'Resize the side panel' })).toBeNull();
+  });
   it('the close button calls onClose', () => {
     const onClose = vi.fn();
     render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} onClose={onClose} />);

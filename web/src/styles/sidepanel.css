@@ -8,7 +8,13 @@
 .drawer.page.withside:not(.sideover)>.dside.sp{display:grid;grid-template-rows:subgrid}
 .drawer.page.withside:not(.sideover)>.dside.sp>.sp-h{min-height:0}
 .drawer.page .dside.sp{--spw:clamp(320px,calc(28 * var(--vw)),440px);position:relative;display:flex;flex-direction:column;padding:0;width:var(--spw);min-width:0;overflow:hidden}
-.drawer.page .dside.sp>*{min-width:calc(var(--spw) - 1px)}
+.drawer.page .dside.sp>*:not(.sp-grip){min-width:calc(var(--spw) - 1px)}
+/* drag the left edge to resize (double-click resets); a thin line lights up on hover, like the Agents panel's */
+.sp-grip{position:absolute;left:0;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:6;touch-action:none}
+.sp-grip::after{content:"";position:absolute;left:2px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:2px;background:transparent;transition:background-color .15s ease}
+.sp-grip:hover::after,.sp-grip:focus-visible::after,body.dragging-x .sp-grip::after{background:var(--run)}
+.sp-grip:focus-visible{outline:none}
+body.dragging-x .drawer.page .dside.sp{animation:none}
 .drawer.page .dside.sp>.sp-menu,.drawer.page .dside.sp>.sp-body{flex:1;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain}
 /* it animates only when you open or close it (not on a reload, not when another chat opens with it) */
 .drawer.page .dside.sp.opening{animation:sp-grow .24s cubic-bezier(.2,.8,.2,1)}

@@ -329,7 +329,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{pageMain ? null : activity}</div></div>;
       })()}
       {/* the side panel runs the full height beside the header and the chat, as in Claude Desktop; it slides in and out */}
-      {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails} activity={sideActivity} leaving={!sideOpen} opening={opening} focusOnOpen={opening && sideOver}
+      {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails} activity={sideActivity} leaving={!sideOpen} opening={opening} focusOnOpen={opening && sideOver} resizable={!sideOver}
         changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={toggleSide} />}
     </Root>
   );
