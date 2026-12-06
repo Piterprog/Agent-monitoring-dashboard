@@ -74,3 +74,8 @@
 .hsess .ll .lt{color:var(--run2);display:flex;align-items:center;gap:5px}.hsess .ll .lt .tico{width:13px;height:13px;flex:none}
 .hsess .ll .jchat{display:block;margin-top:2px;width:max-content;font:600 var(--fs-2xs)/var(--lh-tight) var(--sans);padding:1px 4px;border-radius:3px;color:var(--run-ink);border:1px dashed var(--run)}
 .hsess .hf .ptitle{flex:1 1 420px}.hsess .hf .ptitle .psub{max-width:none}
+
+/* the list card clips sideways but is no scroll box of its own: the column heads stick to the page's scroll */
+.hcard{overflow-x:clip}
+.htbl thead th{z-index:2}
+.hsess>.fchanges.card{margin-bottom:12px}

@@ -98,7 +98,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         {tab === 'tips' && tipHandlers && <Tips tips={live.snapshot?.tips} sessions={all} handlers={tipHandlers} onOpenSession={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'details' }); }} />}
       </section>
       <section className={`view ${tab === 'history' ? 'on' : ''}`} id="vH">
-        {tab === 'history' && (historyId ? <HistorySession key={historyAt ? `${historyId}@${historyAt.key}` : historyId} api={api} id={historyId} at={historyAt?.at} onBack={() => { setHistoryId(null); setHistoryAt(undefined); }} live={all.find(x => x.id === historyId)} retentionDays={settings.retentionDays} /> : <History api={api} retentionDays={settings.retentionDays} onOpen={setHistoryId} live={all} />)}
+        {tab === 'history' && (historyId ? <HistorySession key={historyAt ? `${historyId}@${historyAt.key}` : historyId} api={api} id={historyId} at={historyAt?.at} onBack={() => { setHistoryId(null); setHistoryAt(undefined); }} live={all.find(x => x.id === historyId)} retentionDays={settings.retentionDays} onReply={reply} /> : <History api={api} retentionDays={settings.retentionDays} onOpen={setHistoryId} live={all} />)}
       </section>
       <section className={`view ${tab === 'usage' ? 'on' : ''}`} id="vU">
         {tab === 'usage' && <Usage load={days => api.get<UsageReport>(usageUrl(days))} limits={live.snapshot?.limits} budget={settings.dailyBudgetUsd} onBudget={v => void patch({ dailyBudgetUsd: v })} retentionDays={settings.retentionDays} onSettings={onSettings} plan={plan} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}

@@ -10,6 +10,7 @@ import { useTick } from '../useTick';
 import { Icon } from '../components/icons';
 import type { Focus } from '../Views';
 import '../styles/chats.css';
+import { loadEndedSession } from '../endedSession';
 
 /** chats a project shows before "Show N more" */
 const FIRST = 5;
@@ -133,12 +134,25 @@ interface Props {
   onArchive?: (sessionId: string) => Promise<void>;
   /** Ask Claude: a prompt for the open chat's box, never sent by itself */
   draft?: { id: string; text: string; onSent?: () => void };
+  /** a session the live list no longer holds (opened from Sessions): loaded to continue it here */
+  loadSession?: (id: string) => Promise<LiveSession>;
 }
 
 type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string; /** the pinned group of chats waiting for you */ needs?: true };
 
 /** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
-export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, onChat, folders, onArchive, draft }: Props) {
+export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onChat, folders, onArchive, draft, loadSession = loadEndedSession }: Props) {
+  // a closed session opened from Sessions: not in the live list any more, so it is loaded and listed until the live model has it
+  const [extra, setExtra] = useState<LiveSession | null>(null);
+  const want = focus?.sessionId;
+  const known = !!want && live.some(s => s.id === want);
+  useEffect(() => {
+    if (!want || known) return;
+    let on = true;
+    void loadSession(want).then(s => { if (on) setExtra(s); }, () => {});
+    return () => { on = false; };
+  }, [want, known, loadSession]);
+  const everyone = useMemo(() => (extra && !live.some(s => s.id === extra.id) ? [extra, ...live] : live), [live, extra]);
   // archived here: gone at once, before the live snapshot drops it
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const sessions = useMemo(() => (gone.size ? everyone.filter(s => !gone.has(s.id)) : everyone), [everyone, gone]);
@@ -244,7 +258,8 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
           {err && <p className="ch-err" role="alert">{err}</p>}
           {groups.length === 0 && <p className="ch-none">No chat matches “{q}”.</p>}
           {groups.map(g => {
-            const all = more.has(g.key) || g.needs, shown = all ? g.sessions : g.sessions.slice(0, FIRST);
+            // one hidden chat is no "Show 1 more": it is simply shown
+            const all = more.has(g.key) || g.needs || g.sessions.length <= FIRST + 1, shown = all ? g.sessions : g.sessions.slice(0, FIRST);
             const f = g.folder;
             return <section key={g.key} className={`ch-proj${f ? ' ch-fold' : ''}${g.needs ? ' ch-needs' : ''}${dropOn === g.key ? ' drop' : ''}`} data-color={f?.color} {...dropProps(g)}>
               {f && renaming === f.id
@@ -295,7 +310,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
                   </li>;
                 })}
               </ul>
-              {!g.needs && g.sessions.length > FIRST && <button type="button" className="ch-more" onClick={() => setMore(m => { const n = new Set(m); if (all) n.delete(g.key); else n.add(g.key); return n; })}>
+              {!g.needs && g.sessions.length > FIRST + 1 && <button type="button" className="ch-more" aria-expanded={all} onClick={() => setMore(m => { const n = new Set(m); if (all) n.delete(g.key); else n.add(g.key); return n; })}>
                 {all ? 'Show fewer' : `Show ${g.sessions.length - FIRST} more`}</button>}
             </section>;
           })}

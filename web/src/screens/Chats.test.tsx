@@ -51,6 +51,14 @@ describe('Chats screen', () => {
     expect(within(web).getByRole('button', { name: /^Fix checkout totals/ })).toHaveAttribute('aria-current', 'true');
   });
 
+  it('a closed session opened from Sessions (no longer in the live list) is loaded and opened here, to continue it', async () => {
+    const old = ses('OLD1', 'Last month\'s migration', '/w/infra', 30 * 86_400_000, { status: 'ended' });
+    const loadSession = vi.fn(async () => old);
+    render(<Chats {...base} sessions={list} focus={{ sessionId: 'OLD1', agentId: 'main', pane: 'chat' }} onFocus={() => {}} loadSession={loadSession} />);
+    expect(loadSession).toHaveBeenCalledWith('OLD1');
+    expect(await screen.findByRole('region', { name: "Session Last month's migration" })).toBeInTheDocument();
+  });
+
   it('a project heading shows a folder icon (it is a directory); its full path is the tooltip', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     const head = screen.getByRole('list', { name: 'web-shop' }).closest('section')!.querySelector('.ch-ph')!;

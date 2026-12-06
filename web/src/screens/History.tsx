@@ -211,6 +211,7 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
       </div>
       <p className="hsummary" aria-live="polite">
         {filtered ? `${list.length} of ${allCount} session${allCount === 1 ? '' : 's'} ${period} match the filters` : `${list.length} session${list.length === 1 ? '' : 's'} ${period}`}
+        {list.length > 0 && tinyHidden > 0 && <> · <button type="button" className="linkbtn" onClick={() => setHideTiny(false)} title="Sessions shorter than 1 minute are hidden — show them">{tinyHidden} short hidden</button></>}
         {showCost && <> · <span className="hcost" title={`${costName} ${period}, counted inside the period only${filtered || tinyHidden ? ' — of the sessions shown' : ''}`}>{usd(total)} {perToken ? 'spent' : 'API-equivalent cost'}</span></>}
         {truncated && <span className="hremoved" title={`More than ${LIMIT} sessions were active ${period}. Pick a shorter range to see the rest.`}>. Showing the {LIMIT} most recent</span>}
         {showCost && removedCost >= 0.01 && usageTotal !== null && <span className="hremoved" title={`Usage counts ${usd(usageTotal)} for the same days. Removed sessions keep their cost in Usage, but they are no longer listed here.`}>. Usage also counts {usd(removedCost)} from sessions removed from the dashboard</span>}
@@ -220,12 +221,12 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
       {removeErr && <div className="confirmbar" role="alert"><div>{removeErr}</div><button className="btn" onClick={() => setRemoveErr('')}>OK</button></div>}
       {rows && !list.length ? <div className="view-empty" style={{ height: 'auto', padding: 60 }}><div>
         {hideTiny && tinyHidden > 0
-          ? <><h3>{tinyHidden} matching session{tinyHidden === 1 ? ' is' : 's are'} hidden because they are shorter than 1 min</h3><button className="btn pri" onClick={() => setHideTiny(false)}>Show {tinyHidden} short session{tinyHidden === 1 ? '' : 's'}</button></>
+          ? <><h3>{tinyHidden} matching session{tinyHidden === 1 ? ' is hidden because it is' : 's are hidden because they are'} shorter than 1 min</h3><button className="btn pri" onClick={() => setHideTiny(false)}>Show {tinyHidden} short session{tinyHidden === 1 ? '' : 's'}</button></>
           : filtered
-            ? <><h3>No sessions match these filters</h3><p>{rows.length} session{rows.length === 1 ? ' was' : 's were'} active {period}.</p><button className="btn pri" onClick={clearFilters}>Clear filters</button></>
+            ? <><h3>No sessions match these filters</h3><p>{allCount} session{allCount === 1 ? ' was' : 's were'} active {period}.</p><button className="btn pri" onClick={clearFilters}>Clear filters</button></>
             : <><h3>No sessions {period}</h3>{range < Math.max(1, ...ranges) ? 'Try a longer range.' : 'Sessions show up here once Claude Code has run.'}</>}
       </div></div> : (
-        <div className="card" style={{ padding: 0, overflow: 'auto' }}>
+        <div className="card hcard" style={{ padding: 0 }}>
           <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th className="hbranch">Branch</th>{showSource && <th>Source</th>}{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
             <tbody>{list.map(s => {
               const st = stateOf(s), c = s.continuesFrom;

@@ -4,6 +4,7 @@ import type { AvEvent, EventKind, LiveSession } from '@av/shared';
 import type { Api } from '../api';
 import { GraphView } from '../views/GraphView';
 import { AgentDrawer } from '../components/AgentDrawer';
+import { loadEndedSession } from '../endedSession';
 import { actionLabel, fmtDay, fmtTime, fmtWhen, isSyntheticPrompt, ktok, plural, tokTitle, usd } from '../format';
 import { useCostVisible } from '../plan';
 import { useSessionNames } from '../sessionName';
@@ -34,7 +35,10 @@ type EvQuery = { sessionId: string; agentId?: string; kinds?: EventKind[]; q?: s
 
 /** retentionDays: how many days of history are kept (read from the settings when not given) */
 /** at: open the journal of that agent at that event, scrolled to and highlighted (a conversation search hit) */
-export function HistorySession({ api, id, onBack, live, retentionDays, at }: { api: Api; id: string; onBack: () => void; live?: LiveSession; retentionDays?: number; at?: { eventId?: string; agentId: string; ts: number; eventSessionId?: string } }) {
+/** the journal's words for an event without a tool */
+const KIND_WORD: Record<string, string> = { narration: 'Answer', prompt: 'Prompt', compact: 'Compact', done: 'Done', error: 'Error', agent_spawn: 'Sub-agent' };
+
+export function HistorySession({ api, id, onBack, live, retentionDays, at, onReply }: { api: Api; id: string; onBack: () => void; live?: LiveSession; retentionDays?: number; at?: { eventId?: string; agentId: string; ts: number; eventSessionId?: string }; /** continue this session on the Chats screen */ onReply?: (sessionId: string) => void }) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const [keepDays, setKeepDays] = useState<number | undefined>(retentionDays);
   useEffect(() => {
@@ -76,11 +80,7 @@ export function HistorySession({ api, id, onBack, live, retentionDays, at }: { a
   const gen = useRef(0);
   useEffect(() => {
     setGone(false); setS(null);
-    void api.session(id).then(({ summary, agents }) => {
-      const hasMain = agents.some(a => a.id === 'main');
-      setS({ id: summary.id, name: summary.name, cwd: summary.cwd, branch: summary.branch, source: summary.source, status: 'ended', startedAt: summary.startedAt, lastEventAt: summary.lastEventAt, tokens: summary.tokens, ...(summary.cacheReadTokens ? { cacheReadTokens: summary.cacheReadTokens } : {}), costUsd: summary.costUsd, ...(summary.model ? { model: summary.model } : {}), ...(summary.forkOf ? { forkOf: summary.forkOf } : {}), ...(summary.continuesFrom ? { continuesFrom: summary.continuesFrom } : {}), ...(summary.branches?.length ? { branches: summary.branches } : {}), ...(summary.resumeId ? { resumeId: summary.resumeId } : {}),
-        agents: [...(hasMain ? [] : [{ id: 'main', parentId: null, type: 'main', description: 'Main conversation', task: '', status: 'ended' as const, startedAt: summary.startedAt, tokens: 0, toolCalls: 0, children: agents.filter(a => a.parentId === 'main').length }]), ...agents] });
-    }).catch(() => setGone(true));
+    void loadEndedSession(id, api).then(setS).catch(() => setGone(true));
   }, [api, id]);
   useEffect(() => {
     const g = ++gen.current;
@@ -166,6 +166,7 @@ export function HistorySession({ api, id, onBack, live, retentionDays, at }: { a
       <div className="hf">
         <button className="btn" onClick={onBack}>← Sessions</button>
         <div className="ptitle" style={{ marginRight: 'auto' }}><h2><bdi>{s.name}</bdi>{s.branches?.length ? <> <BranchChip branches={s.branches} /></> : null}{s.forkOf && <> <span className="forkbadge" title={`Copy made by the dashboard chat, of session ${s.forkOf}`}>⑂ copy of {linkName(s.forkOf)}</span></>}{s.continuesFrom && <> <span className="forkbadge" title={`Same conversation, continued under a new id — it continues session ${s.continuesFrom}`}>↪ continues {linkName(s.continuesFrom)}</span></>}</h2><div className="psub mono">{s.branch ? `⎇ ${s.branch}\u00a0· ` : ''}{s.cwd}{'\u00a0· '}{fmtWhen(s.startedAt, Date.now(), true)}{'\u00a0· '}{plural(s.agents.length - 1, 'sub-agent').replace(' ', '\u00a0')}{'\u00a0· '}<span title={tokTitle(s)}>{ktok(s.tokens).replace(' ', '')}{'\u00a0'}tokens</span>{showCost ? <>{'\u00a0· '}{usd(s.costUsd)}</> : null}</div></div>
+        {onReply && s && <button type="button" className="btn pri" onClick={() => onReply(s.id)} title="Open this conversation on the Chats screen and continue it">Continue in Chats →</button>}
       </div>
       {typeof api.get === 'function' && <FileChanges sessionId={s.id} get={api.get} className="card" />}
       <div className="hgraph"><GraphView sessions={[s]} events={[]} selected={sel ? `${s.id}/${sel}` : null} onSelect={(_s, a) => { setSel(sel === a ? null : a); setHl(undefined); }} /></div>
@@ -183,15 +184,15 @@ export function HistorySession({ api, id, onBack, live, retentionDays, at }: { a
           {rows.map(e => { const text = e.kind === 'narration' ? (e.snippet ?? '') : e.target ?? '';
             const open = () => { setSel(e.agentId); setHl(e.id); };
             const apiErr = e.kind === 'narration' && e.tool === 'ApiError'; // an error Claude Code showed in place of a reply
-            return <div key={e.id} className={`ll${apiErr ? ' bad' : ''}`} role="button" tabIndex={0} onClick={open} onKeyDown={k => { if (k.key === 'Enter') open(); }} title="Open this event in the agent's journal">
-              <span className="mono ls">{when(e.ts)}{e.sessionId !== s.id && <span className="jchat" title="Done in a dashboard chat branch of this conversation (a copy Claude Code made) — a terminal resuming the original does not see it">⑂ chat</span>}</span><span className="la" dir="auto">{name(e.agentId)}</span><span className="lt"><ToolIcon tool={e.tool} target={e.target} /> <span>{apiErr ? '⚠ API error' : e.tool ? (e.tool.startsWith('mcp__') ? actionLabel({ tool: e.tool }) : e.tool) : e.kind}</span></span>
+            return <div key={e.id} className={`ll${apiErr ? ' bad' : ''}`} role="button" tabIndex={0} onClick={open} onKeyDown={k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); open(); } }} title="Open this event in the agent's journal">
+              <span className="mono ls">{when(e.ts)}{e.sessionId !== s.id && <span className="jchat" title="Done in a dashboard chat branch of this conversation (a copy Claude Code made) — a terminal resuming the original does not see it">⑂ chat</span>}</span><span className="la" dir="auto">{name(e.agentId)}</span><span className="lt"><ToolIcon tool={e.tool} target={e.target} /> <span>{apiErr ? '⚠ API error' : e.tool ? (e.tool.startsWith('mcp__') ? actionLabel({ tool: e.tool }) : e.tool) : KIND_WORD[e.kind] ?? e.kind}</span></span>
               <span className="mono lx" dir="auto" title={text.length > 80 ? text : undefined}>{text.replace(/\s+/g, ' ')}</span></div>; })}
           {!rows.length && (events.length || filtered || until) ? <div className="hmore sub">{filtered ? 'No events match.' : 'Nothing on or before that day.'}</div> : null}
           {!more && !filtered && !until && keepDays !== undefined && s.startedAt < Date.now() - keepDays * 86_400_000 && <div className="hmore sub" data-testid="retention-edge">Older events are past your {keepDays}-day history — Agent Monitor keeps {keepDays} {keepDays === 1 ? 'day' : 'days'} (Settings).</div>}
           {more && <div className="hmore"><button className="btn" onClick={loadOlder} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Load older events'}</button></div>}
         </div>
       </div>
-      {agent && <AgentDrawer session={s} agent={agent} liveEvents={hl ? (around.length ? merge(events, around) : events) : []} loadEvents={drawerEvents} highlightId={hl} onClose={() => { setSel(null); setHl(undefined); }} onOpenAgent={a => { setSel(a); setHl(undefined); }} />}
+      {agent && <AgentDrawer session={s} agent={agent} liveEvents={hl ? (around.length ? merge(events, around) : events) : []} loadEvents={drawerEvents} highlightId={hl} onClose={() => { setSel(null); setHl(undefined); }} onOpenAgent={a => { setSel(a); setHl(undefined); }} {...(onReply ? { onReply } : {})} />}
     </div>
   );
 }

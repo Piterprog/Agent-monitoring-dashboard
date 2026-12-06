@@ -17,6 +17,12 @@ describe('HistorySession', () => {
     render(<HistorySession api={{ ...(api as object), get } as never} id="S" onBack={() => {}} />);
     expect(await screen.findByRole('button', { name: /Files changed \(1\)/ })).toBeInTheDocument();
   });
+  it('Continue in Chats: the replay opens the conversation on the Chats screen', async () => {
+    const onReply = vi.fn();
+    render(<HistorySession api={api} id="S" onBack={() => {}} onReply={onReply} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Continue in Chats/ }));
+    expect(onReply).toHaveBeenCalledWith('S');
+  });
   it('the replayed card shows the last action, not "no activity yet"', async () => {
     const { container } = render(<HistorySession api={api} id="S" onBack={() => {}} />);
     await waitFor(() => expect(container.querySelector('.node.root .lastact')?.textContent).toContain('Bash · curl x'));

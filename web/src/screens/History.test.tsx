@@ -109,7 +109,7 @@ describe('History', () => {
   });
   it('a search hidden by "hide sessions under 1 min" says so and offers to show them', async () => {
     render(<History api={{ sessions: vi.fn().mockResolvedValue([row('t', '/w/alpha', 0)]), removeSession: vi.fn() } as never} retentionDays={30} onOpen={() => {}} />);
-    await vi.waitFor(() => expect(screen.getByText(/hidden because they are shorter than 1 min/)).toBeInTheDocument());
+    await vi.waitFor(() => expect(screen.getByText(/1 matching session is hidden because it is shorter than 1 min/)).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /Show 1 short session/ }));
     expect(screen.getByText('name-t')).toBeInTheDocument();
   });
