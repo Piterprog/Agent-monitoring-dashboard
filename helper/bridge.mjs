@@ -165,6 +165,39 @@ export function permissionAnswer(b, stateDir = DIR, now = Date.now()) {
   return { code: 200 };
 }
 
+/** start time + command line of a process, from ps (UTC, C locale: the way Claude Code writes procStart); null when it is gone */
+function psInfo(pid) {
+  const r = spawnSync('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' }, timeout: 3000 });
+  const out = (r.stdout || '').replace(/\n+$/, '');
+  if (r.status !== 0 || !out.trim()) return null;
+  return { start: out.slice(0, 24).trim(), args: out.slice(24).trim() };
+}
+const sameStart = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
+
+/** Stop session: Ctrl+C (SIGINT) for a session open in a terminal or running in the background — Claude Code ends it as usual
+ *  and it can be resumed later. Only the process Claude Code's own registry lists for that session, only while that same process
+ *  (same start time, a claude command line) still runs: a reused pid is never signalled. Nothing else is ever killed. */
+export function stopTerminal(b, { claudeDir = CLAUDE_DIR, ps = psInfo, kill = (pid, sig) => process.kill(pid, sig) } = {}) {
+  if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  let names = [];
+  try { names = fs.readdirSync(path.join(claudeDir, 'sessions')).filter(n => /^\d+\.json$/.test(n)); } catch { /* none */ }
+  const entries = [];
+  for (const n of names) {
+    try {
+      const e = JSON.parse(fs.readFileSync(path.join(claudeDir, 'sessions', n), 'utf8'));
+      if (e?.sessionId === b.sessionId && Number.isInteger(e.pid) && e.pid > 1 && e.pid === Number(n.slice(0, -5)) && ['interactive', 'bg'].includes(e.kind)) entries.push(e);
+    } catch { /* half-written */ }
+  }
+  if (!entries.length) return { code: 404, error: 'that session is not open in a terminal' };
+  const e = entries.sort((x, y) => (Number(y.updatedAt) || 0) - (Number(x.updatedAt) || 0))[0];
+  const p = ps(e.pid);
+  if (!p) return { code: 409, error: 'that session has already ended' };
+  if (!/\bclaude\b/.test(p.args)) return { code: 409, error: 'that process is not Claude Code any more' };
+  if (typeof e.procStart === 'string' && /^[A-Z][a-z]{2} [A-Z][a-z]{2} /.test(e.procStart) && !sameStart(e.procStart, p.start)) return { code: 409, error: 'that process is not Claude Code any more' };
+  try { kill(e.pid, 'SIGINT'); } catch (err) { return { code: 409, error: `could not stop it: ${err.message}` }; }
+  return { code: 200 };
+}
+
 /** the folders you trusted from the dashboard (the bridge's own list; Claude Code's file is never written) */
 export function trustedFolders(stateDir) {
   try { const a = JSON.parse(fs.readFileSync(path.join(stateDir, TRUSTED), 'utf8')); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }
@@ -359,6 +392,11 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     }
     if (req.method === 'POST' && req.url === '/permission') {
       const r = permissionAnswer(b, stateDir);
+      return send(res, r.code, r.error ? { error: r.error } : { ok: true });
+    }
+    // Stop session for a terminal / background session (Ctrl+C); a dashboard chat stops with /stop
+    if (req.method === 'POST' && req.url === '/session/stop') {
+      const r = stopTerminal(b, { claudeDir });
       return send(res, r.code, r.error ? { error: r.error } : { ok: true });
     }
     if (req.method === 'POST' && req.url === '/stop') {

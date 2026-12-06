@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -544,5 +544,32 @@ describe('POST /permission (Allow / Deny for a terminal prompt, via the hook)', 
     expect(decision()).toEqual({ id: ID, behavior: 'allow', answers: ['Blue', 'S, L'] });
     for (const answers of ['Blue', [1], ['a', 'b', 'c', 'd', 'e'], ['x'.repeat(1001)]]) expect((await send({ sessionId: S2, id: ID, allow: true, answers })).status).toBe(400);
     expect((await send({ sessionId: S2, id: ID, allow: false, answers: ['Blue'] })).status).toBe(400); // a skip carries no picks
+  });
+});
+
+describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or in the background)', () => {
+  const S = '7052d3d0-e51d-444b-b9db-008f57d0d856';
+  let cd: string;
+  beforeEach(() => { cd = fs.mkdtempSync(path.join(os.tmpdir(), 'av-stop-')); fs.mkdirSync(path.join(cd, 'sessions')); });
+  const reg = (pid: number, o: object = {}) => fs.writeFileSync(path.join(cd, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: S, kind: 'interactive', procStart: 'Sun Dec  6 06:04:08 2026', ...o }));
+  const ps = (args = 'claude --resume x', start = 'Sun Dec  6 06:04:08 2026') => (pid: number) => (pid === 4242 ? { args, start } : null);
+  it('sends Ctrl+C (SIGINT) to the very process the registry lists for that session', () => {
+    reg(4242);
+    const kill: [number, string][] = [];
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill: (p: number, sig: string) => kill.push([p, sig]) })).toEqual({ code: 200 });
+    expect(kill).toEqual([[4242, 'SIGINT']]);
+  });
+  it('refuses anything else: no entry, odd kind, pid 1, a reused pid (other start or not claude), bad id', () => {
+    const kill = (): never => { throw new Error('must not kill'); };
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
+    reg(4242, { kind: 'sdk' });
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
+    reg(4242);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('vim notes'), kill }).code).toBe(409);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('claude', 'Mon Dec  7 01:00:00 2026'), kill }).code).toBe(409);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: () => null, kill }).code).toBe(409); // gone already
+    fs.rmSync(path.join(cd, 'sessions', '4242.json')); reg(1);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
+    expect(stopTerminal({ sessionId: '../x' }, { claudeDir: cd, ps: ps(), kill }).code).toBe(400);
   });
 });

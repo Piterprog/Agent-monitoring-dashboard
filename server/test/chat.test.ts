@@ -413,3 +413,25 @@ describe('Allow / Deny a terminal prompt from the dashboard', () => {
     expect((await perm(SID, { id: ID, allow: true }, 'http://evil.example')).statusCode).toBe(403);
   });
 });
+
+describe('Stop session (a terminal / background session, Ctrl+C through the chat helper)', () => {
+  const stop = (sid: string, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/stop`, headers: { origin } });
+  it('stops the process the registry lists for that session', async () => {
+    const { spawn } = await import('node:child_process');
+    const p = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', 'claude'], { stdio: 'ignore' });
+    const gone = new Promise<string | null>(r => p.on('exit', (_c, sig) => r(sig)));
+    fs.mkdirSync(path.join(dir, 'claude', 'sessions'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'claude', 'sessions', `${p.pid}.json`), JSON.stringify({ pid: p.pid, sessionId: SID, kind: 'interactive' }));
+    const r = await stop(SID);
+    expect(r.statusCode).toBe(200);
+    expect(await gone).toBe('SIGINT');
+  });
+  it('not open in a terminal → 404 with the reason; unknown session 404; bad id 400; another site 403', async () => {
+    const r = await stop(SID);
+    expect(r.statusCode).toBe(404);
+    expect(r.json().error).toMatch(/not open in a terminal/);
+    expect((await stop('99999999-2222-3333-4444-555555555555')).statusCode).toBe(404);
+    expect((await stop('x')).statusCode).toBe(400);
+    expect((await stop(SID, 'http://evil.example')).statusCode).toBe(403);
+  });
+});

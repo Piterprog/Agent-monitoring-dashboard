@@ -33,6 +33,7 @@ import { api } from '../api';
 import { TipCard, type TipAct } from './TipCard';
 import { CopyButton } from './CopyButton';
 import type { Tip } from '@av/shared';
+import { StopSession } from './StopSession';
 import { PromptAnswer } from './PromptAnswer';
 
 /** what a not-finished sub-agent is doing, in the panel's list */
@@ -211,7 +212,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
         <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}<span className="hname" title={name}>{name}</span>{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label.split(' · ')[0] /* what it asks is in the box below, said once */} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
-        {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && !pageMain && <TermButton session={session} viaChat={viaChat} />}
+        {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && !pageMain && <TermButton session={session} viaChat={viaChat} />}{agent.id === 'main' && !viaChat && chat?.available && !chat.outdated && <StopSession session={session} />}
           {pageMain && onToggleSide && <button ref={toggleBtn} type="button" className={`btn dpanel${sideOpen ? ' on' : ''}`} aria-label="Side panel" aria-pressed={sideOpen} aria-controls={sideShown ? 'av-side-panel' : undefined} title={sideOpen ? 'Close the side panel (P)' : 'Side panel: details, activity, changes and more (P)'} onClick={toggleSide}><Icon name="panel" /></button>}
           {agent.id === 'main' && !page && onReply && <button type="button" className="btn" onClick={() => onReply(session.id)} title="Talk to this session on the Chats screen">Open in Chats</button>}{actions}</div>}
         {agent.id === 'main' && session.hasConversation === false && <NoConversation session={session} />}

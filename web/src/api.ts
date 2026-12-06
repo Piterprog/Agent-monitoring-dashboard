@@ -60,6 +60,11 @@ export const api = {
     const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/permission`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, allow, ...(answers ? { answers } : {}) }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
   },
+  /** Stop session: Ctrl+C for a session open in a terminal / the background (the chat helper signals that process); rejects with the reason */
+  stopSession: async (sessionId: string): Promise<void> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/stop`, { method: 'POST' });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
   /** what git shows as uncommitted in a session's folder (the chat helper runs git); rejects with "<status> <body>" */
   gitChanges: (sessionId: string) => j<import('@av/shared').GitChangesResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/git`, { method: 'POST' }),
   /** turn answering terminal prompts from the dashboard on or off (a file the chat helper keeps); rejects with the reason */

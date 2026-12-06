@@ -260,6 +260,22 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
   });
 
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /** Stop session: Ctrl+C for a session open in a terminal or in the background (the chat helper checks it is that very
+   *  Claude Code process). Claude Code ends it as usual; it can be resumed. POST only: never from a plain link. */
+  app.post('/api/sessions/:id/stop', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    if (!UUID_RE.test(id)) return reply.code(400).send({ error: 'bad request' });
+    if (!live.snapshot(now()).sessions.some(x => x.id === id)) return reply.code(404).send({ error: 'session not found' });
+    let r: Response;
+    try { r = await call('/session/stop', { method: 'POST', body: JSON.stringify({ sessionId: id }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
+    // an older chat helper has no such command
+    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to stop sessions from the dashboard' });
+    if (!r.ok) return reply.code(r.status === 401 ? 503 : r.status).send(j);
+    return { ok: true };
+  });
+
   app.post('/api/chat/stop', async (req, reply) => {
     const b = (req.body ?? {}) as { sessionId?: string };
     try { const r = await call('/stop', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId }) }); return reply.code(r.status).send(await r.json()); }
