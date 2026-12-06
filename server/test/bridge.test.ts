@@ -553,6 +553,11 @@ describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or
   beforeEach(() => { cd = fs.mkdtempSync(path.join(os.tmpdir(), 'av-stop-')); fs.mkdirSync(path.join(cd, 'sessions')); });
   const reg = (pid: number, o: object = {}) => fs.writeFileSync(path.join(cd, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: S, kind: 'interactive', procStart: 'Sun Dec  6 06:04:08 2026', ...o }));
   const ps = (args = 'claude --resume x', start = 'Sun Dec  6 06:04:08 2026') => (pid: number) => (pid === 4242 ? { args, start } : null);
+  it('Claude Code run by its full path or through node counts as claude', () => {
+    reg(4242);
+    for (const args of ['/opt/homebrew/bin/claude --resume x', 'node /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js', 'claude bg-spare --bg-spare /tmp/x.sock'])
+      expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(args), kill: () => {} }).code).toBe(200);
+  });
   it('sends Ctrl+C (SIGINT) to the very process the registry lists for that session', () => {
     reg(4242);
     const kill: [number, string][] = [];
@@ -560,7 +565,8 @@ describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or
     expect(kill).toEqual([[4242, 'SIGINT']]);
   });
   it('refuses anything else: no entry, odd kind, pid 1, a reused pid (other start or not claude), bad id', () => {
-    const kill = (): never => { throw new Error('must not kill'); };
+    const killed: number[] = [];
+    const kill = (p: number) => { killed.push(p); }; // a throwing kill would hide a signal sent (stopTerminal reports it as 409)
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
     reg(4242, { kind: 'sdk' });
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
@@ -568,9 +574,18 @@ describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('vim notes'), kill }).code).toBe(409);
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('claude', 'Mon Dec  7 01:00:00 2026'), kill }).code).toBe(409);
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: () => null, kill }).code).toBe(409); // gone already
+    // claude only as the program itself, not as a word in an argument (an MCP server under ~/.claude)
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('node /Users/me/.claude/plugins/x/server.js'), kill }).code).toBe(409);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('python -m claude'), kill }).code).toBe(409);
+    // no start time to compare (missing or in another format): never signalled
+    reg(4242, { procStart: undefined });
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(409);
+    reg(4242, { procStart: '2026-12-06T06:04:08Z' });
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(409);
     fs.rmSync(path.join(cd, 'sessions', '4242.json')); reg(1);
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
     expect(stopTerminal({ sessionId: '../x' }, { claudeDir: cd, ps: ps(), kill }).code).toBe(400);
+    expect(killed).toEqual([]);
   });
 });
 

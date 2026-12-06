@@ -172,6 +172,12 @@ function psInfo(pid) {
   if (r.status !== 0 || !out.trim()) return null;
   return { start: out.slice(0, 24).trim(), args: out.slice(24).trim() };
 }
+/** the program is Claude Code itself (claude, by any path) or node running its CLI — not a word in some argument (~/.claude/…) */
+const isClaude = args => {
+  const [exe = '', arg1 = ''] = String(args).trim().split(/\s+/);
+  const base = x => x.split('/').pop();
+  return base(exe) === 'claude' || (/^(node|bun)$/.test(base(exe)) && (base(arg1) === 'claude' || /\/@anthropic-ai\/claude-code\/cli\.m?js$/.test(arg1)));
+};
 const sameStart = (a, b) => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 
 /** Stop session: Ctrl+C (SIGINT) for a session open in a terminal or running in the background — Claude Code ends it as usual
@@ -192,8 +198,9 @@ export function stopTerminal(b, { claudeDir = CLAUDE_DIR, ps = psInfo, kill = (p
   const e = entries.sort((x, y) => (Number(y.updatedAt) || 0) - (Number(x.updatedAt) || 0))[0];
   const p = ps(e.pid);
   if (!p) return { code: 409, error: 'that session has already ended' };
-  if (!/\bclaude\b/.test(p.args)) return { code: 409, error: 'that process is not Claude Code any more' };
-  if (typeof e.procStart === 'string' && /^[A-Z][a-z]{2} [A-Z][a-z]{2} /.test(e.procStart) && !sameStart(e.procStart, p.start)) return { code: 409, error: 'that process is not Claude Code any more' };
+  if (!isClaude(p.args)) return { code: 409, error: 'that process is not Claude Code any more' };
+  // the same process only: its start time must match the one Claude Code wrote (none to compare → never signalled)
+  if (typeof e.procStart !== 'string' || !/^[A-Z][a-z]{2} [A-Z][a-z]{2} /.test(e.procStart) || !sameStart(e.procStart, p.start)) return { code: 409, error: 'that process is not Claude Code any more' };
   try { kill(e.pid, 'SIGINT'); } catch (err) { return { code: 409, error: `could not stop it: ${err.message}` }; }
   return { code: 200 };
 }
