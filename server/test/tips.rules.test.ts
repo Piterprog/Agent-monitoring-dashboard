@@ -119,6 +119,12 @@ describe('toolkit rules', () => {
     expect(rules(toolkitRules(ctx({ toolkit: toolkit({ hooks: [{ name: 'PostToolUse', n: 10, fail: 4, avgMs: 20 }] }) })))).toContain('hook-failing');
     expect(rules(toolkitRules(ctx({ toolkit: toolkit({ hooks: [{ name: 'PostToolUse', n: 100, fail: 3, avgMs: 20 }] }) })))).not.toContain('hook-failing');
   });
+  it('hook-failing names the command and says why (timeout / exit code)', () => {
+    const t = toolkitRules(ctx({ toolkit: toolkit({ hooks: [{ name: 'UserPromptSubmit', n: 54, fail: 54, avgMs: 30034, timedOut: 54, timeoutMs: 30000, command: '~/.config/term/status' }] }) })).find(x => x.rule === 'hook-failing')!;
+    expect(t.why).toBe('The UserPromptSubmit hook ~/.config/term/status timed out (30 s) on 54 of 54 runs lately: every prompt waits for it');
+    const e = toolkitRules(ctx({ toolkit: toolkit({ hooks: [{ name: 'PreToolUse:Bash', n: 10, fail: 5, avgMs: 20, exitCode: 2, command: 'lint.sh' }] }) })).find(x => x.rule === 'hook-failing')!;
+    expect(e.why).toBe('The PreToolUse:Bash hook lint.sh failed (exit 2) on 5 of 10 runs lately: every Bash call waits for it');
+  });
   it('skills-none: no plugins and no skills used', () => {
     expect(rules(toolkitRules(ctx({ toolkit: toolkit() })))).toContain('skills-none');
     expect(rules(toolkitRules(ctx({ toolkit: toolkit({ skillsUsed: [{ name: 'x', n: 1, sessions: 1, last: NOW }] }) })))).not.toContain('skills-none');

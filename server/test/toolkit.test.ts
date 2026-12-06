@@ -23,6 +23,7 @@ function fixture() {
     L({ type: 'attachment', timestamp: iso(4000), attachment: { type: 'hook_additional_context', hookName: 'SessionStart', content: 'You have superpowers' } }) +
     L({ type: 'attachment', timestamp: iso(4000), attachment: { type: 'hook_system_message', hookName: 'PostToolUse:Bash', content: 'Tip: …' } }) +
     L({ type: 'attachment', timestamp: iso(4000), attachment: { type: 'hook_non_blocking_error', hookName: 'PreToolUse:Bash', exitCode: 1, durationMs: 40, stderr: 'boom' } }) +
+    L({ type: 'attachment', timestamp: iso(4000), attachment: { type: 'hook_cancelled', hookName: 'UserPromptSubmit', command: '/Users/someone/.config/term/status --token=sk-ant-api03-abcdefghijklmnopqrstuvwxyz', durationMs: 30000, timedOut: true, timeoutMs: 30000 } }) +
     L({ type: 'assistant', timestamp: iso(3000), effort: 'medium', message: { model: 'claude-opus-5-5', usage: { speed: 'standard' }, content: [{ type: 'tool_use', id: 't1', name: 'mcp__jenkins__getJob', input: {} }, { type: 'tool_use', id: 't2', name: 'Skill', input: { skill: 'dataviz' } }] } }) +
     L({ type: 'user', timestamp: iso(1000), message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'boom' }] } }) +
     L({ type: 'attachment', timestamp: iso(500), attachment: { type: 'deferred_tools_delta', failedMcpServers: "['jenkins']" } }));
@@ -59,7 +60,9 @@ describe('toolkit', () => {
     expect(r.mcp.find(m => m.name === 'drawio')!.status).toBe('configured');
     expect(r.skillsUsed).toEqual([expect.objectContaining({ name: 'dataviz', n: 1 })]);
     expect(r.skillsAvailable).toEqual(['dataviz', 'superpowers:brainstorming']);
-    expect(r.hooks).toEqual([{ name: 'SessionStart:startup', n: 1, fail: 0, avgMs: 120 }, { name: 'PreToolUse:Bash', n: 1, fail: 1, avgMs: 40 }]);
+    expect(r.hooks).toEqual([{ name: 'SessionStart:startup', n: 1, fail: 0, avgMs: 120 }, { name: 'PreToolUse:Bash', n: 1, fail: 1, avgMs: 40, exitCode: 1 },
+      { name: 'UserPromptSubmit', n: 1, fail: 1, avgMs: 30000, timedOut: 1, timeoutMs: 30000, command: expect.stringMatching(/^~\/\.config\/term\/status /) }]);
+    expect(JSON.stringify(r.hooks)).not.toContain('sk-ant-api03');
     expect(r.agentTypes).toEqual(['Explore', 'Plan']);
     expect(r.plugins).toEqual([{ name: 'superpowers@official', version: '7.0.2', enabled: true }]);
     expect(r.effort).toEqual([['medium', 1]]);

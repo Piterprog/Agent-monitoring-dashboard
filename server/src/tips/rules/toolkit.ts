@@ -20,7 +20,7 @@ export function toolkitRules(c: TipContext): TipHit[] {
     why: `${idle.length} connected MCP servers were never used in 30 days (${idle.slice(0, 4).map(m => m.name).join(', ')}${idle.length > 4 ? '…' : ''}). Disable the ones you don't need in /mcp` });
   for (const h of tk.hooks) {
     if (h.fail >= 3 && h.fail / Math.max(1, h.n) >= 0.2) out.push({ rule: 'hook-failing', subject: h.name, episode: String(h.fail),
-      why: `The ${h.name} hook failed ${h.fail} of ${h.n} runs lately` });
+      why: hookWhy(h) });
   }
   const used = new Set(tk.skillsUsed.map(s => s.name));
   if (c.sessionCount >= 1 && !tk.plugins.length && !tk.skillsUsed.length) out.push({ rule: 'skills-none', subject: '*', episode: '0',
@@ -35,4 +35,21 @@ export function toolkitRules(c: TipContext): TipHit[] {
       why: `${name} is installed but none of its ${skills.length} skills were used in 30 days. Try /${skills[0]}, or ask Claude for the job it does` });
   }
   return out;
+}
+
+/** what waits for a hook of this event (hook names are "Event" or "Event:matcher") */
+function waitsFor(name: string): string | null {
+  const [ev, m] = name.split(':');
+  if (ev === 'UserPromptSubmit') return 'every prompt';
+  if (ev === 'PreToolUse' || ev === 'PostToolUse') return m && /^[\w-]+$/.test(m) ? `every ${m} call` : 'every tool call';
+  if (ev === 'Stop' || ev === 'SubagentStop') return 'every turn end';
+  if (ev === 'SessionStart') return 'every session start';
+  return null;
+}
+function hookWhy(h: { name: string; n: number; fail: number; timedOut?: number; timeoutMs?: number; exitCode?: number; command?: string }): string {
+  const who = `The ${h.name} hook${h.command ? ` ${h.command}` : ''}`;
+  const timedOut = (h.timedOut ?? 0) * 2 >= h.fail;
+  const how = timedOut ? `timed out${h.timeoutMs ? ` (${Math.round(h.timeoutMs / 1000)} s)` : ''}` : `failed${h.exitCode !== undefined ? ` (exit ${h.exitCode})` : ''}`;
+  const w = waitsFor(h.name);
+  return `${who} ${how} on ${h.fail} of ${h.n} runs lately${w ? `: ${w} waits for it` : ''}`;
 }
