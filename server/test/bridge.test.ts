@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, answerOf, userContent, folderTrusted, realCwd } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -364,6 +364,26 @@ describe('folder browser', () => {
     expect(listFolders(path.join(dir, 'box'), dir).dirs.map((d: { name: string }) => d.name)).toEqual(['ok']);
     fs.rmSync(out, { recursive: true, force: true });
   });
+  it('of a list of folders, keeps those a new session could start in (gone, outside home, home itself and hidden ones dropped)', () => {
+    const home = dir;
+    fs.mkdirSync(path.join(home, 'keep')); fs.mkdirSync(path.join(home, '.secret'));
+    expect(startableFolders([path.join(home, 'keep'), path.join(home, 'gone'), home, path.join(home, '.secret'), '/etc', 'rel', 42], home)).toEqual([path.join(home, 'keep')]);
+    expect(startableFolders('nope', home)).toEqual([]);
+  });
+
+  it('POST /folders/startable: token required, browsers refused, at most 200 paths', async () => {
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin, home: dir });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(b2.address() as AddressInfo).port}/folders/startable`;
+    try {
+      expect((await fetch(url, { method: 'POST', body: '{}' })).status).toBe(401);
+      expect((await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K', origin: 'http://x' }, body: '{}' })).status).toBe(403);
+      const r = await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ paths: [cwd, path.join(dir, 'gone')] }) });
+      expect(await r.json()).toEqual({ paths: [cwd] });
+      expect((await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ paths: Array(201).fill(cwd) }) })).status).toBe(400);
+    } finally { b2.close(); }
+  });
+
   it('GET /folders: token required, browsers refused', async () => {
     const b2 = createBridge({ token: 'T0K', claudeDir, bin, home: dir });
     await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));

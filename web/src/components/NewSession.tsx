@@ -129,7 +129,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
 
   useEffect(() => {
     let live = true;
-    void folders().then(f => { if (!live) return; setKnown(f); setCwd(c => c || f[0]?.cwd || ''); }).catch(() => {});
+    void folders().then(f => { if (!live) return; setKnown(f); setCwd(c => (!c || (!initialCwd && c === saved.cwd && f.length && !f.some(x => x.cwd === c)) ? f[0]?.cwd || c : c)); }).catch(() => {});
     void recipes().then(r => live && setIdeas(r.slice(0, 4))).catch(() => {});
     return () => { live = false; };
   }, [folders, recipes]);

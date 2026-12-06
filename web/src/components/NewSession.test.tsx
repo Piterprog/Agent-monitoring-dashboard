@@ -166,6 +166,12 @@ describe('NewSession', () => {
     expect((screen.getByLabelText('What should Claude do?') as HTMLTextAreaElement).value).toBe('');
   });
 
+  it('a remembered folder that is no longer among your folders (deleted since) gives way to the newest one', async () => {
+    localStorage.setItem('av.newSession', JSON.stringify({ cwd: '/Users/u/deleted-since' }));
+    setup();
+    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/work/app'));
+  });
+
   it('says what the chosen permissions mean', () => {
     setup();
     expect(screen.getByText(/You approve each action/)).toBeInTheDocument();

@@ -114,6 +114,12 @@ export function listFolders(p, home = HOME) {
   };
 }
 
+/** of the recent folders the dashboard offers, those a new session could still start in (it never lists their contents) */
+export function startableFolders(paths, home = HOME) {
+  if (!Array.isArray(paths)) return [];
+  return paths.filter(p => typeof p === 'string' && path.isAbsolute(p) && !p.includes('\0') && folderError(p, home, true) === null);
+}
+
 /** a transcript with this id in any project folder */
 const transcriptExists = (claudeDir, id) => {
   try { return fs.readdirSync(path.join(claudeDir, 'projects')).some(d => fs.existsSync(path.join(claudeDir, 'projects', d, `${id}.jsonl`))); } catch { return false; }
@@ -241,6 +247,10 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       return;
     }
     let b; try { b = await body(req); } catch { return send(res, 400, { error: 'bad json' }); }
+    if (req.method === 'POST' && req.url === '/folders/startable') {
+      if (!Array.isArray(b?.paths) || b.paths.length > 200) return send(res, 400, { error: 'bad paths' });
+      return send(res, 200, { paths: startableFolders(b.paths, home) });
+    }
     if (req.method === 'POST' && req.url === '/stop') {
       const r = runs.get(b?.sessionId); if (r) { r.stopped = true; r.p.kill('SIGINT'); }
       return send(res, 200, { stopped: !!r });

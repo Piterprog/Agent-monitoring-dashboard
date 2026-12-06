@@ -153,7 +153,18 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     return { sessionId: id };
   });
 
-  app.get('/api/sessions/folders', async () => ({ folders: repo?.recentFolders() ?? [] }));
+  /** your recent project folders; ones deleted since are left out — the chat helper checks the disk (the container cannot);
+   *  with the helper not running the list is shown as it is */
+  app.get('/api/sessions/folders', async () => {
+    const all = repo?.recentFolders() ?? [];
+    if (!all.length) return { folders: all };
+    try {
+      const r = await call('/folders/startable', { method: 'POST', body: JSON.stringify({ paths: all.slice(0, 200).map(f => f.cwd) }), signal: AbortSignal.timeout(1500) });
+      if (!r.ok) return { folders: all };
+      const ok = new Set(((await r.json()) as { paths?: string[] }).paths ?? []);
+      return { folders: all.filter(f => ok.has(f.cwd)) };
+    } catch { return { folders: all }; }
+  });
 
   /** New session's folder browser: the bridge lists the folders (it alone sees your disk); each gets its session count */
   app.get('/api/folders', async (req, reply) => {

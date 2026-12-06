@@ -317,14 +317,21 @@ describe('new session API', () => {
   });
   it('folders: the folders of your sessions, newest use first, with counts', async () => {
     const s = (id: string, c: string, t: number) => repo.upsertSession({ id, name: 'x', cwd: c, branch: 'm', source: 'cli', startedAt: t, lastEventAt: t });
-    s('a', '/w/app', NOW - 3000); s('b', '/w/app', NOW - 1000); s('c', '/w/site', NOW - 2000);
+    const app_ = path.join(dir, 'app'), site = path.join(dir, 'site'); fs.mkdirSync(app_); fs.mkdirSync(site);
+    s('a', app_, NOW - 3000); s('b', app_, NOW - 1000); s('c', site, NOW - 2000);
     // Claude Code's and the dashboard's own folders are never offered (the bridge refuses them)
     s('d', '/Users/u/.agents-view/qa-chat', NOW); s('e', '/Users/u/.claude/plugins/x', NOW); s('f', '/Users/u/.claude', NOW);
+    // a folder deleted since: picking it could only fail, so it is not offered (the chat helper checks the disk)
+    s('g', path.join(dir, 'deleted-since'), NOW - 500);
     const r = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] };
     expect(r.folders).toEqual([
-      { cwd: '/w/app', name: 'app', lastUsed: NOW - 1000, sessions: 2 },
-      { cwd: '/w/site', name: 'site', lastUsed: NOW - 2000, sessions: 1 },
+      { cwd: app_, name: 'app', lastUsed: NOW - 1000, sessions: 2 },
+      { cwd: site, name: 'site', lastUsed: NOW - 2000, sessions: 1 },
     ]);
+    // chat helper not running: nothing can be checked, the list is shown as it is
+    bridge.close(); await new Promise(res => setTimeout(res, 20));
+    const r2 = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string }[] };
+    expect(r2.folders.map(f => f.cwd)).toContain(path.join(dir, 'deleted-since'));
   });
 });
 
