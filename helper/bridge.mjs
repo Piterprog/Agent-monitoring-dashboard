@@ -440,16 +440,21 @@ export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => run
   const short = b.sessionId.slice(0, 8);
   let jb = null;
   try { jb = JSON.parse(fs.readFileSync(path.join(claudeDir, 'jobs', short, 'state.json'), 'utf8')); } catch { /* not a background session */ }
-  if (jb && (jb.bgIsolation == null || jb.bgIsolation === 'none') && !b.cwd.includes(`${path.sep}.claude${path.sep}worktrees${path.sep}`)) {
+  // never while it is open in a terminal (an old job record of it may exist): Claude Code then continues it in a copy
+  const term = open.some(e => e.kind !== 'bg');
+  let removed = false;
+  if (jb && !term && (jb.bgIsolation == null || jb.bgIsolation === 'none') && !b.cwd.includes(`${path.sep}.claude${path.sep}worktrees${path.sep}`)) {
     // right after a stop the process may still be exiting: rm refuses until it is gone
-    for (const end = Date.now() + waitMs; (await run(['rm', short], b.cwd)).code !== 0 && Date.now() < end;) await sleep(300);
+    for (const end = Date.now() + waitMs; !(removed = (await run(['rm', short], b.cwd)).code === 0) && Date.now() < end;) await sleep(300);
   }
   // the name it was given goes with it: once off the list, Claude Code would name it anew
   const fl = Array.isArray(jb?.respawnFlags) ? jb.respawnFlags : [];
   const nm = fl.indexOf('--name') >= 0 ? fl[fl.indexOf('--name') + 1] : jb?.nameSource && jb.nameSource !== 'auto' ? jb.name : undefined;
   const r = await run(['--resume', b.sessionId, '--bg', ...(nameOk(nm) ? ['--name', nm.trim()] : []), ...bgFlags(b), '--', b.message], b.cwd);
   const id = await bgIdOf(r, claudeDir, 8000);
-  return id.code === 200 ? { code: 200, sessionId: id.sessionId, copy: id.sessionId !== b.sessionId } : id;
+  if (id.code === 200) return { code: 200, sessionId: id.sessionId, copy: id.sessionId !== b.sessionId };
+  // rm cannot be undone: say where the session went (its conversation is kept)
+  return removed || bg ? { ...id, error: `${id.error ?? 'could not start'} — the session was stopped${removed ? " and taken off Claude Code's list" : ''}; its conversation is kept: continue it with claude --resume ${b.sessionId}` } : id;
 }
 
 export function claudeArgs(b) {

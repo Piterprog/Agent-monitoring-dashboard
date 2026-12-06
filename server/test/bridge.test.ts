@@ -706,6 +706,21 @@ describe('background sessions (claude --bg): the dashboard starts real Claude Co
     await bgMessage({ sessionId: FULL, cwd: proj, message: 'go' }, { claudeDir: cd, run: g.run });
     expect(g.calls.map(c => c.args[0])).toEqual(['--resume']);
   });
+  it('a session open in a terminal is never taken off the list (even with an old job record): Claude Code copies it', async () => {
+    transcript(FULL); job('abcdef12', {});
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const COPY = '99999999-1111-4222-8333-444444444444';
+    const f = fake({ id: COPY });
+    expect(await bgMessage({ sessionId: FULL, cwd: proj, message: 'x' }, { claudeDir: cd, run: f.run })).toEqual({ code: 200, sessionId: COPY, copy: true });
+    expect(f.calls.map(c => c.args[0])).toEqual(['--resume']);
+    expect(fs.existsSync(path.join(cd, 'jobs', 'abcdef12'))).toBe(true);
+  });
+  it('taken off the list but the resume failed: the error says so and how to continue it', async () => {
+    transcript(FULL); job('abcdef12', {});
+    const r = await bgMessage({ sessionId: FULL, cwd: proj, message: 'x' }, { claudeDir: cd, run: fake({ fail: 'Not logged in' }).run });
+    expect(r.code).not.toBe(200);
+    expect(r.error).toMatch(/off Claude Code's list.*claude --resume abcdef12/);
+  });
   it('a closed session continues in the background too (no stop); a busy one is refused; a copy says so', async () => {
     transcript(FULL);
     const f = fake();
