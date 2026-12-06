@@ -60,6 +60,13 @@ export const api = {
     const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/permission`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, allow, ...(answers ? { answers } : {}) }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
   },
+  /** a tip's Add rule: one allow rule into ~/.claude/settings.json (the chat helper writes it); rejects with the reason */
+  addAllowRule: async (rule: string): Promise<{ added: boolean }> => {
+    const r = await fetch('/api/settings/allow-rule', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rule }) });
+    const j = await r.json().catch(() => ({})) as { error?: string; added?: boolean };
+    if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+    return { added: j.added !== false };
+  },
   /** Stop session: Ctrl+C for a session open in a terminal / the background (the chat helper signals that process); rejects with the reason */
   stopSession: async (sessionId: string): Promise<void> => {
     const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/stop`, { method: 'POST' });

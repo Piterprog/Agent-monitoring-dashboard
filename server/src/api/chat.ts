@@ -261,6 +261,18 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   });
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /** A tip's "Add rule": one allow rule into your user settings, after you confirmed the exact change in the dashboard.
+   *  The chat helper checks the rule (a plain command prefix) and writes the file; the container never does. */
+  app.post('/api/settings/allow-rule', async (req, reply) => {
+    const b = (req.body ?? {}) as { rule?: unknown };
+    if (typeof b.rule !== 'string' || b.rule.length > 120) return reply.code(400).send({ error: 'bad rule' });
+    let r: Response;
+    try { r = await call('/settings/allow', { method: 'POST', body: JSON.stringify({ rule: b.rule }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
+    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to add rules from the dashboard' });
+    return reply.code(r.status === 401 ? 503 : r.status).send(j);
+  });
+
   /** Stop session: Ctrl+C for a session open in a terminal or in the background (the chat helper checks it is that very
    *  Claude Code process). Claude Code ends it as usual; it can be resumed. POST only: never from a plain link. */
   app.post('/api/sessions/:id/stop', async (req, reply) => {

@@ -198,6 +198,43 @@ export function stopTerminal(b, { claudeDir = CLAUDE_DIR, ps = psInfo, kill = (p
   return { code: 200 };
 }
 
+/** first words that run anything (a shell, an interpreter, root, deletion): never allowed with any arguments from here */
+const RISKY = new Set(['rm', 'rmdir', 'sudo', 'su', 'doas', 'dd', 'mkfs', 'eval', 'exec', 'sh', 'bash', 'zsh', 'fish', 'env', 'xargs', 'nohup', 'time', 'watch', 'chmod', 'chown', 'kill', 'killall', 'pkill', 'shutdown', 'reboot', 'curl', 'wget', 'ssh', 'scp', 'python', 'python3', 'node', 'deno', 'bun', 'perl', 'ruby', 'php', 'osascript', 'open', 'find', 'npx', 'bunx', 'uvx']);
+/** Bash(<command prefix> *): 1–4 plain words (letters, digits, . _ : @ = + / -), no shell syntax, not a risky first word */
+export function allowRuleOk(rule) {
+  const m = typeof rule === 'string' ? /^Bash\(([^()]{1,100}) \*\)$/.exec(rule) : null;
+  if (!m) return false;
+  const words = m[1].split(' ');
+  return words.length <= 4 && words.every(w => /^[A-Za-z0-9._:@=+/-]+$/.test(w)) && !RISKY.has(words[0]) && /^[A-Za-z0-9]/.test(words[0]);
+}
+
+/** A tip's "Add rule" (after you confirm in the dashboard): one allow rule into your user settings (~/.claude/settings.json,
+ *  every project), the way /permissions would. Everything else in the file is kept; the file as it was is kept next to it
+ *  (settings.json.agents-view.bak). A file that is not plain JSON, or an odd permissions block, is left alone. */
+export function addAllowRule(b, claudeDir = CLAUDE_DIR) {
+  if (!b || !allowRuleOk(b.rule)) return { code: 400, error: 'only a plain command prefix can be added from here - add it with /permissions' };
+  const f = path.join(claudeDir, 'settings.json');
+  let text = null, cur = {}, mode = 0o600;
+  try { text = fs.readFileSync(f, 'utf8'); mode = fs.statSync(f).mode & 0o777; } catch (e) { if (e.code !== 'ENOENT') return { code: 409, error: `cannot read ${f}` }; }
+  if (text !== null && text.trim()) {
+    try { cur = JSON.parse(text); } catch { return { code: 409, error: 'your settings.json is not plain JSON - add the rule with /permissions' }; }
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return { code: 409, error: 'your settings.json is not an object - add the rule with /permissions' };
+  }
+  const perm = cur.permissions ?? {};
+  if (!perm || typeof perm !== 'object' || Array.isArray(perm) || (perm.allow !== undefined && !Array.isArray(perm.allow))) return { code: 409, error: 'the permissions block in your settings.json looks unusual - add the rule with /permissions' };
+  const allow = perm.allow ?? [];
+  if (allow.includes(b.rule)) return { code: 200, added: false };
+  const next = { ...cur, permissions: { ...perm, allow: [...allow, b.rule] } };
+  try {
+    fs.mkdirSync(claudeDir, { recursive: true });
+    if (text !== null) fs.writeFileSync(`${f}.agents-view.bak`, text, { mode: 0o600 });
+    const tmp = `${f}.${process.pid}.agents-view.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + '\n', { mode });
+    fs.renameSync(tmp, f);
+  } catch (e) { return { code: 500, error: `could not write ${f}: ${e.message}` }; }
+  return { code: 200, added: true };
+}
+
 /** the folders you trusted from the dashboard (the bridge's own list; Claude Code's file is never written) */
 export function trustedFolders(stateDir) {
   try { const a = JSON.parse(fs.readFileSync(path.join(stateDir, TRUSTED), 'utf8')); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }
@@ -393,6 +430,11 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     if (req.method === 'POST' && req.url === '/permission') {
       const r = permissionAnswer(b, stateDir);
       return send(res, r.code, r.error ? { error: r.error } : { ok: true });
+    }
+    // a tip's "Add rule": one allow rule into ~/.claude/settings.json (the dashboard showed the exact change and you confirmed)
+    if (req.method === 'POST' && req.url === '/settings/allow') {
+      const r = addAllowRule(b, claudeDir);
+      return send(res, r.code, r.error ? { error: r.error } : { ok: true, added: r.added });
     }
     // Stop session for a terminal / background session (Ctrl+C); a dashboard chat stops with /stop
     if (req.method === 'POST' && req.url === '/session/stop') {

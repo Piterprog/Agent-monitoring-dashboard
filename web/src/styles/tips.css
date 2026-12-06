@@ -226,3 +226,9 @@
 .tipcard .tc-nw{white-space:nowrap}
 /* both groups line up: same header height, cards stretch to the row's height */
 .tk-tips>section{display:flex;flex-direction:column}.tk-tips .sub{min-height:1.4em}.tk-tips-g{flex:1;align-items:stretch}
+/* an allow-rule tip: Add rule shows the exact change before writing it */
+.tipcard .tc-rule{margin-top:8px;padding:9px 10px;border:1px solid var(--line);border-radius:10px;font-size:var(--fs-xs);line-height:1.45;color:var(--mut)}
+.tipcard .tc-rule p{margin:0 0 8px}
+.tipcard .tc-rule code{color:var(--txt);overflow-wrap:anywhere}
+.tipcard .tc-rule.ok{color:var(--ok-ink);border-color:color-mix(in srgb,var(--ok) 45%,var(--line))}
+.tipcard .tc-rule .warnc{display:block;margin-top:6px}

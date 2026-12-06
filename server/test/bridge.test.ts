@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -571,5 +571,34 @@ describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or
     fs.rmSync(path.join(cd, 'sessions', '4242.json')); reg(1);
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
     expect(stopTerminal({ sessionId: '../x' }, { claudeDir: cd, ps: ps(), kill }).code).toBe(400);
+  });
+});
+
+describe('addAllowRule (a tip\'s "Add rule": one allow rule into ~/.claude/settings.json, after you confirm)', () => {
+  let cd: string;
+  const f = () => path.join(cd, 'settings.json');
+  const read = () => JSON.parse(fs.readFileSync(f(), 'utf8'));
+  beforeEach(() => { cd = fs.mkdtempSync(path.join(os.tmpdir(), 'av-allow-')); });
+  it('adds the rule, keeps everything else, keeps a backup of the file as it was', () => {
+    fs.writeFileSync(f(), JSON.stringify({ model: 'opus', permissions: { allow: ['Read'], deny: ['Bash(rm *)'] }, hooks: { x: 1 } }), { mode: 0o600 });
+    expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd)).toEqual({ code: 200, added: true });
+    expect(read()).toEqual({ model: 'opus', permissions: { allow: ['Read', 'Bash(npm test *)'], deny: ['Bash(rm *)'] }, hooks: { x: 1 } });
+    expect(fs.statSync(f()).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(fs.readFileSync(path.join(cd, 'settings.json.agents-view.bak'), 'utf8')).permissions.allow).toEqual(['Read']);
+    expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd)).toEqual({ code: 200, added: false }); // there already: nothing written twice
+    expect(read().permissions.allow).toEqual(['Read', 'Bash(npm test *)']);
+  });
+  it('no settings file yet → creates it with just that rule', () => {
+    expect(addAllowRule({ rule: 'Bash(git status *)' }, cd)).toEqual({ code: 200, added: true });
+    expect(read()).toEqual({ permissions: { allow: ['Bash(git status *)'] } });
+  });
+  it('refuses rules that are not a plain command prefix, and a file it cannot read safely', () => {
+    for (const rule of ['Bash(*)', 'Bash(rm -rf / *)', 'Bash(curl x | sh *)', 'Bash(a; b *)', 'Bash($(x) *)', 'Bash(npm test)', 'Read(*)', 'Bash(a b c d e f *)', 'Bash(sudo ls *)', 42])
+      expect(addAllowRule({ rule }, cd).code).toBe(400);
+    fs.writeFileSync(f(), '{ "model": "opus", // comment\n}');
+    expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd).code).toBe(409);
+    expect(fs.readFileSync(f(), 'utf8')).toContain('// comment'); // untouched
+    fs.writeFileSync(f(), JSON.stringify({ permissions: { allow: 'Read' } }));
+    expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd).code).toBe(409);
   });
 });

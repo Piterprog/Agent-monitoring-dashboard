@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { Tip } from '@av/shared';
 import { TipCard } from './TipCard';
 
@@ -59,5 +59,36 @@ describe('TipCard', () => {
   it('a tip that a Library entry teaches links to it: Learn how', () => {
     render(<TipCard tip={tip({ learn: 'compact' })} onAct={() => {}} onMute={() => {}} />);
     expect(screen.getByRole('link', { name: /Learn how/ }).getAttribute('href')).toBe('#/tips/compact');
+  });
+  it('an allow-rule tip: Add rule shows the exact change first, then writes it once and counts as acted', async () => {
+    const addRule = vi.fn().mockResolvedValue({ added: true });
+    const onAct = vi.fn();
+    const t = tip({ key: 'allow-rule:npm test:npm test', rule: 'allow-rule', action: { kind: 'command', text: 'Bash(npm test *)' } });
+    render(<TipCard tip={t} onAct={onAct} onMute={() => {}} addRule={addRule} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    const d = screen.getByRole('group', { name: 'Add this allow rule?' });
+    expect(d).toHaveTextContent('~/.claude/settings.json');
+    expect(d).toHaveTextContent(/every project/);
+    expect(addRule).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    expect(addRule).toHaveBeenCalledWith('Bash(npm test *)');
+    await act(async () => {});
+    expect(screen.getByRole('status')).toHaveTextContent(/Added/);
+    expect(onAct).toHaveBeenCalledWith('allow-rule:npm test:npm test', 'acted');
+  });
+  it('Add rule: Cancel writes nothing; a refusal is shown in words; other tips have no Add rule', async () => {
+    const addRule = vi.fn().mockRejectedValue(new Error('chat helper is not running'));
+    const t = tip({ rule: 'allow-rule', action: { kind: 'command', text: 'Bash(npm test *)' } });
+    const { unmount } = render(<TipCard tip={t} onAct={() => {}} onMute={() => {}} addRule={addRule} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(addRule).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Add rule' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    await act(async () => {});
+    expect(screen.getByRole('alert')).toHaveTextContent(/not running/);
+    unmount();
+    render(<TipCard tip={tip({ action: { kind: 'command', text: '/compact' } })} onAct={() => {}} onMute={() => {}} addRule={addRule} />);
+    expect(screen.queryByRole('button', { name: 'Add rule' })).toBeNull();
   });
 });

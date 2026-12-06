@@ -435,3 +435,18 @@ describe('Stop session (a terminal / background session, Ctrl+C through the chat
     expect((await stop(SID, 'http://evil.example')).statusCode).toBe(403);
   });
 });
+
+describe('a tip\'s Add rule (one allow rule into ~/.claude/settings.json via the chat helper)', () => {
+  const add = (rule: unknown, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: '/api/settings/allow-rule', payload: { rule }, headers: { origin } });
+  it('passes the rule on; the helper writes it; refusals keep their reason', async () => {
+    const r = await add('Bash(npm test *)');
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ ok: true, added: true });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', 'settings.json'), 'utf8')).permissions.allow).toEqual(['Bash(npm test *)']);
+    const bad = await add('Bash(rm -rf / *)');
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error).toMatch(/permissions/);
+    expect((await add(5)).statusCode).toBe(400);
+    expect((await add('Bash(npm test *)', 'http://evil.example')).statusCode).toBe(403);
+  });
+});

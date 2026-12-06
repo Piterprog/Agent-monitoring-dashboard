@@ -9,7 +9,7 @@ export function historyRules(c: TipContext): TipHit[] {
   for (const [prefix, n] of c.asks) {
     if (n < 5) continue;
     out.push({ rule: 'allow-rule', subject: prefix, episode: prefix, action: { kind: 'command', text: `Bash(${prefix} *)` },
-      why: `\`${prefix}\` asked for approval ${n} times this week. Add this allow rule in /permissions and it stops asking (the space before * matters)` });
+      why: `\`${prefix}\` asked for approval ${n} times this week. Add this allow rule (Add rule here, or /permissions) and it stops asking` });
   }
   const h = c.history;
   if (!h) return out;
