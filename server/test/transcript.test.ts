@@ -311,3 +311,29 @@ describe('parseLine: a prompt with pictures', () => {
     expect(parseLine(user([img, { type: 'text', text: '[Image #1] look' }]), ctx).events[0].target).toBe('[Image #1] look');
   });
 });
+
+describe('plans and task lists, for the chat side panel', () => {
+  it('TodoWrite keeps the list as lines ([ ] pending, [>] in progress, [x] done), redacted; the target counts done', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tw1', name: 'TodoWrite', input: { todos: [
+      { content: 'Write tests', status: 'completed', activeForm: 'Writing tests' },
+      { content: 'Call api with token sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', status: 'in_progress' },
+      { content: 'Ship it', status: 'pending' },
+    ] } }]), ctx);
+    const e = r.events[0];
+    expect(e.target).toBe('1/3 done');
+    expect(e.snippet!.split('\n')[0]).toBe('[x] Write tests');
+    expect(e.snippet!.split('\n')[1]).toMatch(/^\[>\] Call api with token /);
+    expect(e.snippet).not.toContain('AAAAAAAAAAAAAAAA');
+    expect(e.snippet!.split('\n')[2]).toBe('[ ] Ship it');
+  });
+  it('TaskUpdate keeps the new status next to the task id', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tu2', name: 'TaskUpdate', input: { taskId: '3', status: 'completed' } }]), ctx);
+    expect(r.events[0]).toMatchObject({ target: '3', snippet: 'completed' });
+  });
+  it('ExitPlanMode keeps the plan text (redacted, capped at 8000)', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'pm1', name: 'ExitPlanMode', input: { plan: '# Plan\n\n1. Add panel\n2. Test' } }]), ctx);
+    expect(r.events[0]).toMatchObject({ target: 'Plan', snippet: '# Plan\n\n1. Add panel\n2. Test' });
+    const big = parseLine(asst([{ type: 'tool_use', id: 'pm2', name: 'ExitPlanMode', input: { plan: 'p'.repeat(20000) } }]), ctx);
+    expect(big.events[0].snippet!.length).toBeLessThanOrEqual(8001);
+  });
+});

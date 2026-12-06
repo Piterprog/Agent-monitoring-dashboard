@@ -303,9 +303,8 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
       </nav>}
       <div className="ch-conv">
         {open && agent && <ErrorBoundary key={`eb-${open.id}/${agent.id}`} label="chat">
-          <AgentDrawer key={`${open.id}/${agent.id}`} layout="page" side={sidePref && wide} session={open} agent={agent} liveEvents={events} loadEvents={loadEvents}
-            onClose={() => {}} onChat={onChat} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onHideSide={toggleSide}
-            onShowSide={wide ? toggleSide : undefined} />
+          <AgentDrawer key={`${open.id}/${agent.id}`} layout="page" side={sidePref} sideOver={!wide} session={open} agent={agent} liveEvents={events} loadEvents={loadEvents}
+            onClose={() => {}} onChat={onChat} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onToggleSide={toggleSide} />
         </ErrorBoundary>}
       </div>
     </div>

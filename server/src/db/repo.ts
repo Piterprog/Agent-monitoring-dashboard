@@ -517,6 +517,20 @@ export class Repo {
     return { files: [...by.values()].sort((x, y) => y.lastTs - x.lastTs || x.path.localeCompare(y.path)), total: rows.length };
   }
 
+  /** For the chat's side panel, from the whole conversation (the journal loads only the newest 500): the latest task
+   *  list, every TaskCreate / TaskUpdate (up to 500), the last 5 plans and the newest 300 events with a link in them. */
+  sideEvents(sessionIds: string[], agentId = 'main'): AvEvent[] {
+    if (!sessionIds.length) return [];
+    const inS = `session_id IN (${sessionIds.map(() => '?').join(',')}) AND agent_id = ?`, a = [...sessionIds, agentId];
+    const q = (where: string, limit: number) => (this.db.prepare(`SELECT * FROM events WHERE ${inS} AND ${where} ORDER BY ts DESC, id DESC LIMIT ${limit}`).all(...a) as Row[]).map(rowToEvent);
+    return [
+      ...q("tool = 'TodoWrite'", 1),
+      ...q("tool IN ('TaskCreate','TaskUpdate')", 500),
+      ...q("tool = 'ExitPlanMode'", 5),
+      ...q("((kind IN ('narration','command_output','prompt') AND (json_extract(extra, '$.snippet') LIKE '%http%' OR target LIKE '%http%')) OR tool = 'WebFetch')", 300),
+    ];
+  }
+
   /** Every change to one file in a conversation, oldest first, with its diff. */
   fileChanges(sessionIds: string[], filePath: string, agentId?: string): FileChange[] {
     if (!sessionIds.length) return [];

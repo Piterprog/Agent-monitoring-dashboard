@@ -348,6 +348,17 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
 
   // the session panel's Timeline: what the agent list does not carry (prompts, compactions, when main was busy, $ per agent)
 
+  // the chat's side panel: task list, plans and links from the whole conversation (chat branches included)
+  app.get('/api/sessions/:id/side', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    if (!/^[\w-]{1,80}$/.test(id)) return reply.code(400).send({ error: 'bad id' });
+    const summary = repo.getSessionSummary(id);
+    if (!summary) return reply.code(404).send({ error: 'not found' });
+    const q = req.query as Record<string, string | undefined>;
+    const agent = q.agent && /^[\w-]{1,80}$/.test(q.agent) ? q.agent : 'main';
+    return repo.sideEvents(repo.conversationIds(summary.id), agent);
+  });
+
   // "Files changed": the files a conversation's agents edited (chat branches included); ?path= gives one file's diffs, ?agent= narrows to one agent
   app.get('/api/sessions/:id/files', async (req, reply) => {
     const id = (req.params as { id: string }).id;

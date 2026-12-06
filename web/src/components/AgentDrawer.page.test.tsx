@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { AvEvent, LiveSession } from '@av/shared';
 
 vi.mock('../api', () => ({ api: {
@@ -31,19 +31,20 @@ describe('AgentDrawer as a page (the Chats screen)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('with the side column, Details sits next to the chat: both show, Details is no tab', async () => {
+  it('with the side panel, Details is in it next to the chat (its first section), not a tab', async () => {
+    localStorage.removeItem('av.chats.sideView');
     render(<AgentDrawer layout="page" side session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true'));
     expect(screen.queryByRole('tab', { name: 'Details' })).toBeNull();
-    const details = screen.getByRole('complementary', { name: 'Details' });
-    expect(details).toBeVisible();
-    expect(details.textContent).toMatch(/Tool calls/);
+    const panel = screen.getByRole('complementary', { name: 'Side panel' });
+    fireEvent.click(within(panel).getByRole('button', { name: /Details/ }));
+    expect(panel.textContent).toMatch(/Tool calls/);
   });
 
   it('without it, Details is a tab as in the panel', async () => {
     render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Details' })).toBeInTheDocument());
-    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
+    expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull();
   });
 
   it('the panel on the Agents screen is unchanged: Close and the docked page', () => {

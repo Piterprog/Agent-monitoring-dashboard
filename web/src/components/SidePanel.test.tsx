@@ -1,0 +1,125 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
+import { SidePanel, linksOf, plansOf, tasksOf } from './SidePanel';
+import { api } from '../api';
+
+let n = 0;
+const ev = (p: Partial<AvEvent>): AvEvent => ({ id: `e${++n}`, ts: 1000 + n, sessionId: 'S1', agentId: 'main', kind: 'tool_call', ...p } as AvEvent);
+/** newest first, as the drawer keeps them */
+const newestFirst = (list: AvEvent[]) => [...list].sort((a, b) => b.ts - a.ts);
+
+describe('tasksOf', () => {
+  it('the latest TodoWrite list wins', () => {
+    const t = tasksOf(newestFirst([
+      ev({ tool: 'TodoWrite', target: '0/1 done', snippet: '[ ] Old' }),
+      ev({ tool: 'TodoWrite', target: '1/3 done', snippet: '[x] Write tests\n[>] Build panel\n[ ] Ship' }),
+    ]));
+    expect(t.items).toEqual([
+      { text: 'Write tests', status: 'completed' },
+      { text: 'Build panel', status: 'in_progress' },
+      { text: 'Ship', status: 'pending' },
+    ]);
+  });
+  it('TaskCreate tasks are numbered in order and TaskUpdate sets their status', () => {
+    const t = tasksOf(newestFirst([
+      ev({ tool: 'TaskCreate', target: 'Research' }),
+      ev({ tool: 'TaskCreate', target: 'Implement' }),
+      ev({ tool: 'TaskUpdate', target: '1', snippet: 'in_progress' }),
+      ev({ tool: 'TaskUpdate', target: '1', snippet: 'completed' }),
+      ev({ tool: 'TaskUpdate', target: '2', snippet: 'in_progress' }),
+    ]));
+    expect(t.items).toEqual([
+      { text: 'Research', status: 'completed' },
+      { text: 'Implement', status: 'in_progress' },
+    ]);
+  });
+  it('a deleted task leaves the list; nothing → empty', () => {
+    expect(tasksOf(newestFirst([ev({ tool: 'TaskCreate', target: 'A' }), ev({ tool: 'TaskUpdate', target: '1', snippet: 'deleted' })])).items).toEqual([]);
+    expect(tasksOf([]).items).toEqual([]);
+  });
+});
+
+describe('plansOf', () => {
+  it('plans newest first, only those with text', () => {
+    const p = plansOf(newestFirst([ev({ tool: 'ExitPlanMode', snippet: '# One' }), ev({ tool: 'ExitPlanMode' }), ev({ tool: 'ExitPlanMode', snippet: '# Two' })]));
+    expect(p.map(x => x.text)).toEqual(['# Two', '# One']);
+  });
+});
+
+describe('linksOf', () => {
+  it('finds links in answers, prompts and fetched pages; pull requests first, each once, trailing punctuation dropped', () => {
+    const l = linksOf(newestFirst([
+      ev({ kind: 'narration', snippet: 'See https://example.com/docs/page. Also (https://example.com/a).' }),
+      ev({ kind: 'prompt', target: 'look at https://example.com/docs/page' }),
+      ev({ kind: 'tool_call', tool: 'WebFetch', target: 'https://news.example.org/x' }),
+      ev({ kind: 'command_output', snippet: 'Opened https://github.com/acme/app/pull/42 for review' }),
+    ]));
+    expect(l.map(x => x.url)).toEqual(['https://github.com/acme/app/pull/42', 'https://news.example.org/x', 'https://example.com/docs/page', 'https://example.com/a']);
+    expect(l[0]).toMatchObject({ pr: true, label: 'acme/app #42' });
+  });
+  it('GitLab merge requests in nested groups count as pull requests; links that differ only by query keep it in the label', () => {
+    const l = linksOf([ev({ kind: 'narration', snippet: 'MR https://gitlab.com/acme/ops/tools/app/-/merge_requests/48 and http://localhost:8080/?q=a and http://localhost:8080/?q=b' })]);
+    expect(l[0]).toMatchObject({ pr: true, label: 'tools/app !48' });
+    expect(l.slice(1).map(x => x.label)).toEqual(['localhost:8080?q=a', 'localhost:8080?q=b']);
+  });
+  it('only http(s) links', () => {
+    expect(linksOf([ev({ kind: 'narration', snippet: 'javascript:alert(1) file:///etc/passwd ftp://x.org' })])).toEqual([]);
+  });
+});
+
+const session = { id: 'S1', name: 'Demo', cwd: '/w/demo', status: 'idle', agents: [], kind: 'interactive' } as unknown as LiveSession;
+const agent = { id: 'main' } as unknown as LiveAgent;
+
+describe('SidePanel', () => {
+  beforeEach(() => { localStorage.clear(); vi.spyOn(api, 'get').mockResolvedValue([] as never); });
+  it('a plan older than the loaded journal still shows: it asks the server for the whole conversation', async () => {
+    const get = vi.fn().mockResolvedValue([ev({ id: 'old', ts: 1, tool: 'ExitPlanMode', snippet: '# Old plan' })]);
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} get={get as never} />);
+    expect(get).toHaveBeenCalledWith('/api/sessions/S1/side');
+    expect(await screen.findByText(/Proposed/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Plan/ }));
+    expect(screen.getByText('Old plan')).toBeTruthy();
+  });
+  it('a conversation continued under a new id also brings the old id’s plans and links', async () => {
+    const get = vi.fn(async (u: string) => (u.includes('/OLD/') ? [ev({ id: 'op', ts: 1, sessionId: 'OLD', tool: 'ExitPlanMode', snippet: '# From before' })] : []));
+    render(<SidePanel session={{ ...session, continuesFrom: 'OLD' } as LiveSession} agent={agent} events={[]} details={null} changes={null} get={get as never} />);
+    expect(get).toHaveBeenCalledWith('/api/sessions/OLD/side');
+    expect(await screen.findByText(/Proposed/)).toBeTruthy();
+  });
+  it('opens on its menu; a row opens its view, Back returns, the choice is remembered', () => {
+    const events = newestFirst([ev({ tool: 'TodoWrite', target: '1/2 done', snippet: '[x] A\n[ ] B' }), ev({ tool: 'ExitPlanMode', snippet: '# The plan' })]);
+    const { unmount } = render(<SidePanel session={session} agent={agent} events={events} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
+    const menu = screen.getByRole('navigation', { name: 'Side panel' });
+    expect(menu.textContent).toContain('1/2 done');
+    fireEvent.click(screen.getByRole('button', { name: /Tasks/ }));
+    expect(screen.getByRole('list', { name: 'Tasks' }).textContent).toContain('B');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the menu' }));
+    fireEvent.click(screen.getByRole('button', { name: /Plan/ }));
+    expect(screen.getByText('The plan')).toBeTruthy();
+    unmount();
+    render(<SidePanel session={session} agent={agent} events={events} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
+    expect(screen.getByText('The plan')).toBeTruthy();
+  });
+  it('Details and Changes show what the drawer passes; empty views say so', () => {
+    render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
+    fireEvent.click(screen.getByRole('button', { name: /Changes/ }));
+    expect(screen.getByText('CHANGES')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the menu' }));
+    fireEvent.click(screen.getByRole('button', { name: /Links/ }));
+    expect(screen.getByText(/No links in this conversation yet/)).toBeTruthy();
+  });
+  it('Terminal gives the command to open it, with a copy button', () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    Object.assign(navigator, { clipboard: { writeText: write } });
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /Terminal/ }));
+    expect(screen.getByText(/claude --resume S1/)).toBeTruthy();
+  });
+  it('the close button calls onClose', () => {
+    const onClose = vi.fn();
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Close the side panel' }));
+    expect(onClose).toHaveBeenCalled();
+  });
+});

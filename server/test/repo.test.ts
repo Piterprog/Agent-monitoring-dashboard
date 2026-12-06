@@ -40,6 +40,24 @@ describe('Repo', () => {
     expect(repo.insertUsage([us('k1', 1)])).toEqual([]);
   });
 
+  it('sideEvents: the whole conversation’s task list, plans and links, however old (the journal only loads the newest 500)', () => {
+    const old = [
+      ev('t1', 1, { tool: 'TodoWrite', target: '0/1 done', snippet: '[ ] old' }),
+      ev('t2', 2, { tool: 'TodoWrite', target: '1/1 done', snippet: '[x] new' }),
+      ev('c1', 3, { tool: 'TaskCreate', target: 'Research' }),
+      ev('u1', 4, { tool: 'TaskUpdate', target: '1', snippet: 'completed' }),
+      ev('p1', 5, { tool: 'ExitPlanMode', target: 'Plan', snippet: '# Plan' }),
+      ev('n1', 6, { kind: 'narration', tool: undefined, target: undefined, snippet: 'PR: https://github.com/a/b/pull/1' }),
+      ev('n2', 7, { kind: 'narration', tool: undefined, target: undefined, snippet: 'no link here' }),
+      ev('w1', 8, { tool: 'WebFetch', target: 'https://example.com/x' }),
+      ev('o1', 9, { sessionId: 'OTHER', tool: 'ExitPlanMode', target: 'Plan', snippet: '# Not this one' }),
+    ];
+    repo.insertEvents(old);
+    repo.insertEvents(Array.from({ length: 600 }, (_, i) => ev(`b${i}`, 100 + i)));
+    const ids = repo.sideEvents(['S1'], 'main').map(e => e.id).sort();
+    expect(ids).toEqual(['c1', 'n1', 'p1', 't2', 'u1', 'w1']);
+  });
+
   it('listEvents text filter matches tool/target, newest first', () => {
     repo.insertEvents([ev('a', 1, { target: 'edit nginx.conf' }), ev('b', 2, { target: 'ls' }), ev('c', 3, { tool: 'nginx-tool' })]);
     expect(repo.listEvents({ text: 'nginx', limit: 10 }).map(e => e.id)).toEqual(['c', 'a']);

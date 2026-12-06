@@ -143,17 +143,19 @@ describe('Chats screen', () => {
     expect(rows(big)).toHaveLength(8);
   });
 
-  it('Details is a tab; on a wide screen it can be pinned beside the chat, and stays pinned next time', async () => {
+  it('Details is a tab; the header’s Side panel button opens a column (details, changes, tasks, plan, links, terminal), and it stays open next time', async () => {
     const { unmount } = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     expect(screen.queryByRole('button', { name: 'Details' })).toBeNull(); // no second Details control in the header
-    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Details' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Pin beside the chat' }));
-    expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Details' })).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Side panel' }));
+    expect(screen.getByRole('button', { name: 'Side panel' })).toHaveAttribute('aria-pressed', 'true');
+    const panel = screen.getByRole('complementary', { name: 'Side panel' });
+    for (const r of ['Details', 'Changes', 'Tasks', 'Plan', 'Links']) expect(within(panel).getByRole('button', { name: new RegExp(r) })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Details' })).toBeNull();
     unmount();
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
-    expect(screen.getByRole('complementary', { name: 'Details' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Side panel' })).toBeInTheDocument();
   });
 
   it('the header is short: a quiet Terminal button instead of the resume block', () => {
@@ -163,7 +165,7 @@ describe('Chats screen', () => {
     expect(screen.queryByText(/open in another terminal/)).toBeNull();
   });
 
-  it('Details is pinned beside the chat only where the chat keeps room to read (about 650 px): from 1320 px wide', () => {
+  it('the side panel takes a column only where the chat keeps room to read (about 650 px, from 1320 px wide); narrower it slides out over the chat', () => {
     const qs: string[] = [];
     const mm = window.matchMedia;
     window.matchMedia = ((q: string) => { qs.push(q); return { matches: false, media: q, addEventListener() {}, removeEventListener() {} }; }) as never;
@@ -171,7 +173,7 @@ describe('Chats screen', () => {
       localStorage.setItem('av.chats.side', 'on');
       render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
       expect(qs).toContain('(min-width: 1320px)');
-      expect(document.querySelector('.dside')).toBeNull(); // narrower: Details stays a tab
+      expect(document.querySelector('.dbody.over .dside')).not.toBeNull();
     } finally { window.matchMedia = mm; }
   });
 
@@ -186,11 +188,11 @@ describe('Chats screen', () => {
     expect(screen.getByRole('searchbox', { name: 'Search chats' })).toBeInTheDocument();
   });
 
-  it('the pinned Details column folds back into its tab from its own edge', async () => {
+  it('the side panel closes from its own corner, and Details is a tab again', async () => {
     try { localStorage.setItem('av.chats.side', 'on'); } catch { /* none */ }
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Hide details' }));
-    expect(screen.queryByRole('complementary', { name: 'Details' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close the side panel' }));
+    expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull();
     expect(await screen.findByRole('tab', { name: 'Details' })).toBeInTheDocument();
   });
 

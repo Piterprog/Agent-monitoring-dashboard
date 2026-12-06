@@ -1,0 +1,175 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api } from '../api';
+import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
+import { Icon } from './icons';
+import { Md } from './Markdown';
+import { CopyButton } from './CopyButton';
+import { attachCommand, resumeCommand } from '../resume';
+import { agoShort } from '../format';
+import '../styles/sidepanel.css';
+
+/** The column beside the chat on the Chats screen, like Claude Desktop's: a menu of what this conversation made
+ *  (changes, tasks, plan, links) and how to open it in a terminal. Only what the dashboard already reads from the
+ *  transcript: no git, no file contents. */
+export type SideView = 'details' | 'changes' | 'tasks' | 'plan' | 'links' | 'terminal';
+const VIEW_KEY = 'av.chats.sideView';
+const VIEWS: SideView[] = ['details', 'changes', 'tasks', 'plan', 'links', 'terminal'];
+
+export type TaskStatus = 'pending' | 'in_progress' | 'completed';
+export interface TaskItem { text: string; status: TaskStatus }
+
+const MARK: Record<string, TaskStatus> = { '[x]': 'completed', '[>]': 'in_progress', '[ ]': 'pending' };
+const asStatus = (s: string | undefined): TaskStatus | 'deleted' => (s === 'completed' || s === 'in_progress' || s === 'deleted' ? s : 'pending');
+
+/** The task list as it stands: the latest TodoWrite list, else the TaskCreate tasks (numbered in order, as Claude Code
+ *  numbers them) with their latest TaskUpdate status. `events` are newest first. */
+export function tasksOf(events: AvEvent[]): { items: TaskItem[]; ts?: number } {
+  const todo = events.find(e => e.tool === 'TodoWrite' && e.snippet);
+  if (todo) return {
+    ts: todo.ts,
+    items: todo.snippet!.split('\n').map(l => ({ text: l.slice(4), status: MARK[l.slice(0, 3)] ?? 'pending' })).filter(t => t.text),
+  };
+  const old = [...events].reverse();
+  const made = old.filter(e => e.tool === 'TaskCreate' && e.target);
+  if (!made.length) return { items: [] };
+  const status = new Map<string, TaskStatus | 'deleted'>();
+  for (const e of old) if (e.tool === 'TaskUpdate' && e.target && e.snippet) status.set(e.target, asStatus(e.snippet));
+  const items: TaskItem[] = [];
+  made.forEach((e, i) => { const s = status.get(String(i + 1)) ?? 'pending'; if (s !== 'deleted') items.push({ text: e.target!, status: s }); });
+  return { items, ts: Math.max(...old.filter(e => e.tool === 'TaskCreate' || e.tool === 'TaskUpdate').map(e => e.ts)) };
+}
+
+/** Plans Claude proposed (ExitPlanMode), newest first. */
+export function plansOf(events: AvEvent[]): { id: string; ts: number; text: string }[] {
+  return events.filter(e => e.tool === 'ExitPlanMode' && e.snippet).map(e => ({ id: e.id, ts: e.ts, text: e.snippet! }));
+}
+
+export interface LinkItem { url: string; label: string; pr?: boolean; ts: number }
+const URL_RE = /\bhttps?:\/\/[^\s<>()[\]{}"'`|\\^]+/g;
+const GH_PR = /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/;
+/** GitLab projects sit in nested groups: the label keeps the last two parts */
+const GL_MR = /^https?:\/\/gitlab\.[^/]+\/(?:[^/]+\/)*?([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/;
+const prLabel = (url: string) => { const g = GH_PR.exec(url); if (g) return `${g[1]} #${g[2]}`; const m = GL_MR.exec(url); return m ? `${m[1]} !${m[2]}` : null; };
+/** Links in the conversation (answers, your prompts, what commands printed, pages fetched): pull requests first, then newest first, each once. */
+export function linksOf(events: AvEvent[]): LinkItem[] {
+  const seen = new Map<string, LinkItem>();
+  for (const e of events) {
+    const texts = e.kind === 'narration' || e.kind === 'command_output' ? [e.snippet] : e.kind === 'prompt' ? [e.snippet ?? e.target] : e.tool === 'WebFetch' ? [e.target] : [];
+    for (const t of texts) for (const m of (t ?? '').match(URL_RE) ?? []) {
+      const url = m.replace(/[.,;:!?*_~]+$/, '');
+      if (seen.has(url) || seen.size >= 100) continue;
+      const pr = prLabel(url);
+      let label = url;
+      try { const u = new URL(url); label = (u.host + u.pathname).replace(/\/$/, '') + u.search; } catch { continue; }
+      seen.set(url, { url, ts: e.ts, label: pr ?? label, ...(pr ? { pr: true } : {}) });
+    }
+  }
+  const all = [...seen.values()];
+  return [...all.filter(l => l.pr), ...all.filter(l => !l.pr)];
+}
+
+const TERM_NOTE = 'Paste it into a terminal: the same conversation opens there, with its whole history.';
+function termOf(session: LiveSession): { cmd: string; note: string } | null {
+  if (session.hasConversation === false) return null;
+  const bg = session.kind === 'bg' && !!session.pid;
+  try {
+    return bg ? { cmd: attachCommand(session.id), note: 'Running in the background: this opens it, like Enter in claude agents.' }
+      : { cmd: resumeCommand(session.cwd, session.resumeId ?? session.id), note: TERM_NOTE };
+  } catch { return null; }
+}
+
+const STATUS_WORD: Record<TaskStatus, string> = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
+
+interface Props {
+  session: LiveSession;
+  agent: LiveAgent;
+  /** this conversation's events, newest first */
+  events: AvEvent[];
+  details: ReactNode;
+  changes: ReactNode;
+  onClose?: () => void;
+  now?: number;
+  get?: <T>(url: string) => Promise<T>;
+}
+
+export function SidePanel({ session, agent, events: live, details, changes, onClose, now = Date.now(), get = api.get }: Props) {
+  // the journal holds only the newest 500 events: the task list, plans and links come from the whole conversation
+  const [older, setOlder] = useState<AvEvent[]>([]);
+  const evSession = agent.sessionId ?? session.id;
+  // a conversation continued under a new id (moved to the background) keeps its plan and links under the old one
+  const before = agent.id === 'main' && !agent.sessionId ? session.continuesFrom : undefined;
+  useEffect(() => {
+    let on = true;
+    setOlder([]);
+    const ask = (sid: string) => get<AvEvent[]>(`/api/sessions/${encodeURIComponent(sid)}/side${agent.id !== 'main' ? `?agent=${encodeURIComponent(agent.id)}` : ''}`).then(e => (Array.isArray(e) ? e : []), () => []);
+    void Promise.all([evSession, ...(before ? [before] : [])].map(ask)).then(lists => { if (on) setOlder(lists.flat()); });
+    return () => { on = false; };
+  }, [evSession, before, agent.id, get]);
+  const events = useMemo(() => {
+    if (!older.length) return live;
+    const seen = new Set(live.map(e => e.id));
+    return [...live, ...older.filter(e => !seen.has(e.id))].sort((a, b) => b.ts - a.ts);
+  }, [live, older]);
+  const [view, setView0] = useState<SideView | null>(() => { try { const v = localStorage.getItem(VIEW_KEY) as SideView | null; return v && VIEWS.includes(v) ? v : null; } catch { return null; } });
+  const setView = (v: SideView | null) => { setView0(v); try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch { /* private mode */ } };
+  const tasks = tasksOf(events), plans = plansOf(events), links = linksOf(events);
+  const term = agent.id === 'main' ? termOf(session) : null;
+  const files = new Set(events.filter(e => (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'MultiEdit' || e.tool === 'NotebookEdit') && e.target).map(e => e.target)).size;
+  const done = tasks.items.filter(t => t.status === 'completed').length;
+  const rows: { v: SideView; icon: string; label: string; hint: string; off?: boolean }[] = [
+    { v: 'details', icon: 'info', label: 'Details', hint: 'Stats, context, sub-agents' },
+    { v: 'changes', icon: 'edit', label: 'Changes', hint: files ? `${files} file${files === 1 ? '' : 's'} edited` : 'No edits yet', off: !files },
+    { v: 'tasks', icon: 'tasks', label: 'Tasks', hint: tasks.items.length ? `${done}/${tasks.items.length} done` : 'No task list yet', off: !tasks.items.length },
+    { v: 'plan', icon: 'plan', label: 'Plan', hint: plans.length ? `Proposed ${agoShort(Math.max(0, now - plans[0]!.ts))}` : 'No plan yet', off: !plans.length },
+    { v: 'links', icon: 'link', label: 'Links', hint: links.length ? `${links.length} link${links.length === 1 ? '' : 's'}${links.some(l => l.pr) ? ' · pull request' : ''}` : 'None yet', off: !links.length },
+    ...(term ? [{ v: 'terminal' as const, icon: 'term', label: 'Terminal', hint: 'Open it in a terminal' }] : []),
+  ];
+  const cur = view && rows.find(r => r.v === view);
+  return (
+    <aside className="dscroll dside sp" aria-label="Side panel">
+      <div className="sp-h">
+        {cur ? <button type="button" className="sp-back" aria-label="Back to the menu" title="All sections" onClick={() => setView(null)}><span className="sp-chev" aria-hidden="true" /></button> : null}
+        <b>{cur ? cur.label : 'This conversation'}</b>
+        {onClose && <button type="button" className="sp-x" aria-label="Close the side panel" title="Close the side panel" onClick={onClose}><Icon name="close" /></button>}
+      </div>
+      {!cur ? <nav className="sp-menu" aria-label="Side panel">
+        {rows.map(r => <button key={r.v} type="button" className={`sp-row${r.off ? ' off' : ''}`} onClick={() => setView(r.v)}>
+          <Icon name={r.icon} /><span className="sp-rl"><span>{r.label}</span><small>{r.hint}</small></span><span className="sp-chev fwd" aria-hidden="true" />
+        </button>)}
+      </nav>
+        : <div className={`sp-body sp-${cur.v}`}>
+          {cur.v === 'details' && details}
+          {cur.v === 'changes' && (changes ?? <p className="sp-none">No edits yet.</p>)}
+          {cur.v === 'tasks' && (tasks.items.length
+            ? <>
+              <div className="sp-prog" role="meter" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={tasks.items.length} aria-valuenow={done}><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></div>
+              <ul className="sp-tasks" aria-label="Tasks">
+                {tasks.items.map((t, i) => <li key={i} className={t.status}><span className="sp-tick" aria-label={STATUS_WORD[t.status]} role="img" /><span>{t.text}</span></li>)}
+              </ul>
+              {tasks.ts && <small className="sp-when">Updated {agoShort(Math.max(0, now - tasks.ts))}</small>}
+            </>
+            : <p className="sp-none">No task list yet. When Claude plans its work in steps (a to-do list), the steps and their progress show here.</p>)}
+          {cur.v === 'plan' && (plans.length
+            ? <>
+              <small className="sp-when">Proposed {agoShort(Math.max(0, now - plans[0]!.ts))}</small>
+              <div className="sp-plan"><Md text={plans[0]!.text} /></div>
+              {plans.length > 1 && <details className="sp-older"><summary>Earlier plans ({plans.length - 1})</summary>
+                {plans.slice(1).map(p => <div key={p.id} className="sp-plan"><small className="sp-when">{agoShort(Math.max(0, now - p.ts))}</small><Md text={p.text} /></div>)}
+              </details>}
+            </>
+            : <p className="sp-none">No plan yet. In plan mode Claude writes a plan before it changes anything; it shows here.</p>)}
+          {cur.v === 'links' && (links.length
+            ? <ul className="sp-links">
+              {links.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url} className={l.pr ? 'pr' : undefined}>
+                <Icon name={l.pr ? 'branch' : 'link'} /><span>{l.pr && <b>Pull request </b>}{l.label}</span></a></li>)}
+            </ul>
+            : <p className="sp-none">No links in this conversation yet.</p>)}
+          {cur.v === 'terminal' && term && <div className="sp-term">
+            <p>{term.note}</p>
+            <code className="sp-cmd">{term.cmd}</code>
+            <CopyButton text={term.cmd} label="Copy command" />
+          </div>}
+        </div>}
+    </aside>
+  );
+}

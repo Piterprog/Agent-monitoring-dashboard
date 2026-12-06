@@ -172,3 +172,27 @@ describe('GET /api/sessions/:id/files', () => {
     expect((await app.inject({ method: 'GET', url: '/api/sessions/NOPE/files' })).statusCode).toBe(404);
   });
 });
+
+describe('GET /api/sessions/:id/side', () => {
+  let app: FastifyInstance, repo: Repo;
+  beforeEach(async () => {
+    repo = new Repo(openDb(':memory:'));
+    repo.upsertSession({ id: 'S1', name: 'n', cwd: '/w', branch: '', source: 'cli', startedAt: 1, lastEventAt: 2 });
+    repo.upsertSession({ id: 'BR', name: 'n', cwd: '/w', branch: '', source: 'cli', startedAt: 3, lastEventAt: 4 });
+    repo.setForkOf('BR', 'S1');
+    repo.insertEvents([
+      { id: 'p', ts: 5, sessionId: 'S1', agentId: 'main', kind: 'tool_call', tool: 'ExitPlanMode', target: 'Plan', snippet: '# Plan' },
+      { id: 'l', ts: 6, sessionId: 'BR', agentId: 'main', kind: 'narration', snippet: 'see https://example.com' },
+    ]);
+    app = await buildHttp(loadConfig({ HOME: '/nowhere' }), { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
+  });
+  afterEach(async () => { await app.close(); });
+
+  it('plans and links of the whole conversation (chat branches included); 400 / 404 on a bad or unknown id', async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/sessions/S1/side' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json().map((e: { id: string }) => e.id).sort()).toEqual(['l', 'p']);
+    expect((await app.inject({ method: 'GET', url: '/api/sessions/..%2Fx/side' })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'GET', url: '/api/sessions/NOPE/side' })).statusCode).toBe(404);
+  });
+});
