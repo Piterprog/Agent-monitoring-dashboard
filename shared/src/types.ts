@@ -216,7 +216,8 @@ export interface LiveSession {
   /** files this open session and another open one both edited in the last 30 minutes */
   conflicts?: { file: string; with: string[] }[];
   /** what the waiting permission prompt asks (from the local hook) */
-  permissionAsk?: { tool: string; target?: string };
+  /** id + until: it can be answered from the dashboard until then (the hook holds it; the terminal prompt shows too) */
+  permissionAsk?: { tool: string; target?: string; id?: string; until?: number };
   /** the last turn failed (Claude Code's StopFailure: rate_limit, overloaded, …) and nothing ran since */
   failure?: { error: string; details?: string; ts: number };
   /** Claude Code is compacting the conversation right now */

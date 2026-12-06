@@ -138,6 +138,23 @@ export async function gitChanges(cwd, home = HOME) {
   };
 }
 
+/** Allow / Deny for a terminal session's permission prompt (agents-view-hook.sh waits for it): only for the prompt the hook says
+ *  is waiting now (same random id, not past its time). One answer, never a rule or a mode; written privately for the hook to use up. */
+export function permissionAnswer(b, stateDir = DIR, now = Date.now()) {
+  if (!b || typeof b.sessionId !== 'string' || !/^[0-9A-Za-z-]{8,64}$/.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  if (typeof b.id !== 'string' || !/^[0-9a-f]{32}$/.test(b.id)) return { code: 400, error: 'bad id' };
+  if (typeof b.allow !== 'boolean') return { code: 400, error: 'bad answer' };
+  let ask;
+  try { ask = JSON.parse(fs.readFileSync(path.join(stateDir, 'hooks', `${b.sessionId}.json`), 'utf8'))?.ask; } catch { /* none */ }
+  if (!ask || ask.id !== b.id || !(Number(ask.until) > now)) return { code: 409, error: 'that prompt is no longer waiting - answer it in the terminal' };
+  const dir = path.join(stateDir, 'decisions');
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const tmp = path.join(dir, `.${b.sessionId}.${process.pid}`);
+  fs.writeFileSync(tmp, JSON.stringify({ id: b.id, behavior: b.allow ? 'allow' : 'deny' }), { mode: 0o600 });
+  fs.renameSync(tmp, path.join(dir, `${b.sessionId}.json`));
+  return { code: 200 };
+}
+
 /** the folders you trusted from the dashboard (the bridge's own list; Claude Code's file is never written) */
 export function trustedFolders(stateDir) {
   try { const a = JSON.parse(fs.readFileSync(path.join(stateDir, TRUSTED), 'utf8')); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }
@@ -297,7 +314,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
   return http.createServer(async (req, res) => {
     if (req.headers.origin) return send(res, 403, { error: 'browsers may not call the bridge' });
     if (!authed(req)) return send(res, 401, { error: 'bad token' });
-    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()], version: VERSION });
+    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()], version: VERSION, approvals: !fs.existsSync(path.join(stateDir, 'approvals.off')) });
     if (req.method === 'GET' && (req.url === '/folders' || req.url.startsWith('/folders?'))) {
       const r = listFolders(new URL(req.url, 'http://x').searchParams.get('path') || undefined, home);
       return send(res, r.error ? 400 : 200, r);
@@ -322,6 +339,17 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       if (typeof b?.cwd !== 'string') return send(res, 400, { error: 'bad folder' });
       const r = await gitChanges(b.cwd, home);
       return send(res, r.error ? 400 : 200, r);
+    }
+    // answering terminal prompts from the dashboard: on unless ~/.agents-view/approvals.off exists (the hook checks the same file)
+    if (req.method === 'POST' && req.url === '/approvals') {
+      if (typeof b?.on !== 'boolean') return send(res, 400, { error: 'bad value' });
+      const f = path.join(stateDir, 'approvals.off');
+      try { if (b.on) fs.rmSync(f, { force: true }); else { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(f, '', { mode: 0o600 }); } } catch (e) { return send(res, 500, { error: e.message }); }
+      return send(res, 200, { approvals: b.on });
+    }
+    if (req.method === 'POST' && req.url === '/permission') {
+      const r = permissionAnswer(b, stateDir);
+      return send(res, r.code, r.error ? { error: r.error } : { ok: true });
     }
     if (req.method === 'POST' && req.url === '/stop') {
       const r = runs.get(b?.sessionId); if (r) { r.stopped = true; r.p.kill('SIGINT'); }

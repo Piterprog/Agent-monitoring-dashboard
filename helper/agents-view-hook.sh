@@ -5,11 +5,17 @@
 #  - ~/.agents-view/hooks/<session_id>.json  live signals: what a permission prompt asks (tool + short target),
 #    a failed turn (its error kind), a compaction starting / done, how the session ended.
 # Only those fields are kept (never tool output, messages or summaries); the files are private (0600) and the server redacts
-# secrets before it cuts a target to 200 characters. Never prints, never blocks, always exits 0.
+# secrets before it cuts a target to 200 characters. Always exits 0.
+# Approve from the dashboard: a permission prompt of a terminal session (interactive or background, in Claude Code's own
+# registry; never a headless -p run) gets a random id, and the hook waits for the dashboard's Allow / Deny for that id
+# (~/.agents-view/decisions/<session>.json, written by the bridge). The terminal shows its own prompt meanwhile: whichever
+# answers first wins. The hook stops waiting when a tool result reaches the transcript (answered in the terminal) or after AV_APPROVE_WAIT_S
+# (570 s), and then prints nothing. It only ever prints one allow or deny for that one prompt: never rules, never a mode.
+# ~/.agents-view/approvals.off turns the waiting off.
 input=$(cat)
 base="${AV_STATE_DIR:-$HOME/.agents-view}"
 py='
-import json,sys,os,re,time
+import json,sys,os,re,time,stat
 try:
     d=json.loads(sys.stdin.read())
 except Exception:
@@ -28,6 +34,20 @@ mode=d.get("permission_mode")
 if isinstance(mode,str) and re.fullmatch(r"[A-Za-z]{1,32}",mode):
     write("modes",{"mode":mode,"ts":now,"event":ev})
 def s(v,n): return v[:n] if isinstance(v,str) else None
+def kind():
+    sd=os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"),".claude"),"sessions")
+    try: names=os.listdir(sd)
+    except Exception: return None
+    for n in names:
+        if not re.fullmatch(r"[0-9]{1,10}\.json",n): continue
+        try:
+            with open(os.path.join(sd,n)) as f: r=json.load(f)
+        except Exception: continue
+        if isinstance(r,dict) and r.get("sessionId")==sid: return r.get("kind")
+    return None
+try: W=max(1,min(590,int(os.environ.get("AV_APPROVE_WAIT_S") or 570)))
+except Exception: W=570
+aid=None
 def target(name,inp):
     if not isinstance(inp,dict): return None
     for k in ("command","file_path","notebook_path","url","pattern","path","query","description"):
@@ -37,6 +57,8 @@ def target(name,inp):
 upd=None
 if ev=="PermissionRequest" and isinstance(d.get("tool_name"),str):
     upd={"ask":{"tool":d["tool_name"][:80],"target":target(d["tool_name"],d.get("tool_input")),"ts":now}}
+    if not os.path.exists(os.path.join(base,"approvals.off")) and kind() in ("interactive","bg"):
+        aid=os.urandom(16).hex(); upd["ask"]["id"]=aid; upd["ask"]["until"]=now+W*1000
 elif ev=="StopFailure":
     upd={"failure":{"error":s(d.get("error"),40) or "unknown","details":s(d.get("error_details"),2000) if isinstance(d.get("error_details"),str) else None,"ts":now}}
 elif ev=="PreCompact":
@@ -54,12 +76,81 @@ if upd:
     if "compact" in upd and "done" not in upd["compact"]: cur.pop("compact",None)
     cur.update(upd)
     write("hooks",cur)
+if aid:
+    # answered in the terminal = a tool result after this point (the tool_use line itself may land just after we start)
+    tp=d.get("transcript_path"); pos=None
+    if isinstance(tp,str):
+        try: pos=os.path.getsize(tp)
+        except Exception: pos=None
+    dec=os.path.join(base,"decisions",sid+".json"); end=time.time()+W; out=None
+    while time.time()<end:
+        try:
+            st=os.lstat(dec)
+            if stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid():
+                with open(dec) as f: x=json.load(f)
+                if isinstance(x,dict) and x.get("id")==aid and x.get("behavior") in ("allow","deny"):
+                    os.remove(dec); out=x["behavior"]; break
+        except Exception: pass
+        if pos is not None:
+            try:
+                sz=os.path.getsize(tp)
+                if sz<pos: break
+                if sz>pos:
+                    with open(tp,"rb") as fh:
+                        fh.seek(pos); chunk=fh.read(min(sz-pos,4000000))
+                    pos+=len(chunk)
+                    if b"\"tool_result\"" in chunk: break
+            except Exception: break
+        time.sleep(0.25)
+    f=os.path.join(base,"hooks",sid+".json")
+    try:
+        with open(f) as fh: cur=json.load(fh)
+        a=cur.get("ask") if isinstance(cur,dict) else None
+        if isinstance(a,dict) and a.get("id")==aid:
+            a.pop("until",None); a.pop("id",None); write("hooks",cur)
+    except Exception: pass
+    if out:
+        dd={"behavior":out}
+        if out=="deny": dd["message"]="Denied in Agent Monitor (the dashboard)."
+        sys.stdout.write(json.dumps({"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":dd}}))
 '
-node_js='let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{try{const d=JSON.parse(s),fs=require("fs"),p=require("path");if(!d||typeof d!=="object")return;const sid=d.session_id||"";if(typeof sid!=="string"||!/^[0-9A-Za-z-]{8,64}$/.test(sid))return;process.umask(0o077);const base=process.argv[1],now=Date.now(),ev=d.hook_event_name;const write=(sub,o)=>{const dr=p.join(base,sub);fs.mkdirSync(dr,{recursive:true});const t=p.join(dr,"."+sid+"."+process.pid);fs.writeFileSync(t,JSON.stringify(o));fs.renameSync(t,p.join(dr,sid+".json"))};const m=d.permission_mode;if(typeof m==="string"&&/^[A-Za-z]{1,32}$/.test(m))write("modes",{mode:m,ts:now,event:ev});const str=(v,n)=>typeof v==="string"?v.slice(0,n):null;const target=i=>{if(!i||typeof i!=="object")return null;for(const k of["command","file_path","notebook_path","url","pattern","path","query","description"]){const v=i[k];if(typeof v==="string"&&v.trim())return v.trim().split("\n")[0].slice(0,2000)}return null};let u=null;if(ev==="PermissionRequest"&&typeof d.tool_name==="string")u={ask:{tool:d.tool_name.slice(0,80),target:target(d.tool_input),ts:now}};else if(ev==="StopFailure")u={failure:{error:str(d.error,40)||"unknown",details:str(d.error_details,2000),ts:now}};else if(ev==="PreCompact")u={compact:{trigger:str(d.trigger,10),ts:now}};else if(ev==="PostCompact")u={compact:{trigger:str(d.trigger,10),ts:now,done:now}};else if(ev==="SessionEnd")u={ended:{reason:str(d.reason,40)||"other",ts:now}};if(u){const f=p.join(base,"hooks",sid+".json");let cur={};try{cur=JSON.parse(fs.readFileSync(f,"utf8"));if(!cur||typeof cur!=="object")cur={}}catch{}if(u.compact&&!("done" in u.compact))delete cur.compact;Object.assign(cur,u);write("hooks",cur)}}catch{}})'
+node_js='
+let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{try{
+const fs=require("fs"),p=require("path"),os=require("os"),crypto=require("crypto");
+const d=JSON.parse(s);if(!d||typeof d!=="object")return;
+const sid=d.session_id||"";if(typeof sid!=="string"||!/^[0-9A-Za-z-]{8,64}$/.test(sid))return;
+process.umask(0o077);const base=process.argv[1],now=Date.now(),ev=d.hook_event_name;
+const write=(sub,o)=>{const dr=p.join(base,sub);fs.mkdirSync(dr,{recursive:true});const t=p.join(dr,"."+sid+"."+process.pid);fs.writeFileSync(t,JSON.stringify(o));fs.renameSync(t,p.join(dr,sid+".json"))};
+const m=d.permission_mode;if(typeof m==="string"&&/^[A-Za-z]{1,32}$/.test(m))write("modes",{mode:m,ts:now,event:ev});
+const str=(v,n)=>typeof v==="string"?v.slice(0,n):null;
+const target=i=>{if(!i||typeof i!=="object")return null;for(const k of["command","file_path","notebook_path","url","pattern","path","query","description"]){const v=i[k];if(typeof v==="string"&&v.trim())return v.trim().split("\n")[0].slice(0,2000)}return null};
+const kind=()=>{const sd=p.join(process.env.CLAUDE_CONFIG_DIR||p.join(os.homedir(),".claude"),"sessions");let names=[];try{names=fs.readdirSync(sd)}catch{return null}for(const n of names){if(!/^[0-9]{1,10}\.json$/.test(n))continue;try{const r=JSON.parse(fs.readFileSync(p.join(sd,n),"utf8"));if(r&&r.sessionId===sid)return r.kind}catch{}}return null};
+const W=Math.max(1,Math.min(590,parseInt(process.env.AV_APPROVE_WAIT_S||"570",10)||570));
+let aid=null,u=null;
+if(ev==="PermissionRequest"&&typeof d.tool_name==="string"){u={ask:{tool:d.tool_name.slice(0,80),target:target(d.tool_input),ts:now}};
+  if(!fs.existsSync(p.join(base,"approvals.off"))&&["interactive","bg"].includes(kind())){aid=crypto.randomBytes(16).toString("hex");u.ask.id=aid;u.ask.until=now+W*1000}}
+else if(ev==="StopFailure")u={failure:{error:str(d.error,40)||"unknown",details:str(d.error_details,2000),ts:now}};
+else if(ev==="PreCompact")u={compact:{trigger:str(d.trigger,10),ts:now}};
+else if(ev==="PostCompact")u={compact:{trigger:str(d.trigger,10),ts:now,done:now}};
+else if(ev==="SessionEnd")u={ended:{reason:str(d.reason,40)||"other",ts:now}};
+const hf=p.join(base,"hooks",sid+".json");
+const load=()=>{try{const c=JSON.parse(fs.readFileSync(hf,"utf8"));return c&&typeof c==="object"?c:{}}catch{return{}}};
+if(u){const cur=load();if(u.compact&&!("done" in u.compact))delete cur.compact;Object.assign(cur,u);write("hooks",cur)}
+if(!aid)return;
+const tp=d.transcript_path;let pos=null;if(typeof tp==="string")try{pos=fs.statSync(tp).size}catch{}
+const dec=p.join(base,"decisions",sid+".json"),end=Date.now()+W*1000,nap=new Int32Array(new SharedArrayBuffer(4));let out=null;
+while(Date.now()<end){
+  try{const st=fs.lstatSync(dec);if(st.isFile()&&st.uid===process.getuid()){const x=JSON.parse(fs.readFileSync(dec,"utf8"));if(x&&x.id===aid&&(x.behavior==="allow"||x.behavior==="deny")){fs.unlinkSync(dec);out=x.behavior;break}}}catch{}
+  if(pos!==null){let sz=-1;try{sz=fs.statSync(tp).size}catch{}if(sz<pos)break;if(sz>pos){let hit=false;try{const n=Math.min(sz-pos,4000000),b=Buffer.alloc(n),fd=fs.openSync(tp,"r");fs.readSync(fd,b,0,n,pos);fs.closeSync(fd);pos+=n;hit=b.includes("\"tool_result\"")}catch{hit=true}if(hit)break}}
+  Atomics.wait(nap,0,0,250)}
+const cur=load();if(cur.ask&&cur.ask.id===aid){delete cur.ask.until;delete cur.ask.id;write("hooks",cur)}
+if(out){const dd={behavior:out};if(out==="deny")dd.message="Denied in Agent Monitor (the dashboard).";process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:"PermissionRequest",decision:dd}}))}
+}catch{}})'
 # python3 first, node as the fallback (also when python3 is only a stub that is not installed)
-if command -v python3 >/dev/null 2>&1 && printf '%s' "$input" | python3 -c "$py" "$base" >/dev/null 2>&1; then
-  :
+# (only a decision for a prompt is ever printed: Claude Code reads it as the answer)
+if command -v python3 >/dev/null 2>&1 && out=$(printf '%s' "$input" | python3 -c "$py" "$base" 2>/dev/null); then
+  printf '%s' "$out"
 elif command -v node >/dev/null 2>&1; then
-  printf '%s' "$input" | node -e "$node_js" "$base" >/dev/null 2>&1
+  printf '%s' "$input" | node -e "$node_js" "$base" 2>/dev/null
 fi
 exit 0

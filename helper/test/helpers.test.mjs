@@ -169,6 +169,74 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     assert.equal(JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8')).mode, 'default');
   });
 
+  // approving a terminal's permission prompt from the dashboard: the hook waits for the answer the bridge writes
+  const waitHook = (h, o, env = {}) => {
+    const p = spawn('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools(tools), HOME: h, AV_APPROVE_WAIT_S: '20', ...env } });
+    let out = ''; p.stdout.on('data', c => { out += c; });
+    p.stdin.end(JSON.stringify({ session_id: SID, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm x' }, permission_mode: 'default', ...o }));
+    const t0 = Date.now();
+    return { done: new Promise(res => p.on('close', code => res({ code, out, ms: Date.now() - t0 }))) };
+  };
+  const interactive = (h, kind = 'interactive') => { fs.mkdirSync(path.join(h, '.claude', 'sessions'), { recursive: true }); fs.writeFileSync(path.join(h, '.claude', 'sessions', '4242.json'), JSON.stringify({ pid: 4242, sessionId: SID, kind })); };
+  const askOf = h => { try { return JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'hooks', SID + '.json'), 'utf8')).ask; } catch { return undefined; } };
+  const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 50)); } throw new Error('timed out'); };
+  const decide = (h, o) => { fs.mkdirSync(path.join(h, '.agents-view', 'decisions'), { recursive: true }); fs.writeFileSync(path.join(h, '.agents-view', 'decisions', SID + '.json'), JSON.stringify(o), { mode: 0o600 }); };
+
+  test(`a terminal session's prompt waits for the dashboard's answer: Allow → the hook allows, once — ${label}`, opt, async () => {
+    const { h } = home(); interactive(h);
+    const r = waitHook(h, {});
+    const ask = await until(() => askOf(h)?.id && askOf(h));
+    assert.match(ask.id, /^[0-9a-f]{32}$/);
+    assert.ok(ask.until > Date.now());
+    decide(h, { id: ask.id, behavior: 'allow' });
+    const { code, out } = await r.done;
+    assert.equal(code, 0);
+    assert.deepEqual(JSON.parse(out), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
+    assert.equal(fs.existsSync(path.join(h, '.agents-view', 'decisions', SID + '.json')), false); // used up
+    assert.equal(askOf(h).until, undefined); // no longer offered
+  });
+
+  test(`Deny → the hook denies and says where; an answer for another prompt is ignored — ${label}`, opt, async () => {
+    const { h } = home(); interactive(h, 'bg');
+    const r = waitHook(h, {});
+    const ask = await until(() => askOf(h)?.id && askOf(h));
+    decide(h, { id: 'f'.repeat(32), behavior: 'allow' });
+    await new Promise(res => setTimeout(res, 600));
+    decide(h, { id: ask.id, behavior: 'deny' });
+    const { out } = await r.done;
+    const d = JSON.parse(out).hookSpecificOutput.decision;
+    assert.equal(d.behavior, 'deny');
+    assert.match(d.message, /Agent Monitor/);
+    assert.equal(Object.keys(d).includes('updatedPermissions'), false);
+  });
+
+  test(`no dashboard answer: the hook gives up quietly (the terminal prompt stays) — also when the prompt is answered in the terminal — ${label}`, opt, async () => {
+    const { h } = home(); interactive(h);
+    let { code, out, ms } = await waitHook(h, {}, { AV_APPROVE_WAIT_S: '1' }).done;
+    assert.equal(code, 0); assert.equal(out, ''); assert.ok(ms < 5000);
+    assert.equal(askOf(h).until, undefined);
+    // answered in the terminal: Claude Code writes the result to the transcript; the hook stops waiting
+    const tr = path.join(h, 't.jsonl'); fs.writeFileSync(tr, '{}\n');
+    const r = waitHook(h, { transcript_path: tr });
+    await until(() => askOf(h)?.until);
+    fs.appendFileSync(tr, '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1"}]}}\n'); // written as the prompt opens: not an answer
+    await new Promise(res => setTimeout(res, 700));
+    assert.ok(askOf(h).until, 'still waiting');
+    fs.appendFileSync(tr, '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}\n');
+    ({ code, out, ms } = await r.done);
+    assert.equal(out, ''); assert.ok(ms < 5000);
+  });
+
+  test(`a headless run (no terminal session in the registry) or approvals turned off: no waiting, nothing printed — ${label}`, opt, async () => {
+    const { h } = home();
+    let { out, ms } = await waitHook(h, {}).done;
+    assert.equal(out, ''); assert.ok(ms < 3000);
+    assert.equal(askOf(h).id, undefined);
+    interactive(h); fs.writeFileSync(path.join(h, '.agents-view', 'approvals.off'), '');
+    ({ out, ms } = await waitHook(h, {}).done);
+    assert.equal(out, ''); assert.ok(ms < 3000);
+  });
+
   test(`statusline saves limits and prints a line — ${label}`, opt, () => {
     const { h } = home();
     const input = JSON.stringify({ session_id: SID, rate_limits: { five_hour: { used_percentage: 41.6, resets_at: 1764500000 }, seven_day: { used_percentage: 12 } } });

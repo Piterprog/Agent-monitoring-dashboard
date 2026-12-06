@@ -35,6 +35,15 @@ describe('live: hook signals on the session', () => {
     l.applyRegistry([{ pid: 1, sessionId: SID, cwd: '/w', status: 'busy', startedAt: NOW - 3_600_000, updatedAt: NOW - 500 }]);
     expect(l.snapshot(NOW).sessions[0].permissionAsk).toBeUndefined();
   });
+  it('a prompt the hook holds for the dashboard carries its id while it can still be answered there', () => {
+    const l = mk();
+    l.applyRegistry([{ pid: 1, sessionId: SID, cwd: '/w', status: 'waiting', startedAt: NOW - 3_600_000, updatedAt: NOW - 2000 }]);
+    const id = 'c'.repeat(32);
+    l.setHookState(SID, cleanHookState({ ask: { tool: 'Bash', target: 'rm x', ts: NOW - 2500, id, until: NOW + 60_000 } })!);
+    expect(l.snapshot(NOW).sessions[0].permissionAsk).toEqual({ tool: 'Bash', target: 'rm x', id, until: NOW + 60_000 });
+    expect(l.snapshot(NOW + 61_000).sessions[0].permissionAsk).toEqual({ tool: 'Bash', target: 'rm x' }); // too late: the terminal only
+    expect(cleanHookState({ ask: { tool: 'Bash', ts: 1, id: '../x', until: 5 } })!.ask).toEqual({ tool: 'Bash', target: null, ts: 1 });
+  });
   it('a failed turn shows until the session works again; a compaction in progress shows as compacting', () => {
     const l = mk();
     l.setHookState(SID, { failure: { error: 'rate_limit', ts: NOW - 500 }, compact: { trigger: 'auto', ts: NOW - 200 } });

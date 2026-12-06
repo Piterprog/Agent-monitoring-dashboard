@@ -27,7 +27,7 @@ const queues = new Map<string, QItem[]>();
 const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
 /** `reason`: not-running / no-token (start the helper), bad-token (restart it), server (the dashboard itself does not answer).
  *  `outdated`: the helper was started from an older version of this project — it works, but should be restarted. */
-export type ChatStatus = { available: true; running?: string[]; outdated?: boolean } | { available: false; reason: string };
+export type ChatStatus = { available: true; running?: string[]; outdated?: boolean; approvals?: boolean } | { available: false; reason: string };
 interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number; pics?: string[] }
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 

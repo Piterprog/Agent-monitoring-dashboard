@@ -4,7 +4,8 @@ import { redact, redactUrl, truncate } from './redact.js';
 
 /** What the local hook wrote for one session (each part with its own time). */
 export interface HookState {
-  ask?: { tool: string; target: string | null; ts: number };
+  /** id + until: the hook holds this prompt for an Allow / Deny from the dashboard until then */
+  ask?: { tool: string; target: string | null; ts: number; id?: string; until?: number };
   failure?: { error: string; details?: string; ts: number };
   compact?: { trigger: string | null; ts: number; done?: number };
   ended?: { reason: string; ts: number };
@@ -18,7 +19,7 @@ const word = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v
 export function cleanHookState(d: any): HookState | null {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
   const o: HookState = {};
-  if (d.ask && num(d.ask.ts) && word(d.ask.tool, 80)) o.ask = { tool: word(d.ask.tool, 80)!, target: typeof d.ask.target === 'string' ? truncate(/^https?:\/\//i.test(d.ask.target) ? redactUrl(d.ask.target) : redact(d.ask.target), 200) : null, ts: d.ask.ts };
+  if (d.ask && num(d.ask.ts) && word(d.ask.tool, 80)) o.ask = { tool: word(d.ask.tool, 80)!, target: typeof d.ask.target === 'string' ? truncate(/^https?:\/\//i.test(d.ask.target) ? redactUrl(d.ask.target) : redact(d.ask.target), 200) : null, ts: d.ask.ts, ...(typeof d.ask.id === 'string' && /^[0-9a-f]{32}$/.test(d.ask.id) && num(d.ask.until) ? { id: d.ask.id, until: d.ask.until } : {}) };
   if (d.failure && num(d.failure.ts)) o.failure = { error: word(d.failure.error, 40) ?? 'unknown', ...(typeof d.failure.details === 'string' ? { details: truncate(redact(d.failure.details), 200) } : {}), ts: d.failure.ts };
   if (d.compact && num(d.compact.ts)) o.compact = { trigger: word(d.compact.trigger, 10), ts: d.compact.ts, ...(num(d.compact.done) ? { done: d.compact.done } : {}) };
   if (d.ended && num(d.ended.ts)) o.ended = { reason: word(d.ended.reason, 40) ?? 'other', ts: d.ended.ts };

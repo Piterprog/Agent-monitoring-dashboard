@@ -47,8 +47,8 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     try {
       const r = await call('/health', { signal: AbortSignal.timeout(1500) }, t);
       if (!r.ok) return { available: false, reason: r.status === 401 ? 'bad-token' : 'not-running' };
-      const h = await r.json() as { running?: string[]; version?: string };
-      return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}) };
+      const h = await r.json() as { running?: string[]; version?: string; approvals?: boolean };
+      return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}), ...(h.approvals === false ? { approvals: false } : {}) };
     } catch { return { available: false, reason: 'not-running' }; }
   });
 
@@ -165,6 +165,30 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
       const ok = new Set(((await r.json()) as { paths?: string[] }).paths ?? []);
       return { folders: all.filter(f => ok.has(f.cwd)) };
     } catch { return { folders: all }; }
+  });
+
+  /** Settings → answer terminal prompts here: on / off (the bridge keeps it as ~/.agents-view/approvals.off, which the hook reads) */
+  app.post('/api/chat/approvals', async (req, reply) => {
+    const on = (req.body as { on?: unknown } | undefined)?.on;
+    if (typeof on !== 'boolean') return reply.code(400).send({ error: 'bad value' });
+    let r: Response;
+    try { r = await call('/approvals', { method: 'POST', body: JSON.stringify({ on }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    if (!r.ok) return reply.code(r.status === 401 || r.status === 404 ? 503 : r.status).send(r.status === 404 ? { error: 'restart the chat helper to change this' } : await r.json().catch(() => ({ error: 'bridge error' })));
+    return { approvals: on };
+  });
+
+  /** Allow / Deny for a terminal session's permission prompt that the hook holds for the dashboard (the terminal prompt shows too;
+   *  whichever answers first wins). One answer for one prompt: the bridge checks it is still the waiting one. */
+  app.post('/api/sessions/:id/permission', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const b = (req.body ?? {}) as { id?: unknown; allow?: unknown };
+    if (!/^[0-9A-Za-z-]{8,64}$/.test(id) || typeof b.id !== 'string' || !/^[0-9a-f]{32}$/.test(b.id) || typeof b.allow !== 'boolean') return reply.code(400).send({ error: 'bad request' });
+    if (!live.snapshot(now()).sessions.some(x => x.id === id)) return reply.code(404).send({ error: 'session not found' });
+    let r: Response;
+    try { r = await call('/permission', { method: 'POST', body: JSON.stringify({ sessionId: id, id: b.id, allow: b.allow }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' }));
+    if (!r.ok) return reply.code(r.status === 401 ? 503 : r.status === 404 ? 503 : r.status).send(r.status === 404 ? { error: 'restart the chat helper to answer from the dashboard' } : j);
+    return { ok: true };
   });
 
   /** The side panel's Changes: what git shows as changed in a session's folder, now. The bridge runs git (it alone sees your disk);

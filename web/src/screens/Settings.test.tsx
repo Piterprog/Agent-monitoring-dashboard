@@ -211,6 +211,21 @@ describe('Settings: deferred fixes', () => {
     expect(screen.getByText(/Chat helper · running/)).toBeInTheDocument();
     f.mockRestore();
   });
+  it('Connections: answering terminal permission prompts here is a switch (on by default), saved through the chat helper', async () => {
+    const f = await withConn({ available: true });
+    const sw = screen.getByRole('checkbox', { name: /Answer terminal permission prompts here/ });
+    expect(sw).toBeChecked();
+    await act(async () => { fireEvent.click(sw); });
+    const call = f.mock.calls.find(c => String(c[0]).includes('/api/chat/approvals'));
+    expect(call && JSON.parse(String((call[1] as RequestInit).body))).toEqual({ on: false });
+    expect(sw).not.toBeChecked();
+    f.mockRestore();
+  });
+  it('Connections: the switch shows off when the helper says so', async () => {
+    const f = await withConn({ available: true, approvals: false });
+    expect(screen.getByRole('checkbox', { name: /Answer terminal permission prompts here/ })).not.toBeChecked();
+    f.mockRestore();
+  });
   it('Connections: the chat helper is not running — the full start command, the stop command and the restart-after-reboot note', async () => {
     const f = await withConn({ available: false, reason: 'not-running' });
     expect(screen.getByText(/Chat helper · not running/)).toBeInTheDocument();

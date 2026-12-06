@@ -397,10 +397,25 @@ function ChatHelper() {
   const { bridge } = useHelperCmds();
   const state = !status ? 'checking…' : status.available ? (status.outdated ? 'running · from an older version' : 'running') : status.reason === 'server' ? 'unknown — the dashboard server does not answer' : status.reason === 'bad-token' ? 'running, but it does not accept the dashboard\'s key' : 'not running';
   const good = !!status?.available && !status.outdated;
+  // answering terminal prompts here: on unless the helper says off; a change shows at once, the next poll confirms it
+  const [approvals, setApprovals] = useState<boolean | null>(null);
+  const [apErr, setApErr] = useState<string | null>(null);
+  const approvalsOn = approvals ?? (status?.available ? status.approvals !== false : true);
+  const toggleApprovals = async (on: boolean) => {
+    setApprovals(on); setApErr(null);
+    try {
+      const r = await fetch('/api/chat/approvals', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`);
+    } catch (e) { setApprovals(!on); setApErr(e instanceof Error ? e.message : 'could not save'); }
+  };
   return (
     <div className="fld setsec"><small><b>1 · Chat helper</b> — chat with sessions, answer Allow / Deny and start new sessions from the dashboard. It runs your own <code>claude</code>, listens only on this computer and needs a private key the browser never sees.</small>
       <small className={`conn-state ${good ? 'ok' : status ? 'warnc' : ''}`} role="status">Chat helper · {state}</small>
       {status?.available && status.outdated && <small>It was started from an older version of Agent Monitor — restart it so new features work (a running chat is not cut off: it refuses until the chat ends).</small>}
+      {status?.available && <>
+        <label className="fld chk"><input type="checkbox" className="switch" checked={approvalsOn} onChange={e => void toggleApprovals(e.target.checked)} /><span>Answer terminal permission prompts here</span></label>
+        <small>A session open in a terminal that asks for permission gets Allow / Deny on its card and in its panel too — one answer for that one prompt, never "always allow". The terminal asks as usual; whichever answers first counts. Needs the helper in 2 (its hook holds the prompt for up to about 10 minutes).</small>
+        {apErr && <small className="warnc" role="alert">{apErr}</small>}</>}
       {!good && <><div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>
         <small>Run it in a terminal on this computer. It keeps running in the background — start it again after a restart of the computer (<code>sh start.sh</code> does it too).</small></>}
       <details className="setmore"><summary>Stop, log, details</summary>

@@ -378,3 +378,30 @@ describe('git changes API (side panel → Changes)', () => {
     expect((await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` })).statusCode).toBe(503);
   });
 });
+
+describe('Allow / Deny a terminal prompt from the dashboard', () => {
+  it('the switch: off → the status says so; on again → back to normal', async () => {
+    const set = (on: unknown) => app.inject({ method: 'POST', url: '/api/chat/approvals', payload: { on }, headers: { origin: 'http://localhost:7420' } });
+    expect((await set(false)).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true, approvals: false });
+    expect((await set(true)).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
+    expect((await set('x')).statusCode).toBe(400);
+  });
+  const ID = 'd'.repeat(32);
+  const perm = (sid: string, b: object, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/permission`, payload: b, headers: { origin } });
+  it('passes the one answer to the bridge for the prompt the hook holds', async () => {
+    fs.mkdirSync(path.join(dir, 'state', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'state', 'hooks', `${SID}.json`), JSON.stringify({ ask: { tool: 'Bash', ts: NOW, id: ID, until: Date.now() + 60_000 } }));
+    const r = await perm(SID, { id: ID, allow: false });
+    expect(r.statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'decisions', `${SID}.json`), 'utf8'))).toEqual({ id: ID, behavior: 'deny' });
+  });
+  it('a prompt no longer waiting → 409 from the bridge; bad input 400; unknown session 404; another site 403', async () => {
+    expect((await perm(SID, { id: ID, allow: true })).statusCode).toBe(409);
+    expect((await perm(SID, { id: 'x', allow: true })).statusCode).toBe(400);
+    expect((await perm(SID, { id: ID })).statusCode).toBe(400);
+    expect((await perm('99999999-2222-3333-4444-555555555555', { id: ID, allow: true })).statusCode).toBe(404);
+    expect((await perm(SID, { id: ID, allow: true }, 'http://evil.example')).statusCode).toBe(403);
+  });
+});

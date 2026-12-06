@@ -470,3 +470,49 @@ describe('POST /git/changes', () => {
     expect((await post('/git/changes', { cwd: '/etc' })).status).toBe(400);
   });
 });
+
+describe('POST /permission (Allow / Deny for a terminal prompt, via the hook)', () => {
+  let st: string, b2: any, b2base: string;
+  const S2 = '3b303fe4-9066-4cd8-854c-b4d9e7819160', ID = 'a'.repeat(32);
+  beforeEach(async () => {
+    st = fs.mkdtempSync(path.join(os.tmpdir(), 'av-perm-'));
+    fs.mkdirSync(path.join(st, 'hooks'));
+    b2 = createBridge({ token: 'T0K', stateDir: st });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    b2base = `http://127.0.0.1:${(b2.address() as AddressInfo).port}`;
+  });
+  afterEach(() => b2.close());
+  const ask = (o: object) => fs.writeFileSync(path.join(st, 'hooks', `${S2}.json`), JSON.stringify({ ask: { tool: 'Bash', target: 'rm x', ts: Date.now(), ...o } }));
+  const send = (body: object) => fetch(`${b2base}/permission`, { method: 'POST', headers: { authorization: 'Bearer T0K', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const decision = () => JSON.parse(fs.readFileSync(path.join(st, 'decisions', `${S2}.json`), 'utf8'));
+
+  it('writes the one answer for the waiting prompt, privately', async () => {
+    ask({ id: ID, until: Date.now() + 60_000 });
+    expect((await send({ sessionId: S2, id: ID, allow: true })).status).toBe(200);
+    expect(decision()).toEqual({ id: ID, behavior: 'allow' });
+    expect(fs.statSync(path.join(st, 'decisions', `${S2}.json`)).mode & 0o777).toBe(0o600);
+    expect((await send({ sessionId: S2, id: ID, allow: false })).status).toBe(200);
+    expect(decision().behavior).toBe('deny');
+  });
+  it('answering terminal prompts from the dashboard can be turned off and on (approvals.off); health says which', async () => {
+    const health = async () => (await (await fetch(`${b2base}/health`, { headers: { authorization: 'Bearer T0K' } })).json()).approvals;
+    expect(await health()).toBe(true);
+    const set = (on: unknown) => fetch(`${b2base}/approvals`, { method: 'POST', headers: { authorization: 'Bearer T0K', 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+    expect((await set(false)).status).toBe(200);
+    expect(fs.existsSync(path.join(st, 'approvals.off'))).toBe(true);
+    expect(await health()).toBe(false);
+    expect((await set(true)).status).toBe(200);
+    expect(await health()).toBe(true);
+    expect((await set('no')).status).toBe(400);
+  });
+  it('refuses a prompt that is not waiting (another id, expired, none) and bad input', async () => {
+    ask({ id: ID, until: Date.now() - 1 });
+    expect((await send({ sessionId: S2, id: ID, allow: true })).status).toBe(409);
+    ask({ id: 'b'.repeat(32), until: Date.now() + 60_000 });
+    expect((await send({ sessionId: S2, id: ID, allow: true })).status).toBe(409);
+    expect((await send({ sessionId: '../x', id: ID, allow: true })).status).toBe(400);
+    expect((await send({ sessionId: S2, id: 'zz', allow: true })).status).toBe(400);
+    expect((await send({ sessionId: S2, id: ID, allow: 'yes' })).status).toBe(400);
+    expect(fs.existsSync(path.join(st, 'decisions'))).toBe(false);
+  });
+});

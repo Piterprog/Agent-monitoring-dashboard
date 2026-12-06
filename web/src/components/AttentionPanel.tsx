@@ -1,9 +1,10 @@
 import { useEscape } from '../escStack';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { AttItem } from '../attention';
 import { agoShort } from '../format';
 import { shortAction } from '../views/cardText';
 import { ToolIcon } from './ToolIcon';
+import { PromptAnswer } from './PromptAnswer';
 
 /** One attention item's identity: a new wait or a new finished turn is a new key. */
 export const attKey = (i: AttItem) => `${i.session.id}:${i.kind}:${i.since}`;
@@ -51,15 +52,18 @@ export function AttentionPanel({ items, onShow, onClose, onClear }: { items: Att
       {items.map(({ session: s, kind, since }) => {
         const last = s.agents.filter(a => a.last).sort((a, b) => b.last!.ts - a.last!.ts)[0]?.last;
         return (
-          <button key={s.id} className={`attn-row ${kind}`} onClick={() => onShow(s.id)}>
+          <Fragment key={s.id}>
+          <button className={`attn-row ${kind}`} onClick={() => onShow(s.id)}>
             <span className="attn-k dot" aria-hidden="true" />
             <span className="attn-m"><b>{s.name}</b><span className="sub">{kind === 'approval' ? (s.waitingFor ? `Needs you · ${s.waitingFor}` : 'Approval needed') : 'Completed'}{s.kind === 'bg' ? ' · background' : ''} · {agoShort(now - since)}</span>
               {last && <span className="attn-a mono"><ToolIcon tool={last.tool} target={last.target} /> {shortAction(last)}</span>}</span>
             <span className="attn-go" aria-hidden="true">›</span>
           </button>
+          {kind === 'approval' && <PromptAnswer session={s} now={now} compact />}
+          </Fragment>
         );
       })}
-      <div className="attn-f sub">{approvals ? 'Approve in its terminal · ' : ''}Open a session to reply · reminders in Settings</div>
+      <div className="attn-f sub">{approvals ? (items.some(i => i.kind === 'approval' && i.session.permissionAsk?.id) ? 'Allow / Deny here or in its terminal · ' : 'Approve in its terminal · ') : ''}Open a session to reply · reminders in Settings</div>
     </div>
   );
 }

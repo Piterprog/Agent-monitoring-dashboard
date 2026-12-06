@@ -33,6 +33,7 @@ import { api } from '../api';
 import { TipCard, type TipAct } from './TipCard';
 import { CopyButton } from './CopyButton';
 import type { Tip } from '@av/shared';
+import { PromptAnswer } from './PromptAnswer';
 
 /** what a not-finished sub-agent is doing, in the panel's list */
 const SUB_STATE: Record<string, string> = { running: 'running', waiting: 'waiting', stale: 'no response', ended: 'unfinished', idle: 'idle' };
@@ -224,9 +225,10 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         ? (page ? null : <div className="permbox"><b>Claude asks you in the chat</b><br />This run was started from the dashboard, so the question waits in Chats.{onReply && <> <button type="button" className="linkbtn" onClick={() => onReply(session.id)}>Answer in Chats</button></>}</div>)
         : agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
         ? <div className="permbox"><b>Waiting for your answer</b>{session.job.needs ? <span className="jq" title={session.job.needs}>“{session.job.needs}”</span> : null}{page ? null : <>{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : session.job.needs ? null : <br />}Answer it in its terminal: <code>{attachCommand(session.id)}</code>.</>}</div>
-        : <div className="permbox"><b>{agent.id === 'main' && session.permissionAsk ? `Claude needs your permission to use ${session.permissionAsk.tool}` : 'Waiting for your permission'}</b>{agent.id === 'main' && session.permissionAsk?.target ? <code className="askt">{session.permissionAsk.target}</code> : null}<br />{(() => { // a background session has no terminal of its own: it is reached with claude attach
+        : <div className="permbox"><b>{agent.id === 'main' && session.permissionAsk ? `Claude needs your permission to use ${session.permissionAsk.tool}` : 'Waiting for your permission'}</b>{agent.id === 'main' && session.permissionAsk?.target ? <code className="askt">{session.permissionAsk.target}</code> : null}{(() => { // a background session has no terminal of its own: it is reached with claude attach
           let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }
-          return attach ? <>Approve or deny with <code>{attach}</code>.</> : 'Switch to the terminal to approve or deny.'; })()}</div>)}
+          const here = agent.id === 'main' && !!session.permissionAsk?.id && (session.permissionAsk.until ?? 0) > now;
+          return here ? null : <><br />{attach ? <>Approve or deny with <code>{attach}</code>.</> : 'Switch to the terminal to approve or deny.'}</>; })()}{agent.id === 'main' && <PromptAnswer session={session} now={now} />}</div>)}
       {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
       {/* Ask Claude: a prompt that cannot go into the chat here is never dropped silently */}
       {draft && agent.id === 'main' && (inWindow || (loaded && !hasChat)) && <div className="ddraft" role="status">

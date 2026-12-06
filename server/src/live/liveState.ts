@@ -477,7 +477,7 @@ export class LiveState {
         const h = this.hookStates.get(s.meta.id); if (!h) return {};
         const status = this.effective(s, now), after = (ts: number) => (s.activityAt ?? 0) <= ts + 300;
         return {
-          ...(h.ask && status === 'waiting' && h.ask.ts >= (s.statusSince ?? 0) - 5000 ? { permissionAsk: { tool: h.ask.tool, ...(h.ask.target ? { target: h.ask.target } : {}) } } : {}),
+          ...(h.ask && status === 'waiting' && h.ask.ts >= (s.statusSince ?? 0) - 5000 ? { permissionAsk: { tool: h.ask.tool, ...(h.ask.target ? { target: h.ask.target } : {}), ...(h.ask.id && h.ask.until && h.ask.until > now ? { id: h.ask.id, until: h.ask.until } : {}) } } : {}),
           ...(h.failure && after(h.failure.ts) && status !== 'running' ? { failure: { error: h.failure.error, ...(h.failure.details ? { details: h.failure.details } : {}), ts: h.failure.ts } } : {}),
           ...(h.compact && !h.compact.done && now - h.compact.ts < 10 * 60_000 ? { compacting: true } : {}),
         };
