@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule, renameSession, bgStart, bgMessage, stopSchedule } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule, renameSession, bgStart, bgMessage, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -526,7 +526,19 @@ describe('POST /permission (Allow / Deny for a terminal prompt, via the hook)', 
     expect(await health()).toBe(true);
     expect((await set(false)).status).toBe(200);
     expect(await health()).toBe(false);
+    // turned off on purpose: remembered, so the default never turns it back on
+    expect(fs.existsSync(path.join(st, 'approvals.off'))).toBe(true);
+    expect((await set(true)).status).toBe(200);
+    expect(fs.existsSync(path.join(st, 'approvals.off'))).toBe(false);
     expect((await set('no')).status).toBe(400);
+  });
+  it('on by default: a bridge start turns answering on unless you turned it off', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'av-appr-'));
+    approvalsDefault(d);
+    expect(fs.existsSync(path.join(d, 'approvals.on'))).toBe(true);
+    fs.rmSync(path.join(d, 'approvals.on')); fs.writeFileSync(path.join(d, 'approvals.off'), '');
+    approvalsDefault(d);
+    expect(fs.existsSync(path.join(d, 'approvals.on'))).toBe(false);
   });
   it('refuses a prompt that is not waiting (another id, expired, none) and bad input', async () => {
     ask({ id: ID, until: Date.now() - 1 });

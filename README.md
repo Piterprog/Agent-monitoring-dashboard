@@ -162,9 +162,11 @@ transcript only once per turn. Two small scripts make both visible in the dashbo
   permission prompt asks for (`PermissionRequest`), a failed turn (`StopFailure`), compaction start / end
   (`PreCompact`, `PostCompact`) and how a session ended (`SessionEnd`). It keeps only those fields (never tool output
   or messages), writes files only you can read and always succeeds. It prints nothing and never blocks, with one
-  opt-in exception: if you turn on **Settings → Connections → Answer terminal prompts and questions here**, a short
+  exception: while **Settings → Connections → Answer terminal prompts and questions here** is on, a short
   one-line prompt of a terminal session (a command, a URL, a file to read) waits up to about 10 minutes for Allow /
-  Deny from the dashboard while the terminal asks as usual; whichever answers first counts. Off by default.
+  Deny from the dashboard while the terminal asks as usual; whichever answers first counts. On by default (the chat
+  helper turns it on when it starts, unless you turned it off there). It also lets you stop a scheduled task from the
+  dashboard: the task's next run deletes it instead of running it.
   After updating, run the install command again (and restart the chat helper) so the newest hook is used.
 - the statusline helper also saves a few per-session facts Claude Code gives the statusline (effort, context left,
   worktree, PR) to `~/.agents-view/status/<session>.json`.

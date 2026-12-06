@@ -165,6 +165,16 @@ export function permissionAnswer(b, stateDir = DIR, now = Date.now()) {
   return { code: 200 };
 }
 
+/** Answering terminal prompts and questions from the dashboard is on by default: a start turns it on unless you turned it off
+ *  (approvals.off). */
+export function approvalsDefault(stateDir = DIR) {
+  try {
+    if (fs.existsSync(path.join(stateDir, 'approvals.on')) || fs.existsSync(path.join(stateDir, 'approvals.off'))) return;
+    fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(stateDir, 'approvals.on'), '', { mode: 0o600 });
+  } catch { /* it stays off */ }
+}
+
 /** Stop a scheduled task (CronCreate job or /loop) at its next run: written privately to stops/<session>.json, which the hook
  *  reads when that task's prompt arrives (it tells Claude to delete the task, and skips a run after that). Kept 8 days at most
  *  (a recurring job ends on its own after 7). The task lives inside the Claude Code process: nothing can reach it sooner. */
@@ -577,11 +587,15 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       const r = await gitChanges(b.cwd, home);
       return send(res, r.error ? 400 : 200, r);
     }
-    // answering terminal prompts from the dashboard: off unless you turn it on (~/.agents-view/approvals.on; the hook checks the same file)
+    // answering terminal prompts from the dashboard (~/.agents-view/approvals.on; the hook checks the same file). On by default
+    // (approvalsDefault); turning it off leaves approvals.off, so a restart never turns it back on
     if (req.method === 'POST' && req.url === '/approvals') {
       if (typeof b?.on !== 'boolean') return send(res, 400, { error: 'bad value' });
-      const f = path.join(stateDir, 'approvals.on');
-      try { if (!b.on) fs.rmSync(f, { force: true }); else { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(f, '', { mode: 0o600 }); } } catch (e) { return send(res, 500, { error: e.message }); }
+      const f = path.join(stateDir, 'approvals.on'), off = path.join(stateDir, 'approvals.off');
+      try {
+        fs.mkdirSync(stateDir, { recursive: true });
+        if (!b.on) { fs.rmSync(f, { force: true }); fs.writeFileSync(off, '', { mode: 0o600 }); } else { fs.writeFileSync(f, '', { mode: 0o600 }); fs.rmSync(off, { force: true }); }
+      } catch (e) { return send(res, 500, { error: e.message }); }
       return send(res, 200, { approvals: b.on });
     }
     if (req.method === 'POST' && req.url === '/schedule/stop') {
@@ -704,6 +718,7 @@ if (isMain()) {
   const bad = bindHostError(HOST);
   if (bad) { console.error(`Agent Monitor chat bridge: ${bad}`); process.exit(1); }
   const token = loadToken();
+  approvalsDefault();
   const server = createBridge({ token });
   server.on('error', e => {
     console.error(e.code === 'EADDRINUSE'

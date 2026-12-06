@@ -94,9 +94,10 @@ def has_ours(entry, mark):
     return mark in json.dumps(entry)
 
 
-def install(yes):
+def install(yes, check=False):
     orig = read_text()
     d = load()
+    installed = MARK_HOOK in json.dumps(d.get("hooks", {}))
     before = json.dumps(d, sort_keys=True)
     hook_cmd = "sh " + shlex.quote(os.path.join(BIN, "agents-view-hook.sh"))
     line_cmd = "sh " + shlex.quote(os.path.join(BIN, "agents-view-statusline.sh"))
@@ -129,6 +130,9 @@ def install(yes):
         groups.append(g)
         changes.append((f"hooks.{ev}", None, g))
 
+    if check:
+        # nothing written: 0 = up to date, 3 = an older install misses something, 4 = not installed
+        return 0 if json.dumps(d, sort_keys=True) == before else (3 if installed else 4)
     if json.dumps(d, sort_keys=True) == before:
         copy_helpers()  # an update ships new helper scripts: settings already point at these copies
         print("Agent Monitor helpers are already enabled — settings unchanged, helper scripts refreshed.")
@@ -138,7 +142,7 @@ def install(yes):
         if old is not None:
             print(f"- {k}: {json.dumps(old)}")
         print(f"+ {k}: {json.dumps(new)}")
-    print("\nThis adds: subscription limits (statusline), and a local hook for each session's permission mode, what a permission prompt asks, failed turns, compaction and session end. If you later turn on answering prompts from the dashboard (off by default), the hook holds a short terminal prompt for Allow / Deny there too.")
+    print("\nThis adds: subscription limits (statusline), and a local hook for each session's permission mode, what a permission prompt asks, failed turns, compaction and session end. While answering prompts from the dashboard is on (the default; Settings → Connections turns it off), the hook also holds a short terminal prompt for Allow / Deny there, and stops a scheduled task you stop there.")
     print("Your own statusline and hooks keep working. A backup of settings.json is made first.")
     answer = confirm("\nApply this change?", yes)
     if not answer:
@@ -234,4 +238,4 @@ def uninstall(yes):
 if __name__ == "__main__":
     args = sys.argv[1:]
     yes = "--yes" in args or os.environ.get("AV_YES") == "1"
-    sys.exit(uninstall(yes) if "--uninstall" in args else install(yes))
+    sys.exit(uninstall(yes) if "--uninstall" in args else install(yes, check="--check" in args))

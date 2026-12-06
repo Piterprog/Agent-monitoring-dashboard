@@ -155,6 +155,15 @@ if [ "$HELPERS" = 1 ] && [ -t 0 ] && ! grep -q agents-view-hook "$SETTINGS" 2>/d
   echo ""
   echo "Show subscription limits and each session's permission mode (auto mode, plan …) live in the dashboard?"
   sh helper/install.sh || true
+elif [ "$HELPERS" = 1 ] && grep -q agents-view-hook "$SETTINGS" 2>/dev/null; then
+  # an older install misses something newer versions need (a hook event, the 600 s timeout of the prompt hook):
+  # the installer shows the exact change and asks; without a terminal, say how
+  rc=0; sh helper/install.sh --check >/dev/null 2>&1 || rc=$?
+  if [ "$rc" = 3 ]; then
+    echo ""
+    if [ -t 0 ]; then echo "Your Agent Monitor helpers need a small update in $SETTINGS:"; sh helper/install.sh || true
+    else echo "  Your Agent Monitor helpers need a small update in $SETTINGS — run: sh helper/install.sh"; fi
+  fi
 fi
 
 # chat with sessions from the dashboard: a tiny helper that runs your own `claude` CLI (localhost only, token)

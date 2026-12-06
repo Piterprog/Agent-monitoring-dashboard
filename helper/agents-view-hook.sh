@@ -6,7 +6,7 @@
 #    a failed turn (its error kind), a compaction starting / done, how the session ended.
 # Only those fields are kept (never tool output, messages or summaries); the files are private (0600) and the server redacts
 # secrets before it cuts a target to 200 characters. Always exits 0.
-# Answer from the dashboard (opt-in: only while ~/.agents-view/approvals.on exists, set by Settings → Connections): a permission
+# Answer from the dashboard (only while ~/.agents-view/approvals.on exists: on by default, Settings → Connections turns it off): a permission
 # prompt of a terminal session gets a random id, and the hook waits for the dashboard's Allow / Deny for that id
 # (~/.agents-view/decisions/<session>.json, written by the bridge). Only when
 #  - the session's entry in Claude Code's registry (interactive or background) is a live process that started this hook

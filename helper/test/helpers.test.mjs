@@ -75,6 +75,18 @@ test('the permission-prompt hook gets a 600 s timeout (it may hold a prompt for 
   assert.equal(JSON.parse(fs.readFileSync(s2, 'utf8')).hooks.PermissionRequest[0].hooks[0].timeout, 600);
 });
 
+test('--check: 0 when up to date, 3 when an older install misses something (start.sh then offers the update), 4 when not installed; never writes', PY, () => {
+  const { h, settings } = home();
+  assert.equal(install(h, ['--check']).status, 4);
+  assert.equal(fs.existsSync(settings), false);
+  fs.writeFileSync(settings, JSON.stringify({ hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: 'sh /x/agents-view-hook.sh' }] }] } }));
+  const before = fs.readFileSync(settings, 'utf8');
+  assert.equal(install(h, ['--check']).status, 3);
+  assert.equal(fs.readFileSync(settings, 'utf8'), before);
+  assert.equal(install(h, ['--yes']).status, 0);
+  assert.equal(install(h, ['--check']).status, 0);
+});
+
 test('re-running the installer when everything is enabled refreshes the helper copies (an update ships new ones), settings untouched', PY, () => {
   const { h, settings } = home();
   assert.equal(install(h, ['--yes']).status, 0);
