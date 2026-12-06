@@ -18,6 +18,13 @@ describe('StopSession (Ctrl+C for a session open in a terminal, from its panel)'
     rerender(<StopSession session={s({ kind: 'bg' })} />);
     expect(screen.getByRole('button', { name: 'Stop session' })).toBeTruthy();
   });
+  it('stops the background copy the card says (stopId) when the original is closed', async () => {
+    const stop = vi.fn().mockResolvedValue(undefined);
+    render(<StopSession session={s({ kind: 'bg', stopId: 'COPY1' })} stop={stop} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop session' }));
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /^Stop/ }).at(-1)!); });
+    expect(stop).toHaveBeenCalledWith('COPY1');
+  });
   it('asks first, saying what happens; Cancel sends nothing', () => {
     const stop = vi.fn().mockResolvedValue(undefined);
     render(<StopSession session={s()} stop={stop} />);

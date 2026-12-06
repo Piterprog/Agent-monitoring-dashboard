@@ -220,7 +220,9 @@ export interface LiveSession {
   /** questions: Claude asks you to pick (AskUserQuestion); answered by place in the list */
   /** open sessions: the dashboard's hook has reported this process (false → it started before the hook was installed, or without it: its prompts are answered only in its terminal) */
   hooked?: boolean;
-  permissionAsk?: { tool: string; target?: string; id?: string; until?: number; questions?: { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] }[] };
+  /** Stop session targets this copy (the original is closed, a background copy of it runs) */
+  stopId?: string;
+  permissionAsk?: { /** the chat copy that asks, when it is not the card itself (answer it there) */ sessionId?: string; tool: string; target?: string; id?: string; until?: number; questions?: { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] }[] };
   /** the last turn failed (Claude Code's StopFailure: rate_limit, overloaded, …) and nothing ran since */
   failure?: { error: string; details?: string; ts: number };
   /** Claude Code is compacting the conversation right now */

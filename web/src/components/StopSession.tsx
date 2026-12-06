@@ -19,7 +19,7 @@ export function StopSession({ session, stop = api.stopSession }: { session: Live
   if (session.status === 'ended' || !session.pid || !['interactive', 'bg'].includes(session.kind ?? '')) return null;
   const send = () => {
     setSt({ busy: true });
-    let p: Promise<unknown>; try { p = Promise.resolve(stop(session.id)); } catch (e) { p = Promise.reject(e); }
+    let p: Promise<unknown>; try { p = Promise.resolve(stop(session.stopId ?? session.id)); } catch (e) { p = Promise.reject(e); }
     void p.then(() => { setAsk(false); setSt({ sent: true }); }, (e: unknown) => setSt({ error: e instanceof Error ? e.message : 'could not stop it' }));
   };
   if (st.sent) return <span className="stopst sub" role="status">Stopping…</span>;

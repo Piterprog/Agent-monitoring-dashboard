@@ -548,7 +548,9 @@ export class LiveState {
       if (headMain.fast) main.fast = true; else delete main.fast;
       if (headMain.effort) main.effort = headMain.effort; else delete main.effort;
     }
-    const { contextPct: _p, contextLevel: _l, contextLeftPct: _r, compaction: _c, model: _m, fast: _f, statusSince: _s, waitingFor: _w, ...rest } = own;
+    const { contextPct: _p, contextLevel: _l, contextLeftPct: _r, compaction: _c, model: _m, fast: _f, statusSince: _s, waitingFor: _w, ...rest0 } = own;
+    const { permissionAsk: _a, ...restNoAsk } = rest0;
+    const rest = lead.s !== root ? restNoAsk : rest0;
     const ctx = head.e.contextPct !== undefined || head.e.compaction ? head.e : own;
     const mod = head.e.model ? head.e : own;
     const lastPrompt = all.map(x => x.e.lastPrompt).filter(x => !!x).sort((a, b) => b!.ts - a!.ts)[0];
@@ -566,6 +568,13 @@ export class LiveState {
       agents: [...own.agents, ...extra],
       branches: parts.map(p => ({ id: p.s.meta.id, startedAt: p.e.startedAt, lastEventAt: p.e.lastEventAt, status: p.e.status, tokens: p.e.tokens, cacheReadTokens: p.e.cacheReadTokens ?? 0, costUsd: p.e.costUsd })),
       ...(head.s !== root ? { resumeId: head.s.meta.id } : {}),
+      // a copy that leads (waiting, working): its prompt goes with its own id (answered there), and — the original being
+      // closed — its process, so Stop session reaches it
+      ...(lead.s !== root ? {
+        ...(lead.e.permissionAsk ? { permissionAsk: { ...lead.e.permissionAsk, sessionId: lead.s.meta.id } } : {}),
+        ...(lead.e.hooked !== undefined ? { hooked: lead.e.hooked } : {}),
+        ...(!own.pid && lead.e.pid ? { pid: lead.e.pid, ...(lead.e.kind ? { kind: lead.e.kind } : {}), stopId: lead.s.meta.id } : {}),
+      } : {}),
     };
   }
 

@@ -101,6 +101,19 @@ describe('LiveState', () => {
     expect(l.snapshot(NOW).sessions.map(s => [s.id, s.status])).toEqual([['O', 'waiting']]);
   });
 
+  it('a background copy that asks (the original is closed): the card carries its prompt, process and kind, with the copy id to answer / stop it', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('O', NOW - 60_000));
+    l.setForkOf('K', 'O'); l.applySession(sess('K', NOW - 100));
+    l.applyRegistry([{ ...reg('K', 'waiting'), pid: 77, kind: 'bg', updatedAt: NOW - 2000 }]);
+    l.setHookMode('K', 'default', NOW - 3000);
+    l.setHookState('K', { ask: { tool: 'Bash', target: 'npm test', ts: NOW - 1500, id: 'a'.repeat(32), until: NOW + 60_000 } });
+    const card = l.snapshot(NOW).sessions.find(s => s.id === 'O')!;
+    expect(card.status).toBe('waiting');
+    expect(card.permissionAsk).toMatchObject({ tool: 'Bash', target: 'npm test', id: 'a'.repeat(32), sessionId: 'K' });
+    expect(card).toMatchObject({ pid: 77, kind: 'bg', stopId: 'K', hooked: true });
+  });
+
   it('a removed background session without a conversation stays removed when only its registry heartbeat moves', () => {
     const l = new LiveState(600_000);
     l.applyRegistry([{ ...reg('BG', 'idle'), kind: 'bg', updatedAt: NOW - 60_000 }]);

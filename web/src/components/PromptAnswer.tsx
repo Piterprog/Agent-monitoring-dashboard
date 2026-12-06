@@ -35,7 +35,8 @@ export function PromptAnswer({ session, now, answer = api.answerPrompt, compact 
   const send = (allow: boolean, picks?: string[]) => {
     const id = ask.id!;
     setState({ id, busy: true });
-    let p: Promise<unknown>; try { p = Promise.resolve(picks ? answer(session.id, id, allow, picks) : answer(session.id, id, allow)); } catch (err) { p = Promise.reject(err); }
+    const to = session.permissionAsk?.sessionId ?? session.id; // a chat copy of this card asks: answered there
+    let p: Promise<unknown>; try { p = Promise.resolve(picks ? answer(to, id, allow, picks) : answer(to, id, allow)); } catch (err) { p = Promise.reject(err); }
     void p
       .then(() => setState({ id, sent: allow ? 'allow' : 'deny' }), (err: unknown) => setState({ id, error: err instanceof Error ? err.message : 'could not send the answer' }));
   };

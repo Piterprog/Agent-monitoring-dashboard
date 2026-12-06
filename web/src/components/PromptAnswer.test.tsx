@@ -32,6 +32,13 @@ describe('PromptAnswer (Allow / Deny a terminal prompt from the dashboard)', () 
     fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
     expect(answer).toHaveBeenCalledWith('S1', ID, true);
   });
+  it('a prompt from a chat copy of this card is answered by the copy id', () => {
+    const answer = vi.fn().mockResolvedValue(undefined);
+    render(<PromptAnswer ready session={s({ sessionId: 'COPY1', tool: 'Bash', target: 'ls', id: ID, until: NOW + 60_000 })} now={NOW} answer={answer} />);
+    arm();
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    expect(answer).toHaveBeenCalledWith('COPY1', ID, true);
+  });
   it('Allow sends one answer for this prompt and says so; the terminal stays an option', async () => {
     const answer = vi.fn().mockResolvedValue(undefined);
     render(<PromptAnswer ready session={s({ tool: 'Bash', target: 'rm x', id: ID, until: NOW + 60_000 })} now={NOW} answer={answer} />);

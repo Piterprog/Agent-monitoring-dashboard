@@ -424,6 +424,14 @@ describe('Allow / Deny a terminal prompt from the dashboard', () => {
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'decisions', `${SID}.json`), 'utf8'))).toEqual({ id: ID, behavior: 'allow', answers: ['Blue'] });
     expect((await perm(SID, { id: ID, allow: true, answers: 'Blue' })).statusCode).toBe(400);
   });
+  it('a chat copy of the card is answered by its own id (the card carries it in permissionAsk.sessionId)', async () => {
+    const COPY = '77777777-2222-3333-4444-555555555555';
+    live.setForkOf(COPY, SID); live.applySession({ id: COPY, name: 'n', cwd, branch: 'm', source: 'cli', startedAt: NOW - 1e4, lastEventAt: NOW - 100 });
+    fs.mkdirSync(path.join(dir, 'state', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'state', 'hooks', `${COPY}.json`), JSON.stringify({ ask: { tool: 'Bash', ts: NOW, id: ID, until: Date.now() + 60_000 } }));
+    expect((await perm(COPY, { id: ID, allow: true })).statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'decisions', `${COPY}.json`), 'utf8'))).toEqual({ id: ID, behavior: 'allow' });
+  });
   it('a prompt no longer waiting → 409 from the bridge; bad input 400; unknown session 404; another site 403', async () => {
     expect((await perm(SID, { id: ID, allow: true })).statusCode).toBe(409);
     expect((await perm(SID, { id: 'x', allow: true })).statusCode).toBe(400);
@@ -436,11 +444,15 @@ describe('Allow / Deny a terminal prompt from the dashboard', () => {
 describe('Stop session (a terminal / background session, Ctrl+C through the chat helper)', () => {
   const stop = (sid: string, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/stop`, headers: { origin } });
   it('stops the process the registry lists for that session', async () => {
-    const { spawn } = await import('node:child_process');
-    const p = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', 'claude'], { stdio: 'ignore' });
+    const { spawn, spawnSync } = await import('node:child_process');
+    // a program named claude (node under that name), with the start time Claude Code writes (procStart, UTC)
+    const bin = path.join(dir, 'bin'); fs.mkdirSync(bin, { recursive: true }); fs.symlinkSync(process.execPath, path.join(bin, 'claude'));
+    const p = spawn(path.join(bin, 'claude'), ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
     const gone = new Promise<string | null>(r => p.on('exit', (_c, sig) => r(sig)));
+    await new Promise(r => setTimeout(r, 300));
+    const procStart = spawnSync('ps', ['-p', String(p.pid), '-o', 'lstart='], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } }).stdout.trim();
     fs.mkdirSync(path.join(dir, 'claude', 'sessions'), { recursive: true });
-    fs.writeFileSync(path.join(dir, 'claude', 'sessions', `${p.pid}.json`), JSON.stringify({ pid: p.pid, sessionId: SID, kind: 'interactive' }));
+    fs.writeFileSync(path.join(dir, 'claude', 'sessions', `${p.pid}.json`), JSON.stringify({ pid: p.pid, sessionId: SID, kind: 'interactive', procStart }));
     const r = await stop(SID);
     expect(r.statusCode).toBe(200);
     expect(await gone).toBe('SIGINT');
