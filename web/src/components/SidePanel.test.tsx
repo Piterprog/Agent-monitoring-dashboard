@@ -77,7 +77,7 @@ describe('SidePanel', () => {
     const get = vi.fn().mockResolvedValue([ev({ id: 'old', ts: 1, tool: 'ExitPlanMode', snippet: '# Old plan' })]);
     render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} get={get as never} />);
     expect(get).toHaveBeenCalledWith('/api/sessions/S1/side');
-    expect(await screen.findByText(/Proposed/)).toBeTruthy();
+    expect(await screen.findByText(/Old plan ·/)).toBeTruthy(); // the plan's title in its row
     fireEvent.click(screen.getByRole('button', { name: /Plan/ }));
     expect(screen.getByText('Old plan')).toBeTruthy();
   });
@@ -85,7 +85,7 @@ describe('SidePanel', () => {
     const get = vi.fn(async (u: string) => (u.includes('/OLD/') ? [ev({ id: 'op', ts: 1, sessionId: 'OLD', tool: 'ExitPlanMode', snippet: '# From before' })] : []));
     render(<SidePanel session={{ ...session, continuesFrom: 'OLD' } as LiveSession} agent={agent} events={[]} details={null} changes={null} get={get as never} />);
     expect(get).toHaveBeenCalledWith('/api/sessions/OLD/side');
-    expect(await screen.findByText(/Proposed/)).toBeTruthy();
+    expect(await screen.findByText(/From before ·/)).toBeTruthy();
   });
   it('opens on its menu; a row opens its view, Back returns, the choice is remembered', () => {
     const events = newestFirst([ev({ tool: 'TodoWrite', target: '1/2 done', snippet: '[x] A\n[ ] B' }), ev({ tool: 'ExitPlanMode', snippet: '# The plan' })]);
@@ -100,6 +100,15 @@ describe('SidePanel', () => {
     unmount();
     render(<SidePanel session={session} agent={agent} events={events} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
     expect(screen.getByText('The plan')).toBeTruthy();
+  });
+  it('each row previews what is inside; sections with nothing yet are small chips under "Nothing yet"', () => {
+    const events = newestFirst([ev({ tool: 'Edit', target: '/w/a/main.tf' }), ev({ tool: 'Write', target: '/w/b/vars.tf' }), ev({ kind: 'narration', snippet: 'https://github.com/acme/app/pull/7' })]);
+    render(<SidePanel session={session} agent={agent} events={events} details={null} changes={null} />);
+    const menu = screen.getByRole('navigation', { name: 'Side panel' });
+    expect(menu.textContent).toContain('vars.tf · main.tf');
+    expect(menu.textContent).toContain('acme/app #7');
+    const chips = [...menu.querySelectorAll('.sp-echip')].map(b => b.textContent);
+    expect(chips).toEqual(['Tasks', 'Plan']);
   });
   it('Details and Changes show what the drawer passes; empty views say so', () => {
     render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);

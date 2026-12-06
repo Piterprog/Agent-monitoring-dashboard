@@ -72,11 +72,18 @@ export function seenIn(rows: { type: string; ts: number; text?: string }[], msg:
   return rows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && (cmd ? (r.text ?? '').startsWith('/') : promptKey(r.text ?? '') === promptKey(msg)));
 }
 
+/** how long the side panel's slide-out runs (sidepanel.css) */
+const SIDE_OUT_MS = 200;
+
 export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, sideOver = false, actions, onReply, onToggleSide }: Props) {
   const page = layout === 'page';
   const Root = page ? 'section' : 'aside';
   if (!page) side = false;
   const [hist, setHist] = useState<AvEvent[]>([]);
+  // the side panel stays mounted for its slide-out after it is closed
+  const [sideShown, setSideShown] = useState(side);
+  useEffect(() => { if (side) { setSideShown(true); return; } const t = setTimeout(() => setSideShown(false), SIDE_OUT_MS); return () => clearTimeout(t); }, [side]);
+  const sideDetails = useRef<React.ReactNode>(null);
   const [width, setWidth] = useState(savedW);
   const now = useTick(1000);
   const chat = useChatStatus(agent.id === 'main');
@@ -168,7 +175,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   // every sub-agent under this one, at any depth — the same count as the session card
   const descendants = (() => { const ids = new Set([agent.id]); let grew = true; while (grew) { grew = false; for (const a of session.agents) if (a.parentId && ids.has(a.parentId) && !ids.has(a.id)) { ids.add(a.id); grew = true; } } return ids.size - 1; })();
   return (
-    <Root className={`drawer${page ? ' page' : ''}${side ? ' withside' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
+    <Root className={`drawer${page ? ' page' : ''}${sideShown ? ' withside' : ''}${sideShown && sideOver ? ' sideover' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
       {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize · double-click to reset"
         onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
         onPointerMove={e => { if (drag.current) { const w = clampW(drag.current.w + drag.current.x - e.clientX); setWidth(w); } }}
@@ -294,9 +301,12 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       </>;
       const detailsTab = side ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
       if (!page) return <>{chatPaneEl}{detailsTab}{activity}</>;
-      return <div className={`dbody${side && sideOver ? ' over' : ''}`}><div className="dmain">{chatPaneEl}{detailsTab}{activity}</div>{side && <SidePanel session={session} agent={agent} events={events} now={now} details={details}
-        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} {...(onToggleSide ? { onClose: onToggleSide } : {})} />}</div>;
+      sideDetails.current = details;
+      return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{activity}</div></div>;
       })()}
+      {/* the side panel runs the full height beside the header and the chat, as in Claude Desktop; it slides in and out */}
+      {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails.current} leaving={!side}
+        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} {...(onToggleSide ? { onClose: onToggleSide } : {})} />}
     </Root>
   );
 }

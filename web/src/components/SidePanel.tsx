@@ -5,7 +5,7 @@ import { Icon } from './icons';
 import { Md } from './Markdown';
 import { CopyButton } from './CopyButton';
 import { attachCommand, resumeCommand } from '../resume';
-import { agoShort } from '../format';
+import { agoShort, ktok } from '../format';
 import '../styles/sidepanel.css';
 
 /** The column beside the chat on the Chats screen, like Claude Desktop's: a menu of what this conversation made
@@ -88,11 +88,13 @@ interface Props {
   details: ReactNode;
   changes: ReactNode;
   onClose?: () => void;
+  /** closing: it plays its slide-out before the drawer drops it */
+  leaving?: boolean;
   now?: number;
   get?: <T>(url: string) => Promise<T>;
 }
 
-export function SidePanel({ session, agent, events: live, details, changes, onClose, now = Date.now(), get = api.get }: Props) {
+export function SidePanel({ session, agent, events: live, details, changes, onClose, leaving = false, now = Date.now(), get = api.get }: Props) {
   // the journal holds only the newest 500 events: the task list, plans and links come from the whole conversation
   const [older, setOlder] = useState<AvEvent[]>([]);
   const evSession = agent.sessionId ?? session.id;
@@ -111,33 +113,56 @@ export function SidePanel({ session, agent, events: live, details, changes, onCl
     return [...live, ...older.filter(e => !seen.has(e.id))].sort((a, b) => b.ts - a.ts);
   }, [live, older]);
   const [view, setView0] = useState<SideView | null>(() => { try { const v = localStorage.getItem(VIEW_KEY) as SideView | null; return v && VIEWS.includes(v) ? v : null; } catch { return null; } });
-  const setView = (v: SideView | null) => { setView0(v); try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch { /* private mode */ } };
+  // a section slides in from the right, the menu comes back from the left
+  const [dir, setDir] = useState<'in' | 'back' | null>(null);
+  const setView = (v: SideView | null) => { setDir(v ? 'in' : 'back'); setView0(v); try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch { /* private mode */ } };
   const tasks = tasksOf(events), plans = plansOf(events), links = linksOf(events);
   const term = agent.id === 'main' ? termOf(session) : null;
-  const files = new Set(events.filter(e => (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'MultiEdit' || e.tool === 'NotebookEdit') && e.target).map(e => e.target)).size;
+  // newest first: the files most recently edited lead
+  const files = [...new Set(events.filter(e => (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'MultiEdit' || e.tool === 'NotebookEdit') && e.target).map(e => e.target!))];
   const done = tasks.items.filter(t => t.status === 'completed').length;
-  const rows: { v: SideView; icon: string; label: string; hint: string; off?: boolean }[] = [
-    { v: 'details', icon: 'info', label: 'Details', hint: 'Stats, context, sub-agents' },
-    { v: 'changes', icon: 'edit', label: 'Changes', hint: files ? `${files} file${files === 1 ? '' : 's'} edited` : 'No edits yet', off: !files },
-    { v: 'tasks', icon: 'tasks', label: 'Tasks', hint: tasks.items.length ? `${done}/${tasks.items.length} done` : 'No task list yet', off: !tasks.items.length },
-    { v: 'plan', icon: 'plan', label: 'Plan', hint: plans.length ? `Proposed ${agoShort(Math.max(0, now - plans[0]!.ts))}` : 'No plan yet', off: !plans.length },
-    { v: 'links', icon: 'link', label: 'Links', hint: links.length ? `${links.length} link${links.length === 1 ? '' : 's'}${links.some(l => l.pr) ? ' · pull request' : ''}` : 'None yet', off: !links.length },
-    ...(term ? [{ v: 'terminal' as const, icon: 'term', label: 'Terminal', hint: 'Open it in a terminal' }] : []),
+  const doing = tasks.items.find(t => t.status === 'in_progress');
+  const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
+  const planTitle = plans[0] ? (plans[0].text.split('\n').map(l => l.replace(/^#+\s*/, '').trim()).find(Boolean) ?? 'Plan') : '';
+  const subs = agent.id === 'main' ? (session.agents ?? []).filter(a => a.id !== 'main').length : 0;
+  // what each section holds, said in its row: a preview, not only a count
+  const rows: { v: SideView; icon: string; label: string; hint: ReactNode; title?: string; n?: number; empty?: string }[] = [
+    { v: 'details', icon: 'info', label: 'Details', hint: `${ktok((agent.id === 'main' ? session.tokens : agent.tokens) ?? 0)} tokens · ${agent.toolCalls ?? 0} tool calls${subs ? ` · ${subs} sub-agent${subs === 1 ? '' : 's'}` : ''}` },
+    files.length
+      ? { v: 'changes', icon: 'edit', label: 'Changes', n: files.length, title: files.join('\n'), hint: <span className="mono">{files.slice(0, 3).map(base).join(' · ')}{files.length > 3 ? ` +${files.length - 3}` : ''}</span> }
+      : { v: 'changes', icon: 'edit', label: 'Changes', hint: '', empty: 'Files Claude edits show here, with their diffs.' },
+    tasks.items.length
+      ? { v: 'tasks', icon: 'tasks', label: 'Tasks', hint: <><span className="sp-mini" aria-hidden="true"><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></span>{done}/{tasks.items.length} done{doing ? ` · ${doing.text}` : ''}</> }
+      : { v: 'tasks', icon: 'tasks', label: 'Tasks', hint: '', empty: 'When Claude works from a to-do list, its steps and progress show here.' },
+    plans.length
+      ? { v: 'plan', icon: 'plan', label: 'Plan', title: planTitle, hint: `${planTitle} · ${agoShort(Math.max(0, now - plans[0]!.ts))}` }
+      : { v: 'plan', icon: 'plan', label: 'Plan', hint: '', empty: 'A plan Claude writes in plan mode shows here.' },
+    links.length
+      ? { v: 'links', icon: 'link', label: 'Links', n: links.length, title: links[0]!.url, hint: links[0]!.pr ? <><b className="sp-pr">PR</b> {links[0]!.label}</> : links[0]!.label }
+      : { v: 'links', icon: 'link', label: 'Links', hint: '', empty: 'Links in the conversation (pull requests first) show here.' },
+    ...(term ? [{ v: 'terminal' as const, icon: 'term', label: 'Terminal', title: term.cmd, hint: <span className="mono">{term.cmd.replace(/^cd '[^']*' && /, '')}</span> }] : []),
   ];
+  const full = rows.filter(r => !r.empty), empty = rows.filter(r => r.empty);
   const cur = view && rows.find(r => r.v === view);
   return (
-    <aside className="dscroll dside sp" aria-label="Side panel">
+    <aside className={`dscroll dside sp${leaving ? ' leaving' : ''}`} aria-label="Side panel">
       <div className="sp-h">
         {cur ? <button type="button" className="sp-back" aria-label="Back to the menu" title="All sections" onClick={() => setView(null)}><span className="sp-chev" aria-hidden="true" /></button> : null}
         <b>{cur ? cur.label : 'This conversation'}</b>
         {onClose && <button type="button" className="sp-x" aria-label="Close the side panel" title="Close the side panel" onClick={onClose}><Icon name="close" /></button>}
       </div>
-      {!cur ? <nav className="sp-menu" aria-label="Side panel">
-        {rows.map(r => <button key={r.v} type="button" className={`sp-row${r.off ? ' off' : ''}`} onClick={() => setView(r.v)}>
-          <Icon name={r.icon} /><span className="sp-rl"><span>{r.label}</span><small>{r.hint}</small></span><span className="sp-chev fwd" aria-hidden="true" />
+      {!cur ? <nav key="menu" className={`sp-menu${dir === 'back' ? ' sp-slide-back' : ''}`} aria-label="Side panel">
+        {full.map(r => <button key={r.v} type="button" className="sp-row" title={r.title} onClick={() => setView(r.v)}>
+          <span className="sp-ic"><Icon name={r.icon} /></span>
+          <span className="sp-rl"><span className="sp-rt">{r.label}{r.n !== undefined && <span className="sp-n">{r.n}</span>}</span><small>{r.hint}</small></span>
+          <span className="sp-chev fwd" aria-hidden="true" />
         </button>)}
+        {empty.length > 0 && <div className="sp-empty">
+          <small>Nothing yet</small>
+          <div className="sp-echips">{empty.map(r => <button key={r.v} type="button" className="sp-echip" title={r.empty} onClick={() => setView(r.v)}><Icon name={r.icon} />{r.label}</button>)}</div>
+        </div>}
       </nav>
-        : <div className={`sp-body sp-${cur.v}`}>
+        : <div key={cur.v} className={`sp-body sp-${cur.v}${dir === 'in' ? ' sp-slide-in' : ''}`}>
           {cur.v === 'details' && details}
           {cur.v === 'changes' && (changes ?? <p className="sp-none">No edits yet.</p>)}
           {cur.v === 'tasks' && (tasks.items.length

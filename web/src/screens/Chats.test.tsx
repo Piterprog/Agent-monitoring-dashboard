@@ -173,7 +173,7 @@ describe('Chats screen', () => {
       localStorage.setItem('av.chats.side', 'on');
       render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
       expect(qs).toContain('(min-width: 1320px)');
-      expect(document.querySelector('.dbody.over .dside')).not.toBeNull();
+      expect(document.querySelector('.drawer.sideover > .dside')).not.toBeNull();
     } finally { window.matchMedia = mm; }
   });
 
@@ -192,7 +192,9 @@ describe('Chats screen', () => {
     try { localStorage.setItem('av.chats.side', 'on'); } catch { /* none */ }
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Close the side panel' }));
-    expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull();
+    // it slides out first, then leaves
+    expect(screen.getByRole('complementary', { name: 'Side panel' })).toHaveClass('leaving');
+    await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull());
     expect(await screen.findByRole('tab', { name: 'Details' })).toBeInTheDocument();
   });
 

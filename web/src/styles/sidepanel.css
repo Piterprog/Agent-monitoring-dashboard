@@ -1,12 +1,34 @@
-/* The side panel beside the chat (Chats screen): a menu of sections, each opened in place with a back arrow. */
-.drawer.page .dside.sp{position:relative;display:flex;flex-direction:column;padding:0}
+/* The side panel beside the chat (Chats screen), as in Claude Desktop: the full height, beside the header and the chat;
+   a menu of sections, each opened in place with a back arrow. */
+.drawer.page.withside{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr)}
+.drawer.page.withside>.dhead{grid-column:1;grid-row:1}
+.drawer.page.withside>.dbody{grid-column:1;grid-row:2}
+.drawer.page.withside>.dside.sp{grid-column:2;grid-row:1/-1}
+/* its header shares the first row with the chat's header: their bottom lines stay level whatever the header holds */
+.drawer.page.withside:not(.sideover)>.dside.sp{display:grid;grid-template-rows:subgrid}
+.drawer.page.withside:not(.sideover)>.dside.sp>.sp-h{min-height:0}
+.drawer.page.withside:not(.sideover)>.dside.sp>:not(.sp-h){align-self:start}
+.drawer.page .dside.sp{--spw:clamp(300px,calc(26 * var(--vw)),380px);position:relative;display:flex;flex-direction:column;padding:0;width:var(--spw);min-width:0;overflow-x:hidden;overflow-y:auto;
+  animation:sp-grow .24s cubic-bezier(.2,.8,.2,1)}
+.drawer.page .dside.sp>*{min-width:calc(var(--spw) - 1px)}
+.drawer.page .dside.sp.leaving{animation:sp-shrink .2s cubic-bezier(.4,0,.6,1) forwards;pointer-events:none}
+/* the column opens: the chat gives way smoothly, the panel's content fades in while it slides */
+@keyframes sp-grow{from{width:0;opacity:.2}to{width:var(--spw);opacity:1}}
+@keyframes sp-shrink{from{width:var(--spw);opacity:1}to{width:0;opacity:0}}
 /* narrow window: it slides out over the chat from the right edge */
-.drawer.page .dbody.over{position:relative}
-.drawer.page .dbody.over .dside.sp{position:absolute;top:0;right:0;bottom:0;z-index:5;width:min(360px,92%);box-shadow:-18px 0 40px -18px rgba(0,0,0,.45);animation:sp-in .18s ease-out}
-@keyframes sp-in{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
-@media (prefers-reduced-motion:reduce){.drawer.page .dbody.over .dside.sp{animation:none}}
+.drawer.page.sideover.withside{grid-template-columns:minmax(0,1fr)}
+.drawer.page.sideover>.dside.sp{position:absolute;top:0;right:0;bottom:0;z-index:5;--spw:min(360px,92%);box-shadow:-18px 0 40px -18px rgba(0,0,0,.45);animation:sp-in .24s cubic-bezier(.2,.8,.2,1)}
+.drawer.page.sideover>.dside.sp.leaving{animation:sp-out .2s cubic-bezier(.4,0,.6,1) forwards}
+@keyframes sp-in{from{transform:translateX(100%)}to{transform:none}}
+@keyframes sp-out{from{transform:none}to{transform:translateX(100%)}}
+/* moving between the menu and a section */
+.sp-slide-in{animation:sp-from-right .22s cubic-bezier(.2,.8,.2,1)}
+.sp-slide-back{animation:sp-from-left .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes sp-from-right{from{transform:translateX(28px);opacity:0}to{transform:none;opacity:1}}
+@keyframes sp-from-left{from{transform:translateX(-28px);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.drawer.page .dside.sp,.drawer.page .dside.sp.leaving,.drawer.page.sideover>.dside.sp,.drawer.page.sideover>.dside.sp.leaving,.sp-slide-in,.sp-slide-back{animation-duration:1ms}}
 
-.sp-h{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 10px 0 14px;border-bottom:1px solid var(--line);background:var(--drawer)}
+.sp-h{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:6px;min-height:52px;padding:0 10px 0 14px;border-bottom:1px solid var(--line);background:var(--drawer)}
 .sp-h b{flex:1;min-width:0;font-size:var(--fs-sm);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-back,.sp-x{flex:none;width:26px;height:26px;display:grid;place-items:center;border:1px solid transparent;border-radius:7px;background:none;color:var(--mut);cursor:pointer;padding:0}
 .sp-back{margin-left:-6px}
@@ -17,16 +39,32 @@
 .sp-chev{display:block;width:7px;height:7px;border-left:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:translateX(1px) rotate(45deg)}
 .sp-chev.fwd{transform:translateX(-2px) rotate(-135deg);color:var(--dim);flex:none}
 
-.sp-menu{display:flex;flex-direction:column;padding:8px}
-.sp-row{display:flex;align-items:center;gap:12px;width:100%;padding:10px 10px;border:0;border-radius:9px;background:none;color:var(--txt);font:inherit;text-align:left;cursor:pointer}
-.sp-row:hover{background:var(--soft)}
-.sp-row>.ti{width:17px;height:17px;flex:none;color:var(--mut)}
-.sp-row:hover>.ti{color:var(--txt)}
-.sp-rl{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
-.sp-rl>span{font-size:var(--fs-sm);font-weight:500}
-.sp-rl small{font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sp-row.off .sp-rl>span{color:var(--mut)}
-.sp-row.off .sp-rl small{color:var(--dim)}
+.sp-menu{display:flex;flex-direction:column;gap:6px;padding:12px}
+/* each section a quiet card: its name, a count, and a preview of what is inside */
+.sp-row{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--txt) 2.5%,transparent);color:var(--txt);font:inherit;text-align:left;cursor:pointer;
+  transition:background-color .15s ease,border-color .15s ease,transform .15s ease}
+.sp-row:hover{background:color-mix(in srgb,var(--txt) 6%,transparent);border-color:var(--hover)}
+.sp-row:active{transform:scale(.99)}
+.sp-ic{flex:none;width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:color-mix(in srgb,var(--txt) 7%,transparent);color:var(--mut);transition:color .15s ease}
+.sp-ic .ti{width:16px;height:16px}
+.sp-row:hover .sp-ic{color:var(--txt)}
+.sp-rl{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sp-rt{display:flex;align-items:center;gap:7px;font-size:var(--fs-sm);font-weight:600}
+.sp-n{min-width:18px;height:18px;padding:0 6px;border-radius:99px;display:inline-grid;place-items:center;background:color-mix(in srgb,var(--txt) 9%,transparent);color:var(--mut);font-size:var(--fs-2xs);font-weight:600;font-variant-numeric:tabular-nums}
+.sp-rl small{display:flex;align-items:center;gap:6px;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sp-rl small>span{overflow:hidden;text-overflow:ellipsis}
+.sp-rl small .mono{font-family:var(--mono)}
+.sp-pr{padding:0 5px;border-radius:4px;background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok-ink);font-size:10px;font-weight:700;letter-spacing:.02em}
+.sp-mini{flex:none;width:42px;height:4px;border-radius:99px;background:var(--line);overflow:hidden}
+.sp-mini i{display:block;height:100%;background:var(--ok)}
+/* sections with nothing in them yet: small chips at the bottom, not full rows */
+.sp-empty{margin-top:8px;padding:10px 4px 0;border-top:1px dashed var(--line)}
+.sp-empty>small{display:block;margin:0 0 8px 2px;color:var(--dim);font-size:var(--fs-2xs);text-transform:uppercase;letter-spacing:.06em}
+.sp-echips{display:flex;flex-wrap:wrap;gap:6px}
+.sp-echip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px solid var(--line);border-radius:99px;background:none;color:var(--mut);font:inherit;font-size:var(--fs-2xs);cursor:pointer;transition:color .15s ease,border-color .15s ease}
+.sp-echip:hover{color:var(--txt);border-color:var(--hover)}
+.sp-echip .ti{width:12px;height:12px}
+.sp-echip:focus-visible{outline:2px solid var(--run);outline-offset:1px}
 
 .sp-body{padding:12px 14px 18px;min-width:0}
 .sp-body.sp-details{padding:0}
