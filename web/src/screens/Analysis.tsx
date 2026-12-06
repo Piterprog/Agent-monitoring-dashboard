@@ -1,3 +1,4 @@
+import type { Credits } from '@av/shared';
 import { useEffect, useState } from 'react';
 import type { Limits } from '@av/shared';
 import { PlanLimitsCard } from '../components/PlanLimits';
@@ -112,6 +113,8 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession, limit
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>('all');
   const d0 = new Date(now), today = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
   const ccs = useReport<{ stats: CcStats | null }>(load, `/api/analysis/stats?period=${statsPeriod}&today=${today}`, 300_000);
+  // usage credits: Claude Code's own /usage cache (refreshed with the account every 5 minutes)
+  const acct = useReport<{ credits?: Credits | null }>(load, '/api/account', 300_000);
 
   return (
     <>
@@ -123,7 +126,7 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession, limit
       <Glance busy={rhythm.busy || models.busy || autonomy.busy} tiles={glance({ pace: pace.data, rhythm: rhythm.data, models: models.data, autonomy: autonomy.data, now })} />
       <PeriodContext.Provider value={periodLabel}>
       <div className="ugrid agrid">
-        {plan && <PlanLimitsCard limits={limits} plan={plan} onSettings={onSettings} />}
+        {plan && <PlanLimitsCard limits={limits} plan={plan} onSettings={onSettings} credits={acct.data?.credits ?? null} />}
         <PaceCard r={pace.data} now={now} onSettings={onSettings} />
         <WeekSplitCard r={split.data} pick={week} onPick={setWeek} onOpenSession={onOpenSession} />
         <ModelMixCard r={models.data} busy={models.busy} />

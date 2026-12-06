@@ -295,7 +295,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const models = list.map(m => { const u = used.find(x => x.model === m.id); const p = priceFor(m.id, prices);
       return { ...m, planAccess: modelAccess(plan, m.id, a.plan?.tier ?? null), inUse: !!u, requests: Number(u?.n ?? 0), costUsd: Number(u?.c ?? 0), share: Number(u?.c ?? 0) / total, lastUsed: u?.last ?? null,
         prices: p ? { input: p.inputTokens, output: p.outputTokens, cacheRead: p.promptCacheReadTokens } : null, fast: p?.fast ? { input: p.fast.inputTokens, output: p.fast.outputTokens } : null }; });
-    return { plan: a.plan, detectedPlan: detected, effectivePlan: plan, models, lifetime: a.lifetime, hourCounts: a.hourCounts };
+    return { plan: a.plan, detectedPlan: detected, effectivePlan: plan, models, lifetime: a.lifetime, hourCounts: a.hourCounts, credits: a.credits };
   });
 
   app.get('/api/events', async req => {

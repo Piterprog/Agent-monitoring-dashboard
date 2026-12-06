@@ -812,6 +812,10 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 /* limit warning: a tinted note with an accent bar and icon in the warning colour; the text stays readable */
 .limwarn{--lw:var(--wait);display:flex;align-items:center;gap:10px;margin:4px 0 10px;padding:8px 8px 8px 12px;border-radius:10px;font-size:var(--fs-sm);font-weight:500;line-height:var(--lh-ui);color:var(--txt);background:color-mix(in srgb,var(--lw) 9%,var(--panel));border:1px solid color-mix(in srgb,var(--lw) 28%,transparent);box-shadow:inset 3px 0 0 var(--lw)}
 .limwarn.p95,.limwarn.early{--lw:var(--err)}
+.limwarn.reset{--lw:var(--ok)}.limwarn.reset small{font-weight:400;color:var(--mut)}
+.credrow{margin-top:12px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:3px;font-size:var(--fs-sm)}
+.credrow-s.on{color:var(--txt)}.credrow-s.off{color:var(--mut)}
+.credrow-g{margin-top:4px;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--ok) 12%,transparent)}
 .limwarn-i{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;font-size:13px;line-height:1;color:var(--lw);background:color-mix(in srgb,var(--lw) 16%,transparent)}
 .limwarn-t{flex:1;min-width:0}
 .limwarn-x{flex:none;display:grid;place-items:center;width:26px;height:26px;padding:0;border:0;border-radius:7px;background:none;color:var(--mut);font-size:12px;line-height:1;cursor:pointer;transition:background-color .15s,color .15s}

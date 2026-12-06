@@ -79,6 +79,19 @@ describe('limitPace', () => {
     expect(p.peakDay).toEqual({ day: '2026-11-24', pct: 40 });
   });
 
+  it('a week reset early: its line and pace start at the reset, not at the 99 % from before', () => {
+    const { repo, sample } = setup();
+    const reset = NOW + 9 * H;
+    sample('sevenDay', NOW - 60 * MIN, 98, reset);
+    sample('sevenDay', NOW - 50 * MIN, 99, reset);
+    sample('sevenDay', NOW - 30 * MIN, 0, reset);
+    sample('sevenDay', NOW - 20 * MIN, 1, reset);
+    sample('sevenDay', NOW - 10 * MIN, 2, reset);
+    const w = limitPace(repo, { now: NOW, limits: { ts: NOW, sevenDay: { usedPct: 3, resetsAt: reset } }, ...UTC }).current.sevenDay!;
+    expect(Math.max(...w.points.map(p => p.usedPct))).toBe(3);
+    expect(w.points[0]!.ts).toBeGreaterThanOrEqual(NOW - 30 * MIN);
+    expect(w.forecast?.beforeReset ?? false).toBe(false);
+  });
   it('a window the helper joined late is partial; the forecast is capped at 100%', () => {
     const { repo, sample } = setup();
     const reset = NOW + 2 * H, start = reset - 5 * H;

@@ -1,3 +1,4 @@
+import type { Credits } from '@av/shared';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -9,6 +10,37 @@ export interface ClaudeJsonExtract {
   mcpServers?: Record<string, { type: string | null }>;
   projects?: Record<string, { mcpServers: Record<string, { type: string | null }> }>;
   mcpNeedsAuthNoticed?: unknown;
+  /** usage credits, from Claude Code's own cache of /usage (amounts in currency units, not minor units) */
+  credits?: Credits;
+}
+
+
+const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const cur = (v: unknown) => (typeof v === 'string' && /^[A-Z]{3}$/.test(v) ? v : undefined);
+const word = (v: unknown) => (typeof v === 'string' && /^[a-z_]{1,40}$/.test(v) ? v : undefined);
+/** { amount_minor, currency, exponent } → { amount, currency } */
+const money = (m: any) => (m && fin(m.amount_minor) && cur(m.currency) ? { amount: m.amount_minor / 10 ** (fin(m.exponent) ? m.exponent : 2), currency: cur(m.currency)! } : undefined);
+
+/** Only the values: the grant cache is keyed by account / org ids, which are never read or kept (the newest entry wins). */
+export function sanitizeCredits(j: any): Credits | undefined {
+  const cu = j?.cachedUsageUtilization, u = cu?.utilization;
+  if (!cu || !fin(cu.fetchedAtMs) || !u || typeof u !== 'object') return undefined;
+  const out: Credits = { fetchedAt: cu.fetchedAtMs };
+  const x = u.extra_usage;
+  if (x && typeof x === 'object' && typeof x.is_enabled === 'boolean') {
+    const d = fin(x.decimal_places) ? 10 ** x.decimal_places : 100;
+    const reason = word(x.disabled_reason) ?? (x.is_enabled ? undefined : word(j?.cachedExtraUsageDisabledReason));
+    out.extraUsage = { enabled: x.is_enabled, ...(reason ? { disabledReason: reason } : {}), ...(typeof x.user_disabled === 'boolean' ? { userDisabled: x.user_disabled } : {}),
+      ...(typeof x.spend_limit_reached === 'boolean' && x.is_enabled ? { spendLimitReached: x.spend_limit_reached } : {}),
+      ...(fin(x.monthly_limit) ? { monthlyLimit: x.monthly_limit / d } : {}), ...(fin(x.used_credits) ? { used: x.used_credits / d } : {}), ...(cur(x.currency) ? { currency: cur(x.currency) } : {}) };
+  }
+  const bal = money(u.spend?.balance);
+  if (bal) out.balance = bal;
+  if (typeof u.spend?.auto_reload?.enabled === 'boolean') out.autoReload = u.spend.auto_reload.enabled;
+  const grants = Object.values<any>(j?.overageCreditGrantCache ?? {}).filter(g => g?.info && typeof g.info.available === 'boolean').sort((a, b) => (b.timestamp ?? 0) - (a.timestamp ?? 0));
+  const g = grants[0]?.info;
+  if (g && (g.available || g.granted)) out.grant = { available: g.available, eligible: !!g.eligible, granted: !!g.granted, ...(fin(g.amount_minor_units) && cur(g.currency) ? { amount: g.amount_minor_units / 100, currency: cur(g.currency) } : {}) };
+  return out;
 }
 
 const servers = (o: any) => Object.fromEntries(Object.entries<any>(o ?? {}).map(([k, v]) => [k, { type: v?.type ?? (v?.command ? 'stdio' : null) }]));
@@ -22,6 +54,8 @@ export function sanitize(j: any): ClaudeJsonExtract {
   if (j?.mcpServers) out.mcpServers = servers(j.mcpServers);
   if (j?.projects) out.projects = Object.fromEntries(Object.entries<any>(j.projects).filter(([, v]) => v?.mcpServers && Object.keys(v.mcpServers).length).map(([k, v]) => [k, { mcpServers: servers(v.mcpServers) }]));
   if (j?.mcpNeedsAuthNoticed) out.mcpNeedsAuthNoticed = j.mcpNeedsAuthNoticed;
+  const credits = sanitizeCredits(j);
+  if (credits) out.credits = credits;
   return out;
 }
 

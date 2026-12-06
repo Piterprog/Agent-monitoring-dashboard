@@ -255,11 +255,13 @@ export interface Limits {
   forecast?: { fiveHour?: Forecast; sevenDay?: Forecast };
   /** warnings of windows that have not reset (shownAt set once a browser showed one) */
   warnings?: LimitWarning[];
+  /** a window Anthropic reset before its scheduled time: when, and the % it had then */
+  earlyReset?: Partial<Record<LimitWindow, { at: number; fromPct: number }>>;
 }
 
 export type LimitWindow = 'fiveHour' | 'sevenDay';
 export interface LimitSample { ts: number; window: LimitWindow; usedPct: number; resetsAt: number }
-export interface LimitWarning { key: string; window: LimitWindow; kind: 'p80' | 'p95' | 'early'; usedPct: number; resetsAt: number; runsOutAt?: number; /** when a browser first showed it (then no new notification) */ shownAt?: number }
+export interface LimitWarning { key: string; window: LimitWindow; /** reset: good news — the window was reset before its time */ kind: 'p80' | 'p95' | 'early' | 'reset'; usedPct: number; resetsAt: number; runsOutAt?: number; /** when a browser first showed it (then no new notification) */ shownAt?: number }
 export type Forecast = { ratePctPerHour: number; runsOutAt: number | null; beforeReset: boolean; /** earliest / latest run-out of the other reasonable paces */ range?: { early: number; late: number } } | { insufficient: true };
 
 /**
@@ -561,4 +563,16 @@ export interface ClaudeCodeNews {
   more?: boolean;
   checkedAt: number | null;
   error: string | null;
+}
+
+/** Usage credits, from Claude Code's own cache of /usage in ~/.claude.json (amounts in currency units). */
+export interface Credits {
+  /** when Claude Code last fetched /usage */
+  fetchedAt: number;
+  /** "extra usage": credits that keep you going past the plan limits */
+  extraUsage?: { enabled: boolean; disabledReason?: string; userDisabled?: boolean; spendLimitReached?: boolean; monthlyLimit?: number; used?: number; currency?: string };
+  balance?: { amount: number; currency: string };
+  autoReload?: boolean;
+  /** a free credit grant Claude Code may offer */
+  grant?: { available: boolean; eligible: boolean; granted: boolean; amount?: number; currency?: string };
 }

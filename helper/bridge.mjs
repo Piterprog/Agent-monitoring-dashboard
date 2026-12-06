@@ -293,6 +293,8 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
       if (code) emit(JSON.stringify({ type: 'bridge_error', code, stderr: errText }));
       for (const l of run.listeners) l.end();
     });
+    // claude can exit before it reads the message (bad model, not logged in): a write to its closed stdin must not crash the bridge
+    p.stdin.on('error', e => { errText += `\n${e.message}`; });
     p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: userContent(b) } }) + '\n');
   });
 }
