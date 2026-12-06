@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs';
-import { appVersion, newerThan, createUpdateChecker, CHECK_EVERY_MS } from '../src/update/updateCheck.js';
+import { appVersion, newerThan, createUpdateChecker, CHECK_EVERY_MS, checksAllowed } from '../src/update/updateCheck.js';
 
 const URL_LATEST = 'https://api.github.com/repos/Piterprog/Agent-monitoring-dashboard/releases/latest';
 const NOW = 1_800_000_000_000;
@@ -130,5 +130,16 @@ describe('how often GitHub is asked', () => {
   });
   it('the background check runs every 6 hours', () => {
     expect(CHECK_EVERY_MS).toBe(6 * 3_600_000);
+  });
+});
+
+describe('checksAllowed: no request before the first-start screen has shown the switch', () => {
+  const r = (profile: boolean, on: boolean) => ({ getProfile: () => (profile ? { name: 'P', createdAt: 1 } : null), getSettings: () => ({ checkUpdates: on }) });
+  it('a fresh install (no profile yet) asks nothing, even with the setting on by default', () => {
+    expect(checksAllowed(r(false, true))).toBe(false);
+  });
+  it('after the intro: as the switch says', () => {
+    expect(checksAllowed(r(true, true))).toBe(true);
+    expect(checksAllowed(r(true, false))).toBe(false);
   });
 });

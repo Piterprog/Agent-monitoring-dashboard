@@ -16,6 +16,13 @@ function mk() {
 }
 
 describe('LiveState', () => {
+  it('a card\'s last action carries a short command (the whole one is in the journal): snapshots stay light', () => {
+    const l = mk();
+    l.applyEvents([{ id: 'e1', ts: NOW - 10, sessionId: 'A', agentId: 'main', kind: 'tool_call', tool: 'Bash', target: 'x'.repeat(4000) }]);
+    const last = l.snapshot(NOW).sessions.find(s => s.id === 'A')!.agents.find(a => a.id === 'main')!.last!;
+    expect(last.target!.length).toBeLessThanOrEqual(301);
+  });
+
   it('orders waiting before running before stale', () => {
     expect(mk().snapshot(NOW).sessions.map(s => s.id)).toEqual(['B', 'A', 'C']);
   });
@@ -94,6 +101,32 @@ describe('LiveState', () => {
     expect(l.snapshot(NOW).sessions.map(s => [s.id, s.status])).toEqual([['O', 'waiting']]);
   });
 
+  it('a background copy that asks (the original is closed): the card carries its prompt, process and kind, with the copy id to answer / stop it', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('O', NOW - 60_000));
+    l.setForkOf('K', 'O'); l.applySession(sess('K', NOW - 100));
+    l.applyRegistry([{ ...reg('K', 'waiting'), pid: 77, kind: 'bg', updatedAt: NOW - 2000 }]);
+    l.setHookMode('K', 'default', NOW - 3000);
+    l.setHookState('K', { ask: { tool: 'Bash', target: 'npm test', ts: NOW - 1500, id: 'a'.repeat(32), until: NOW + 60_000 } });
+    const card = l.snapshot(NOW).sessions.find(s => s.id === 'O')!;
+    expect(card.status).toBe('waiting');
+    expect(card.permissionAsk).toMatchObject({ tool: 'Bash', target: 'npm test', id: 'a'.repeat(32), sessionId: 'K' });
+    expect(card).toMatchObject({ pid: 77, kind: 'bg', stopId: 'K', stopKind: 'bg', hooked: true });
+  });
+
+  it('a background copy with a question while the original is open in a terminal: the card carries the copy question (its id) and Stop reaches the copy, not the terminal', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('O', NOW - 60_000));
+    l.setForkOf('K', 'O'); l.applySession(sess('K', NOW - 100));
+    l.applyRegistry([{ ...reg('O', 'idle'), pid: 11, kind: 'interactive', updatedAt: NOW - 60_000 }, { ...reg('K', 'idle'), pid: 77, kind: 'bg', updatedAt: NOW - 2000 }]);
+    l.applyJobs([{ sessionId: 'K', name: 'k', cwd: '/w', state: 'blocked', needs: 'push the commit?', createdAt: NOW - 1e5, updatedAt: NOW - 1000 } as never]);
+    const card = l.snapshot(NOW).sessions.find(s => s.id === 'O')!;
+    expect(card.status).toBe('waiting');
+    expect(card.job).toMatchObject({ state: 'blocked', needs: 'push the commit?', sessionId: 'K' });
+    expect(card).toMatchObject({ pid: 11, kind: 'interactive', stopId: 'K', stopKind: 'bg' });
+    expect(l.answersJob('O')).toBe(true); // a reply from the chat goes on (to the copy)
+  });
+
   it('a removed background session without a conversation stays removed when only its registry heartbeat moves', () => {
     const l = new LiveState(600_000);
     l.applyRegistry([{ ...reg('BG', 'idle'), kind: 'bg', updatedAt: NOW - 60_000 }]);
@@ -134,6 +167,20 @@ describe('LiveState', () => {
     expect(l.snapshot(NOW).sessions.map(s => s.id)).toContain('OLD');
   });
 
+  it('hooked: an open session whose process the hook has reported since it started (Claude Code loads hooks at start-up)', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('H')); l.applySession(sess('X')); l.applySession(sess('Z'));
+    l.applyRegistry([reg('H', 'waiting'), reg('X', 'waiting')]);
+    l.setHookMode('H', 'default', NOW - 5000);
+    l.setHookMode('X', 'default', NOW - 2e6); // from before this process started: an older run had the hook, this one not
+    const by = (id: string) => l.snapshot(NOW).sessions.find(s => s.id === id)!;
+    expect(by('H').hooked).toBe(true);
+    expect(by('X').hooked).toBe(false);
+    expect(by('Z').hooked).toBeUndefined(); // closed: no process to ask about
+    l.setHookState('X', { ask: { tool: 'Bash', target: 'ls', ts: NOW - 100 } });
+    expect(by('X').hooked).toBe(true);
+  });
+
   it('a live mode from the hook wins over the transcript until the transcript reports a newer change', () => {
     const l = new LiveState(600_000);
     l.applySession({ ...sess('M'), permissionMode: 'auto' }, NOW - 60_000);
@@ -163,6 +210,27 @@ describe('LiveState', () => {
     l.applyJobs([J('A', 'blocked', { tempo: 'active', detail: 'reading files' })]);
     l.applyRegistry([reg('B', 'idle'), reg('W', 'idle'), reg('D', 'idle'), reg('A', 'idle')]);
     expect(s('A')).toMatchObject({ status: 'running', job: { state: 'working' } });
+  });
+
+  it('a job file that still says "blocked" after the session moved on (you answered in the terminal) is not "Needs you"', () => {
+    const l = new LiveState(600_000);
+    l.applyJobs([{ sessionId: 'S', name: 'S', cwd: '/w', state: 'blocked', tempo: 'blocked', needs: 'reply yes to push', detail: 'awaiting yes', createdAt: NOW - 3 * 86_400_000, updatedAt: NOW - 2 * 86_400_000 }]);
+    l.applyRegistry([reg('S', 'running')]);
+    const s = () => l.snapshot(NOW).sessions.find(x => x.id === 'S')!;
+    // nothing newer than the job file yet: it still waits for you
+    expect(s()).toMatchObject({ status: 'waiting', job: { state: 'blocked', needs: 'reply yes to push' } });
+    // your prompt and Claude's work after it: the question was answered, the stale question is gone
+    l.applyEvents([{ id: 'p', ts: NOW - 60_000, sessionId: 'S', agentId: 'main', kind: 'prompt', target: 'go on' }, { id: 't', ts: NOW - 5000, sessionId: 'S', agentId: 'main', kind: 'tool_call', tool: 'Bash' }]);
+    expect(s().status).toBe('running');
+    expect(s().job?.state).not.toBe('blocked');
+    expect(s().job?.needs).toBeUndefined();
+    // answered and the turn finished, the file still unchanged: the process decides (idle → not working, not needs you)
+    l.applyRegistry([reg('S', 'idle')]);
+    expect(['idle', 'done']).toContain(s().status);
+    l.applyRegistry([reg('S', 'running')]);
+    // the job file catches up and asks again: needs you again
+    l.applyJobs([{ sessionId: 'S', name: 'S', cwd: '/w', state: 'blocked', tempo: 'blocked', needs: 'push now?', createdAt: NOW - 3 * 86_400_000, updatedAt: NOW - 1000 }]);
+    expect(s()).toMatchObject({ status: 'waiting', job: { state: 'blocked', needs: 'push now?' } });
   });
 
   it('a working background job counts "Working" from when it started working, not from its last event', () => {
@@ -203,6 +271,19 @@ describe('LiveState', () => {
     l.applyRegistry([]);
     const s = l.snapshot(NOW).sessions;
     expect(s.map(x => [x.id, x.status])).toEqual([['RECENT', 'ended']]);
+  });
+
+  it('while it works, the card says how many tokens Claude wrote this turn (output since your last prompt), as the terminal\'s ↓ count', () => {
+    const l = mk();
+    l.applyEvents([{ id: 'p1', ts: NOW - 30_000, sessionId: 'A', agentId: 'main', kind: 'prompt', target: 'fix it' }]);
+    l.applyUsage([use({ ts: NOW - 40_000, output: 999 }), use({ ts: NOW - 20_000, output: 700 }), use({ ts: NOW - 10_000, output: 500, agentId: 'sub1' })]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'A')!.turnOutputTokens).toBe(1200);
+    // a new prompt starts again
+    l.applyEvents([{ id: 'p2', ts: NOW - 5000, sessionId: 'A', agentId: 'main', kind: 'prompt', target: 'and this' }]);
+    l.applyUsage([use({ ts: NOW - 2000, output: 40 })]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'A')!.turnOutputTokens).toBe(40);
+    // not working: not shown
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'C')!.turnOutputTokens).toBeUndefined();
   });
 
   it('tokensPerMin counts only the last 60 s; needsYou counts waiting', () => {

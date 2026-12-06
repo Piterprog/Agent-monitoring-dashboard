@@ -26,7 +26,7 @@ const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 export function statTiles(s: CcStats): StatTile[] {
   return [
     { label: 'Favorite model', value: s.favoriteModel ? modelLabel(s.favoriteModel).name : '—', title: s.favoriteModel ?? undefined },
-    { label: 'Total tokens', value: big(s.totalTokens), title: `${s.totalTokens.toLocaleString()} tokens — like /stats, this counts cache reads too` },
+    { label: 'All tokens incl. cache reads', value: big(s.totalTokens), title: `${s.totalTokens.toLocaleString()} tokens — like /stats, this counts cache reads too` },
     { label: 'Sessions', value: s.sessions.toLocaleString() },
     { label: 'Longest session', value: s.longestSessionMs ? span(s.longestSessionMs) : '—', title: s.period === 'all' ? undefined : 'Kept by Claude Code for all time only' },
     { label: 'Active days', value: `${s.activeDays}/${s.spanDays}` },

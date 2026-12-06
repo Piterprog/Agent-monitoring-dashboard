@@ -58,7 +58,7 @@
    "kind": "tool_result",
    "tool": null,
    "target": null,
-   "extra": "{\"ok\":true,\"callId\":\"toolu_s001\"}"
+   "extra": "{\"ok\":true,\"output\":\"src/theme.css\",\"callId\":\"toolu_s001\"}"
   },
   {
    "id": "00000002-0000-4000-8000-000000000004:t0",
@@ -118,7 +118,7 @@
    "kind": "tool_result",
    "tool": null,
    "target": null,
-   "extra": "{\"ok\":true,\"callId\":\"toolu_0001\"}"
+   "extra": "{\"ok\":true,\"output\":\"Read 1 line\",\"callId\":\"toolu_0001\"}"
   },
   {
    "id": "00000001-0000-4000-8000-000000000006:0",
@@ -158,7 +158,7 @@
    "kind": "tool_result",
    "tool": null,
    "target": null,
-   "extra": "{\"ok\":true,\"callId\":\"toolu_0003\"}"
+   "extra": "{\"ok\":true,\"output\":\"Colors live in src/theme.css\",\"callId\":\"toolu_0003\"}"
   },
   {
    "id": "00000001-0000-4000-8000-00000000000a:0",

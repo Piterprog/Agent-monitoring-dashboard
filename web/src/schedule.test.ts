@@ -28,6 +28,9 @@ describe('nextRun', () => {
     // fired 09:46:27 and 09:51:12: every 4m45s, so next 09:55:57 — not 09:52 from the cron and the first offset
     const j = job({ cron: '*/5 * * * *', firstAt: at(9, 27, 26), fires: 6, lastFireAt: at(9, 51, 12), gapMs: 285_000 });
     expect(nextRun(j, at(9, 51, 40))).toBe(at(9, 55, 57));
+    // a run that is late (Claude Code waits while the session is busy): due, until one whole gap has passed
+    expect(nextRun(j, at(9, 56, 30))).toBe(at(9, 55, 57));
+    expect(nextText(nextRun(j, at(9, 56, 30))!, at(9, 56, 30))).toBe('due now');
     // a run missed (the machine slept): the next step of the same rhythm after now
     expect(nextRun(j, at(10, 3))).toBe(at(10, 5, 27));
     // the first run not done yet: the time Claude Code announced

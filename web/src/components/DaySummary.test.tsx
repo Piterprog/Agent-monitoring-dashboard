@@ -76,6 +76,7 @@ describe('DaySummary card', () => {
   });
 
   it('headline numbers, sessions with time and $, unfinished with Open buttons', async () => {
+    localStorage.setItem('av-day-open', '1'); // the session list unfolded
     const onOpen = vi.fn();
     const get = api(day());
     render(<DaySummary get={get as never} onOpen={onOpen} />);
@@ -110,6 +111,7 @@ describe('DaySummary card', () => {
   });
 
   it('$ is a primary number only when visible; the label says what it is', async () => {
+    localStorage.setItem('av-day-open', '1'); // the session list unfolded
     const { unmount } = render(<DaySummary get={api(day()) as never} onOpen={() => {}} />);
     const card = await screen.findByRole('region', { name: 'Day summary' });
     expect([...card.querySelectorAll('.dsum-kpis .dsum-kpi i')].map(e => e.textContent)).toContain('API-equivalent');
@@ -134,7 +136,7 @@ describe('DaySummary card', () => {
   it('the collapse button is a real button with a label and a size', async () => {
     render(<DaySummary get={api(day()) as never} onOpen={() => {}} />);
     await screen.findByText('Today');
-    const t = screen.getByRole('button', { name: /Hide the day's sessions/ });
+    const t = screen.getByRole('button', { name: /Show the day's sessions/ });
     expect(t.className).toMatch(/dsum-tog/);
     expect(t.querySelector('svg')).not.toBeNull();
   });
@@ -156,13 +158,24 @@ describe('DaySummary card', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Previous day' })).toBeDisabled());
   });
 
+  it("starts folded: the numbers and what is still open show, the day's session list (the table below has them) waits for a click", async () => {
+    render(<DaySummary get={api(day()) as never} onOpen={() => {}} />);
+    await screen.findByText('Today');
+    expect(screen.getByRole('button', { name: /Show the day's sessions/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('table', { name: "The day's sessions" })).toBeNull();
+    expect(screen.getByRole('region', { name: 'Day summary' }).querySelectorAll('.dsum-open li').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Show the day's sessions/ }));
+    expect(screen.getByRole('table', { name: "The day's sessions" })).toBeInTheDocument();
+  });
+
   it('collapses to the headline line, and remembers it', async () => {
     const { unmount } = render(<DaySummary get={api(day()) as never} onOpen={() => {}} />);
     await screen.findByText('Today');
+    fireEvent.click(screen.getByRole('button', { name: /Show the day's sessions/ }));
     const t = screen.getByRole('button', { name: /Hide the day's sessions/ });
     expect(t).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(t);
-    expect(screen.queryByText('Fix login')).toBeNull();
+    expect(screen.queryByRole('table', { name: "The day's sessions" })).toBeNull();
     expect(screen.getByText('$3.52')).toBeInTheDocument();
     unmount();
     render(<DaySummary get={api(day()) as never} onOpen={() => {}} />);

@@ -5,7 +5,7 @@
 #
 #   sh helper/install.sh               enable (shows the exact settings.json change and asks first)
 #   sh helper/install.sh --uninstall   remove both and restore what you had
-#   add --yes to skip the question (for scripts)
+#   add --yes to skip the question (for scripts) · --check: exit 0 up to date, 3 needs an update, 4 not installed (writes nothing)
 # POSIX sh; honours CLAUDE_CONFIG_DIR, keeps your own hooks and statusline.
 # `command -v` is not enough: on some systems /usr/bin/python3 is only an "install the developer tools" stub
 python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 6) else 1)' >/dev/null 2>&1 || {

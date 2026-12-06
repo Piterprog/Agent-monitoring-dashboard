@@ -40,6 +40,34 @@ describe('helpers', () => {
   });
 });
 
+describe('limitPace after an early reset', () => {
+  it('the current week starts at the reset; the line holds only readings since it', () => {
+    const { repo, sample } = setup();
+    const reset = NOW + 4 * DAY, start = reset - 7 * DAY, at = NOW - 10 * H;
+    sample('sevenDay', start + H, 40, reset);
+    sample('sevenDay', start + 2 * DAY, 99, reset);
+    sample('sevenDay', at, 2, reset);
+    sample('sevenDay', at + 2 * H, 5, reset);
+    const limits: Limits = { ts: NOW, sevenDay: { usedPct: 9, resetsAt: reset }, earlyReset: { sevenDay: { at, fromPct: 99 } } };
+    const w = limitPace(repo, { now: NOW, limits, ...UTC }).current.sevenDay!;
+    expect(w.start).toBe(at);
+    expect(w.points.map(p => p.usedPct)).toEqual([2, 5, 9]);
+  });
+});
+
+describe('modelMix burn after an early reset', () => {
+  it('readings after the reset count as burn again', () => {
+    const { repo, sample } = setup();
+    const reset = NOW + 4 * DAY, start = reset - 7 * DAY;
+    sample('sevenDay', start + H, 10, reset);
+    sample('sevenDay', start + 2 * DAY, 90, reset);
+    sample('sevenDay', NOW - 3 * H, 2, reset);
+    sample('sevenDay', NOW - H, 8, reset);
+    const r = modelMix(repo, { now: NOW, days: 7, ...UTC });
+    expect(r.days.at(-1)!.burnPct).toBe(8);
+  });
+});
+
 describe('limitPace', () => {
   it('an honest empty report with no readings', () => {
     const { repo } = setup();
@@ -79,6 +107,19 @@ describe('limitPace', () => {
     expect(p.peakDay).toEqual({ day: '2026-11-24', pct: 40 });
   });
 
+  it('a week reset early: its line and pace start at the reset, not at the 99 % from before', () => {
+    const { repo, sample } = setup();
+    const reset = NOW + 9 * H;
+    sample('sevenDay', NOW - 60 * MIN, 98, reset);
+    sample('sevenDay', NOW - 50 * MIN, 99, reset);
+    sample('sevenDay', NOW - 30 * MIN, 0, reset);
+    sample('sevenDay', NOW - 20 * MIN, 1, reset);
+    sample('sevenDay', NOW - 10 * MIN, 2, reset);
+    const w = limitPace(repo, { now: NOW, limits: { ts: NOW, sevenDay: { usedPct: 3, resetsAt: reset } }, ...UTC }).current.sevenDay!;
+    expect(Math.max(...w.points.map(p => p.usedPct))).toBe(3);
+    expect(w.points[0]!.ts).toBeGreaterThanOrEqual(NOW - 30 * MIN);
+    expect(w.forecast?.beforeReset ?? false).toBe(false);
+  });
   it('a window the helper joined late is partial; the forecast is capped at 100%', () => {
     const { repo, sample } = setup();
     const reset = NOW + 2 * H, start = reset - 5 * H;
@@ -117,6 +158,25 @@ describe('weekSplit', () => {
     expect(r.byModel.map(x => [x.key, x.share])).toEqual([['claude-opus-5-5', 0.8], ['claude-haiku-5-5', 0.2]]);
     expect(r.bySession.map(x => [x.key, x.label, x.share])).toEqual([['S1', 'S1', 0.6], ['S2', 'S2', 0.2], ['S3', 'S3', 0.2]]);
     expect(r.windows[0]).toEqual({ start: NOW - 3 * DAY, resetsAt: NOW + 4 * DAY, usedPct: 40, current: true });
+  });
+  it('after an early reset the current window starts at the reset: use before it does not count', () => {
+    const { repo } = fixture();
+    const at = NOW - 1.5 * DAY;
+    const limits: Limits = { ts: NOW, sevenDay: { usedPct: 9, resetsAt: NOW + 4 * DAY }, earlyReset: { sevenDay: { at, fromPct: 99 } } };
+    const r = weekSplit(repo, { now: NOW, limits, retentionDays: 30 });
+    expect(r.window).toEqual({ start: at, resetsAt: NOW + 4 * DAY, current: true });
+    expect(r.from).toBe(at);
+    expect(r.windows[0]!.start).toBe(at);
+    expect(r.bySession.map(x => x.key).sort()).toEqual(['S1', 'S3']); // S2's use (2 days ago) was before the reset
+  });
+  it('with no live reading, an early reset is found in the readings: the window and the % are those since it', () => {
+    const { repo, sample } = fixture();
+    const reset = NOW + 4 * DAY;
+    sample('sevenDay', NOW - 3 * DAY, 40, reset); sample('sevenDay', NOW - 2 * DAY, 99, reset);
+    sample('sevenDay', NOW - 1.5 * DAY, 2, reset); sample('sevenDay', NOW - DAY, 9, reset);
+    const r = weekSplit(repo, { now: NOW, limits: null, retentionDays: 30 });
+    expect(r.usedPct).toBe(9);
+    expect(r.from).toBe(NOW - 1.5 * DAY);
   });
   it('a previous window picked by its reset; the last 7 days without any limit reading', () => {
     const { repo, sample } = fixture();

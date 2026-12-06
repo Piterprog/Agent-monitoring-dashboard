@@ -1,6 +1,11 @@
 import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
-import { CostVisibleContext, PerTokenContext, planDisplay } from './plan';
+import { useChatStatus } from './components/SessionChat';
+import { Tips } from './screens/Tips';
+import { Chats, type FolderApi } from './screens/Chats';
+
+const chatFolders: FolderApi = { load: api.chatFolders, add: api.addChatFolder, update: api.updateChatFolder, remove: api.removeChatFolder, move: api.moveToChatFolder, projectColor: api.setProjectColor };
+import { CostVisibleContext, PerTokenContext, planDisplay, type DetectedSeat } from './plan';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BUCKETS, bucketOf } from './sessionStatus';
 import { useCallback, useMemo, useEffect, useState } from 'react';
@@ -18,20 +23,36 @@ import { AgentDrawer } from './components/AgentDrawer';
 import { SessionFilter, SessionSearch, filterSessions, EmptyFilter } from './components/SessionFilter';
 import { REPLAY_EVENT, readReplayDetail, type ReplayFocus } from './components/CommandPalette';
 import { openChatWindow } from './chatDock';
+import type { TipHandlers } from './tipHandlers';
 
 export interface ViewProps {
   tab: Tab; live: ReturnType<typeof useLive>; settings: Settings; patch: (p: Partial<Settings>) => Promise<Settings>;
-  focusAgent: { sessionId: string; agentId: string; eventId?: string } | null; setFocusAgent: (f: { sessionId: string; agentId: string; eventId?: string } | null) => void;
+  focusAgent: Focus | null; setFocusAgent: (f: Focus | null) => void;
   onSettings?: () => void;
   /** the plan detected from the account (the default when none is chosen); null while the account is unknown */
   detected?: PlanId | null;
+  /** a Team seat read from the account: prices the plan until one is typed */
+  seat?: DetectedSeat | null;
   /** switch tabs (from App: closes the old tab's panels like a click) */
   onTab?: (t: Tab) => void;
+  /** smart tips: what a tip's buttons do (App owns them: the toast and the Tips tab use them too) */
+  tipHandlers?: TipHandlers;
 }
 
-export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, onTab }: ViewProps) {
+/** what the side panel opens on: a session or agent, optionally one exact event, a tab, or a chat draft (Ask Claude) */
+export interface Focus { sessionId: string; agentId: string; eventId?: string; pane?: 'chat' | 'details' | 'activity'; /** Ask Claude */ draft?: { id: string; text: string; tipKey: string } }
+
+/** why a scheduled task cannot be stopped from here, or nothing */
+function stopWhy(st: ReturnType<typeof useChatStatus>): string | undefined {
+  if (!st) return undefined;
+  if (!st.available) return 'Start the chat helper (sh helper/bridge.sh) to stop tasks from here';
+  return st.stops ? undefined : 'The installed hook cannot stop tasks yet: run the install command in Settings → Connections again';
+}
+
+export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, seat = null, onTab, tipHandlers }: ViewProps) {
+  const schedSt = useChatStatus(tab === 'scheduled');
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
-  const plan = planDisplay(settings, detected);
+  const plan = planDisplay(settings, detected, seat);
   const all = live.snapshot?.sessions ?? [];
   const [q, setQ] = useState('');
   // filtered once per content change (not per socket message): the graph's layout memo keys on this array
@@ -52,6 +73,10 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
   const fs = focusAgent ? all.find(s => s.id === focusAgent.sessionId) : undefined;
   const fa = fs?.agents.find(a => a.id === focusAgent!.agentId);
   const live3 = tab === 'graph';
+  // Ask Claude: a prompt for the chat box (in Chats), never sent by itself
+  const draft = focusAgent?.draft ? { id: focusAgent.draft.id, text: focusAgent.draft.text, onSent: () => { const k = focusAgent.draft!.tipKey; if (!k.startsWith('lib:')) tipHandlers?.act(k, 'acted'); setFocusAgent({ ...focusAgent, draft: undefined }); } } : undefined;
+  // the side panel only reads: replying opens the session on the Chats screen
+  const reply = (id: string) => { onTab?.('chats'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); };
   // clicking empty space next to the panel closes it (clicks on nodes/controls switch or act instead)
   const counts = { you: 0, work: 0, quiet: 0, all: all.length } as Record<Settings['sessionFilter'], number>;
   for (const x of all) counts[bucketOf(x, Date.now())]++;
@@ -68,15 +93,22 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
           <div className="sbar"><SessionFilter sessions={all} query={q} value={settings.sessionFilter} onChange={v => void patch({ sessionFilter: v })} /><SessionSearch value={q} onChange={setQ} /></div>
           {q && !sessions.length && <NoMatch q={q} filter={settings.sessionFilter} inAll={filterSessions(all, 'all', Date.now(), q).length} onAll={() => void patch({ sessionFilter: 'all' })} onClear={() => setQ('')} />}
           {!q && !sessions.length && all.length > 0 && <EmptyFilter filter={settings.sessionFilter} counts={counts} onPick={f => void patch({ sessionFilter: f })} />}
-          {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
+          {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} tips={live.snapshot?.tips} onTip={t => t.sessionId && setFocusAgent({ sessionId: t.sessionId, agentId: 'main', pane: 'details' })} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
             onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} onChat={openChatWindow} />}
         </>}
       </section>
+      <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
+        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />}
+      </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
-        {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }} />}
+        {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }}
+          onStop={api.stopSchedule} stopWhy={stopWhy(schedSt)} />}
+      </section>
+      <section className={`view ${tab === 'tips' ? 'on' : ''}`} id="vT">
+        {tab === 'tips' && tipHandlers && <Tips tips={live.snapshot?.tips} sessions={all} handlers={tipHandlers} onOpenSession={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'details' }); }} />}
       </section>
       <section className={`view ${tab === 'history' ? 'on' : ''}`} id="vH">
-        {tab === 'history' && (historyId ? <HistorySession key={historyAt ? `${historyId}@${historyAt.key}` : historyId} api={api} id={historyId} at={historyAt?.at} onBack={() => { setHistoryId(null); setHistoryAt(undefined); }} live={all.find(x => x.id === historyId)} retentionDays={settings.retentionDays} /> : <History api={api} retentionDays={settings.retentionDays} onOpen={setHistoryId} live={all} />)}
+        {tab === 'history' && (historyId ? <HistorySession key={historyAt ? `${historyId}@${historyAt.key}` : historyId} api={api} id={historyId} at={historyAt?.at} onBack={() => { setHistoryId(null); setHistoryAt(undefined); }} live={all.find(x => x.id === historyId)} retentionDays={settings.retentionDays} onReply={reply} /> : <History api={api} retentionDays={settings.retentionDays} onOpen={setHistoryId} live={all} />)}
       </section>
       <section className={`view ${tab === 'usage' ? 'on' : ''}`} id="vU">
         {tab === 'usage' && <Usage load={days => api.get<UsageReport>(usageUrl(days))} limits={live.snapshot?.limits} budget={settings.dailyBudgetUsd} onBudget={v => void patch({ dailyBudgetUsd: v })} retentionDays={settings.retentionDays} onSettings={onSettings} plan={plan} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
@@ -85,9 +117,11 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={onSettings} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
-        {tab === 'toolkit' && <Toolkit loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+        {tab === 'toolkit' && <Toolkit tips={live.snapshot?.tips} tipHandlers={tipHandlers} loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
-      {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })} onChat={openChatWindow} /></ErrorBoundary>}
+      {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })} onChat={openChatWindow}
+          tips={live.snapshot?.tips?.filter(t => t.sessionId === fs.id)} onTipAct={tipHandlers?.act} onTipMute={tipHandlers?.mute} onTipAsk={tipHandlers?.ask} tipAskDisabled={tipHandlers?.askDisabled}
+          pane={focusAgent?.pane} draft={draft} onReply={reply} /></ErrorBoundary>}
     </CostVisibleContext.Provider></PerTokenContext.Provider>
   );
 }

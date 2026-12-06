@@ -9,6 +9,8 @@ STATE = os.environ.get("AV_STATE_DIR") or os.path.join(HOME, ".agents-view")
 BIN = os.path.join(STATE, "bin")
 PREV = os.path.join(STATE, "previous-statusline.json")
 # PreToolUse / UserPromptSubmit / SessionStart: the permission mode; the rest: live signals (what a prompt asks, a failed turn, compaction, session end)
+# seconds Claude Code lets the hook run: a held permission prompt waits up to 570 s for the dashboard
+HOOK_TIMEOUT = {"PermissionRequest": 600}
 HOOK_EVENTS = {"PreToolUse": "*", "UserPromptSubmit": None, "SessionStart": None, "PermissionRequest": "*", "StopFailure": None, "PreCompact": None, "PostCompact": None, "SessionEnd": None}
 MARK_HOOK, MARK_LINE = "agents-view-hook", "agents-view-statusline"
 
@@ -92,9 +94,10 @@ def has_ours(entry, mark):
     return mark in json.dumps(entry)
 
 
-def install(yes):
+def install(yes, check=False):
     orig = read_text()
     d = load()
+    installed = MARK_HOOK in json.dumps(d.get("hooks", {}))
     before = json.dumps(d, sort_keys=True)
     hook_cmd = "sh " + shlex.quote(os.path.join(BIN, "agents-view-hook.sh"))
     line_cmd = "sh " + shlex.quote(os.path.join(BIN, "agents-view-statusline.sh"))
@@ -112,23 +115,34 @@ def install(yes):
     hooks = d.setdefault("hooks", {})
     for ev, matcher in HOOK_EVENTS.items():
         groups = hooks.setdefault(ev, [])
-        if any(has_ours(g, MARK_HOOK) for g in groups):
+        ours = [g for g in groups if has_ours(g, MARK_HOOK)]
+        if ours:
+            # an older install: the permission-prompt hook had no timeout (it may hold a prompt for 570 s)
+            for g in ours:
+                for x in (g.get("hooks") if isinstance(g, dict) and isinstance(g.get("hooks"), list) else []):
+                    if ev in HOOK_TIMEOUT and isinstance(x, dict) and MARK_HOOK in json.dumps(x) and x.get("timeout") != HOOK_TIMEOUT[ev]:
+                        old = dict(x); x["timeout"] = HOOK_TIMEOUT[ev]
+                        changes.append((f"hooks.{ev}", old, x))
             continue
-        g = {"hooks": [{"type": "command", "command": hook_cmd}]}
+        g = {"hooks": [{"type": "command", "command": hook_cmd, **({"timeout": HOOK_TIMEOUT[ev]} if ev in HOOK_TIMEOUT else {})}]}
         if matcher:
             g = {"matcher": matcher, **g}
         groups.append(g)
         changes.append((f"hooks.{ev}", None, g))
 
+    if check:
+        # nothing written: 0 = up to date, 3 = an older install misses something, 4 = not installed
+        return 0 if json.dumps(d, sort_keys=True) == before else (3 if installed else 4)
     if json.dumps(d, sort_keys=True) == before:
-        print("Agent Monitor helpers are already enabled — nothing to change.")
+        copy_helpers()  # an update ships new helper scripts: settings already point at these copies
+        print("Agent Monitor helpers are already enabled — settings unchanged, helper scripts refreshed.")
         return 0
     print(f"File: {SETTINGS}")
     for k, old, new in changes:
         if old is not None:
             print(f"- {k}: {json.dumps(old)}")
         print(f"+ {k}: {json.dumps(new)}")
-    print("\nThis adds: subscription limits (statusline), and a local hook for each session's permission mode, what a permission prompt asks, failed turns, compaction and session end.")
+    print("\nThis adds: subscription limits (statusline), and a local hook for each session's permission mode, what a permission prompt asks, failed turns, compaction and session end. While answering prompts from the dashboard is on (the default; Settings → Connections turns it off), the hook also holds a short terminal prompt for Allow / Deny there, and stops a scheduled task you stop there.")
     print("Your own statusline and hooks keep working. A backup of settings.json is made first.")
     answer = confirm("\nApply this change?", yes)
     if not answer:
@@ -137,10 +151,7 @@ def install(yes):
             open(os.path.join(STATE, ".helpers-declined"), "w").close()
         print("Nothing changed. Enable later with: sh helper/install.sh")
         return 0
-    os.makedirs(BIN, exist_ok=True)
-    for f in ("agents-view-statusline.sh", "agents-view-hook.sh"):
-        shutil.copy2(os.path.join(HERE, f), os.path.join(BIN, f))
-        os.chmod(os.path.join(BIN, f), 0o755)
+    copy_helpers()
     if isinstance(cur, dict) and MARK_LINE not in json.dumps(cur):
         with open(PREV, "w", encoding="utf-8") as f:
             json.dump(cur, f)
@@ -153,6 +164,14 @@ def install(yes):
     except OSError: pass
     print("Enabled. The dashboard shows limits and modes from the next Claude Code action. Undo: sh helper/install.sh --uninstall")
     return 0
+
+
+def copy_helpers():
+    """the hook and statusline scripts settings.json runs, copied out of the repo (it may move or be deleted)"""
+    os.makedirs(BIN, exist_ok=True)
+    for f in ("agents-view-statusline.sh", "agents-view-hook.sh"):
+        shutil.copy2(os.path.join(HERE, f), os.path.join(BIN, f))
+        os.chmod(os.path.join(BIN, f), 0o755)
 
 
 def snapshot():
@@ -219,4 +238,4 @@ def uninstall(yes):
 if __name__ == "__main__":
     args = sys.argv[1:]
     yes = "--yes" in args or os.environ.get("AV_YES") == "1"
-    sys.exit(uninstall(yes) if "--uninstall" in args else install(yes))
+    sys.exit(uninstall(yes) if "--uninstall" in args else install(yes, check="--check" in args))

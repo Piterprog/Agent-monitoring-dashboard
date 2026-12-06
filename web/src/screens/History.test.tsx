@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { SessionSummary } from '@av/shared';
 import { History } from './History';
@@ -9,6 +9,7 @@ import { useTick } from '../useTick';
 vi.mock('../download', async (orig) => ({ ...(await orig<typeof import('../download')>()), download: vi.fn() }));
 
 const NOW = Date.now();
+beforeEach(() => { sessionStorage.clear(); }); // the list keeps its view per tab
 const row = (id: string, cwd: string, minutes: number, p: Partial<SessionSummary> = {}): SessionSummary => ({ id, name: 'name-' + id, cwd, branch: 'main', source: 'cli', startedAt: NOW - 3_600_000, endedAt: null, lastEventAt: NOW - 3_600_000 + minutes * 60_000, agents: 0, tokens: 1000, costUsd: 1, ...p });
 
 describe('History', () => {
@@ -56,6 +57,28 @@ describe('History', () => {
     render(<History api={{ sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30)]) } as never} retentionDays={30} onOpen={() => {}} live={live as never} />);
     expect(await screen.findByText(/Completed/)).toBeInTheDocument();
   });
+  it('the archive confirm: Esc cancels it and gives the focus back to Archive; it is named for archiving; the list leaves room for the bar', async () => {
+    const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30)]), removeSession: vi.fn() };
+    const { container } = render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);
+    await screen.findByText('name-a');
+    expect(container.querySelector('.selbar-space')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Select name-a'));
+    expect(container.querySelector('.selbar-space')).not.toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Archive 1/ }));
+    expect(screen.getByRole('alertdialog', { name: 'Confirm archive' })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /Archive 1/ }));
+  });
+  it('a row opens with Enter or Space; the page says a click shows what the session did', async () => {
+    const onOpen = vi.fn();
+    const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30)]) };
+    render(<History api={api as never} retentionDays={30} onOpen={onOpen} />);
+    const tr = (await screen.findByText('name-a')).closest('tr')!;
+    fireEvent.keyDown(tr, { key: ' ' });
+    expect(onOpen).toHaveBeenCalledWith('a');
+    expect(screen.getByText(/Click one to see everything it did/)).toBeInTheDocument();
+  });
   it('select sessions → confirm → removed from the dashboard (no browser dialogs)', async () => {
     const removeSession = vi.fn().mockResolvedValue(undefined);
     const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30), row('b', '/w/beta', 20), row('c', '/w/beta', 20)]), removeSession };
@@ -86,7 +109,7 @@ describe('History', () => {
   });
   it('a search hidden by "hide sessions under 1 min" says so and offers to show them', async () => {
     render(<History api={{ sessions: vi.fn().mockResolvedValue([row('t', '/w/alpha', 0)]), removeSession: vi.fn() } as never} retentionDays={30} onOpen={() => {}} />);
-    await vi.waitFor(() => expect(screen.getByText(/hidden because they are shorter than 1 min/)).toBeInTheDocument());
+    await vi.waitFor(() => expect(screen.getByText(/1 matching session is hidden because it is shorter than 1 min/)).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: /Show 1 short session/ }));
     expect(screen.getByText('name-t')).toBeInTheDocument();
   });
@@ -446,5 +469,18 @@ describe('History: the day summary card', () => {
     render(<History api={{ sessions: vi.fn().mockResolvedValue([row('a', '/w/alpha', 30)]) } as never} retentionDays={30} onOpen={() => {}} />);
     await screen.findByText('name-a');
     expect(screen.queryByRole('region', { name: 'Day summary' })).toBeNull();
+  });
+});
+
+describe('coming back from a replay', () => {
+  it('keeps your search, filters and sort (this tab only)', async () => {
+    sessionStorage.clear();
+    const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w', 30), row('b', '/x', 30)]) };
+    const first = render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);
+    fireEvent.change(await screen.findByLabelText('Search sessions'), { target: { value: 'name-a' } });
+    first.unmount(); // the replay replaces the list
+    render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);
+    expect(await screen.findByLabelText('Search sessions')).toHaveValue('name-a');
+    sessionStorage.clear();
   });
 });

@@ -16,18 +16,18 @@ const session: LiveSession = { id: 'S', name: 'qa', cwd: '/w', branch: '', sourc
 describe('AgentDrawer + dashboard chat', () => {
   it('a session run by the dashboard chat is not "open in another terminal"', async () => {
     render(<AgentDrawer session={session} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    await waitFor(() => expect(screen.getByText(/running from this dashboard's chat/i)).toBeInTheDocument());
-    expect(screen.queryByText(/open in another terminal/)).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Terminal' }).title).toMatch(/running from this dashboard's chat/i));
+    expect(screen.getByRole('button', { name: 'Terminal' }).title).not.toMatch(/another terminal/);
   });
-  it('the chat is not inside the panel any more: a Chat button next to Open in terminal opens it in its own window', async () => {
-    const onChat = vi.fn();
-    const { container } = render(<AgentDrawer session={{ ...session, status: 'idle' }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onChat={onChat} />);
+  it('the side panel has no message box: Open in Chats, in the header, is where you talk to it', async () => {
+    const onReply = vi.fn();
+    const { container } = render(<AgentDrawer session={{ ...session, status: 'idle' }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onChat={vi.fn()} onReply={onReply} />);
     expect(container.querySelector('.chat')).toBeNull();
     expect(screen.queryByLabelText('Message to this session')).toBeNull();
-    const btn = screen.getByRole('button', { name: /^Chat/ });
+    const btn = screen.getByRole('button', { name: 'Open in Chats' });
     expect(btn.closest('.hd')).not.toBeNull();
     fireEvent.click(btn);
-    expect(onChat).toHaveBeenCalledWith('S');
+    expect(onReply).toHaveBeenCalledWith('S');
   });
   it('a sub-agent cannot be chatted with: its panel has no Chat button', () => {
     const sub = { ...main, id: 'A1', parentId: 'main', type: 'Explore', description: 'Research' };
@@ -54,14 +54,14 @@ describe('AgentDrawer + dashboard chat', () => {
 import { CostVisibleContext } from '../plan';
 
 
-describe('AgentDrawer: write from the Chat tab', () => {
+describe('AgentDrawer in Chats (page): write from the Chat tab', () => {
   const m = { sessionId: 'S', agentId: 'main' };
   const talk = [
     { ...m, id: 'p1', ts: 1000, kind: 'prompt' as const, target: 'Fix the flaky test' },
     { ...m, id: 'n1', ts: 2000, kind: 'narration' as const, snippet: 'Found it.' },
   ];
   const idle = { ...session, status: 'idle' as const };
-  const open = (onChat = vi.fn()) => render(<AgentDrawer session={idle} agent={main} liveEvents={talk} loadEvents={async () => []} onClose={() => {}} onChat={onChat} />);
+  const open = (onChat = vi.fn()) => render(<AgentDrawer layout="page" session={idle} agent={main} liveEvents={talk} loadEvents={async () => []} onClose={() => {}} onChat={onChat} />);
 
   it('the Chat tab has the message box under the conversation, outside its scroll', async () => {
     const { container } = open();
@@ -72,11 +72,11 @@ describe('AgentDrawer: write from the Chat tab', () => {
     expect(container.querySelector('#dpane-chat .dscroll')!.textContent).toContain('Fix the flaky test');
   });
 
-  it('with a Chat tab there is no Chat button in the header: the tab and its box are the chat', async () => {
+  it('in Chats the page is the chat: no Chat button or tab in the header, only the side panel button', async () => {
     open();
-    expect(await screen.findByRole('tab', { name: /Chat/ })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Message to this session')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Chat/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Chat/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /Copy resume command/ })).toBeInTheDocument();
   });
 
   it('while this chat is open in its own window, the tab says so instead of a second box', async () => {

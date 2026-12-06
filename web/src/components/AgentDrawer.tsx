@@ -27,8 +27,14 @@ import { attachCommand, resumeCommand } from '../resume';
 import { SessionChat, useChatModels, useChatStatus } from './SessionChat';
 import { openChatWindow, useChatWindows } from '../chatDock';
 import { FileChanges } from './FileChanges';
+import { SidePanel } from './SidePanel';
 import { Icon } from './icons';
 import { api } from '../api';
+import { TipCard, type TipAct } from './TipCard';
+import { CopyButton } from './CopyButton';
+import type { Tip } from '@av/shared';
+import { StopSession } from './StopSession';
+import { PromptAnswer } from './PromptAnswer';
 
 /** what a not-finished sub-agent is doing, in the panel's list */
 const SUB_STATE: Record<string, string> = { running: 'running', waiting: 'waiting', stale: 'no response', ended: 'unfinished', idle: 'idle' };
@@ -39,16 +45,75 @@ interface Props {
   onClose: () => void; closing?: boolean; onOpenAgent?: (agentId: string) => void; highlightId?: string;
   /** open this session's chat in its own floating window (sessions only: a sub-agent cannot be chatted with) */
   onChat?: (sessionId: string) => void;
+  /** smart tips of this session (Details shows them first) and what they do */
+  tips?: Tip[]; onTipAct?: TipAct; onTipMute?: (rule: string) => void; onTipAsk?: (tip: Tip) => void; tipAskDisabled?: (tip: Tip) => string | undefined;
+  /** open on this tab (a tip opens Details; Ask Claude opens Chat) */
+  pane?: PanelTab;
+  /** Ask Claude: a prompt for the chat box, never sent by itself */
+  draft?: { id: string; text: string; onSent?: () => void };
+  /** 'page': fills its place on the Chats screen (no Close, no resize, the page is not docked, Esc only steps back from a sub-agent) */
+  layout?: 'panel' | 'page';
+  /** page layout: the side panel (Details, Changes, Tasks, Plan, Pull requests, Links, Terminal) is open next to the chat; Details is not a tab then */
+  side?: boolean;
+  /** page layout, narrow window: the side panel slides out over the chat instead of taking a column */
+  sideOver?: boolean;
+  /** page layout: extra buttons in the header (the Chats screen's Details toggle) */
+  actions?: React.ReactNode;
+  /** the side panel: open this session on the Chats screen (replying happens there) */
+  onReply?: (sessionId: string) => void;
+  /** page layout: open / close the side panel (a button in the header, and the panel's own close) */
+  onToggleSide?: () => void;
 }
 
-export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat }: Props) {
+/** a prompt as the transcript and the chat box both know it: spaces folded, the transcript's "[Image]" mark for pictures dropped */
+export const promptKey = (t: string) => t.replace(/^\[Image(?: ×\d+)?\] /, '').replace(/\s+/g, ' ').trim().slice(0, 190);
+/** is a message sent from the chat already in the transcript? The same words sent then; a /command shows under
+ *  Claude Code's own name (/cost is written as /usage), so any command since it was sent counts */
+export function seenIn(rows: { type: string; ts: number; text?: string }[], msg: string, at: number): boolean {
+  const cmd = /^\/[A-Za-z0-9:_.-]+(\s|$)/.test(msg.trim());
+  return rows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && (cmd ? (r.text ?? '').startsWith('/') : promptKey(r.text ?? '') === promptKey(msg)));
+}
+
+/** how long the side panel's slide-out runs (sidepanel.css) */
+const SIDE_OUT_MS = 200;
+
+export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, sideOver = false, actions, onReply, onToggleSide }: Props) {
+  const page = layout === 'page';
+  const Root = page ? 'section' : 'aside';
+  if (!page) side = false;
   const [hist, setHist] = useState<AvEvent[]>([]);
+  // on Chats the conversation is the page itself: Details, Activity and Terminal live in the side panel
+  const pageMain = page && agent.id === 'main';
+  const sideOpen = side && pageMain;
+  // the panel stays mounted for its slide-out after it is closed
+  const [sideShown, setSideShown] = useState(sideOpen);
+  useEffect(() => { if (sideOpen) { setSideShown(true); return; } const t = setTimeout(() => setSideShown(false), SIDE_OUT_MS); return () => clearTimeout(t); }, [sideOpen]);
+  // it animates in only when you open it: not on a reload or when another chat opens with it already open
+  const [opening, setOpening] = useState(false);
+  const toggleBtn = useRef<HTMLButtonElement>(null);
+  const toggleSide = () => {
+    // closing from inside the panel hands focus back to its button (the panel's buttons are about to go)
+    if (sideOpen && document.activeElement?.closest?.('.dside.sp')) toggleBtn.current?.focus();
+    setOpening(!sideOpen);
+    onToggleSide?.();
+  };
+  // the slide-over (narrow window) closes on a click outside it, like a sheet
+  useEffect(() => {
+    if (!sideOpen || !sideOver) return;
+    const out = (e: PointerEvent) => { const t = e.target as Element | null; if (t && !t.closest?.('.dside.sp, .dpanel')) toggleSide(); };
+    document.addEventListener('pointerdown', out);
+    return () => document.removeEventListener('pointerdown', out);
+  });
   const [width, setWidth] = useState(savedW);
   const now = useTick(1000);
   const chat = useChatStatus(agent.id === 'main');
+  /** "Use again" on one of your messages: it goes back into the box */
+  const [reuse, setReuse] = useState<{ id: string; text: string } | null>(null);
+  /** this conversation runs from the dashboard chat right now: its questions are answered there */
+  const viaChat = !!chat && chat.available && !!chat.running?.includes(session.id);
   // docked: the page content shrinks so nothing hides behind the panel
-  useEffect(() => { document.body.classList.add('docked'); return () => document.body.classList.remove('docked'); }, []);
-  useEffect(() => { document.documentElement.style.setProperty('--drawerw', `${width}px`); }, [width]);
+  useEffect(() => { if (page) return; document.body.classList.add('docked'); return () => document.body.classList.remove('docked'); }, [page]);
+  useEffect(() => { if (!page) document.documentElement.style.setProperty('--drawerw', `${width}px`); }, [width, page]);
   const drag = useRef<{ x: number; w: number } | null>(null);
   // a drag ends on release, and also when the browser cancels it (screenshot shortcut, window switch, OS gesture),
   // the capture is lost, the window loses focus or the panel closes: otherwise the resize cursor stays on the page
@@ -57,9 +122,10 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   useEffect(() => { window.addEventListener('blur', endDrag); return () => { window.removeEventListener('blur', endDrag); endDrag(); }; }, [endDrag]);
   // a sub-agent that ran in a dashboard chat branch has its events under that branch's session id; the main journal includes the branches
   const evSession = agent.sessionId ?? session.id;
-  useEffect(() => { let on = true; void loadEvents({ sessionId: evSession, agentId: agent.id, limit: 500 }).then(e => { if (on) setHist(e); }); return () => { on = false; }; }, [evSession, agent.id, loadEvents]);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => { let on = true; setLoaded(false); void loadEvents({ sessionId: evSession, agentId: agent.id, limit: 500 }).then(e => { if (on) { setHist(e); setLoaded(true); } }); return () => { on = false; }; }, [evSession, agent.id, loadEvents]);
   // Esc steps back like the ← link: a sub-agent returns to its parent, the session closes the panel
-  useEscape(() => { if (agent.id !== 'main' && onOpenAgent) onOpenAgent(agent.parentId ?? 'main'); else onClose(); });
+  useEscape(() => { if (agent.id !== 'main' && onOpenAgent) onOpenAgent(agent.parentId ?? 'main'); else onClose(); }, !page || agent.id !== 'main');
   const branchIds = (session.branches ?? []).map(b => b.id).join(' ');
   const events = useMemo(() => {
     const ids = new Set(agent.sessionId ? [agent.sessionId] : [session.id, ...branchIds.split(' ').filter(Boolean)]);
@@ -70,41 +136,57 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   // tabs: the conversation, the session's details, the work. A conversation opens on Chat, a sub-agent on Details;
   // until you pick one the choice follows the events (they may load after the panel opens); an exact event opens Activity
   const jrows = useMemo(() => buildJournal(events, agent.sessionId ? undefined : session.id), [events, agent.sessionId, session.id]);
-  const hasChat = jrows.some(r => r.type === 'prompt');
+  // on Chats the main conversation always has its Chat (and the box): a new session, or one with only a /command, too
+  const hasChat = jrows.some(r => r.type === 'prompt') || (page && agent.id === 'main');
   const [picked, setTab] = useState<PanelTab | null>(null);
-  useEffect(() => { setTab(highlightId ? 'activity' : null); }, [agent.id, highlightId]);
-  const tab: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
+  useEffect(() => { setTab(highlightId ? 'activity' : pane ?? null); }, [agent.id, highlightId, pane, draft?.id]);
+  const tab0: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
+  // with the side column, Details is always in view: the tabs are only the chat and the work
+  const tab: PanelTab = pageMain ? 'chat' : side && tab0 === 'details' ? (hasChat ? 'chat' : 'activity') : tab0;
   // write from the Chat tab: the box sits under the conversation (a slot outside its scroll); a chat open in its own
   // window keeps it there (one box per session). With a Chat tab the header has no Chat button (the tab is the chat);
   // without one (no conversation yet) the header's Chat button opens the chat in its own window
-  const canWrite = agent.id === 'main' && hasChat;
+  // the side panel only reads the conversation: replying happens on the Chats screen (the page layout)
+  const canWrite = page && agent.id === 'main' && hasChat;
   const models = useChatModels(canWrite);
   const inWindow = useChatWindows().some(w => w.id === session.id);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
-  const norm = (t: string) => t.replace(/\s+/g, ' ').trim().slice(0, 190);
-  const seen = (msg: string, at: number) => jrows.some(r => r.type === 'prompt' && r.ts >= at - 120_000 && norm(r.text) === norm(msg));
-  // the chat opens at its newest message and stays pinned there while its history loads, until you scroll it yourself
-  // (later messages then keep you at the end only when you read at the end — ChatLog does that)
+  const seen = (msg: string, at: number) => seenIn(jrows, msg, at);
+  // the chat opens at its newest message; every new message, step or answer takes you back down to it, even after you
+  // scrolled up (between them you can read back); while you read at the end, anything that grows it keeps you there
   const chatPane = useRef<HTMLDivElement>(null);
+  // pinned per conversation: every session's main agent is 'main', so the session is part of the key
+  const pinKey = `${session.id}:${agent.id}`;
   const pinned = useRef<string | null>(null);
-  useEffect(() => { pinned.current = agent.id; }, [agent.id]);
+  useEffect(() => { pinned.current = pinKey; }, [pinKey]);
   const chatLen = jrows.length;
+  const chatLast = jrows.at(-1)?.id;
   useEffect(() => {
     const el = chatPane.current;
-    if (tab !== 'chat' || !el || pinned.current !== agent.id) return;
-    el.scrollTop = el.scrollHeight;
-  }, [tab, hasChat, agent.id, chatLen]);
+    if (tab !== 'chat' || !el) return;
+    pinned.current = pinKey;
+    el.scrollTop = el.scrollHeight; lastTop.current = el.scrollTop;
+  }, [tab, hasChat, pinKey, chatLen, chatLast]);
   // late layout (formatting, fonts, the composer's hint) grows the chat after that scroll: follow it while pinned
   useEffect(() => {
     const el = chatPane.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => { if (pinned.current === agent.id && !el.closest('[hidden]')) el.scrollTop = el.scrollHeight; });
+    const ro = new ResizeObserver(() => { if (pinned.current === pinKey && !el.closest('[hidden]')) { el.scrollTop = el.scrollHeight; lastTop.current = el.scrollTop; } });
     for (const c of Array.from(el.children)) ro.observe(c);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [agent.id, hasChat]);
-  const unpin = () => { pinned.current = null; };
-  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ['details', 'Details'], ['activity', 'Activity', jrows.length]];
+  }, [pinKey, hasChat]);
+  // opening a step or a thought lets go too (it stays where you clicked); the next message takes you down again
+  // pinned = you read at the end: scrolling up lets go, scrolling back down holds again (a click or a key does not let go)
+  // only a move UP lets go: the view shrinking or the content growing under it also fires scroll events, with nobody scrolling
+  const lastTop = useRef(0);
+  const onChatScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget, up = el.scrollTop < lastTop.current - 1;
+    lastTop.current = el.scrollTop;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pinned.current = pinKey;
+    else if (up) pinned.current = null;
+  };
+  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.filter(r => r.type !== 'thought' && r.type !== 'compact').length]]; // the same count as its All filter
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
   const name = agent.id === 'main' ? session.name : agent.description || agent.id;
   // the original of a copy / the conversation this one continues, by name (as the card shows it); the id only until it is known
@@ -112,51 +194,75 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const otherName = (id: string) => { const n = others.get(id); return n === null ? 'a removed session' : n ?? id.slice(0, 8); };
   // every sub-agent under this one, at any depth — the same count as the session card
   const descendants = (() => { const ids = new Set([agent.id]); let grew = true; while (grew) { grew = false; for (const a of session.agents) if (a.parentId && ids.has(a.parentId) && !ids.has(a.id)) { ids.add(a.id); grew = true; } } return ids.size - 1; })();
+  // filled while the body renders below, then handed to the side panel (plain locals: nothing kept between renders)
+  let sideDetails: React.ReactNode = null, sideActivity: React.ReactNode = null;
   return (
-    <aside className={`drawer ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={{ width: width }}>
-      <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize · double-click to reset"
+    <Root role="region" className={`drawer${page ? ' page' : ''}${sideShown ? ' withside' : ''}${sideShown && sideOver ? ' sideover' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
+      {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0} aria-valuenow={width} title="Drag to resize · double-click to reset · arrow keys"
+        onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); setWidth(clampW(width + (e.key === 'ArrowLeft' ? 24 : -24))); }}
         onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
         onPointerMove={e => { if (drag.current) { const w = clampW(drag.current.w + drag.current.x - e.clientX); setWidth(w); } }}
         onPointerUp={e => { if (!drag.current) return; const w = clampW(drag.current.w + drag.current.x - e.clientX); endDrag(); setWidth(w); }}
         onPointerCancel={endDrag}
         onLostPointerCapture={endDrag}
-        onDoubleClick={() => setWidth(defaultW())} />
+        onDoubleClick={() => setWidth(defaultW())} />}
       <div className="dhead">
       <div className="hd">
-        <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>
+        {!page && <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>}
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
-        <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}{name}{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
-        {agent.id === 'main' && <OpenInTerminal session={session} viaChat={!!chat && chat.available && !!chat.running?.includes(session.id)} onChat={onChat && !canWrite ? () => onChat(session.id) : undefined} />}
-        <div className="sub"><ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />{agent.id === 'main' && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
+        <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}<span className="hname" title={name}>{name}</span>{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label.split(' · ')[0] /* what it asks is in the box below, said once */} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
+        {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && !pageMain && <TermButton session={session} viaChat={viaChat} />}{agent.id === 'main' && !viaChat && chat?.available && !chat.outdated && <StopSession session={session} />}
+          {pageMain && onToggleSide && <button ref={toggleBtn} type="button" className={`btn dpanel${sideOpen ? ' on' : ''}`} aria-label="Side panel" aria-pressed={sideOpen} aria-controls={sideShown ? 'av-side-panel' : undefined} title={sideOpen ? 'Close the side panel (P)' : 'Side panel: details, activity, changes and more (P)'} onClick={toggleSide}><Icon name="panel" /></button>}
+          {agent.id === 'main' && !page && onReply && <button type="button" className="btn" onClick={() => onReply(session.id)} title="Talk to this session on the Chats screen">Open in Chats</button>}{actions}</div>}
+        {agent.id === 'main' && session.hasConversation === false && <NoConversation session={session} />}
+        <div className="sub">{/* in Chats the message box shows and sets the model and mode: no second copy up here */}{!page && <ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />}{agent.id === 'main' && !page && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
           ? <a key={b.text} className="slbit" href={b.href} target="_blank" rel="noreferrer noopener" title={b.tip}>{b.text}</a>
-          : <span key={b.text} className="slbit" title={b.tip}>{b.text}</span>)}{agent.id === 'main' && session.forkOf ? <span className="forkbadge" title={`Fork made by the dashboard chat, of session ${session.forkOf}`}>⑂ fork of {otherName(session.forkOf)}</span> : null}{agent.id === 'main' && session.continuesFrom && !session.forkOf ? <span className="forkbadge" title={`Same conversation, continued under a new id (for example after it was moved to the background). The old entry (${session.continuesFrom}) is hidden.`}>↪ continues {otherName(session.continuesFrom)}</span> : null}{agent.id === 'main'
-          ? (session.branch ? <span className="mono"> ⎇ {session.branch}</span> : null)
+          : <span key={b.text} className="slbit" title={b.tip}>{b.text}</span>)}{agent.id === 'main' && session.forkOf ? <span className="forkbadge" title={`Fork made by the dashboard chat, of session ${session.forkOf}`}>⑂ fork of {otherName(session.forkOf)}</span> : null}{agent.id === 'main' && session.continuesFrom && !session.forkOf && others.get(session.continuesFrom) !== session.name ? <span className="forkbadge" title={`Same conversation, continued under a new id (for example after it was moved to the background). The old entry (${session.continuesFrom}) is hidden.`}>↪ continues {otherName(session.continuesFrom)}</span> : null}{agent.id === 'main'
+          ? (session.branch && !page ? <span className="mono"> ⎇ {session.branch}</span> : null) /* in Chats it is in the message box */
           : <> {agent.type} · in {session.name}{agent.sessionId && agent.sessionId !== session.id ? <> <span className="forkbadge" title={`Ran in a dashboard chat branch of this conversation (session ${agent.sessionId})`}>⑂ chat</span></> : null}{parent && parent.id !== 'main' ? ` · child of ${parent.description || parent.id}` : ''}</>}</div>
       </div>
-      {agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
-        ? <div className="permbox"><b>Waiting for your answer</b>{session.job.needs ? <><br />“{session.job.needs}”</> : null}{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : <br />}Answer it in its terminal: <code>{attachCommand(session.id)}</code>.</div>
-        : <div className="permbox"><b>{agent.id === 'main' && session.permissionAsk ? `Claude needs your permission to use ${session.permissionAsk.tool}` : 'Waiting for your permission'}</b>{agent.id === 'main' && session.permissionAsk?.target ? <code className="askt">{session.permissionAsk.target}</code> : null}<br />{(() => { // a background session has no terminal of its own: it is reached with claude attach
+      {agent.status === 'waiting' && agent.id === 'main' && viaChat
+        // a run started from the dashboard asks its questions in the chat (Allow / Deny, a plan, Claude's own question)
+        ? (page ? null : <div className="permbox"><b>Claude asks you in the chat</b><br />This run was started from the dashboard, so the question waits in Chats.{onReply && <> <button type="button" className="linkbtn" onClick={() => onReply(session.id)}>Answer in Chats</button></>}</div>)
+        : agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
+        ? <div className="permbox"><b>Waiting for your answer</b>{session.job.needs ? <span className="jq" title={session.job.needs}>“{session.job.needs}”</span> : null}{page ? null : <>{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : session.job.needs ? null : <br />}Answer it in its terminal: <code>{attachCommand(session.job.sessionId ?? session.id)}</code>{session.job.sessionId ? ' (the background copy of this session that asks)' : ''}.</>}</div>
+        : (() => { // a background session has no terminal of its own: it is reached with claude attach
+          const ask = agent.id === 'main' ? session.permissionAsk : undefined;
+          const isQ = ask?.tool === 'AskUserQuestion'; // Claude asks you to pick: the form below shows the question itself
           let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }
-          return attach ? <>Approve or deny with <code>{attach}</code>.</> : 'Switch to the terminal to approve or deny.'; })()}</div>)}
+          const here = !!ask?.id && (ask.until ?? 0) > now;
+          const formQ = isQ && here && !!ask?.questions;
+          return <div className="permbox">{formQ ? null : <><b>{isQ ? 'Claude asks you' : ask ? `Claude needs your permission to use ${ask.tool}` : 'Waiting for your permission'}</b>{ask?.target ? isQ ? <span className="jq">{ask.target}</span> : <code className="askt">{ask.target}</code> : null}</>}
+            {here ? null : <><br />{attach ? <>{isQ ? 'Answer' : 'Approve or deny'} with <code>{attach}</code>.</> : isQ ? 'Switch to the terminal to answer.' : 'Switch to the terminal to approve or deny.'}</>}
+            {here || agent.id !== 'main' || session.hooked !== false ? null : <small className="permwhy">It cannot be answered here: this session started before the dashboard's hook was installed (or without it), and Claude Code loads hooks only when a session starts. After this prompt, restart it so the next ones show here: <code>claude --resume {session.id}</code></small>}{agent.id === 'main' && <PromptAnswer session={session} now={now} />}</div>; })())}
       {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
-      <div className="dtabs" role="tablist" aria-label="Panel">
+      {/* Ask Claude: a prompt that cannot go into the chat here is never dropped silently */}
+      {draft && agent.id === 'main' && (inWindow || (loaded && !hasChat)) && <div className="ddraft" role="status">
+        <span>{inWindow ? 'This chat is open in its own window: paste the prompt there.' : 'This session has no chat to continue here yet: copy the prompt and paste it into Claude Code.'}</span>
+        <div className="tc-act"><code className="tc-code prompt">{draft.text}</code><CopyButton text={draft.text} label="Copy prompt" /></div>
+      </div>}
+      {!pageMain && <div className="dtabs" role="tablist" aria-label="Panel">
         {tabList.map(([k, label, n]) => <button key={k} type="button" role="tab" id={`dtab-${k}`} aria-controls={`dpane-${k}`} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
           onClick={() => setTab(k)} onKeyDown={e => { const i = tabList.findIndex(t => t[0] === k), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
             if (!d) return; e.preventDefault(); const nk = tabList[(i + d + tabList.length) % tabList.length][0]; setTab(nk); document.getElementById(`dtab-${nk}`)?.focus(); }}>
-          {label}{n !== undefined && <span className="n">{n}</span>}</button>)}
+          {label}{n !== undefined && !page && <span className="n">{n}</span>}</button>)}
+      </div>}
       </div>
-      </div>
+      {(() => {
+      const chatPaneEl = <>
       {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
-        <div ref={chatPane} className="dscroll" onWheel={unpin} onTouchMove={unpin} onKeyDown={unpin} onPointerDown={unpin}>
-          <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} />
-          {canWrite && !inWindow && <SessionChat docked composeInto={slot} seen={seen} onPopOut={onChat ? () => onChat(session.id) : undefined} session={session} status={chat} models={models} />}
+        <div ref={chatPane} className="dscroll" onScroll={onChatScroll} onClickCapture={e => { if ((e.target as HTMLElement).closest?.('button[aria-expanded]')) pinned.current = null; }}>
+          <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} working={agent.id === 'main' ? session.status === 'running' : agent.status === 'running'} {...(agent.id === 'main' && session.turnOutputTokens ? { turnTokens: session.turnOutputTokens } : {})} onReuse={canWrite && !inWindow ? text => setReuse({ id: `reuse:${Date.now()}`, text }) : undefined} />
+          {canWrite && !inWindow && <SessionChat docked focusOnOpen={page} composeInto={slot} seen={seen} draft={reuse ?? draft} session={session} status={chat} models={models} />}
         </div>
+        {!page && agent.id === 'main' && onReply && <div className="dcompose dreply"><button type="button" className="btn pri" onClick={() => onReply(session.id)}>Reply in Chats →</button></div>}
         {canWrite && <div className="dcompose" ref={setSlot}>
           {inWindow && <div className="dc-win" role="status"><span>This chat is open in its own window.</span><button type="button" className="btn" onClick={() => openChatWindow(session.id)}>Show it</button></div>}
         </div>}
       </div>}
-      <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>
+      </>;
+      const details = <>
       <div className="stats">
         {(() => { // a woken sub-agent is running again; anything left in a closed session stopped when it closed
           const end = agent.status === 'running' ? undefined : agent.endedAt ?? (session.status === 'ended' ? session.lastEventAt : undefined);
@@ -176,6 +282,10 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           {note && <span className="ctxnote">{note}{pending ? ' — the context size shows after the next request' : ''}</span>}
         </div>;
       })()}
+      {/* tips after the numbers: what you came to Details for comes first */}
+      {agent.id === 'main' && !!tips?.length && onTipAct && <section className="dtips" aria-label="Tips for this session">
+        {tips.map(t => <TipCard key={t.key} tip={t} onAct={onTipAct} onMute={r => onTipMute?.(r)} onAsk={onTipAsk} askDisabled={tipAskDisabled?.(t)} />)}
+      </section>}
       {agent.id === 'main' && <CostSplit sessionId={session.id} />}
       {agent.id === 'main' && session.branches?.length ? <ChatBranches session={session} now={now} /> : null}
       {agent.id === 'main' && session.schedules?.length ? <Schedules list={session.schedules} now={now} /> : null}
@@ -187,7 +297,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         ? <div className="task"><i title={session.lastPrompt ? fmtWhen(session.lastPrompt.ts, now, true) : undefined}>{session.lastPrompt ? `Last prompt · ${agoShort(now - session.lastPrompt.ts)}${session.lastTurn && session.lastTurn.ts >= session.lastPrompt.ts && session.status !== 'running' ? ` · took ${ago(session.lastTurn.ms)}` : ''}` : 'Task'}</i>{session.lastPrompt?.text || agent.task || 'Main conversation'}</div>
         : <TaskBox text={agent.task || agent.description || ''} />}
       {agent.id === 'main' && session.job?.inFlight && <div className="jobfl">{`${session.job.inFlight.tasks} task${session.job.inFlight.tasks === 1 ? '' : 's'} running${session.job.inFlight.queued ? ` · ${session.job.inFlight.queued} queued` : ''}`}</div>}
-      <FileChanges sessionId={agent.sessionId ?? session.id} {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />
+      {!side && <FileChanges sessionId={agent.sessionId ?? session.id} {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />}
       {session.agents.some(a => a.parentId === agent.id) && (() => {
         // every level, like the card's Running / Done: newest direct one first, each nested one right under its parent
         const kids: { k: LiveAgent; depth: number }[] = [], seen = new Set([agent.id]);
@@ -212,11 +322,25 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           {doneK.length > 0 && <details className="donefold"><summary>Finished sub-agents ({doneK.length})</summary>{doneK.map(x => item(x, false))}</details>}
         </div>;
       })()}
-      </div>
+            </>;
+      const activity = <>
       <div className="dscroll dpane" role="tabpanel" id="dpane-activity" aria-labelledby="dtab-activity" hidden={tab !== 'activity'}>
       <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
       </div>
-    </aside>
+      </>;
+      const journal = <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />;
+      const detailsTab = side || pageMain ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
+      if (!page) return <>{chatPaneEl}{detailsTab}{activity}</>;
+      sideDetails = details;
+      sideActivity = pageMain ? journal : null;
+      return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{pageMain ? null : activity}</div></div>;
+      })()}
+      {/* the side panel runs the full height beside the header and the chat, as in Claude Desktop; it slides in and out */}
+      {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails} activity={sideActivity} leaving={!sideOpen} opening={opening} focusOnOpen={opening && sideOver} resizable={!sideOver}
+        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={toggleSide}
+        /* Ask Claude to commit / open a PR: into the chat box beside it; a panel over the chat steps aside so the box shows */
+        onDraft={canWrite && !inWindow ? text => { setReuse({ id: `git@${Date.now()}`, text }); if (sideOver) toggleSide(); } : undefined} />}
+    </Root>
   );
 }
 
@@ -229,9 +353,19 @@ function Schedules({ list, now }: { list: ScheduleInfo[]; now: number }) {
       <div className="sj-h"><span className="sj-w">{scheduleWhat(j)}</span>{next !== undefined && <span className="sj-n">next {nextText(next, now)}</span>}
         <span className="sj-r">{j.fires ? `ran ${j.fires}×${j.lastFireAt ? ` · last ${agoShort(now - j.lastFireAt)}` : ''}` : 'not run yet'}</span></div>
       {j.reason && <div className="sj-y">Why: {j.reason}</div>}
-      {j.prompt && <div className="sj-p">{j.prompt}</div>}
+      {j.prompt && <SchedPrompt text={j.prompt} />}
     </div>)}
   </div>;
+}
+
+/** The prompt each run sends: folded to a few lines when long, opened whole on a click (very long ones scroll inside). */
+function SchedPrompt({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 220 || text.split('\n').length > 4;
+  return <>
+    <div className={`sj-p${long ? ' long' : ''}${open ? ' open' : ''}`}>{text}</div>
+    {long && <button type="button" className="linkbtn sj-more" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show full prompt'}</button>}
+  </>;
 }
 
 /** A sub-agent's brief: formatted (lists, code), folded when long, one click to copy. */
@@ -309,39 +443,29 @@ const ChatButton = ({ onChat }: { onChat: () => void }) => (
   <button className="btn chatbtn" onClick={onChat} title="Chat with this session in its own window — the graph stays usable"><Icon name="chat" /> Chat</button>
 );
 
-function OpenInTerminal({ session, viaChat, onChat }: { session: LiveSession; viaChat?: boolean; onChat?: () => void }) {
+/** the page layout's quiet way back to the terminal: one small button that copies the resume / attach command */
+function TermButton({ session, viaChat }: { session: LiveSession; viaChat?: boolean }) {
   const [copied, setCopied] = useState(false);
-  if (session.hasConversation === false) {
-    const find = session.pid ? `ps -o tty= -p ${session.pid}` : '';
-    return (
-      <div className="openterm noconv">
-        <b>No conversation yet — can't be resumed</b>
-        {onChat && <ChatButton onChat={onChat} />}
-        <small>This session is still on its first screen{session.waitingFor ? ` (${session.waitingFor})` : ''} in a terminal window that is open right now. Switch to that window to continue.</small>
-        {find && <><small>Which terminal tab? This prints its TTY (e.g. <code>ttys006</code>, shown in the tab title):</small><code className="cmd">{find}</code></>}
-      </div>
-    );
-  }
+  if (session.hasConversation === false) return null;
   let cmd = '';
   const bg = session.kind === 'bg' && !!session.pid;
-  // a conversation with chat branches is resumed from its newest part; a background session is attached by its own id
-  try { cmd = bg ? attachCommand(session.id) : resumeCommand(session.cwd, session.resumeId ?? session.id); } catch { return onChat ? <div className="openterm"><div className="ot-acts"><ChatButton onChat={onChat} /></div></div> : null; }
+  try { cmd = bg ? attachCommand(session.id) : resumeCommand(session.cwd, session.resumeId ?? session.id); } catch { return null; }
   const live = session.status === 'running' || session.status === 'waiting';
-  const copy = async () => {
-    if (!(await copyText(cmd))) return;
-    setCopied(true); setTimeout(() => setCopied(false), 2500);
-  };
+  const note = bg ? 'Running in the background: this opens it (like Enter in claude agents).'
+    : viaChat ? "Running from this dashboard's chat: wait for the reply before opening it in a terminal."
+    : live ? 'Open in another terminal right now: switch to that window; a second copy may conflict.' : '';
+  const copy = async () => { if (!(await copyText(cmd))) return; setCopied(true); setTimeout(() => setCopied(false), 2000); };
+  return <button type="button" className="btn dterm" aria-label="Terminal" title={`Copy the command to open it in a terminal:\n${cmd}${note ? `\n\n${note}` : ''}`} onClick={() => void copy()}><Icon name="term" />{copied ? 'Copied' : 'Terminal'}</button>;
+}
+
+/** a session still on its first screen has nothing to resume yet: say where it is */
+function NoConversation({ session }: { session: LiveSession }) {
+  const find = session.pid ? `ps -o tty= -p ${session.pid}` : '';
   return (
-    <div className="openterm">
-      <div className="ot-acts">
-        {/* it copies a command; while the session is open in another terminal, that window is the way back, not a second copy */}
-        <button className={live && !bg && !viaChat ? 'btn' : 'btn pri'} onClick={copy} title={cmd}>{copied ? '✓ Copied — paste it in your terminal' : bg ? '⧉ Copy attach command' : '⧉ Copy resume command'}</button>
-        {onChat && <ChatButton onChat={onChat} />}
-      </div>
-      <code className="cmd" title="Resume this session">{cmd}</code>
-      {bg ? <small>Running in the background — this opens it (like Enter in <code>claude agents</code>).</small>
-        : viaChat ? <small>Running from this dashboard's chat — wait for the reply before opening it in a terminal.</small>
-        : live && <small>This session is open in another terminal right now — switch to that window; a second copy may conflict.</small>}
+    <div className="openterm noconv">
+      <b>No conversation yet — can't be resumed</b>
+      <small>This session is still on its first screen{session.waitingFor ? ` (${session.waitingFor})` : ''} in a terminal window that is open right now. Switch to that window to continue.</small>
+      {find && <><small>Which terminal tab? This prints its TTY (e.g. <code>ttys006</code>, shown in the tab title):</small><code className="cmd">{find}</code></>}
     </div>
   );
 }

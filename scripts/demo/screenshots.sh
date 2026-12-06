@@ -9,7 +9,17 @@ REPO=$PWD
 OUT=${1:-docs/screenshots}
 PORT=7431
 TMP=$(mktemp -d)
-trap 'kill $PID 2>/dev/null || true; rm -rf "$TMP"' EXIT
+trap 'kill $PID 2>/dev/null || true; kill $FAKE 2>/dev/null || true; rm -rf "$TMP"' EXIT
+
+# a stand-in chat helper that only answers /health (current, answering on): the chat box shows as it does for you.
+# It runs nothing — the pictures never start a chat.
+echo demo > "$TMP/token"
+BPORT=7439
+AV_V=$(node -p 'require("./package.json").version') BPORT=$BPORT node -e '
+  require("http").createServer((q, r) => { r.setHeader("content-type", "application/json");
+    r.end(q.url === "/health" ? JSON.stringify({ ok: true, running: [], version: process.env.AV_V, approvals: true }) : JSON.stringify({ paths: [] })); })
+    .listen(+process.env.BPORT, "127.0.0.1")' &
+FAKE=$!
 
 npm run build >/dev/null
 node scripts/demo/make-demo.mjs "$TMP/home" >/dev/null
@@ -17,7 +27,7 @@ H=$TMP/home
 
 serve() { # $1 = Claude dir
   (cd server && AV_CLAUDE_DIR=$1 AV_CLAUDE_JSON=$H/claude.json AV_LIMITS_FILE=$H/agents-view/limits.json AV_DATA_DIR=$TMP/data \
-    AV_PORT=$PORT AV_BRIDGE_URL=http://127.0.0.1:9 AV_BRIDGE_TOKEN_FILE=$TMP/none AV_WEB_DIR=$REPO/web/dist exec npx tsx src/index.ts) >"$TMP/server.log" 2>&1 &
+    AV_PORT=$PORT AV_BRIDGE_URL=http://127.0.0.1:$BPORT AV_BRIDGE_TOKEN_FILE=$TMP/token AV_WEB_DIR=$REPO/web/dist exec npx tsx src/index.ts) >"$TMP/server.log" 2>&1 &
   PID=$!
   i=0; until curl -sf "http://127.0.0.1:$PORT/api/settings" >/dev/null; do i=$((i+1)); [ $i -lt 60 ] || { cat "$TMP/server.log"; exit 1; }; sleep 0.5; done
 }

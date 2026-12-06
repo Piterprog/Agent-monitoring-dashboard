@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { scanToolkit, parseList, failedList } from '../src/ingest/toolkit.js';
-import { readAccount } from '../src/ingest/account.js';
+import { readAccount, extraModelLabel } from '../src/ingest/account.js';
 
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const iso = (ago: number) => new Date(NOW - ago).toISOString();
@@ -23,6 +23,7 @@ function fixture() {
     L({ type: 'attachment', timestamp: iso(4000), attachment: { type: 'hook_additional_context', hookName: 'SessionStart', content: 'You have superpowers' } }) +
     L({ type: 'attachment', timestamp: iso(4000), attachment: { type: 'hook_system_message', hookName: 'PostToolUse:Bash', content: 'Tip: …' } }) +
     L({ type: 'attachment', timestamp: iso(4000), attachment: { type: 'hook_non_blocking_error', hookName: 'PreToolUse:Bash', exitCode: 1, durationMs: 40, stderr: 'boom' } }) +
+    L({ type: 'attachment', timestamp: iso(4000), attachment: { type: 'hook_cancelled', hookName: 'UserPromptSubmit', command: '/Users/someone/.config/term/status --token=sk-ant-api03-abcdefghijklmnopqrstuvwxyz', durationMs: 30000, timedOut: true, timeoutMs: 30000 } }) +
     L({ type: 'assistant', timestamp: iso(3000), effort: 'medium', message: { model: 'claude-opus-5-5', usage: { speed: 'standard' }, content: [{ type: 'tool_use', id: 't1', name: 'mcp__jenkins__getJob', input: {} }, { type: 'tool_use', id: 't2', name: 'Skill', input: { skill: 'dataviz' } }] } }) +
     L({ type: 'user', timestamp: iso(1000), message: { content: [{ type: 'tool_result', tool_use_id: 't1', is_error: true, content: 'boom' }] } }) +
     L({ type: 'attachment', timestamp: iso(500), attachment: { type: 'deferred_tools_delta', failedMcpServers: "['jenkins']" } }));
@@ -59,13 +60,20 @@ describe('toolkit', () => {
     expect(r.mcp.find(m => m.name === 'drawio')!.status).toBe('configured');
     expect(r.skillsUsed).toEqual([expect.objectContaining({ name: 'dataviz', n: 1 })]);
     expect(r.skillsAvailable).toEqual(['dataviz', 'superpowers:brainstorming']);
-    expect(r.hooks).toEqual([{ name: 'SessionStart:startup', n: 1, fail: 0, avgMs: 120 }, { name: 'PreToolUse:Bash', n: 1, fail: 1, avgMs: 40 }]);
+    expect(r.hooks).toEqual([{ name: 'SessionStart:startup', n: 1, fail: 0, avgMs: 120 }, { name: 'PreToolUse:Bash', n: 1, fail: 1, avgMs: 40, exitCode: 1 },
+      { name: 'UserPromptSubmit', n: 1, fail: 1, avgMs: 30000, timedOut: 1, timeoutMs: 30000, command: expect.stringMatching(/^~\/\.config\/term\/status /) }]);
+    expect(JSON.stringify(r.hooks)).not.toContain('sk-ant-api03');
     expect(r.agentTypes).toEqual(['Explore', 'Plan']);
     expect(r.plugins).toEqual([{ name: 'superpowers@official', version: '7.0.2', enabled: true }]);
     expect(r.effort).toEqual([['medium', 1]]);
     expect(JSON.stringify(r)).not.toContain('SECRET');
   });
 
+  it('an extra model is named with its version ("Fable 5.2 (1M)", not "Fable (1M)")', () => {
+    expect(extraModelLabel({ id: 'claude-fable-5-2', label: 'Fable', description: 'Fable 5.2 · Most capable', longContext: true })).toBe('Fable 5.2 (1M)');
+    expect(extraModelLabel({ id: 'claude-opus-5-5[1m]', label: 'Opus 5.5', description: 'long context', longContext: true })).toBe('Opus 5.5 (1M)');
+    expect(extraModelLabel({ id: 'x', label: 'Custom', description: 'Something else · fast', longContext: false })).toBe('Custom');
+  });
   it('account exposes only plan fields', () => {
     const { root, cj } = fixture();
     const a = readAccount(cj, root);
@@ -200,7 +208,7 @@ describe('toolkit QA round 3', () => {
     fs.mkdirSync(path.join(root, 'plugins', 'synced', 'org1', 'cowork', '.claude-plugin'), { recursive: true });
     fs.writeFileSync(path.join(root, 'plugins', 'synced', 'org1', 'uuid-1', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'design', version: '1.2.0' }));
     fs.writeFileSync(path.join(root, 'plugins', 'synced', 'org1', 'cowork', '.claude-plugin', 'plugin.json'), JSON.stringify({ name: 'cowork', version: '0.2.2' }));
-    fs.writeFileSync(path.join(root, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'superpowers@official': [{ scope: 'user', version: '7.0.2' }], 'code-review@official': [{ scope: 'user', version: '1.0.1' }] } }));
+    fs.writeFileSync(path.join(root, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'superpowers@official': [{ scope: 'user', version: '7.0.2', installedAt: '2026-11-20T10:00:00.000Z', installPath: '/Users/me/secret' }], 'code-review@official': [{ scope: 'user', version: '1.0.1' }] } }));
     fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({
       enabledPlugins: { 'superpowers@official': true, 'code-review@official': false, 'cowork@synced': false },
       hooks: { PreToolUse: [{ hooks: [{ type: 'command', command: 'echo SECRET_TOKEN' }] }], SessionStart: [{ hooks: [] }] },
@@ -208,7 +216,7 @@ describe('toolkit QA round 3', () => {
     }));
     const r = await scanToolkit({ claudeDir: root, claudeJson: path.join(root, 'none'), days: 30, now: NOW });
     expect(r.plugins).toEqual([
-      { name: 'superpowers@official', version: '7.0.2', enabled: true },
+      { name: 'superpowers@official', version: '7.0.2', enabled: true, installedAt: Date.parse('2026-11-20T10:00:00.000Z') },
       { name: 'design@synced', version: '1.2.0', enabled: true },
       { name: 'code-review@official', version: '1.0.1', enabled: false },
       { name: 'cowork@synced', version: '0.2.2', enabled: false },

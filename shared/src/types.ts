@@ -1,6 +1,8 @@
 import type { PlanId } from './plan.js';
 export * from './plan.js';
 export * from './analysis.js';
+export * from './tips.js';
+import type { Tip, TipsMode } from './tips.js';
 export type SessionStatus = 'running' | 'waiting' | 'idle' | 'stale' | 'ended';
 export type AgentStatus = 'running' | 'waiting' | 'idle' | 'done' | 'stale' | 'ended';
 export type EventKind =
@@ -10,6 +12,8 @@ export type EventKind =
   | 'agent_done'
   | 'permission_wait'
   | 'narration'
+  /** Claude's thinking before it answers or acts (snippet = the text, redacted, capped) */
+  | 'thinking'
   | 'tool_result'
   | 'permission_denied'
   | 'agent_result'
@@ -22,7 +26,11 @@ export type EventKind =
   /** a scheduled job was made, answered, or stopped (CronCreate / CronDelete / ScheduleWakeup): sched, snippet = its prompt */
   | 'schedule'
   /** a scheduled job ran (Claude Code sent its prompt by itself): sched.id */
-  | 'schedule_fire';
+  | 'schedule_fire'
+  /** a slash command you typed: target = its name only (/clear); its arguments are never kept */
+  | 'command'
+  /** what a slash command printed (Claude Code ran it itself, e.g. /context): snippet = its output, shown in the chat */
+  | 'command_output';
 
 /** What a schedule event says. `via: 'loop'` is /loop (ScheduleWakeup, one per session, id 'loop'); `via: 'cron'` is a CronCreate job. */
 export interface ScheduleEventInfo {
@@ -67,6 +75,8 @@ export interface ScheduleInfo {
   /** a recurring job expires at this time */
   expiresAt?: number;
   reason?: string;
+  /** you asked to stop it in the dashboard (ms): its next run deletes it instead of doing it */
+  stopAsked?: number;
 }
 export type Source = 'cli' | 'desktop' | 'sdk' | 'other';
 
@@ -89,6 +99,8 @@ export interface AvEvent {
   added?: number;
   removed?: number;
   snippet?: string;
+  /** a step that worked: the first lines it printed (redacted), or "Read N lines" */
+  output?: string;
   callId?: string;
   sched?: ScheduleEventInfo;
 }
@@ -155,7 +167,7 @@ export interface LiveAgent {
 export interface LiveSession {
   id: string;
   /** Claude Code background job ("claude agents"): its state and the one-line status Claude shows */
-  job?: { state: string; detail?: string; needs?: string; /** the reply Claude Code suggests */ suggestedReply?: string; /** background work still running inside it */ inFlight?: { tasks: number; queued: number } };
+  job?: { /** the chat copy whose question it is, when not the card itself (answered / attached there) */ sessionId?: string; state: string; detail?: string; needs?: string; /** the reply Claude Code suggests */ suggestedReply?: string; /** background work still running inside it */ inFlight?: { tasks: number; queued: number } };
   /** this session continues an older one under a new id (e.g. moved to the background) */
   continuesFrom?: string;
   /** Claude Code permission mode: default | acceptEdits | plan | auto | bypassPermissions | dontAsk */
@@ -206,7 +218,15 @@ export interface LiveSession {
   /** files this open session and another open one both edited in the last 30 minutes */
   conflicts?: { file: string; with: string[] }[];
   /** what the waiting permission prompt asks (from the local hook) */
-  permissionAsk?: { tool: string; target?: string };
+  /** id + until: it can be answered from the dashboard until then (the hook holds it; the terminal prompt shows too) */
+  /** questions: Claude asks you to pick (AskUserQuestion); answered by place in the list */
+  /** open sessions: the dashboard's hook has reported this process (false → it started before the hook was installed, or without it: its prompts are answered only in its terminal) */
+  hooked?: boolean;
+  /** Stop session targets this copy (the original is closed, a background copy of it runs) */
+  stopId?: string;
+  /** that copy's kind (bg / interactive) */
+  stopKind?: string;
+  permissionAsk?: { /** the chat copy that asks, when it is not the card itself (answer it there) */ sessionId?: string; tool: string; target?: string; id?: string; until?: number; questions?: { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] }[] };
   /** the last turn failed (Claude Code's StopFailure: rate_limit, overloaded, …) and nothing ran since */
   failure?: { error: string; details?: string; ts: number };
   /** Claude Code is compacting the conversation right now */
@@ -217,6 +237,8 @@ export interface LiveSession {
   lastTurn?: { ms: number; ts: number };
   /** Claude Code's recap for when you come back; only while nothing was written after it */
   recap?: { text: string; ts: number };
+  /** while it works: tokens Claude wrote this turn (output since your last prompt), the terminal's ↓ count */
+  turnOutputTokens?: number;
   /** jobs that run on their own in this open session (CronCreate jobs, /loop) */
   schedules?: ScheduleInfo[];
   agents: LiveAgent[];
@@ -245,11 +267,13 @@ export interface Limits {
   forecast?: { fiveHour?: Forecast; sevenDay?: Forecast };
   /** warnings of windows that have not reset (shownAt set once a browser showed one) */
   warnings?: LimitWarning[];
+  /** a window Anthropic reset before its scheduled time: when, and the % it had then */
+  earlyReset?: Partial<Record<LimitWindow, { at: number; fromPct: number }>>;
 }
 
 export type LimitWindow = 'fiveHour' | 'sevenDay';
 export interface LimitSample { ts: number; window: LimitWindow; usedPct: number; resetsAt: number }
-export interface LimitWarning { key: string; window: LimitWindow; kind: 'p80' | 'p95' | 'early'; usedPct: number; resetsAt: number; runsOutAt?: number; /** when a browser first showed it (then no new notification) */ shownAt?: number }
+export interface LimitWarning { key: string; window: LimitWindow; /** reset: good news — the window was reset before its time */ kind: 'p80' | 'p95' | 'early' | 'reset'; usedPct: number; resetsAt: number; runsOutAt?: number; /** when a browser first showed it (then no new notification) */ shownAt?: number }
 export type Forecast = { ratePctPerHour: number; runsOutAt: number | null; beforeReset: boolean; /** earliest / latest run-out of the other reasonable paces */ range?: { early: number; late: number } } | { insufficient: true };
 
 /**
@@ -284,6 +308,8 @@ export interface LiveSnapshot {
   alerts?: LiveAlert[];
   /** read by helper/notify.mjs: it stays quiet while a dashboard tab notifies or is in view */
   presence?: Presence;
+  /** smart tips the user's own data calls for now (urgent first) */
+  tips?: Tip[];
 }
 
 export type Retention = 1 | 7 | 14 | 30;
@@ -314,6 +340,8 @@ export interface Settings {
   showCost: boolean;
   /** opt-in: ask GitHub once a day whether a newer Agent Monitor release exists (off = no request leaves the machine) */
   checkUpdates: boolean;
+  /** smart tips: on · quiet (no pop-ups) · off */
+  tips: TipsMode;
   /** alert when a working session / sub-agent writes nothing for this many minutes (0 = off) */
   alertStuckMin: number;
   /** alert when a session has waited for your answer this many minutes (0 = off) */
@@ -323,6 +351,17 @@ export interface Settings {
   /** local time of that notification, "HH:MM" (24 h) */
   daySummaryAt: string;
 }
+
+/** Chats screen: folders you make to sort chats (dashboard only; Claude Code knows nothing of them) */
+/** `claude --effort`: how hard Claude thinks; none = the session's own default */
+export const CHAT_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type ChatEffort = typeof CHAT_EFFORTS[number];
+
+export const CHAT_FOLDER_COLORS = ['red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink', 'gray'] as const;
+export type ChatFolderColor = typeof CHAT_FOLDER_COLORS[number];
+export interface ChatFolder { id: string; name: string; color: ChatFolderColor }
+/** the folders, and which folder each sorted session is in (session id → folder id) */
+export interface ChatFolders { folders: ChatFolder[]; items: Record<string, string>; /** colors you picked for projects (folders on disk), by cwd */ projects?: Record<string, ChatFolderColor> }
 
 export interface Profile {
   name: string;
@@ -467,6 +506,11 @@ export interface FileSummary {
 
 export interface FileChangesResponse { files: FileSummary[]; total: number }
 
+/** What git shows as changed in a session's folder right now (through the chat helper; never stored). `added` / `removed`
+ *  are null for a binary file and missing for a new file git does not track yet (status '?'). */
+export interface GitFile { path: string; status: 'M' | 'A' | 'D' | 'R' | 'U' | '?'; from?: string; staged: boolean; added?: number | null; removed?: number | null }
+export interface GitChangesResponse { root: string; branch: string | null; files: GitFile[]; diff: string; truncated: boolean }
+
 /** One session as Claude Code's statusline describes it (whitelisted by the helper and the server). */
 export interface SessionStatusline {
   ts: number;
@@ -521,4 +565,31 @@ export interface UpdateStatus {
   command: string;
   /** the last "Update now" (helper/update.sh writes ~/.agents-view/update.json) */
   lastRun?: { state: 'running' | 'ok' | 'failed'; at: number; message: string; version: string; step: number; total: number } | null;
+}
+
+/** GET /api/update/claude-code: the installed Claude Code (from the newest transcript) and its official changelog (update check on) */
+export interface ClaudeCodeNews {
+  enabled: boolean;
+  /** x.y.z from the newest transcript line; null before any session */
+  installed: string | null;
+  latest: string | null;
+  /** releases newer than `installed` (newest first, at most 5); up to date or unknown: the newest one */
+  releases: { version: string; notes: string[] }[];
+  behind: number;
+  /** the fetched part of the changelog ends before the installed version: `behind` is a lower bound */
+  more?: boolean;
+  checkedAt: number | null;
+  error: string | null;
+}
+
+/** Usage credits, from Claude Code's own cache of /usage in ~/.claude.json (amounts in currency units). */
+export interface Credits {
+  /** when Claude Code last fetched /usage */
+  fetchedAt: number;
+  /** "extra usage": credits that keep you going past the plan limits */
+  extraUsage?: { enabled: boolean; disabledReason?: string; userDisabled?: boolean; spendLimitReached?: boolean; monthlyLimit?: number; used?: number; currency?: string };
+  balance?: { amount: number; currency: string };
+  autoReload?: boolean;
+  /** a free credit grant Claude Code may offer */
+  grant?: { available: boolean; eligible: boolean; granted: boolean; amount?: number; currency?: string };
 }

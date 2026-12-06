@@ -9,6 +9,12 @@ describe('warningText', () => {
   it('80%', () => { expect(warningText(w({}), Date.now())).toEqual({ title: '5-hour session limit at 82%', body: 'resets 18:00 · Agent Monitor' }); });
   it('95%', () => { expect(warningText(w({ kind: 'p95', usedPct: 96 }), Date.now()).title).toBe('5-hour session limit at 96% — almost out'); });
   it('runs out early', () => { expect(warningText(w({ kind: 'early', usedPct: 60, runsOutAt: at(16, 40) }), Date.now()).title).toBe('5-hour session limit runs out ≈16:40, before the 18:00 reset'); });
+  it('reset early: good news', () => { expect(warningText(w({ window: 'sevenDay', kind: 'reset', usedPct: 1.4 }), Date.now())).toEqual({ title: 'Weekly limit (all models) was reset early — now 1% used', body: 'next reset 18:00 · Agent Monitor' }); });
+  it('a reset is told on its own, never swallowed by a warning of the same window', () => {
+    const notify = vi.fn(), ack = vi.fn();
+    deliverWarnings([w({ key: 'a', window: 'sevenDay', kind: 'p95', usedPct: 96 }), w({ key: 'b', window: 'sevenDay', kind: 'reset', usedPct: 1 })], { notify, ack, enabled: true, seen: new Set(), now: 0 });
+    expect(notify.mock.calls.map(c => c[1].kind).sort()).toEqual(['p95', 'reset']);
+  });
   it('weekly', () => { expect(warningText(w({ window: 'sevenDay' }), Date.now()).title).toBe('Weekly limit (all models) at 82%'); });
 });
 

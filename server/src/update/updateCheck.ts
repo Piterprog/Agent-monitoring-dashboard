@@ -33,6 +33,9 @@ export function newerThan(a: string, b: string): boolean {
   return false;
 }
 
+/** The version checks may ask GitHub: the setting is on and the first-start screen (which shows the switch) is done — a fresh install asks nothing before it. */
+export const checksAllowed = (r: { getProfile(): unknown; getSettings(): { checkUpdates: boolean } }): boolean => !!r.getProfile() && r.getSettings().checkUpdates;
+
 export function createUpdateChecker(o: { fetch: typeof fetch; now: () => number; installed: string; command: string; enabled: () => boolean }) {
   let latest: UpdateStatus['latest'] = null, checkedAt: number | null = null, error: string | null = null;
   let timer: ReturnType<typeof setInterval> | null = null, running: Promise<UpdateStatus> | null = null;

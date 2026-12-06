@@ -7,7 +7,7 @@ const KINDS: { k: Outcome; label: string; hint: string }[] = [
   { k: 'commit', label: 'Commit', hint: 'ran git commit' },
   { k: 'edited', label: 'Edited, not committed', hint: 'changed files, no commit in the session' },
   { k: 'explored', label: 'Explored only', hint: 'read and ran things for 10 min or more, changed nothing' },
-  { k: 'abandoned', label: 'Abandoned', hint: 'under 10 min and nothing changed' },
+  { k: 'abandoned', label: 'Short, no changes', hint: 'under 10 min and nothing changed' },
 ];
 
 /** 7. Where did my sessions get to? One stacked bar, then the counts. */
@@ -17,7 +17,7 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
   const shipped = r ? r.counts.pr + r.counts.commit : 0;
   return (
     <ChartCard id="outcomes" periodBound span={6} busy={busy} question="Where did my sessions get to?"
-      how="Each session of the period, by how far it got: a pull request (gh pr create) or a commit (git commit) in its commands, file edits without a commit, reading only, or abandoned (under 10 minutes and nothing changed).">
+      how="Each session of the period, by how far it got: a pull request (gh pr create) or a commit (git commit) in its commands, file edits without a commit, reading only, or short with no changes (under 10 minutes and nothing changed).">
       {!r ? <Empty>Loading…</Empty> : !total ? <Empty>No sessions in this period.</Empty> : <>
         {shipped ? <p className="verdict"><b>Shipped {shipped} of {total}</b> <span className="sub">sessions ended in a commit or a pull request</span></p>
           : <p className="verdict"><b>No commits or pull requests seen</b> <span className="sub">in {total} session{total === 1 ? '' : 's'} — commits made outside Claude Code are not counted</span></p>}
@@ -31,7 +31,7 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
         {r.sessions.some(s => s.outcome === 'pr' || s.outcome === 'commit') && <>
           <h4 className="subq">Shipped</h4>
           <ul className="oships">{r.sessions.filter(s => s.outcome === 'pr' || s.outcome === 'commit').slice(0, 6).map(s => <li key={s.id}>
-            {onOpenSession ? <button type="button" className="linkbtn" onClick={() => onOpenSession(s.id)}>{s.name}</button> : <span>{s.name}</span>}
+            {onOpenSession ? <button type="button" className="linkbtn" title={s.name} onClick={() => onOpenSession(s.id)}>{s.name}</button> : <span>{s.name}</span>}
             <span className="sub mono">{s.prs ? `${s.prs} PR · ` : ''}{s.commits} commit{s.commits === 1 ? '' : 's'} · {dur(s.durationMs)} active</span></li>)}</ul>
         </>}
       </>}

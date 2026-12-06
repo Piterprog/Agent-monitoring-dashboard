@@ -7,6 +7,13 @@ const asst = (content: unknown[], extra: Record<string, unknown> = {}, usage: Re
   JSON.stringify({ type: 'assistant', uuid: 'u1', timestamp: ts, requestId: 'req1', gitBranch: 'main', cwd: '/w/p_x', message: { id: 'msg1', model: 'claude-opus-5-5', content, usage }, ...extra });
 
 describe('parseLine', () => {
+  it('a long Bash command is kept whole for the journal (up to 4000 characters), secrets still redacted', () => {
+    const cmd = 'cd /repo && ' + 'echo step && '.repeat(60) + 'git commit -qm "fix(web): pinned Details is roomier"';
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tu9', name: 'Bash', input: { command: cmd } }]), ctx);
+    expect(r.events[0].target).toBe(cmd);
+    const huge = parseLine(asst([{ type: 'tool_use', id: 'tu8', name: 'Bash', input: { command: 'x'.repeat(9000) } }]), ctx);
+    expect(huge.events[0].target!.length).toBeLessThanOrEqual(4001);
+  });
   it('Bash tool_use becomes a redacted tool_call event', () => {
     const r = parseLine(asst([{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'curl -H "Authorization: Bearer SECRET" x' } }]), ctx);
     expect(r.events).toHaveLength(1);
@@ -99,6 +106,39 @@ describe('parseLine', () => {
     expect(recap.events[0].snippet).toContain('Goal: ship the dashboard. Next: reload the tab.');
     expect(recap.events[0].snippet).not.toContain('sk-ant');
     expect(recap.events[0].snippet).not.toContain('/config'); // Claude Code's own footer
+  });
+
+  it("what a slash command printed (Claude Code ran it itself) is kept for the chat: tags and colors stripped, secrets redacted", () => {
+    const sys = (content: string, o: Record<string, unknown> = {}) => JSON.stringify({ type: 'system', subtype: 'local_command', uuid: 'o1', timestamp: ts, content, level: 'info', ...o });
+    const r = parseLine(sys('<local-command-stdout>## Context Usage\n\n**Tokens:** 17.9k\u001b[1m bold\u001b[22m key sk-ant-api03-abcdefghijklmnopqrstuvwxyz</local-command-stdout>'), ctx);
+    expect(r.events).toEqual([{ id: 'o1:out', ts: Date.parse(ts), sessionId: 'S1', agentId: 'main', kind: 'command_output', snippet: expect.stringMatching(/^## Context Usage\n\n\*\*Tokens:\*\* 17\.9k bold key /) }]);
+    expect(r.events[0].snippet).not.toContain('sk-ant-api03-abc');
+    // older Claude Code wrote it as a user line; an error goes too; empty output and a sub-agent's line do not
+    const user = (content: string) => JSON.stringify({ type: 'user', uuid: 'u1', timestamp: ts, message: { role: 'user', content } });
+    expect(parseLine(user('<local-command-stdout>Done</local-command-stdout>'), ctx).events).toEqual([expect.objectContaining({ kind: 'command_output', snippet: 'Done' })]);
+    expect(parseLine(sys('<local-command-stderr>Unknown command</local-command-stderr>'), ctx).events[0]).toMatchObject({ snippet: 'Unknown command' });
+    expect(parseLine(sys('<local-command-stdout></local-command-stdout>'), ctx).events).toEqual([]);
+    expect(parseLine(sys('<local-command-stdout>x</local-command-stdout>'), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
+  });
+
+  it('an API error Claude Code shows as its reply (isApiErrorMessage) is marked, so it never reads as an answer', () => {
+    const line = JSON.stringify({ type: 'assistant', uuid: 'e1', timestamp: ts, isApiErrorMessage: true, error: 'authentication_failed', message: { model: '<synthetic>', role: 'assistant', content: [{ type: 'text', text: 'Login expired · Please run /login' }] } });
+    expect(parseLine(line, ctx).events).toEqual([expect.objectContaining({ id: 'e1:t0', kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' })]);
+    const ok = JSON.stringify({ type: 'assistant', uuid: 'e2', timestamp: ts, message: { role: 'assistant', content: [{ type: 'text', text: 'Done.' }] } });
+    expect(parseLine(ok, ctx).events[0].tool).toBeUndefined();
+  });
+
+  it('a slash command you typed becomes a command event with its name only (never its arguments); still no prompt', () => {
+    const line = (content: string, o: Record<string, unknown> = {}) => JSON.stringify({ type: 'user', uuid: 'c1', timestamp: ts, message: { role: 'user', content }, ...o });
+    const r = parseLine(line('<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>'), ctx);
+    expect(r.events).toEqual([{ id: 'c1:cmd', ts: Date.parse(ts), sessionId: 'S1', agentId: 'main', kind: 'command', target: '/clear' }]);
+    const withArgs = parseLine(line('<command-name>/compact</command-name><command-args>keep the token sk-ant-secret123</command-args>'), ctx);
+    expect(withArgs.events).toEqual([expect.objectContaining({ kind: 'command', target: '/compact' })]);
+    expect(JSON.stringify(withArgs.events)).not.toContain('secret');
+    expect(parseLine(line('<command-name>/plugin:skill-x</command-name>'), ctx).events[0]).toMatchObject({ target: '/plugin:skill-x' });
+    // a sub-agent's line, a name that is not a command, command output: nothing
+    expect(parseLine(line('<command-name>/clear</command-name>'), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
+    expect(parseLine(line('<command-name>rm -rf /</command-name>'), ctx).events).toEqual([]);
   });
 
   it('a compact_boundary line becomes a compact event with trigger and token counts (nothing else of its metadata)', () => {
@@ -219,5 +259,96 @@ describe('parseLine: schedules', () => {
     expect(fire.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'cron', id: 'b7ec5407' }, snippet: 'Check the repo for anything new' })]);
     const wake = parseLine(user([{ type: 'text', text: '<command-message>loop</command-message>\n<command-name>/loop</command-name>\n<command-args>watch RS-1</command-args>' }], { scheduledTaskId: '7e66fc65', turnOrigin: 'scheduled', wakeupSource: 'loop_wakeup' }), ctx);
     expect(wake.events).toEqual([expect.objectContaining({ kind: 'schedule_fire', sched: { via: 'loop', id: 'loop' }, snippet: '/loop watch RS-1' })]);
+  });
+});
+
+// the chat shows what Claude thought and what each step printed, as Claude Code's terminal does
+describe('parseLine: thinking and step output', () => {
+  const user = (content: unknown[], extra: Record<string, unknown> = {}) => JSON.stringify({ type: 'user', uuid: 'u3', timestamp: ts, message: { role: 'user', content }, ...extra });
+
+  it('a thinking block is a thinking event with its text (redacted, capped); empty or hidden thinking is skipped', () => {
+    const r = parseLine(asst([
+      { type: 'thinking', thinking: '  Let me check the config.\nThe key is sk-ant-api03-SECRETSECRETSECRET.  ', signature: 'sig' },
+      { type: 'thinking', thinking: '   ' },
+      { type: 'redacted_thinking', data: 'opaque' },
+      { type: 'text', text: 'Done.' },
+    ]), ctx);
+    const k = r.events.filter(e => e.kind === 'thinking');
+    expect(k).toHaveLength(1);
+    expect(k[0]).toMatchObject({ id: 'u1:k0', kind: 'thinking', sessionId: 'S1', agentId: 'main' });
+    expect(k[0].snippet).toMatch(/^Let me check the config\.\nThe key is \[REDACTED\]\.$/);
+    const long = parseLine(asst([{ type: 'thinking', thinking: 'y'.repeat(9000) }]), ctx).events[0];
+    expect(long.snippet!.length).toBeLessThanOrEqual(4001);
+  });
+
+  it('a step that worked keeps the first lines of what it printed (redacted)', () => {
+    const out = ['line 1', 'TOKEN=abc123secret', 'line 3', 'line 4', 'line 5', 'line 6', 'line 7', 'line 8'].join('\n');
+    const e = parseLine(user([{ type: 'tool_result', tool_use_id: 't1', content: out }]), ctx).events[0];
+    expect(e).toMatchObject({ kind: 'tool_result', ok: true });
+    expect(e.output).toBe('line 1\nTOKEN=[REDACTED]\nline 3\nline 4\nline 5\nline 6\n… +2 lines');
+    expect(e.snippet).toBeUndefined(); // snippet stays the error text of a failed step
+  });
+
+  it('a secret that crosses the 160-character cut is masked whole, never a fragment of it', () => {
+    const tok = 'a1b2c3d4'.repeat(8); // 64 hex-ish characters, opaque
+    const line = 'x'.repeat(125) + ' ' + tok;
+    const e = parseLine(user([{ type: 'tool_result', tool_use_id: 't9', content: line }]), ctx).events[0];
+    expect(e.output).not.toContain(tok.slice(0, 20));
+  });
+
+  it('a Read keeps how many lines it read, not the file', () => {
+    const e = parseLine(user([{ type: 'tool_result', tool_use_id: 't2', content: '     1\tsecret file body' }], { toolUseResult: { type: 'text', file: { filePath: '/w/a.ts', content: 'secret file body', numLines: 120, startLine: 1, totalLines: 120 } } }), ctx).events[0];
+    expect(e.output).toBe('Read 120 lines');
+  });
+
+  it('an edit has no output (its +/- line counts say it); an empty result has none either', () => {
+    const ed = parseLine(user([{ type: 'tool_result', tool_use_id: 't3', content: 'The file was updated' }], { toolUseResult: { structuredPatch: [{ lines: ['+a', '-b'] }] } }), ctx).events[0];
+    expect(ed.output).toBeUndefined();
+    expect(parseLine(user([{ type: 'tool_result', tool_use_id: 't4', content: '' }]), ctx).events[0].output).toBeUndefined();
+  });
+});
+
+describe('parseLine: a prompt with pictures', () => {
+  const img = { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } };
+  const user = (content: unknown[]) => JSON.stringify({ type: 'user', uuid: 'u9', timestamp: ts, message: { role: 'user', content } });
+  it('says how many pictures came with it (never their data)', () => {
+    expect(parseLine(user([img, { type: 'text', text: 'what is wrong here?' }]), ctx).events[0].target).toBe('[Image] what is wrong here?');
+    expect(parseLine(user([img, img, { type: 'text', text: 'compare' }]), ctx).events[0].target).toBe('[Image ×2] compare');
+    // Claude Code's own paste already names it in the text
+    expect(parseLine(user([img, { type: 'text', text: '[Image #1] look' }]), ctx).events[0].target).toBe('[Image #1] look');
+  });
+});
+
+describe('plans and task lists, for the chat side panel', () => {
+  it('TodoWrite keeps the list as lines ([ ] pending, [>] in progress, [x] done), redacted; the target counts done', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tw1', name: 'TodoWrite', input: { todos: [
+      { content: 'Write tests', status: 'completed', activeForm: 'Writing tests' },
+      { content: 'Call api with token sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', status: 'in_progress' },
+      { content: 'Ship it', status: 'pending' },
+    ] } }]), ctx);
+    const e = r.events[0];
+    expect(e.target).toBe('1/3 done');
+    expect(e.snippet!.split('\n')[0]).toBe('[x] Write tests');
+    expect(e.snippet!.split('\n')[1]).toMatch(/^\[>\] Call api with token /);
+    expect(e.snippet).not.toContain('AAAAAAAAAAAAAAAA');
+    expect(e.snippet!.split('\n')[2]).toBe('[ ] Ship it');
+  });
+  it('an emptied TodoWrite list is kept as empty (it replaces the old list)', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tw0', name: 'TodoWrite', input: { todos: [] } }]), ctx);
+    expect(r.events[0]).toMatchObject({ target: '0/0 done', snippet: '' });
+  });
+  it('TaskUpdate keeps a short task id', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tu3', name: 'TaskUpdate', input: { taskId: 'x'.repeat(500), status: 'completed' } }]), ctx);
+    expect(r.events[0].target!.length).toBeLessThanOrEqual(41);
+  });
+  it('TaskUpdate keeps the new status next to the task id', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tu2', name: 'TaskUpdate', input: { taskId: '3', status: 'completed' } }]), ctx);
+    expect(r.events[0]).toMatchObject({ target: '3', snippet: 'completed' });
+  });
+  it('ExitPlanMode keeps the plan text (redacted, capped at 8000)', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'pm1', name: 'ExitPlanMode', input: { plan: '# Plan\n\n1. Add panel\n2. Test' } }]), ctx);
+    expect(r.events[0]).toMatchObject({ target: 'Plan', snippet: '# Plan\n\n1. Add panel\n2. Test' });
+    const big = parseLine(asst([{ type: 'tool_use', id: 'pm2', name: 'ExitPlanMode', input: { plan: 'p'.repeat(20000) } }]), ctx);
+    expect(big.events[0].snippet!.length).toBeLessThanOrEqual(8001);
   });
 });

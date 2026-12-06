@@ -36,7 +36,7 @@ export function shortAction(a: { tool: string; target?: string }): string {
   if (FILE_TOOLS.has(a.tool)) return `${a.tool} · ${clip(base(t), 32)}`;
   if (a.tool === 'Bash') { const g = bashGist(t); return g ? `Bash · ${clip(g)}` : 'Bash'; }
   if (a.tool === 'WebFetch') { try { return `WebFetch · ${new URL(t).host}`; } catch { /* not a URL: fall through */ } }
-  const first = t.split('\n')[0].replace(/(?:~|\.{1,2})?(?:\/[^\s'"/]+)+\/?/g, m => base(m));
+  const first = t.split('\n')[0].replace(/(?<=^|[\s'"=(:])(?:~|\.{1,2})?(?:\/[^\s'"/]+)+\/?/g, m => base(m)); // only a path that starts a word
   return `${a.tool} · ${clip(first, 30)}`;
 }
 

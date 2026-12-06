@@ -119,11 +119,7 @@ function FileDetail({ f, sessionId, agentId, get }: { f: FileSummary; sessionId:
 }
 
 function ChangeItem({ c }: { c: FileChange }) {
-  const [full, setFull] = useState(false);
-  const rows = useMemo(() => parseDiff(c.diff), [c.diff]);
-  const numbered = rows.some(r => r.o !== undefined || r.n !== undefined);
   const bad = c.status === 'failed' || c.status === 'denied';
-  const visible = full ? rows : rows.slice(0, LINES_SHOWN);
   return (
     <div className={`fc-change ${bad ? 'muted' : ''} ${c.status}`}>
       <div className="fc-cmeta">
@@ -134,16 +130,28 @@ function ChangeItem({ c }: { c: FileChange }) {
         <span className="mono fc-plus">+{c.added}</span><span className="mono fc-minus">−{c.removed}</span>
       </div>
       {c.reason && <div className="fc-reason">{c.reason}</div>}
-      {rows.length > 0 && <div className={`fd ${numbered ? 'numbered' : ''}`} role="table" aria-label={`Diff of ${c.path}`}>
-        {visible.map((r, i) => <div key={i} className={`fd-row ${r.t}`} role="row">
-          {numbered && <span className="fd-o" aria-hidden>{r.o ?? ''}</span>}
-          {numbered && <span className="fd-n" aria-hidden>{r.n ?? ''}</span>}
-          <span className="fd-s" aria-hidden>{r.t === 'add' ? '+' : r.t === 'del' ? '−' : ''}</span>
-          <span className="fd-t">{r.text}</span>
-        </div>)}
-      </div>}
-      {rows.length > LINES_SHOWN && <button type="button" className="linkbtn fc-more" onClick={() => setFull(x => !x)}>{full ? 'Show fewer lines' : `Show all ${rows.length} lines`}</button>}
+      <DiffTable diff={c.diff} label={`Diff of ${c.path}`} />
       {c.truncated && <div className="fc-trunc">Diff cut at 20 KB — the +/− counts are of the whole change.</div>}
     </div>
   );
+}
+
+/** A diff as numbered rows, long ones cut at LINES_SHOWN with "Show all lines". */
+export function DiffTable({ diff, label }: { diff: string; label: string }) {
+  const [full, setFull] = useState(false);
+  const rows = useMemo(() => parseDiff(diff), [diff]);
+  const numbered = rows.some(r => r.o !== undefined || r.n !== undefined);
+  const visible = full ? rows : rows.slice(0, LINES_SHOWN);
+  if (!rows.length) return null;
+  return <>
+    <div className={`fd ${numbered ? 'numbered' : ''}`} role="table" aria-label={label}>
+      {visible.map((r, i) => <div key={i} className={`fd-row ${r.t}`} role="row">
+        {numbered && <span className="fd-o" aria-hidden>{r.o ?? ''}</span>}
+        {numbered && <span className="fd-n" aria-hidden>{r.n ?? ''}</span>}
+        <span className="fd-s" aria-hidden>{r.t === 'add' ? '+' : r.t === 'del' ? '−' : ''}</span>
+        <span className="fd-t">{r.text}</span>
+      </div>)}
+    </div>
+    {rows.length > LINES_SHOWN && <button type="button" className="linkbtn fc-more" onClick={() => setFull(x => !x)}>{full ? 'Show fewer lines' : `Show all ${rows.length} lines`}</button>}
+  </>;
 }

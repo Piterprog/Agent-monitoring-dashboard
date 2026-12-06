@@ -1,8 +1,11 @@
-import type { UpdateStatus } from '@av/shared';
+import type { ClaudeCodeNews, UpdateStatus } from '@av/shared';
+import { HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import { readCcStats, parsePeriod } from './ccStats.js';
 import { registerChat } from './chat.js';
 import { registerSearch } from '../search/routes.js';
 import { registerAnalysis } from './analysis.js';
+import { registerTips } from './tips.js';
+import { registerChatFolders } from './chatFolders.js';
 import Fastify, { type FastifyInstance } from 'fastify';
 import websocket from '@fastify/websocket';
 import fastifyStatic from '@fastify/static';
@@ -18,22 +21,28 @@ import { purgeExpired } from '../retention.js';
 import { costBreakdown, usageReport } from './usage.js';
 import { loadPrices, priceFor } from '../ingest/pricing.js';
 import { scanToolkit, type ToolkitReport } from '../ingest/toolkit.js';
-import { readAccount } from '../ingest/account.js';
+import { readAccount, extraModelLabel } from '../ingest/account.js';
 import { currentIngestStatus } from '../ingest/ingestStats.js';
 import { isSyntheticPrompt } from '../ingest/transcript.js';
 import { DayError, dayReport } from './day.js';
 import { swrCache } from './swrCache.js';
+import type { TipEngine } from '../tips/engine.js';
 import rateLimit from '@fastify/rate-limit';
 import { appVersion, createUpdateChecker, type UpdateChecker } from '../update/updateCheck.js';
+import type { ClaudeCodeChecker } from '../update/claudeCode.js';
 
 export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void;
   /** scan the toolkit once at start-up, so the first visit to Extensions does not wait for it (the real server only) */
   warmToolkit?: boolean;
   /** the opt-in GitHub release check (index.ts); without one /api/update answers "off" */
-  update?: UpdateChecker }
+  update?: UpdateChecker;
+  /** what is new in Claude Code (the same update-check setting) */
+  claudeCode?: ClaudeCodeChecker;
+  /** smart tips (index.ts): fed the toolkit scan from here */
+  tips?: TipEngine }
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
-const KINDS = new Set<EventKind>(['prompt', 'tool_call', 'agent_spawn', 'agent_done', 'permission_wait', 'narration', 'tool_result', 'permission_denied', 'agent_result', 'compact']);
+const KINDS = new Set<EventKind>(['prompt', 'tool_call', 'agent_spawn', 'agent_done', 'permission_wait', 'narration', 'thinking', 'tool_result', 'permission_denied', 'agent_result', 'compact']);
 
 function hostname(h: string | undefined): string {
   if (!h) return '';
@@ -71,6 +80,7 @@ function validSettings(b: any): Partial<Settings> | string {
   if ('showCost' in b) { if (typeof b.showCost !== 'boolean') return 'showCost must be boolean'; out.showCost = b.showCost; }
   // the opt-in GitHub release check
   if ('checkUpdates' in b) { if (typeof b.checkUpdates !== 'boolean') return 'checkUpdates must be boolean'; out.checkUpdates = b.checkUpdates; }
+  if ('tips' in b) { if (!['on', 'quiet', 'off'].includes(b.tips)) return 'tips must be on, quiet or off'; out.tips = b.tips; }
   // the evening day summary: a switch and a local 24-hour time
   if ('notifyDaySummary' in b) { if (typeof b.notifyDaySummary !== 'boolean') return 'notifyDaySummary must be boolean'; out.notifyDaySummary = b.notifyDaySummary; }
   if ('daySummaryAt' in b) { if (typeof b.daySummaryAt !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(b.daySummaryAt)) return 'daySummaryAt must be a 24-hour time HH:MM'; out.daySummaryAt = b.daySummaryAt; }
@@ -160,7 +170,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     if ('alertStuckMin' in v || 'alertWaitMin' in v) { alertCfg(s); deps.onChange?.(); }
     if (v.retentionDays && v.retentionDays < before) purgeExpired(repo, now());
     // turned the update check on: ask GitHub now, not tomorrow
-    if (v.checkUpdates && !cur.checkUpdates) void update.check();
+    if (v.checkUpdates && !cur.checkUpdates) { void update.check(); void deps.claudeCode?.check(); }
     return s;
   });
 
@@ -198,13 +208,17 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const probe = String((req.query as Record<string, string>).probe ?? '').slice(0, 40);
     // optional helpers installed with `sh helper/install.sh`: seen when they have written something
     const seen = (p: string) => { try { return fs.statSync(p).mtimeMs; } catch { return null; } };
-    const helpers = { limits: seen(cfg.limitsFile), modes: seen(cfg.modesDir) };
+    const helpers: { limits: number | null; modes: number | null; hookAnswers?: boolean } = { limits: seen(cfg.limitsFile), modes: seen(cfg.modesDir) };
+    // the newest mode file tells which hook is installed: hv ≥ 2 can hold a terminal prompt for the dashboard
+    const hv = newestHookVersion(cfg.modesDir);
+    if (hv !== undefined) helpers.hookAnswers = hv >= HOOK_VERSION; // 3: prompts whose search folder, sandbox flag or background run the line would not show stay in the terminal
     // a command that works from any folder: the project's full path on the host, quoted when it has spaces
     const repo = trimSlashes(cfg.hostRepo);
     const installCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/install.sh` : 'helper/install.sh')}`;
+    const bridgeCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/bridge.sh` : 'helper/bridge.sh')}`;
     // what the ingester could not read (a newer transcript format?) and the first-index progress bar
     const { ingest, index } = currentIngestStatus();
-    return { claudeDirOk: ok, claudeDir: cfg.claudeDir, version: appVersion(), instance, helpers, installCmd, ingest, index, schemaVersion: schemaVersion(deps.repo.raw), ...(probe ? { probe } : {}) };
+    return { claudeDirOk: ok, claudeDir: cfg.claudeDir, version: appVersion(), instance, helpers, installCmd, bridgeCmd, ingest, index, schemaVersion: schemaVersion(deps.repo.raw), ...(probe ? { probe } : {}) };
   });
 
   // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on
@@ -225,6 +239,11 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
       if (r.status === 404) return reply.code(503).send({ error: 'The chat bridge is too old for one-click updates — run the command below once' });
       return reply.code(r.status).send(r.ok ? { started: true } : { error: body.error ?? `bridge answered ${r.status}` });
     } catch { return reply.code(503).send({ error: noBridge }); }
+  });
+  // what is new in Claude Code: the installed version against the official changelog (only while checkUpdates is on)
+  app.get('/api/update/claude-code', perMinute(120), async () => {
+    const off: ClaudeCodeNews = { enabled: false, installed: null, latest: null, releases: [], behind: 0, checkedAt: null, error: null };
+    return deps.claudeCode ? deps.claudeCode.refreshIfStale(3_600_000) : off;
   });
   app.post('/api/update/check', perMinute(10), async (_req, reply) => {
     if (!repo.getSettings().checkUpdates) return reply.code(409).send({ error: 'update check is off' });
@@ -261,6 +280,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   // refresh in the background once a minute has passed, instead of making the visitor wait for every rescan
   const tkCache = swrCache<ToolkitReport>({ ttlMs: 60_000, now, load: key => scanToolkit({ claudeDir: cfg.claudeDir, claudeJson: cfg.claudeJson, days: Number(key), now: now() }) });
   if (deps.warmToolkit) tkCache.warm('30');
+  deps.tips?.setToolkit(() => tkCache.peek('30') ?? null, () => tkCache.get('30'));
   app.get('/api/toolkit', async req => {
     const days = Math.min(Math.max(num((req.query as Record<string, string>).days) ?? 30, 1), 30);
     return tkCache.get(String(days));
@@ -273,13 +293,13 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const used = repo.raw.prepare('SELECT model, COUNT(*) AS n, SUM(cost_usd) AS c, MAX(ts) AS last FROM usage WHERE ts >= ? GROUP BY model').all(now() - 30 * 86_400_000) as Record<string, any>[];
     const STD: [string, string, string][] = [['claude-opus-5-5', 'Opus 5.5', 'default · balanced'], ['claude-sonnet-5-5', 'Sonnet 5.5', 'fast everyday coding'], ['claude-haiku-5-5', 'Haiku 5.5', 'cheapest, quick tasks']];
     const list = [...STD.map(([id, label, description]) => ({ id, label, description, access: 'standard' as const })),
-      ...a.extraModels.map(e => ({ id: e.id, label: e.label + (e.longContext ? ' (1M)' : ''), description: e.description.split('·').pop()!.trim(), access: 'plan' as const }))];
+      ...a.extraModels.map(e => ({ id: e.id, label: extraModelLabel(e), description: e.description.split('·').pop()!.trim(), access: 'plan' as const }))];
     for (const u of used) if (!list.some(x => x.id === u.model)) list.push({ id: u.model, label: u.model.replace(/^claude-/, ''), description: 'used recently', access: 'used' as any });
     const total = used.reduce((t, u) => t + Number(u.c ?? 0), 0) || 1;
     const models = list.map(m => { const u = used.find(x => x.model === m.id); const p = priceFor(m.id, prices);
       return { ...m, planAccess: modelAccess(plan, m.id, a.plan?.tier ?? null), inUse: !!u, requests: Number(u?.n ?? 0), costUsd: Number(u?.c ?? 0), share: Number(u?.c ?? 0) / total, lastUsed: u?.last ?? null,
         prices: p ? { input: p.inputTokens, output: p.outputTokens, cacheRead: p.promptCacheReadTokens } : null, fast: p?.fast ? { input: p.fast.inputTokens, output: p.fast.outputTokens } : null }; });
-    return { plan: a.plan, detectedPlan: detected, effectivePlan: plan, models, lifetime: a.lifetime, hourCounts: a.hourCounts };
+    return { plan: a.plan, detectedPlan: detected, effectivePlan: plan, models, lifetime: a.lifetime, hourCounts: a.hourCounts, credits: a.credits };
   });
 
   app.get('/api/events', async req => {
@@ -310,6 +330,8 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   registerChat(app, cfg, live, now, () => deps.onChange?.(), repo);
   registerSearch(app, { repo, now }); // GET /api/search (full-text, FTS5)
   registerAnalysis(app, { repo, live, now }); // GET /api/analysis/<chart> (the Analysis tab)
+  registerChatFolders(app, { repo, now }); // the Chats screen's folders
+  if (deps.tips) registerTips(app, { tips: deps.tips, now, onChange: () => deps.onChange?.() }); // smart tips: Library and choices
   // Claude Code's own /stats, from its stats-cache.json; `today` is the browser's local date (YYYY-MM-DD)
   app.get('/api/analysis/stats', async req => {
     const x = req.query as Record<string, string | undefined>;
@@ -328,7 +350,18 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     return { summary: { ...summary, ...(m?.model ? { model: m.model } : {}) }, agents, costBreakdown: costBreakdown(repo, ids, loadPrices(cfg.claudeJson)) };
   });
 
-  // the session panel's Timeline: what the agent list does not carry (prompts, compactions, when main was busy, $ per agent)
+
+  // the chat's side panel: task list, plans and links from the whole conversation (chat branches included)
+  app.get('/api/sessions/:id/side', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    if (!/^[\w-]{1,80}$/.test(id)) return reply.code(400).send({ error: 'bad id' });
+    const summary = repo.getSessionSummary(id);
+    if (!summary) return reply.code(404).send({ error: 'not found' });
+    const q = req.query as Record<string, string | undefined>;
+    if (q.agent !== undefined && !/^[\w-]{1,80}$/.test(q.agent)) return reply.code(400).send({ error: 'bad agent' });
+    const agent = q.agent ?? 'main';
+    return repo.sideEvents(repo.conversationIds(summary.id), agent);
+  });
 
   // "Files changed": the files a conversation's agents edited (chat branches included); ?path= gives one file's diffs, ?agent= narrows to one agent
   app.get('/api/sessions/:id/files', async (req, reply) => {
@@ -339,6 +372,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const q = req.query as Record<string, string | undefined>;
     const agent = q.agent && /^[\w-]{1,80}$/.test(q.agent) ? q.agent : undefined;
     const ids = repo.conversationIds(summary.id);
+    if (typeof q.call === 'string' && q.call) return { change: /^[\w-]{1,120}$/.test(q.call) ? repo.fileChangeByCall(ids, q.call) : null };
     if (typeof q.path === 'string' && q.path) return { path: q.path, changes: repo.fileChanges(ids, q.path.slice(0, 4096), agent) };
     return repo.fileSummary(ids, agent);
   });
@@ -397,3 +431,4 @@ export function trimSlashes(p: string): string {
   while (end > 0 && p[end - 1] === '/') end--;
   return p.slice(0, end);
 }
+

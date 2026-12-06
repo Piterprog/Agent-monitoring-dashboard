@@ -2,6 +2,7 @@
 @media (max-width:600px){
   /* the desktop's 1.1 page zoom would leave a 390px phone only 355 CSS px */
   html{zoom:1}
+  :root{--vh:1vh;--vw:1vw}
   /* the icon rail becomes a bottom tab bar; the views end above it */
   nav.tabs.rail{top:auto;bottom:0;left:0;right:0;width:auto;height:56px!important;flex-direction:row;align-items:center;justify-content:space-around;gap:0;padding:0 8px;border-right:0;border-top:1px solid var(--line)}
   nav.tabs.rail .railgh{margin-top:0}

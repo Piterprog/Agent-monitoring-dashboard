@@ -7,6 +7,8 @@ import { statusSections, type Sectioner } from '../sessionStatus';
 export const TITLE_LINE = 20;
 /** the background-job status line (like the right column of `claude agents`) */
 export const JOB_LINE = 22;
+/** a session card's tip line (💡 + title) */
+export const TIP_LINE = 22;
 /** Width of a title in px; the view passes a real canvas measurement, tests use this estimate. */
 export type MeasureText = (text: string) => number;
 const estimate: MeasureText = t => t.length * 9.2; // 600 16px Inter
@@ -115,12 +117,12 @@ export function chipLines(s: LiveSession): number {
 }
 
 /** `sections`: how sessions are grouped under headers — by status (default) or by project. */
-export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, showDone: Set<string> = new Set(), measure: MeasureText = estimate, now = Date.now(), width = 1400, sections: Sectioner = statusSections): GLayout {
+export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, showDone: Set<string> = new Set(), measure: MeasureText = estimate, now = Date.now(), width = 1400, sections: Sectioner = statusSections, tipped: ReadonlySet<string> = new Set()): GLayout {
   // a phone: a slim margin, so a full-size card fits the screen
   const padX = width < 520 ? 12 : PAD_X;
   const nodes: GNode[] = [], edges: GEdge[] = [], labels: GLabel[] = [], groups: GGroup[] = [];
   let y = 16;
-  const rootH = (s: LiveSession) => RH + chipLines(s) * CHIP_LINE + (measure(cardTitle(s.name)) > titleRoom(s) ? TITLE_LINE : 0) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && s.agents.find(x => x.id === 'main')?.last ? JOB_LINE : 0);
+  const rootH = (s: LiveSession) => RH + chipLines(s) * CHIP_LINE + (measure(cardTitle(s.name)) > titleRoom(s) ? TITLE_LINE : 0) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && s.agents.find(x => x.id === 'main')?.last ? JOB_LINE : 0) + (tipped.has(s.id) ? TIP_LINE : 0);
   const cols = Math.max(1, Math.floor((width - padX) / (RW + COL_GAP)));
 
   /** 4+ parallel sub-agents that have none of their own are drawn as small tiles, each with its own cord */

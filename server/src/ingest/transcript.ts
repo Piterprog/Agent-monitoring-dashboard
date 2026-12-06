@@ -62,15 +62,36 @@ export function sourceOf(entrypoint: unknown): Source | undefined {
 export function targetOf(name: string, input: J | undefined): string | undefined {
   if (!input || typeof input !== 'object') return undefined;
   switch (name) {
-    case 'Bash': return typeof input.command === 'string' ? truncate(redact(input.command), 300) : undefined;
+    case 'Bash': return typeof input.command === 'string' ? truncate(redact(input.command), 4000) : undefined; // whole, for the journal (cards clamp it)
     case 'WebFetch': return typeof input.url === 'string' ? redactUrl(input.url) : undefined;
     case 'WebSearch': return typeof input.query === 'string' ? truncate(redact(input.query), 200) : undefined;
     case 'Read': case 'Edit': case 'Write': case 'NotebookEdit': return str(input.file_path) ?? str(input.notebook_path);
     case 'Grep': case 'Glob': return typeof input.pattern === 'string' ? truncate(redact(input.pattern), 200) : undefined;
     case 'Agent': case 'Task': return typeof input.description === 'string' ? truncate(redact(input.description), 200) : undefined;
     case 'Skill': return typeof input.skill === 'string' ? input.skill : undefined;
+    case 'TodoWrite': { const t = todosOf(input); return t ? `${t.done}/${t.n} done` : undefined; }
+    case 'TaskUpdate': return typeof input.taskId === 'string' ? truncate(redact(input.taskId), 40) : undefined;
+    case 'ExitPlanMode': return typeof input.plan === 'string' ? 'Plan' : undefined;
   }
   for (const v of Object.values(input)) if (typeof v === 'string' && v) return truncate(redact(v), 120);
+  return undefined;
+}
+
+const TODO_MARK: Record<string, string> = { completed: '[x]', in_progress: '[>]' };
+/** A TodoWrite list as lines: "[x] done", "[>] in progress", "[ ] pending" (at most 50, each redacted and capped). */
+function todosOf(input: J): { lines: string; done: number; n: number } | undefined {
+  if (!Array.isArray(input.todos)) return undefined;
+  // an emptied list is kept too: it replaces the one before
+  const items = (input.todos as J[]).filter(t => t && typeof t.content === 'string').slice(0, 50);
+  const lines = items.map(t => `${TODO_MARK[String(t.status)] ?? '[ ]'} ${truncate(redact(String(t.content).replace(/\s+/g, ' ').trim()), 300)}`).join('\n');
+  return { lines, done: items.filter(t => t.status === 'completed').length, n: items.length };
+}
+/** What a plan / task tool says, kept for the chat side panel: the list, the new status, the plan text. */
+function planSnippetOf(name: string, input: J | undefined): string | undefined {
+  if (!input || typeof input !== 'object') return undefined;
+  if (name === 'TodoWrite') return todosOf(input)?.lines;
+  if (name === 'TaskUpdate') return typeof input.status === 'string' ? input.status.slice(0, 40) : undefined;
+  if (name === 'ExitPlanMode' && typeof input.plan === 'string') return truncate(redact(input.plan.trim()), 8000);
   return undefined;
 }
 
@@ -93,7 +114,10 @@ function textOf(content: unknown): string | undefined {
   if (Array.isArray(content)) {
     if (content.some(c => c?.type === 'tool_result')) return undefined;
     const t = content.find(c => c?.type === 'text');
-    return typeof t?.text === 'string' ? t.text : undefined;
+    if (typeof t?.text !== 'string') return undefined;
+    // pictures that came with it: how many, never their data (Claude Code's own paste already says [Image #1] in the text)
+    const n = content.filter(c => c?.type === 'image').length;
+    return n && !t.text.includes('[Image #') ? `[Image${n > 1 ? ` ×${n}` : ''}] ${t.text}` : t.text;
   }
   return undefined;
 }
@@ -147,6 +171,27 @@ export function scheduledOf(r: unknown): Sched | undefined {
   return undefined;
 }
 
+/** what a step that worked printed, as Claude Code shows it under the call: a Read's line count, else the first lines */
+function outputOf(text: string, r: J): string | undefined {
+  if (r.file && typeof r.file === 'object' && typeof r.file.numLines === 'number') return `Read ${r.file.numLines} line${r.file.numLines === 1 ? '' : 's'}`;
+  if (Array.isArray(r.structuredPatch) || r.type === 'create') return undefined; // its +/- line counts say it
+  const lines = text.replace(/\s+$/, '').split('\n').map(l => l.replace(/\s+$/, ''));
+  while (lines.length && !lines[0].trim()) lines.shift();
+  if (!lines.length) return undefined;
+  // redact first, then cut: a secret that crosses the cut is masked whole, never kept as a fragment
+  // (each line pre-cut to 400 raw characters first: whatever is shown up to 160 is redacted with room to spare, and a huge line stays cheap)
+  const head = redact(lines.slice(0, 6).map(l => l.slice(0, 400)).join('\n')).split('\n').map(l => truncate(l, 160));
+  return head.join('\n').slice(0, 700) + (lines.length > 6 ? `\n… +${lines.length - 6} lines` : '');
+}
+
+/** a command's output without its tags and terminal colors, secrets redacted, at most 8000 characters */
+function commandOutput(raw: string): string {
+  const parts = [...raw.matchAll(/<local-command-std(?:out|err)>([\s\S]*?)<\/local-command-std(?:out|err)>/g)].map(m => m[1]);
+  // eslint-disable-next-line no-control-regex
+  const text = parts.join('\n').replace(/\u001b\[[0-9;]*m/g, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return text ? truncate(redact(text), 8000) : '';
+}
+
 export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   if (SKIP_UNPARSED.test(line)) return { events: [], toolUseIds: [] };
   let d: J;
@@ -191,6 +236,13 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
     return out;
   }
 
+  // what a slash command printed (/context, /cost …): Claude Code ran it itself and wrote its output here
+  if (d.type === 'system' && d.subtype === 'local_command') {
+    const o = ctx.agentId === MAIN && typeof d.content === 'string' ? commandOutput(d.content) : '';
+    if (o) out.events.push({ ...base, id: `${d.uuid}:out`, kind: 'command_output', snippet: o });
+    return out;
+  }
+
   // /compact or an auto-compaction: only the trigger and the token counts are kept (the metadata also lists org ids and tools)
   if (d.type === 'system' && d.subtype === 'compact_boundary') {
     const m: J = d.compactMetadata && typeof d.compactMetadata === 'object' ? d.compactMetadata : {};
@@ -212,8 +264,13 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
     const m = d.message as J;
     const content: J[] = Array.isArray(m.content) ? m.content : [];
     content.forEach((c, i) => {
+      if (c?.type === 'thinking' && typeof c.thinking === 'string' && c.thinking.trim()) {
+        out.events.push({ ...base, id: `${d.uuid}:k${i}`, kind: 'thinking', snippet: truncate(redact(c.thinking.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')), 4000) });
+        return;
+      }
       if (c?.type === 'text' && typeof c.text === 'string' && c.text.trim()) {
-        out.events.push({ ...base, id: `${d.uuid}:t${i}`, kind: 'narration', snippet: truncate(redact(c.text.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')), 8000) });
+        // an API error Claude Code shows in place of a reply ("Login expired · Please run /login") is marked: never an answer
+        out.events.push({ ...base, id: `${d.uuid}:t${i}`, kind: 'narration', ...(d.isApiErrorMessage === true ? { tool: 'ApiError' } : {}), snippet: truncate(redact(c.text.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n')), 8000) });
         return;
       }
       if (c?.type !== 'tool_use' || typeof c.name !== 'string') return;
@@ -221,6 +278,8 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       const ev: AvEvent = { ...base, id: `${d.uuid}:${i}`, kind: spawn ? 'agent_spawn' : 'tool_call', tool: c.name };
       const t = targetOf(c.name, c.input);
       if (t !== undefined) ev.target = t;
+      const ps = planSnippetOf(c.name, c.input);
+      if (ps !== undefined) ev.snippet = ps;
       if (typeof c.id === 'string') {
         ev.callId = c.id; out.toolUseIds.push(c.id);
         const fc = fileCallOf(c.name, c.input, { sessionId: ctx.sessionId, agentId: ctx.agentId, ts: base.ts, callId: c.id });
@@ -266,6 +325,7 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       }
       // a Write that creates a file has no patch: all of its lines are new
       if (r.type === 'create' && typeof r.content === 'string' && !(ev.added ?? 0)) { ev.added = r.content.split('\n').filter((l: string, i: number, a: string[]) => l !== '' || i < a.length - 1).length; ev.removed = 0; }
+      if (!c.is_error) { const o = outputOf(text, r); if (o) ev.output = o; }
       if (c.is_error) {
         const err = (typeof r.stderr === 'string' && r.stderr.trim()) || text;
         if (err) ev.snippet = truncate(redact(err.trim().replace(/\s+/g, ' ')), 300);
@@ -292,7 +352,16 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
     const text = textOf(d.message.content);
     if (text !== undefined) {
       out.userText = text;
+      // older Claude Code wrote a command's output as a user line
+      if (/^\s*<local-command-std(out|err)>/.test(text)) {
+        const o = ctx.agentId === MAIN ? commandOutput(text) : '';
+        if (o) out.events.push({ ...base, id: `${d.uuid}:out`, kind: 'command_output', snippet: o });
+        return out;
+      }
       const shown = cleanPrompt(text);
+      // a slash command you typed (/clear, /context …): its name only, for the Library's habits; never its arguments
+      const slash = ctx.agentId === MAIN && shown.startsWith('<') ? /<command-name>\s*(\/[A-Za-z0-9:_-]{1,48})\s*<\/command-name>/.exec(shown) : null;
+      if (slash) out.events.push({ ...base, id: `${d.uuid}:cmd`, kind: 'command', target: slash[1]! });
       if (ctx.agentId === MAIN && !shown.startsWith('<') && !isSyntheticPrompt(shown)) {
         const ev: AvEvent = { ...base, id: String(d.uuid), kind: 'prompt', target: truncate(redact(shortTempPaths(shown)), 200) };
         // the whole prompt (as the narration keeps whole answers) for the journal's chat view; a short one is all in target

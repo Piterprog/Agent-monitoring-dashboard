@@ -13,7 +13,9 @@ describe('mcp text helpers', () => {
   });
   it('humanizes tool names', () => {
     expect(humanTool('get_certified_query_source')).toBe('Get certified query source');
-    expect(humanTool('searchJiraIssuesUsingJql')).toBe('Search jira issues using jql');
+    expect(humanTool('searchJiraIssuesUsingJql')).toBe('Search jira issues using JQL');
+    expect(humanTool('lb_overview')).toBe('LB overview');
+    expect(humanTool('get_pr_url')).toBe('Get PR URL');
     expect(humanTool('tabs_context_mcp')).toBe('Tabs context');
   });
   it('an available (never connected) server says how to connect it', () => {

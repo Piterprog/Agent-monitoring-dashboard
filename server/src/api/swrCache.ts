@@ -25,6 +25,8 @@ export function swrCache<V>(o: { ttlMs: number; now: () => number; load: (key: s
       if (o.now() - e.at > o.ttlMs) refresh(key).catch(() => { /* keep serving the old value; the next request tries again */ });
       return e.value;
     },
+    /** the last loaded value, without loading or waiting (undefined before the first load) */
+    peek(key: string): V | undefined { return entries.get(key)?.value; },
     warm(key: string): void {
       refresh(key).catch(() => { /* a failed warm-up just means the first request loads */ });
     },

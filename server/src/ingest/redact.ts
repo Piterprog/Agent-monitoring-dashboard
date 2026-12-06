@@ -8,20 +8,34 @@ function readableName(m: string): boolean {
 
 // Order matters: specific token shapes first, then key=value forms, then generic long secrets.
 const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
+  // a private key pasted whole (a heredoc, a JSON string with \n): the block goes, the command around it stays
+  [/-----BEGIN ([A-Z0-9 ]*)PRIVATE KEY( BLOCK)?-----[\s\S]*?(?:-----END \1PRIVATE KEY\2-----|$)/g, MASK],
+  // a JWT (three base64url parts)
+  [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, MASK],
+  // --password VALUE (space-separated)
+  [/((?:^|\s)--(?:password|passwd|token|api-key|secret)\s+)(?!-)(\"[^\"]*\"|'[^']*'|\S+)/g, `$1${MASK}`],
+  // private_key / private_key_id in JSON or key=value
+  [/((?:^|[^\w])"?[a-z0-9_]*private[_-]?key[a-z0-9_]*"?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,}]+)/gi, `$1${MASK}`],
   [/(Authorization\s*:\s*)[^"'\n]+/gi, `$1${MASK}`],
   [/((?:Cookie|Set-Cookie|X-Api-Key|Api-Key|Proxy-Authorization)\s*:\s*)[^"'\n]+/gi, `$1${MASK}`],
   // credentials embedded in any URL: scheme://user:pass@host
   [/([a-z][a-z0-9+.-]*:\/\/[^\s:/@"']+):[^\s@"'/]+@/gi, `$1:${MASK}@`],
   // curl -u / --user user:pass (keeps the user name, masks the password)
   [/((?:^|\s)(?:-u|--user)\s+["']?[^\s:"']*:)[^\s"']+/g, `$1${MASK}`],
-  // mysql-style -pPASSWORD (attached value)
-  [/((?:^|\s)-p)(?=[^\s-])\S+/g, `$1${MASK}`],
+  // mysql-style -pPASSWORD (attached value); a closing quote, backtick or bracket after a bare -p is prose, not a password
+  [/((?:^|\s)-p)(?=[^\s\-`'"),.;:\]}])\S+/g, `$1${MASK}`],
+  // … and a quoted one: -p'S3cret!' / -p"hunter2" (the quotes close right after the value: "claude -p", stays prose)
+  [/((?:^|\s)-p)(['"])[^'"\s]+\2/g, `$1${MASK}`],
   [/\b(?:sk-ant-|sk-)[A-Za-z0-9_-]{8,}/g, MASK],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, MASK],
   [/\bxox[abpr]-[A-Za-z0-9-]+/g, MASK],
   [/\bAKIA[0-9A-Z]{16}\b/g, MASK],
-  [/\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD)[A-Z0-9_]*)=("[^"]*"|'[^']*'|\S+)/g, `$1=${MASK}`],
-  [/\b([a-z0-9_-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|auth))(\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&"']+)/gi, `$1$2${MASK}`],
+  // a Google API key
+  [/\bAIza[0-9A-Za-z_-]{35}(?![\w-])/g, MASK],
+  // secrets carried in a URL query: signatures (Azure SAS, S3 / GCS signed URLs), OAuth codes and tokens, API keys
+  [/([?&](?:sig|signature|x-amz-signature|x-goog-signature|key|code|access_token|id_token|refresh_token|client_secret)=)[^&\s"'#<>)]+/gi, `$1${MASK}`],
+  [/\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|(?<![A-Z])PAT(?![A-Z]))[A-Z0-9_]*)=("[^"]*"|'[^']*'|\S+)/g, `$1=${MASK}`],
+  [/\b([a-z0-9_-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|auth))(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&"']+)/gi, `$1$2${MASK}`],
   // long opaque tokens: no '/', must mix letters and digits (so paths and kebab-case names survive)
   [/(?<![\w/.-])[A-Za-z0-9+_-]{40,}={0,2}(?![\w/.-])/g, (m: string) => (/[0-9]/.test(m) && /[A-Za-z]/.test(m) && !readableName(m) ? MASK : m)],
 ];

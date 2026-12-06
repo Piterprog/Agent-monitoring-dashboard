@@ -6,12 +6,14 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadConfig, type Config } from './config.js';
 import { openDb } from './db/db.js';
+import { TipEngine, TIPS_REFRESH_MS } from './tips/engine.js';
 import { Repo } from './db/repo.js';
 import { Ingester } from './ingest/ingester.js';
 import { LiveState } from './live/liveState.js';
 import { Hub } from './api/ws.js';
 import { buildHttp, updateCommand } from './api/http.js';
-import { appVersion, createUpdateChecker } from './update/updateCheck.js';
+import { appVersion, checksAllowed, createUpdateChecker } from './update/updateCheck.js';
+import { createClaudeCodeChecker, installedClaudeCode } from './update/claudeCode.js';
 import { startRetention } from './retention.js';
 import type { AvEvent, UsageRec } from '@av/shared';
 import { readLimits } from './ingest/limits.js';
@@ -92,7 +94,14 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   const statusFiles = new StatusReader(cfg.statusDir);
   setInterval(() => { for (const u of statusFiles.poll()) { live.setStatusline(u.sessionId, u.status); dirty = true; } }, cfg.pollMs).unref();
   const hookFiles = new HookReader(cfg.hooksDir);
-  setInterval(() => { for (const u of hookFiles.poll()) { live.setHookState(u.sessionId, u.state); dirty = true; } }, cfg.pollMs).unref();
+  // smart tips: rules over the live cards, the DB, the toolkit scan and the local plugin catalog
+  const tips = new TipEngine({ repo, claudeDir: cfg.claudeDir });
+  live.tipsFor = (sessions, limits, now) => tips.evaluate(sessions, limits, now);
+  // the DB aggregates run on their own timer, never inside a snapshot (a large DB must not stall a request)
+  const refreshTips = () => { try { tips.refreshHistory(Date.now()); } catch (e) { console.error('[tips]', e); } dirty = true; };
+  setTimeout(refreshTips, 3000).unref();
+  setInterval(refreshTips, TIPS_REFRESH_MS).unref();
+  setInterval(() => { for (const u of hookFiles.poll()) { live.setHookState(u.sessionId, u.state); if (u.state.ask) tips.noteAsk(u.state.ask.tool, u.state.ask.target, u.state.ask.ts); dirty = true; } }, cfg.pollMs).unref();
   let dirty = true;
   ingester.on('registry', r => { live.applyRegistry(r); dirty = true; });
   ingester.on('session', m => { live.applySession(m); dirty = true; });
@@ -105,14 +114,23 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   let lastRegistry = '';
   ingester.on('registry', r => { const sig = JSON.stringify(r.map((x: any) => [x.sessionId, x.status])); if (sig !== lastRegistry) { lastRegistry = sig; dirty = true; } });
 
-  // the opt-in GitHub release check: no request while settings.checkUpdates is off
-  const update = createUpdateChecker({ fetch, now: Date.now, installed: appVersion(), command: updateCommand(cfg.hostRepo), enabled: () => repo.getSettings().checkUpdates });
+  // the GitHub release check: no request while settings.checkUpdates is off or before the first-start screen (it shows the switch)
+  const update = createUpdateChecker({ fetch, now: Date.now, installed: appVersion(), command: updateCommand(cfg.hostRepo), enabled: () => checksAllowed(repo) });
   update.start();
-  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true, update });
+  // the installed Claude Code: looked up at most every 10 minutes (it scans the transcript folders' mtimes)
+  let ccSeen: { at: number; v: string | null } | null = null;
+  const ccInstalled = () => { if (!ccSeen || Date.now() - ccSeen.at > TIPS_REFRESH_MS) ccSeen = { at: Date.now(), v: installedClaudeCode(cfg.claudeDir) }; return ccSeen.v; };
+  // what is new in Claude Code: the same setting, the official changelog, the installed version from the newest transcript
+  const claudeCode = createClaudeCodeChecker({ fetch, now: Date.now, enabled: () => checksAllowed(repo), installed: ccInstalled });
+  claudeCode.start();
+  tips.setClaudeCode(() => claudeCode.status());
+  // the first answer (the same request start() made) refreshes the tips at once, not on the next 10-minute tick
+  void claudeCode.check().then(() => refreshTips());
+  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true, update, claudeCode, tips });
   await app.listen({ port: cfg.port, host: cfg.host });
   await ingester.start();
   ready = true;
-  const stopRetention = startRetention(repo);
+  const stopRetention = startRetention(repo, Date.now, () => tips.liveKeys());
 
   let lastPush = 0, lastLimits = 0, limitsSig = '', lastTrack = 0, detected: { at: number; plan: ReturnType<typeof detectPlan> } | null = null;
   /** limit warnings only for a plan with limits: never for an API key (chosen in Settings, or detected) */

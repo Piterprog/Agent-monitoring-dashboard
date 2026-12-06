@@ -46,3 +46,18 @@
 .fchanges .fd-row.hunk .fd-t{padding-left:4px}
 /* in the History replay it sits in a card of its own */
 .hsess .fchanges.card{border-bottom:0;padding:8px 16px}
+/* the side panel's Changes → Uncommitted: what git shows, each file with its status letter */
+.fchanges.gc{border-bottom:0}
+.gc .gc-head{display:flex;align-items:center;gap:8px;min-height:28px}
+.gc .gc-branch{max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:1px 7px;border:1px solid var(--line);border-radius:99px;font-size:var(--fs-2xs);color:var(--soft)}
+.gc .gc-n{font-size:var(--fs-xs);color:var(--mut)}
+.gc .gc-refresh{margin-left:auto;min-width:26px}
+.gc .gc-msg{display:flex;align-items:center;gap:10px;font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-ui)}
+.gc .gc-note{font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-ui)}
+.gc .fc-row{grid-template-columns:10px 16px minmax(0,1fr) auto auto;align-items:center}
+.gc .gc-st{width:16px;height:16px;border-radius:4px;display:inline-grid;place-items:center;font-family:var(--mono);font-size:10px;font-weight:700;color:var(--mut);background:color-mix(in srgb,var(--txt) 8%,transparent)}
+.gc .gc-st.st-M{color:var(--wait-ink);background:color-mix(in srgb,var(--wait) 16%,transparent)}
+.gc .gc-st.st-A,.gc .gc-st.st-new{color:var(--ok-ink);background:color-mix(in srgb,var(--ok) 16%,transparent)}
+.gc .gc-st.st-D,.gc .gc-st.st-U{color:var(--err-ink);background:color-mix(in srgb,var(--err) 14%,transparent)}
+.gc .gc-st.st-R{color:var(--run-ink);background:color-mix(in srgb,var(--run) 14%,transparent)}
+.gc .gc-ask{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}

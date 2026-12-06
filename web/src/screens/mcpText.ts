@@ -9,9 +9,12 @@ export function summaryOf(text: string, max = 220): string {
 }
 
 /** certify_query → "Certify query", searchJiraIssuesUsingJql → "Search jira issues using jql". */
+/** short words that are names of things: spelled in capitals */
+const ACRONYMS = new Set(['lb', 'cdn', 'url', 'urls', 'id', 'ids', 'pr', 'prs', 'mr', 'api', 'sql', 'jql', 'cql', 'ui', 'ux', 'ci', 'cd', 'dns', 'http', 'https', 'ssh', 'vm', 'gke', 'gcp', 'aws', 'k8s', 'csv', 'json', 'pdf', 'html', 'css', 'mcp', 'ai', 'llm', 'scm']);
+
 export function humanTool(name: string): string {
   const words = name.replace(/_mcp$/, '').replace(/([a-z0-9])([A-Z])/g, '$1 $2').split(/[_\s-]+/).filter(Boolean).map(w => w.toLowerCase());
-  const s = words.join(' ');
+  const s = words.map(w => ACRONYMS.has(w) ? w.toUpperCase() : w).join(' ');
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 

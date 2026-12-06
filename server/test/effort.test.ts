@@ -19,7 +19,7 @@ describe('reasoning effort per request', () => {
   it('a migration adds usage.effort; a database at the previous version keeps its rows', () => {
     const db = openDb(':memory:');
     expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
-    expect(MIGRATIONS.at(-1)!.name).toBe('request effort');
+    expect(MIGRATIONS.find(m => m.version === 4)!.name).toBe('request effort');
     expect((db.prepare('PRAGMA table_info(usage)').all() as { name: string }[]).map(c => c.name)).toContain('effort');
   });
 

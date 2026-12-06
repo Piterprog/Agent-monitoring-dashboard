@@ -57,3 +57,38 @@ describe('limit warnings follow the plan', () => {
     expect(trackLimits(new Repo(openDb(':memory:')), null, NOW, { warn: true })).toBeNull();
   });
 });
+
+describe('a limit reset early (Anthropic resets your limits before the scheduled time)', () => {
+  // the real readings of 2026-12-06: the week at 98–99 %, then 0 % at 06:29 UTC — 9½ h before its 16:00 reset
+  const WEEK_RESET = Date.parse('2026-12-06T16:00:00Z'), T = (hm: string) => Date.parse(`2026-12-06T${hm}:00Z`);
+  const wk = (ts: number, usedPct: number): Limits => ({ ts, sevenDay: { usedPct, resetsAt: WEEK_RESET }, stale: false });
+  const feed = (repo: Repo, list: [string, number][]) => { let out: Limits | null = null; for (const [hm, p] of list) out = trackLimits(repo, wk(T(hm), p), T(hm), { warn: true }); return out!; };
+  it('the week shows its new, low %, not the 99 % from before the reset — and says it was reset early', () => {
+    const repo = new Repo(openDb(':memory:'));
+    const out = feed(repo, [['05:38', 85], ['06:05', 98], ['06:09', 99], ['06:29', 0], ['06:34', 1], ['06:37', 2]]);
+    expect(out.sevenDay!.usedPct).toBe(2);
+    expect(out.earlyReset?.sevenDay).toEqual({ at: T('06:29'), fromPct: 99 });
+    // good news, said once: a "reset" warning for that window
+    // the 95 % warning from before the reset no longer applies to this window
+    expect(out.warnings!.filter(w => w.window === 'sevenDay' && (w.kind === 'p95' || w.kind === 'p80'))).toEqual([]);
+    expect(out.warnings!.filter(w => w.kind === 'reset')).toEqual([expect.objectContaining({ window: 'sevenDay', resetsAt: WEEK_RESET })]);
+  });
+  it('an idle session that still reports the old 99 % after the reset does not bring it back', () => {
+    const repo = new Repo(openDb(':memory:'));
+    const out = feed(repo, [['06:05', 98], ['06:09', 99], ['06:29', 0], ['06:34', 1], ['06:40', 99], ['06:41', 3]]);
+    expect(out.sevenDay!.usedPct).toBe(3);
+    expect(feed(repo, [['06:42', 99]]).sevenDay!.usedPct).toBe(3); // the newest reading itself is the stale one
+  });
+  it('one low reading alone is not a reset (an idle session of the previous window): it needs a second one', () => {
+    const repo = new Repo(openDb(':memory:'));
+    const out = feed(repo, [['06:05', 98], ['06:09', 99], ['06:29', 0]]);
+    expect(out.sevenDay!.usedPct).toBe(99);
+    expect(out.earlyReset).toBeUndefined();
+  });
+  it('the usual jitter between sessions (86 ↔ 95) is no reset', () => {
+    const repo = new Repo(openDb(':memory:'));
+    const out = feed(repo, [['05:00', 95], ['05:10', 86], ['05:20', 95], ['05:30', 86]]);
+    expect(out.sevenDay!.usedPct).toBe(95);
+    expect(out.earlyReset).toBeUndefined();
+  });
+});

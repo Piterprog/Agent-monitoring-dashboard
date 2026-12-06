@@ -1,13 +1,17 @@
+import { useEffect, useRef } from 'react';
 /** each entry: the key caps (alternatives joined by "or") and what they do */
-const KEYS: [string[], string][] = [[['Ctrl K'], 'Command palette: jump to a session, agent, past session, tab or action'], [['1 – 5'], 'Agents · Usage · Analysis · Extensions · Sessions'], [['6'], 'Scheduled tasks'], [['F'], 'Kiosk mode (fullscreen, for a second monitor)'], [['T'], 'Light / Dim theme'], [['/'], 'Search sessions'], [['Esc'], 'Close panel / go back'], [['?'], 'This help']];
+const KEYS: [string[], string][] = [[['Ctrl K'], 'Command palette: jump to a session, agent, past session, tab or action'], [['1 – 8'], 'Views, in the order of the rail on the left: Agents · Chats · Scheduled tasks · Tips · Usage · Analysis · Extensions · Sessions'], [['N'], 'New session: start Claude Code in a folder of yours'], [['P'], 'Chats: show / hide the side panel (details, activity, changes, tasks, plan, links, terminal)'], [['F'], 'Kiosk mode (fullscreen, for a second monitor)'], [['T'], 'Light / Dim theme'], [['/'], 'Search sessions'], [['Esc'], 'Close panel / go back (in the Chats side panel: a section, then the panel)'], [['Enter'], 'Chat: Send the message — while Claude works it waits in the queue and goes when it finishes'], [['Shift Enter'], 'Chat: New line'], [['↑'], 'Chat, in an empty message box: edit the last queued message'], [['Tab'], 'Chat, in an empty message box: use the reply Claude suggests (shown in the box)'], [['?'], 'This help']];
 import { useEscape } from '../escStack';
 
 export function ShortcutHelp({ onClose }: { onClose: () => void }) {
   useEscape(onClose);
+  // a modal takes focus (its Close button) and gives it back when it closes
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => { const before = document.activeElement as HTMLElement | null; close.current?.focus(); return () => before?.focus?.(); }, []);
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()}>
-        <div className="modal-h"><h3>Keyboard shortcuts</h3><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
+        <div className="modal-h"><h3>Keyboard shortcuts</h3><button ref={close} className="x" onClick={onClose} aria-label="Close">✕</button></div>
         <ShortcutTable />
       </div>
     </div>

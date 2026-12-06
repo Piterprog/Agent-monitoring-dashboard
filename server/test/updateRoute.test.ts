@@ -6,6 +6,7 @@ import { LiveState } from '../src/live/liveState.js';
 import { Hub } from '../src/api/ws.js';
 import { loadConfig } from '../src/config.js';
 import { appVersion, createUpdateChecker } from '../src/update/updateCheck.js';
+import { createClaudeCodeChecker } from '../src/update/claudeCode.js';
 
 const NOW = Date.parse('2026-12-01T20:00:00Z');
 const ORIGIN = { origin: 'http://localhost:7420' };
@@ -15,8 +16,12 @@ async function setup() {
   let calls = 0;
   const fetchStub = (async () => { calls++; return new Response(JSON.stringify({ tag_name: 'v9.9.9', body: '* new', html_url: 'https://github.com/x/releases/tag/v9.9.9', published_at: '2026-12-01T00:00:00Z' }), { status: 200 }); }) as unknown as typeof fetch;
   const update = createUpdateChecker({ fetch: fetchStub, now: () => NOW, installed: '0.1.2', command: 'git pull && sh start.sh', enabled: () => repo.getSettings().checkUpdates });
-  const app = await buildHttp(loadConfig({ HOME: '/nowhere' }), { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW, update });
-  return { app, repo, calls: () => calls };
+  let ccCalls = 0;
+  const ccFetch = (async () => { ccCalls++; return new Response('# Changelog\n\n## 2.1.336\n\n- Added search to /help\n\n## 2.1.335\n\n- Fixed a freeze\n', { status: 206 }); }) as unknown as typeof fetch;
+  const claudeCode = createClaudeCodeChecker({ fetch: ccFetch, now: () => NOW, enabled: () => repo.getSettings().checkUpdates, installed: () => '2.1.335' });
+  const app = await buildHttp(loadConfig({ HOME: '/nowhere' }), { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW, update, claudeCode });
+  const off = () => app.inject({ method: 'PATCH', url: '/api/settings', payload: { checkUpdates: false }, headers: ORIGIN });
+  return { app, repo, calls: () => calls, ccCalls: () => ccCalls, off };
 }
 
 describe('update routes', () => {
@@ -25,8 +30,14 @@ describe('update routes', () => {
     expect((await app.inject({ method: 'GET', url: '/api/health' })).json().version).toBe(appVersion());
   });
 
-  it('the check is off by default: GET /api/update answers without asking GitHub, POST check is refused', async () => {
-    const { app, calls } = await setup();
+  it('a new install checks for new versions by default (the user can turn it off in Settings)', async () => {
+    const { repo } = await setup();
+    expect(repo.getSettings().checkUpdates).toBe(true);
+  });
+
+  it('turned off: GET /api/update answers without asking GitHub, POST check is refused', async () => {
+    const { app, calls, off } = await setup();
+    await off();
     const st = (await app.inject({ method: 'GET', url: '/api/update' })).json();
     expect(st).toMatchObject({ installed: '0.1.2', enabled: false, available: false, latest: null });
     const r = await app.inject({ method: 'POST', url: '/api/update/check', headers: ORIGIN });
@@ -35,7 +46,8 @@ describe('update routes', () => {
   });
 
   it('turning checkUpdates on checks at once; POST check runs again', async () => {
-    const { app, calls } = await setup();
+    const { app, calls, off } = await setup();
+    await off();
     const put = await app.inject({ method: 'PATCH', url: '/api/settings', payload: { checkUpdates: true }, headers: ORIGIN });
     expect(put.statusCode).toBe(200);
     await new Promise(r => setImmediate(r));
@@ -48,13 +60,30 @@ describe('update routes', () => {
   });
 
   it('GET /api/update asks GitHub again when its answer is over an hour old (a release is noticed while the page is open)', async () => {
-    const { app, calls } = await setup();
+    const { app, calls, off } = await setup();
+    await off();
     await app.inject({ method: 'PATCH', url: '/api/settings', payload: { checkUpdates: true }, headers: ORIGIN });
     await new Promise(r => setImmediate(r));
     expect(calls()).toBe(1);
     await app.inject({ method: 'GET', url: '/api/update' });
     expect(calls()).toBe(1); // fresh: no new request
   });
+  it('GET /api/update/claude-code: the installed Claude Code and what is new since, from the official changelog', async () => {
+    const { app, ccCalls } = await setup();
+    const st = (await app.inject({ method: 'GET', url: '/api/update/claude-code' })).json();
+    expect(ccCalls()).toBe(1);
+    expect(st).toMatchObject({ enabled: true, installed: '2.1.335', latest: '2.1.336', behind: 1, releases: [{ version: '2.1.336', notes: ['Added search to /help'] }] });
+    await app.inject({ method: 'GET', url: '/api/update/claude-code' });
+    expect(ccCalls()).toBe(1); // fresh: no new request
+  });
+
+  it('turned off, /api/update/claude-code never asks: no release, no request', async () => {
+    const { app, ccCalls, off } = await setup();
+    await off();
+    expect((await app.inject({ method: 'GET', url: '/api/update/claude-code' })).json()).toMatchObject({ enabled: false, releases: [], latest: null });
+    expect(ccCalls()).toBe(0);
+  });
+
   it('checkUpdates must be a boolean', async () => {
     const { app } = await setup();
     expect((await app.inject({ method: 'PATCH', url: '/api/settings', payload: { checkUpdates: 'yes' }, headers: ORIGIN })).statusCode).toBe(400);

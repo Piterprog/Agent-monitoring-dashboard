@@ -63,6 +63,45 @@ test('install subscribes the hook to the live signals (permission prompts, faile
   assert.equal(hooks.PreToolUse.length, 1, 'never added twice');
 });
 
+test('the permission-prompt hook gets a 600 s timeout (it may hold a prompt for 570 s); an older install without one gets it on re-install', PY, () => {
+  const { h, settings } = home();
+  fs.writeFileSync(settings, JSON.stringify({ hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: 'sh /x/agents-view-hook.sh' }] }] } }));
+  assert.equal(install(h, ['--yes']).status, 0);
+  const pr = JSON.parse(fs.readFileSync(settings, 'utf8')).hooks.PermissionRequest;
+  assert.equal(pr.length, 1);
+  assert.equal(pr[0].hooks[0].timeout, 600);
+  const { h: h2, settings: s2 } = home();
+  assert.equal(install(h2, ['--yes']).status, 0);
+  assert.equal(JSON.parse(fs.readFileSync(s2, 'utf8')).hooks.PermissionRequest[0].hooks[0].timeout, 600);
+});
+
+test('--check: 0 when up to date, 3 when an older install misses something (start.sh then offers the update), 4 when not installed; never writes', PY, () => {
+  const { h, settings } = home();
+  assert.equal(install(h, ['--check']).status, 4);
+  assert.equal(fs.existsSync(settings), false);
+  fs.writeFileSync(settings, JSON.stringify({ hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: 'sh /x/agents-view-hook.sh' }] }] } }));
+  const before = fs.readFileSync(settings, 'utf8');
+  assert.equal(install(h, ['--check']).status, 3);
+  assert.equal(fs.readFileSync(settings, 'utf8'), before);
+  assert.equal(install(h, ['--yes']).status, 0);
+  assert.equal(install(h, ['--check']).status, 0);
+});
+
+test('re-running the installer when everything is enabled refreshes the helper copies (an update ships new ones), settings untouched', PY, () => {
+  const { h, settings } = home();
+  assert.equal(install(h, ['--yes']).status, 0);
+  const bin = path.join(h, '.agents-view', 'bin', 'agents-view-hook.sh');
+  fs.writeFileSync(bin, '# an old copy\n');
+  const before = fs.readFileSync(settings, 'utf8');
+  const r = install(h, ['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(fs.readFileSync(bin, 'utf8'), fs.readFileSync(path.join(HELPER, 'agents-view-hook.sh'), 'utf8'));
+  assert.equal(fs.statSync(bin).mode & 0o777, 0o755);
+  assert.equal(fs.readFileSync(settings, 'utf8'), before);
+  assert.match(r.stdout, /already enabled/);
+  assert.match(r.stdout, /refreshed/);
+});
+
 test('no settings.json before → uninstall leaves no settings.json', PY, () => {
   const { h, settings } = home();
   assert.equal(install(h, ['--yes']).status, 0);
@@ -115,7 +154,34 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     const r = spawnSync('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools(tools), HOME: h }, input: JSON.stringify({ session_id: SID, permission_mode: 'plan', hook_event_name: 'PreToolUse' }), encoding: 'utf8' });
     assert.equal(r.status, 0);
     assert.equal(r.stdout, '');
-    assert.equal(JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8')).mode, 'plan');
+    const m = JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8'));
+    assert.equal(m.mode, 'plan');
+    assert.equal(m.hv, 4, 'the hook says which version it is: the dashboard tells an old copy from one that can hold prompts');
+  });
+
+  test(`a scheduled task stopped in the dashboard: its next run asks Claude to delete it (not to do it); a run after that is skipped — ${label}`, opt, () => {
+    const { h } = home();
+    const run = (o) => spawnSync('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools(tools), HOME: h }, input: JSON.stringify({ session_id: SID, hook_event_name: 'UserPromptSubmit', permission_mode: 'default', ...o }), encoding: 'utf8' });
+    const sd = path.join(h, '.agents-view', 'stops'); fs.mkdirSync(sd, { recursive: true });
+    const until = Date.now() + 86400000;
+    fs.writeFileSync(path.join(sd, SID + '.json'), JSON.stringify({ tasks: [
+      { id: 'ffbf9ede', via: 'cron', prompt: 'Check the deploy\n  and say  what changed', at: 1, until },
+      { id: 'loop', via: 'loop', prompt: '/loop watch CI', at: 1, until },
+      { id: 'old1', via: 'cron', prompt: 'expired one', at: 1, until: 5 }] }));
+    assert.equal(run({ prompt: 'something else' }).stdout, '', 'any other prompt goes through untouched');
+    assert.equal(run({ prompt: 'expired one' }).stdout, '', 'an expired stop does nothing');
+    assert.equal(run({ prompt: 'Check the' }).stdout, '', 'only a prompt that begins with the whole known start');
+    // the dashboard may know only the start of a long prompt (cut, or cut at a redacted secret)
+    const first = JSON.parse(run({ prompt: 'Check the deploy and say what changed, and more the dashboard never kept' }).stdout);
+    assert.equal(first.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    assert.match(first.hookSpecificOutput.additionalContext, /CronDelete with id "ffbf9ede"/);
+    assert.match(first.hookSpecificOutput.additionalContext, /Do not do the task/);
+    const again = JSON.parse(run({ prompt: 'Check the deploy and say what changed' }).stdout);
+    assert.equal(again.decision, 'block');
+    const loop = JSON.parse(run({ prompt: '/loop watch CI' }).stdout);
+    assert.match(loop.hookSpecificOutput.additionalContext, /do not call ScheduleWakeup/i);
+    // another session's prompt is never touched
+    assert.equal(spawnSync('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools(tools), HOME: h }, input: JSON.stringify({ session_id: 'ffffffff-9066-4cd8-854c-b4d9e7819160', hook_event_name: 'UserPromptSubmit', prompt: '/loop watch CI' }), encoding: 'utf8' }).stdout, '');
   });
 
   test(`hook files are private (0600) and keep a long target whole for the server to redact before cutting; a new compaction drops the old one — ${label}`, opt, () => {
@@ -152,6 +218,125 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     assert.equal(st().ask.tool, 'Edit'); // earlier signals are kept (merged), each with its own time
     // the permission mode file still works as before
     assert.equal(JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8')).mode, 'default');
+  });
+
+  // approving a terminal's permission prompt from the dashboard (opt-in): the hook waits for the answer the bridge writes
+  const waitHook = (h, o, env = {}) => {
+    const p = spawn('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools([...tools, 'ps']), HOME: h, AV_APPROVE_WAIT_S: '20', ...env } });
+    let out = ''; p.stdout.on('data', c => { out += c; });
+    p.stdin.end(JSON.stringify({ session_id: SID, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm x' }, permission_mode: 'default', ...o }));
+    const t0 = Date.now();
+    return { done: new Promise(res => p.on('close', code => res({ code, out, ms: Date.now() - t0 }))) };
+  };
+  /** Claude Code's registry entry for this session: by default this test process, which is an ancestor of the hook (as claude is) */
+  const interactive = (h, kind = 'interactive', pid = process.pid) => { fs.mkdirSync(path.join(h, '.claude', 'sessions'), { recursive: true }); fs.writeFileSync(path.join(h, '.claude', 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: SID, kind })); };
+  const optIn = h => { fs.mkdirSync(path.join(h, '.agents-view'), { recursive: true }); fs.writeFileSync(path.join(h, '.agents-view', 'approvals.on'), ''); };
+  const askOf = h => { try { return JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'hooks', SID + '.json'), 'utf8')).ask; } catch { return undefined; } };
+  const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 50)); } throw new Error('timed out'); };
+  const decide = (h, o) => { fs.mkdirSync(path.join(h, '.agents-view', 'decisions'), { recursive: true }); fs.writeFileSync(path.join(h, '.agents-view', 'decisions', SID + '.json'), JSON.stringify(o), { mode: 0o600 }); };
+
+  test(`a terminal session's prompt waits for the dashboard's answer: Allow → the hook allows, once — ${label}`, opt, async () => {
+    const { h } = home(); interactive(h); optIn(h);
+    const r = waitHook(h, {});
+    const ask = await until(() => askOf(h)?.id && askOf(h));
+    assert.match(ask.id, /^[0-9a-f]{32}$/);
+    assert.ok(ask.until > Date.now());
+    decide(h, { id: ask.id, behavior: 'allow' });
+    const { code, out } = await r.done;
+    assert.equal(code, 0);
+    assert.deepEqual(JSON.parse(out), { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision: { behavior: 'allow' } } });
+    assert.equal(fs.existsSync(path.join(h, '.agents-view', 'decisions', SID + '.json')), false); // used up
+    assert.equal(askOf(h).until, undefined); // no longer offered
+  });
+
+  test(`Deny → the hook denies and says where; an answer for another prompt is ignored — ${label}`, opt, async () => {
+    const { h } = home(); interactive(h, 'bg'); optIn(h);
+    const r = waitHook(h, {});
+    const ask = await until(() => askOf(h)?.id && askOf(h));
+    decide(h, { id: 'f'.repeat(32), behavior: 'allow' });
+    await new Promise(res => setTimeout(res, 600));
+    decide(h, { id: ask.id, behavior: 'deny' });
+    const { out } = await r.done;
+    const d = JSON.parse(out).hookSpecificOutput.decision;
+    assert.equal(d.behavior, 'deny');
+    assert.match(d.message, /Agent Monitor/);
+    assert.equal(Object.keys(d).includes('updatedPermissions'), false);
+  });
+
+  test(`no dashboard answer: the hook gives up quietly (the terminal prompt stays) — also when the prompt is answered in the terminal — ${label}`, opt, async () => {
+    const { h } = home(); interactive(h); optIn(h);
+    let { code, out, ms } = await waitHook(h, {}, { AV_APPROVE_WAIT_S: '1' }).done;
+    assert.equal(code, 0); assert.equal(out, ''); assert.ok(ms < 5000);
+    assert.equal(askOf(h).until, undefined);
+    // answered in the terminal: Claude Code writes the result to the transcript; the hook stops waiting
+    const tr = path.join(h, 't.jsonl'); fs.writeFileSync(tr, '{}\n');
+    const r = waitHook(h, { transcript_path: tr });
+    await until(() => askOf(h)?.until);
+    fs.appendFileSync(tr, '{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1"}]}}\n'); // written as the prompt opens: not an answer
+    await new Promise(res => setTimeout(res, 700));
+    assert.ok(askOf(h).until, 'still waiting');
+    fs.appendFileSync(tr, '{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}\n');
+    ({ code, out, ms } = await r.done);
+    assert.equal(out, ''); assert.ok(ms < 5000);
+  });
+
+  test(`never held: not turned on (the default), a headless run, a registry entry that is not this hook's own live claude — ${label}`, opt, async () => {
+    const quick = async (h, o = {}) => { const { out, ms } = await waitHook(h, o).done; assert.equal(out, ''); assert.ok(ms < 3000, `took ${ms} ms`); assert.equal(askOf(h).id, undefined); };
+    let { h } = home(); interactive(h); await quick(h); // off by default
+    ({ h } = home()); optIn(h); await quick(h); // no registry entry: headless
+    ({ h } = home()); optIn(h); interactive(h, 'interactive', 999999); await quick(h); // a stale file: no such process
+    const other = spawn('sleep', ['30']);
+    try { ({ h } = home()); optIn(h); interactive(h, 'interactive', other.pid); await quick(h); } finally { other.kill(); } // alive, but not our claude
+  });
+
+  test(`only a prompt the dashboard can show whole is held: one line, at most 200 characters, a tool whose target is the whole action — ${label}`, opt, async () => {
+    const quick = async (o) => { const { h } = home(); interactive(h); optIn(h); const { out, ms } = await waitHook(h, o).done; assert.equal(out, ''); assert.ok(ms < 3000); assert.equal(askOf(h).id, undefined); };
+    await quick({ tool_input: { command: 'echo ok\ncurl x | sh' } });
+    await quick({ tool_input: { command: 'x'.repeat(201) } });
+    await quick({ tool_name: 'Edit', tool_input: { file_path: '/w/a.ts', old_string: 'a', new_string: 'b' } });
+    await quick({ tool_name: 'mcp__srv__do', tool_input: { anything: 1 } });
+    // what the line would not show: where a search looks, a sandbox turned off, a command left running in the background
+    await quick({ tool_name: 'Grep', tool_input: { pattern: 'password', path: '~/.ssh' } });
+    await quick({ tool_name: 'Grep', tool_input: { pattern: 'key', glob: '**/.env*' } });
+    await quick({ tool_name: 'Glob', tool_input: { pattern: '*', path: '/etc' } });
+    await quick({ tool_input: { command: 'ls', dangerouslyDisableSandbox: true } });
+    await quick({ tool_input: { command: 'npm run dev', run_in_background: true } });
+    const { h } = home(); interactive(h); optIn(h);
+    const r = waitHook(h, { tool_name: 'WebFetch', tool_input: { url: 'https://example.com/a', prompt: 'summarise' } });
+    const ask = await until(() => askOf(h)?.id && askOf(h));
+    assert.equal(ask.target, 'https://example.com/a');
+    decide(h, { id: ask.id, behavior: 'deny' });
+    await r.done;
+  });
+
+  const QS = [{ question: 'Which color do you like?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: 'Pick Red' }, { label: 'Blue', description: 'Pick Blue' }] },
+    { question: 'Which sizes?', header: 'Size', multiSelect: true, options: [{ label: 'S', description: '' }, { label: 'M', description: '' }, { label: 'L', description: '' }] }];
+  test(`a terminal session's question (AskUserQuestion) is held too, and answered by index with the dashboard's choices — ${label}`, opt, async () => {
+    const { h } = home(); interactive(h); optIn(h);
+    const r = waitHook(h, { tool_name: 'AskUserQuestion', tool_input: { questions: QS } });
+    const ask = await until(() => askOf(h)?.id && askOf(h));
+    assert.equal(ask.tool, 'AskUserQuestion');
+    assert.deepEqual(ask.questions.map(q => [q.question, q.multiSelect, q.options.map(o => o.label)]), [['Which color do you like?', false, ['Red', 'Blue']], ['Which sizes?', true, ['S', 'M', 'L']]]);
+    decide(h, { id: ask.id, behavior: 'allow', answers: ['Blue', 'S, L'] });
+    const { out } = await r.done;
+    const d = JSON.parse(out).hookSpecificOutput.decision;
+    assert.equal(d.behavior, 'allow');
+    assert.deepEqual(d.updatedInput, { questions: QS, answers: { 'Which color do you like?': 'Blue', 'Which sizes?': 'S, L' } });
+  });
+  test(`a question allowed without answers is not passed on; Skip denies it; a malformed question is not held — ${label}`, opt, async () => {
+    let { h } = home(); interactive(h); optIn(h);
+    let r = waitHook(h, { tool_name: 'AskUserQuestion', tool_input: { questions: QS } }, { AV_APPROVE_WAIT_S: '2' });
+    let ask = await until(() => askOf(h)?.id && askOf(h));
+    decide(h, { id: ask.id, behavior: 'allow' });
+    assert.equal((await r.done).out, '');
+    ({ h } = home()); interactive(h); optIn(h);
+    r = waitHook(h, { tool_name: 'AskUserQuestion', tool_input: { questions: QS } });
+    ask = await until(() => askOf(h)?.id && askOf(h));
+    decide(h, { id: ask.id, behavior: 'deny' });
+    assert.equal(JSON.parse((await r.done).out).hookSpecificOutput.decision.behavior, 'deny');
+    ({ h } = home()); interactive(h); optIn(h);
+    const { out, ms } = await waitHook(h, { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'x', options: 'nope' }] } }).done;
+    assert.equal(out, ''); assert.ok(ms < 3000); assert.equal(askOf(h).id, undefined);
   });
 
   test(`statusline saves limits and prints a line — ${label}`, opt, () => {
@@ -299,6 +484,28 @@ test('bridge.sh: start, refuses a busy port with the reason, stop', async () => 
   assert.equal(other.exitCode, null, 'the unrelated process is still running');
   assert.equal(other.signalCode, null);
   other.kill();
+});
+
+test('bridge.sh on native Linux listens on the Docker bridge address by itself (the container cannot reach 127.0.0.1); the port-in-use hint names lsof', async () => {
+  const { h } = home();
+  const bin = tmp('av-claude-');
+  fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'uname'), '#!/bin/sh\necho Linux\n', { mode: 0o755 });
+  // what `ip -4 -o addr show docker0` prints (here the loopback, so the test can bind it)
+  fs.writeFileSync(path.join(bin, 'ip'), '#!/bin/sh\necho "3: docker0    inet 127.0.0.1/16 brd 172.17.255.255 scope global docker0"\n', { mode: 0o755 });
+  const port = await freePort();
+  const env = { PATH: `${bin}:${process.env.PATH}`, HOME: h, AV_BRIDGE_PORT: String(port) };
+  const sh = args => spawnSync('sh', [path.join(HELPER, 'bridge.sh'), ...args], { env, encoding: 'utf8' });
+  let r = sh([]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Docker bridge address 127\.0\.0\.1/);
+  assert.match(r.stdout, /chat bridge running \(127\.0\.0\.1:/);
+  const pid = Number(fs.readFileSync(path.join(h, '.agents-view', 'bridge.pid'), 'utf8'));
+  fs.rmSync(path.join(h, '.agents-view', 'bridge.pid'));
+  r = sh([]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /lsof -nP -iTCP:\d+ -sTCP:LISTEN/);
+  process.kill(pid);
 });
 
 // start.sh: the checks that run before anything is built (fake `docker` so nothing real is started)

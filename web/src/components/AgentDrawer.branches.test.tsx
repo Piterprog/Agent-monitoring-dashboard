@@ -15,13 +15,13 @@ const ev = (id: string, ts: number, sessionId: string, agentId = 'main'): AvEven
 describe('AgentDrawer: a conversation with a chat branch', () => {
   it('Open in terminal resumes the newest part (the branch); the copy badge is not shown', () => {
     const { container } = render(<AgentDrawer session={session} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    expect(container.querySelector('.openterm .cmd')!.textContent).toBe("cd '/w' && claude --resume BRANCH01-aaaa");
+    expect(screen.getByRole('button', { name: 'Terminal' }).title).toContain("cd '/w' && claude --resume BRANCH01-aaaa");
     expect(container.textContent).not.toContain('⑂ copy');
   });
   it('a background session is still attached by its own id', () => {
     const bg = { ...session, kind: 'bg' as const, pid: 7 };
-    const { container } = render(<AgentDrawer session={bg} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    expect(container.querySelector('.openterm .cmd')!.textContent).toBe('claude attach ORIG0001');
+    render(<AgentDrawer session={bg} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Terminal' }).title).toContain('claude attach ORIG0001');
   });
   it('lists the chat branches: short id, status, start, tokens, $ — and says the terminal does not see them', () => {
     const { container } = render(<AgentDrawer session={session} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);

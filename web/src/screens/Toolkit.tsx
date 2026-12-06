@@ -1,11 +1,14 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ago, fmtDay, fmtWhen, tierName, usd, duration } from '../format';
+import { ago, agoShort, fmtDay, fmtWhen, tierName, usd, duration } from '../format';
 import { planDisplay, type PlanDisplay } from '../plan';
 import { STATUS_MEANING, humanTool, statusNote, summaryOf, cleanMcpError } from './mcpText';
 import { useTick } from '../useTick';
 import { PLANS, detectPlan, type ModelAccess } from '@av/shared';
 import { prettySkill } from '../components/ToolChips';
 import '../styles/toolkit.css';
+import type { Tip } from '@av/shared';
+import { TipCard } from '../components/TipCard';
+import type { TipHandlers } from '../tipHandlers';
 
 type McpRow = { name: string; source: string; type: string | null; status: string; calls: number; errors: number; denied?: number; statusError?: string; p50ms: number | null; sessions: number; lastUsed: number | null; statusAt: number | null; tools?: { name: string; calls: number }[]; instructions?: string; failures?: { sessionId: string; project: string | null; at: number; error: string | null }[] };
 export interface ToolkitData { mcp: McpRow[]; skillsUsed: { name: string; n: number; sessions: number; last: number }[]; skillsAvailable: string[]; plugins: { name: string; version: string | null; enabled?: boolean }[]; hooks: { name: string; n: number; fail: number; avgMs: number }[]; hooksConfigured?: string[]; agentTypes: string[]; effort: [string, number][]; speed: [string, number][]; skillInfo?: Record<string, string> }
@@ -31,7 +34,8 @@ const NOT_LOADED = ['configured', 'pending', 'disconnected'];
 const stLabel = (s: string) => (s === 'configured' || s === 'pending' || s === 'disconnected' ? 'not loaded' : s === 'needs auth' ? 'needs authentication' : s);
 const stCls = (s: string) => s === 'connected' ? 'st-connected' : s === 'failed' ? 'st-failed' : s === 'needs auth' ? 'st-needs' : s === 'pending' ? 'st-pending' : 'st-configured';
 const pretty = (n: string) => n.replace(/^claude_ai_/, 'claude.ai · ').replace(/^plugin_([^_]+)_/, 'plugin $1 · ').replace(/_/g, ' ');
-const agoTs = (t: number | null) => (t ? ago(Date.now() - t) + ' ago' : '—');
+// minutes, not seconds: the page re-reads the clock every 30 s, not every second
+const agoTs = (t: number | null) => (t ? agoShort(Date.now() - t) : '—');
 const ms = (v: number | null) => (v == null ? '—' : v >= 1000 ? (v / 1000).toFixed(1) + 's' : Math.round(v) + 'ms');
 
 /** The last scan, kept for the next visit: the page opens at once and refreshes in the background. */
@@ -49,7 +53,10 @@ const FILTER_MEANING: Record<string, string | undefined> = {
   configured: STATUS_MEANING.configured,
 };
 
-export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, onOpenSession }: { loadToolkit: () => Promise<ToolkitData>; loadAccount: () => Promise<AccountData>; plan?: PlanDisplay; retentionDays?: number; onOpenSession?: (id: string) => void }) {
+const CLOUD = 40;
+
+export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, onOpenSession, tips, tipHandlers }: { loadToolkit: () => Promise<ToolkitData>; loadAccount: () => Promise<AccountData>; plan?: PlanDisplay; retentionDays?: number; onOpenSession?: (id: string) => void;
+  /** smart tips: plugin recommendations and the installed things you never use */ tips?: Tip[]; tipHandlers?: TipHandlers }) {
   const [err, setErr] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [tk, setTk] = useState<ToolkitData | null>(lastScan.tk);
@@ -57,12 +64,13 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
   const [f, setF] = useState('all');
   const [openMcp, setOpenMcp] = useState<string | null>(null);
   const [skill, setSkill] = useState<string | null>(null);
+  const [allSkills, setAllSkills] = useState(false);
   const [updated, setUpdated] = useState(lastScan.at);
   useEffect(() => { const go = () => { setErr(''); void loadToolkit().then(x => { setTk(x); setUpdated(Date.now()); lastScan = { ...lastScan, tk: x, at: Date.now() }; }).catch(e => setErr(String(e?.message ?? e))); void loadAccount().then(a => { setAc(a); lastScan = { ...lastScan, ac: a }; }).catch(e => setErr(String(e?.message ?? e))); }; go(); const t = setInterval(go, 60_000); return () => clearInterval(t); }, [loadToolkit, loadAccount, attempt]);
-  const now = useTick(1000);
+  const now = useTick(30_000);
   if (!tk || !ac) return (
     <div aria-busy={!err}>
-      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub">{err ? <>Could not scan your Claude Code sessions ({err}). <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></> : 'Scanning your Claude Code sessions…'}</div></div></div>
+      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub" style={{ maxWidth: 'none' }}>{err ? <>Could not scan your Claude Code sessions ({err}). <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></> : 'Scanning your Claude Code sessions…'}</div></div></div>
       <div className="ugrid">
         <div className="card skel" style={{ gridColumn: 'span 12', height: 92 }} />
         <div className="card skel" style={{ gridColumn: 'span 4', height: 214 }} />
@@ -96,17 +104,29 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
   const notLoaded = tk.mcp.filter(m => NOT_LOADED.includes(m.status)).length;
   const rows = tk.mcp.filter(m => f === 'all' || (f === 'problems' ? ['failed', 'needs auth'].includes(m.status) : f === 'configured' ? NOT_LOADED.includes(m.status) : m.status === f));
   const used = new Set(tk.skillsUsed.map(s => s.name));
+  // the cloud never scrolls inside the page: the used ones (and the picked one) plus the first others up to CLOUD, then "Show all N"
+  const cloudSkills = (() => {
+    if (allSkills || tk.skillsAvailable.length <= CLOUD) return tk.skillsAvailable;
+    const keep = new Set(tk.skillsAvailable.filter(n => used.has(n) || n === skill));
+    for (const n of tk.skillsAvailable) { if (keep.size >= CLOUD) break; keep.add(n); }
+    return tk.skillsAvailable.filter(n => keep.has(n));
+  })();
+  const cloudHidden = tk.skillsAvailable.length - cloudSkills.length;
   const hmax = Math.max(1, ...Object.values(ac.hourCounts));
+  const hourOf = (h: number) => ac.hourCounts[h] ?? ac.hourCounts[String(h)] ?? 0;
+  const busiest = Array.from({ length: 24 }, (_, h) => h).reduce((a, h) => (hourOf(h) > hourOf(a) ? h : a), 0);
+  const hoursLabel = `Sessions started by hour of day, lifetime: busiest ${String(busiest).padStart(2, '0')}:00 (${hourOf(busiest)})`;
   const HB = ({ rows: r, fmt }: { rows: [string, number][]; fmt: (v: number) => string }) => { const mx = Math.max(1, ...r.map(x => x[1])); return <>{r.map(([t, v]) => <div key={t} className="hb"><span className="t" title={t}><span className="tn">{t}</span></span><div className="b"><div style={{ width: `${(v / mx) * 100}%` }} /></div><span className="v mono">{fmt(v)}</span></div>)}</>; };
   return (
     <>
-      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub">plan, models, MCP servers, skills, plugins, hooks & agents your Claude Code sessions use · last 30 days · <span className={`nowrap${now - updated < 2500 ? ' fresh' : ''}`}>updated {ago(now - updated)} ago</span>{err && <span className="tk-stale"> · refresh failed ({err}) — showing the last scan <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}</div></div></div>
+      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Extensions</h2><div className="psub" style={{ maxWidth: 'none' }}>Plan, models, MCP servers, skills, plugins, hooks & agents your Claude Code sessions use · last 30 days · <span className={`nowrap${now - updated < 2500 ? ' fresh' : ''}`}>updated {agoShort(now - updated)}</span>{err && <span className="tk-stale"> · refresh failed ({err}) — showing the last scan <button className="btn tiny" onClick={() => setAttempt(n => n + 1)}>Retry</button></span>}</div></div></div>
+      {tipHandlers && <ToolkitTips tips={tips} h={tipHandlers} />}
       <div className="ugrid">
         <div className="card ktiles" style={{ gridColumn: 'span 12', display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 10 }}>
           <div><h4>MCP connected</h4><div className="big mono" style={{ color: 'var(--ok-ink)' }}>{cnt('connected')}</div></div>
           <div><h4>MCP failed</h4><div className="big mono" style={{ color: cnt('failed') ? 'var(--err)' : undefined }}>{cnt('failed')}</div></div>
           <div><h4 title="MCP servers that ask you to sign in (authenticate) again">MCP needs sign-in</h4><div className="big mono" style={{ color: cnt('needs auth') ? 'var(--wait)' : undefined }}>{cnt('needs auth')}</div></div>
-          <div><h4>MCP available</h4><div className="big mono" title="Connectors and plugin servers that were never connected">{cnt('available')}</div></div>
+          <div><h4>MCP available</h4><div className="big mono" title="Connectors and plugin servers that were never connected">{cnt('available')}</div>{notLoaded > 0 && <div className="sub" title="Configured, but no session loaded them in 30 days">+{notLoaded} not loaded</div>}</div>
           <div><h4>MCP calls</h4><div className="big mono">{tk.mcp.reduce((a, m) => a + m.calls, 0).toLocaleString()}</div><div className="sub" title="Errors: the server or tool failed. Denied: stopped by a permission rule, auto mode or by you — not the server's fault.">{errs} errors{denied ? ` · ${denied} denied` : ''}</div></div>
           <div><h4>Skills used</h4><div className="big mono">{tk.skillsAvailable.length ? <>{usedAvail}<span className="unit"> / {tk.skillsAvailable.length}</span></> : tk.skillsUsed.length /* no skill list found: just what was used */}</div></div>
           <div><h4>Plugins</h4><div className="big mono">{plugOn}</div><div className="sub">enabled, of {tk.plugins.length} installed</div></div>
@@ -116,7 +136,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
           {ac.lifetime && <div className="sub" style={{ marginTop: 10 }}>Lifetime in Claude Code: <b className="qn">{ac.lifetime.totalSessions ?? '—'}</b> sessions · <b className="qn">{ac.lifetime.totalMessages == null ? '—' : ac.lifetime.totalMessages.toLocaleString()}</b> messages{ac.lifetime.firstSession ? ` · first ${fmtDay(ac.lifetime.firstSession)}` : ''}{asOf ? ` · ${asOf}` : ''}</div>}
           <h4 style={{ marginTop: 16 }}>Effort & speed <small>requests · 30 days</small></h4>
           <div className="chips">{!tk.effort.length && !tk.speed.length && <span className="sub">No effort or fast-mode settings recorded in 30 days</span>}{tk.effort.map(([k, n]) => <span key={'e' + k} className="chip">effort {k} · {n.toLocaleString()}</span>)}{tk.speed.map(([k, n]) => <span key={'s' + k} className="chip">speed {k} · {n.toLocaleString()}</span>)}</div></div>
-        <div className="card flush" style={{ gridColumn: 'span 8', padding: 0 }}><h4 style={{ padding: '16px 16px 0' }}>Models — access & usage <small>{$ ? '$/MTok from Claude Code · ' : ''}usage over the last {keep === 1 ? 'day' : `${keep} days`}</small></h4>
+        <div className="card flush" style={{ gridColumn: 'span 8', padding: 0, overflowX: 'auto' }}><h4 style={{ padding: '16px 16px 0' }}>Models — access & usage <small>{$ ? '$/MTok from Claude Code · ' : ''}usage over the last {keep === 1 ? 'day' : `${keep} days`}</small></h4>
           <table className="tbl"><thead><tr><th>Model</th><th>Access</th>{$ && <><th className="num">In</th><th className="num">Out</th><th className="num">Cache read</th></>}{$ && anyFast && <th className="num">Fast in/out</th>}<th className="num">Requests</th>{$ && <th className="num" title={[pd.perToken ? null : 'API-equivalent $ — what these tokens would cost at API prices, not a bill on your plan', keep < 30 ? `The dashboard keeps ${keep === 1 ? '1 day' : `${keep} days`} of usage (Settings → retention)` : null].filter(Boolean).join('. ') || undefined}>Cost {keep}d</th>}<th className="num" title={$ ? 'Share of the cost' : 'Share of usage: each model’s part of the API-equivalent cost, never shown as $'}>Share of usage</th><th>Last used</th></tr></thead>
             <tbody>{ac.models.map(m => <tr key={m.id}><td><b style={{ fontWeight: 500 }}>{m.label}</b> <span className="sub mono">{m.id}</span><div className="sub">{m.description}</div></td>
               <td>{(() => { const off = m.planAccess === 'none' || m.planAccess === 'restricted';
@@ -126,9 +146,9 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
               <td className="num">{m.inUse ? (m.share * 100).toFixed(1) + '%' : '—'}</td><td className="when" title={m.lastUsed ? fmtWhen(m.lastUsed, Date.now(), true) : undefined}>{agoTs(m.lastUsed)}</td></tr>)}</tbody></table></div>
         <div className="card" style={{ gridColumn: 'span 12' }}><h4>When you work <small>sessions started by hour of day, lifetime (Claude Code's own stats{asOf ? `, ${asOf}` : ''})</small></h4>
           {!Object.values(ac.hourCounts).some(v => v > 0) ? <div className="sub tk-empty">No hour data yet — Claude Code fills it in its own stats (stats-cache.json) after a day of use.</div> : <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(24,1fr)', gap: 4, alignItems: 'end', height: 90 }}>{Array.from({ length: 24 }, (_, h) => { const v = ac.hourCounts[h] ?? ac.hourCounts[String(h)] ?? 0; return <div key={h} title={`${h}:00 — ${v} session${v === 1 ? '' : 's'} started`} style={{ height: Math.max(3, (v / hmax) * 80), borderRadius: 3, background: `color-mix(in srgb,var(--c-out) ${20 + (v / hmax) * 80}%,var(--panel2))` }} />; })}</div>
+          <div role="img" aria-label={hoursLabel} style={{ display: 'grid', gridTemplateColumns: 'repeat(24,1fr)', gap: 4, alignItems: 'end', height: 90 }}>{Array.from({ length: 24 }, (_, h) => { const v = ac.hourCounts[h] ?? ac.hourCounts[String(h)] ?? 0; return <div key={h} title={`${h}:00 — ${v} session${v === 1 ? '' : 's'} started`} style={{ height: Math.max(3, (v / hmax) * 80), borderRadius: 3, background: `color-mix(in srgb,var(--c-out) ${20 + (v / hmax) * 80}%,var(--panel2))` }} />; })}</div>
           <div className="tk-hours" style={{ display: 'grid', gridTemplateColumns: 'repeat(24,1fr)', gap: 4, marginTop: 4 }}>{Array.from({ length: 24 }, (_, h) => <span key={h}>{h % 3 === 0 ? h : ''}</span>)}</div></>}</div>
-        <div className="card flush" style={{ gridColumn: 'span 12', padding: 0 }}>
+        <div className="card flush" style={{ gridColumn: 'span 12', padding: 0, overflowX: 'auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '16px 16px 8px' }}><h4 style={{ margin: 0 }} title="Status is what your sessions recorded at start and on change — not a live ping. Errors: calls the server or tool failed; denied: stopped by a permission rule, auto mode or by you.">MCP servers</h4>
             <div className="seg" role="radiogroup" aria-label="MCP filter" style={{ marginLeft: 'auto' }}>{([['all', 'All', tk.mcp.length], ['connected', 'Connected', cnt('connected')], ['problems', 'Problems', cnt('failed') + cnt('needs auth')], ['available', 'Available', cnt('available')], ['configured', 'Not loaded', notLoaded]] as [string, string, number][]).map(([k, l, n]) =>
               <button key={k} role="radio" aria-checked={f === k} className={f === k ? 'on' : ''} title={FILTER_MEANING[k]} onClick={() => setF(k)}>{l} <span className="mono" style={{ color: 'var(--dim)' }}>{n}</span></button>)}</div></div>
@@ -141,7 +161,7 @@ export function Toolkit({ loadToolkit, loadAccount, plan, retentionDays = 30, on
         </div>
         <div className="card" style={{ gridColumn: 'span 5' }}><h4>Skills used <small>invocations</small></h4>{tk.skillsUsed.length ? <HB rows={tk.skillsUsed.map(s => [prettySkill(s.name), s.n])} fmt={v => String(v)} /> : <div className="sub">No skills used in 30 days</div>}
           {tk.skillsAvailable.length > 0 && <div className="sub" style={{ marginTop: 8 }}>{unused} available skill{unused === 1 ? '' : 's'} not used in 30 days</div>}</div>
-        <div className="card" style={{ gridColumn: 'span 7' }}><h4>All available skills {tk.skillsAvailable.length > 0 && <small>highlighted = used</small>}</h4>{!tk.skillsAvailable.length && <div className="sub">No skills found in ~/.claude/skills or in plugins</div>}<div className="chips skillcloud">{tk.skillsAvailable.map(n => <button key={n} className={`chip ${used.has(n) ? 'used' : ''} ${skill === n ? 'sel' : ''}`} onClick={() => setSkill(skill === n ? null : n)}>{prettySkill(n)}</button>)}</div>
+        <div className="card" style={{ gridColumn: 'span 7' }}><h4>All available skills {tk.skillsAvailable.length > 0 && <small>highlighted = used</small>}</h4>{!tk.skillsAvailable.length && <div className="sub">No skills found in ~/.claude/skills or in plugins</div>}<div className="chips skillcloud">{cloudSkills.map(n => <button key={n} type="button" aria-pressed={skill === n} className={`chip ${used.has(n) ? 'used' : ''} ${skill === n ? 'sel' : ''}`} onClick={() => setSkill(skill === n ? null : n)}>{prettySkill(n)}</button>)}</div>{cloudHidden > 0 ? <button type="button" className="linkbtn sk-more" aria-expanded={false} onClick={() => setAllSkills(true)}>Show all {tk.skillsAvailable.length}</button> : allSkills && tk.skillsAvailable.length > CLOUD && <button type="button" className="linkbtn sk-more" aria-expanded onClick={() => setAllSkills(false)}>Show fewer</button>}
           {skill && <div className="skilldet"><b>{prettySkill(skill)}</b><p>{tk.skillInfo?.[skill] ?? 'No description recorded.'}</p><small>How to use: type <code>/{skill}</code> in Claude Code, or just describe the task — Claude loads the skill when it fits.{used.has(skill) ? ` Used ${tk.skillsUsed.find(x => x.name === skill)?.n ?? 0}× in 30 days.` : ' Not used in the last 30 days.'}</small></div>}<div></div></div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Plugins <small>{plugOn} enabled · {tk.plugins.length} installed</small></h4>{!tk.plugins.length && <div className="sub">No plugins installed — add one with /plugin in Claude Code</div>}{tk.plugins.map(p => <div key={p.name} className={`hb tk-plug${p.enabled === false ? ' tk-off' : ''}`}><span className="t">{p.name.split('@')[0]} <span className="sub">@{p.name.split('@')[1] ?? ''}</span>{p.enabled === false && <span className="tk-tag" title="Installed but turned off in settings.json (enabledPlugins)">off</span>}</span><span className="v mono">{p.version ?? ''}</span></div>)}</div>
         <div className="card" style={{ gridColumn: 'span 4' }}><h4>Hooks <small>runs · failures · avg · 30 days</small></h4>{tk.hooks.length ? tk.hooks.map(h => <div key={h.name} className="hb tk-hook"><span className="t mono">{h.name}</span><span className="v mono">{h.n}</span><span className="v mono" style={{ color: h.fail ? 'var(--err)' : 'var(--dim)' }}>{h.fail}</span><span className="v mono">{h.avgMs < 1000 ? `${Math.round(h.avgMs)} ms` : duration(h.avgMs)}</span></div>) : <div className="sub">No hook runs recorded</div>}
@@ -190,12 +210,24 @@ function McpDetail({ m, onOpenSession }: { m: McpRow; onOpenSession?: (id: strin
       <section><i>How to use</i><ol className="mcp-steps">{steps.map((x, i) => <li key={i}>{x}</li>)}</ol>
         {!!m.failures?.length && <div className="tk-fails"><i>Where it failed</i>
           {m.status === 'connected' && <p className="sub">Failed to start in {m.failures.length} session{m.failures.length === 1 ? '' : 's'} in 30 days — connected since.</p>}
-          <ul>{m.failures.map(x => <li key={x.sessionId}>
+          <ul>{(() => { const shown = new Set<string>(); return m.failures.map(x => { const err = x.error && x.error !== m.statusError ? cleanMcpError(x.error) : null; const first = !!err && !shown.has(err); if (err) shown.add(err); return <li key={x.sessionId}>
             <span className="tk-proj">{x.project ?? 'unknown folder'}</span> <span className="sub mono">{agoTs(x.at)}</span>
             {onOpenSession ? <button className="linkbtn" aria-label={`Open session ${x.sessionId.slice(0, 8)}`} onClick={() => onOpenSession(x.sessionId)}>Open</button> : null}
             <code className="tk-resume">claude --resume {x.sessionId}</code>
-            {x.error && x.error !== m.statusError ? <code className="tk-err">{cleanMcpError(x.error)}</code> : null}</li>)}</ul></div>}
+            {first ? <code className="tk-err">{err}</code> : err ? <span className="sub">same error as above</span> : null}</li>; }); })()}</ul></div>}
       </section>
     </div>
   );
+}
+
+/** Extensions: official plugins that fit the work your sessions do (max 3), and what you installed but never use. */
+function ToolkitTips({ tips, h }: { tips?: Tip[]; h: TipHandlers }) {
+  const rec = (tips ?? []).filter(t => t.rule === 'plugin-match').slice(0, 3);
+  const more = (tips ?? []).filter(t => t.rule === 'skill-adopt' || t.rule === 'skills-unused');
+  if (!rec.length && !more.length) return null;
+  const card = (t: Tip) => <TipCard key={t.key} tip={t} onAct={h.act} onMute={h.mute} onAsk={h.ask} askDisabled={h.askDisabled(t)} />;
+  return <div className="tk-tips">
+    {!!rec.length && <section aria-labelledby="tk-rec-h" style={{ '--n': rec.length } as React.CSSProperties}><h3 id="tk-rec-h">Recommended for your work</h3><p className="sub">From the official marketplace, matched to what Claude did in your sessions lately.</p><div className="tk-tips-g">{rec.map(card)}</div></section>}
+    {!!more.length && <section aria-labelledby="tk-more-h" style={{ '--n': more.length } as React.CSSProperties}><h3 id="tk-more-h">Getting more from what you have</h3><p className="sub">From your own setup: what you already have, used better.</p><div className="tk-tips-g">{more.map(card)}</div></section>}
+  </div>;
 }

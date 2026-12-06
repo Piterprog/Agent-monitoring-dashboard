@@ -4,6 +4,16 @@ import { PlanPicker, PlanConfirmBanner } from './PlanPicker';
 import { effectivePlan } from '../plan';
 
 describe('PlanPicker', () => {
+  it('one tab stop: the checked plan; the arrows move the choice', () => {
+    const onChange = vi.fn();
+    render(<PlanPicker detected="pro" value={{ plan: 'pro', priceUsd: null }} onChange={onChange} />);
+    const radios = screen.getAllByRole('radio');
+    const i = radios.findIndex(r => r.getAttribute('aria-checked') === 'true');
+    expect(radios.map(r => r.getAttribute('tabindex'))).toEqual(radios.map((_, j) => (j === i ? '0' : '-1')));
+    fireEvent.keyDown(radios[i], { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ plan: radios[i + 1].getAttribute('data-plan') }));
+  });
+
   it('the detected plan is pre-selected and marked "detected"', () => {
     render(<PlanPicker detected="team" value={{ plan: 'team', priceUsd: null }} onChange={() => {}} />);
     const team = screen.getByRole('radio', { name: /Team/ });
@@ -24,6 +34,11 @@ describe('PlanPicker', () => {
     expect(price).toHaveAttribute('placeholder', 'your price');
     fireEvent.change(price, { target: { value: '200' } });
     expect(onChange).toHaveBeenLastCalledWith({ plan: 'team', priceUsd: 200 });
+  });
+  it('a Team seat found in the account prices the card by itself; typing a price is only to change it', () => {
+    render(<PlanPicker detected="team" seat={{ seat: 'Premium', priceUsd: 125 }} value={{ plan: 'team', priceUsd: null }} onChange={() => {}} />);
+    expect(screen.getByRole('radio', { name: /Team/ }).textContent).toContain('$125 / seat / mo · Premium');
+    expect(screen.getByLabelText('Seat price per month (USD)')).toHaveAttribute('placeholder', '125 — Premium seat, detected');
   });
   it('API key: no price field (you pay per token)', () => {
     render(<PlanPicker detected="api" value={{ plan: 'api', priceUsd: null }} onChange={() => {}} />);

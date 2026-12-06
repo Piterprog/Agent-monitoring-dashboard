@@ -14,7 +14,7 @@ const agent = (p: Partial<LiveAgent> & { id: string }): LiveAgent => ({ parentId
 const sess = (p: Partial<LiveSession> & { id: string }): LiveSession => ({ name: p.id, cwd: '/Users/me/proj', branch: 'main', source: 'cli', status: 'idle', startedAt: NOW - 3_600_000, lastEventAt: NOW - 60_000, tokens: 0, costUsd: 0, agents: [agent({ id: 'main', status: 'idle' })], ...p });
 const hist = (p: Partial<SessionSummary> & { id: string }): SessionSummary => ({ name: p.id, cwd: '/Users/me/old', branch: 'main', source: 'cli', startedAt: NOW - 86_400_000, endedAt: NOW - 80_000_000, lastEventAt: NOW - 80_000_000, agents: 1, tokens: 0, costUsd: 0, ...p });
 
-const actions = (): PaletteActions & Record<string, ReturnType<typeof vi.fn>> => ({ open: vi.fn(), replay: vi.fn(), tab: vi.fn(), settings: vi.fn(), theme: vi.fn(), help: vi.fn() }) as never;
+const actions = (): PaletteActions & Record<string, ReturnType<typeof vi.fn>> => ({ open: vi.fn(), replay: vi.fn(), tab: vi.fn(), settings: vi.fn(), theme: vi.fn(), help: vi.fn(), newSession: vi.fn() }) as never;
 
 const live = [
   sess({ id: 'aaaa1111-0000-0000-0000-000000000001', name: 'Fix login bug', cwd: '/Users/me/web-app', branch: 'feat/login', status: 'running' }),
@@ -167,7 +167,7 @@ describe('CommandPalette', () => {
   it('tabs and actions: each one calls its handler', () => {
     const cases: [string, string, unknown[]][] = [
       ['Agents', 'tab', ['graph']], ['Usage', 'tab', ['usage']], ['Analysis', 'tab', ['analysis']], ['Extensions', 'tab', ['toolkit']], ['Sessions', 'tab', ['history']],
-      ['Settings', 'settings', []], ['Plan & limits', 'settings', ['limits']], ['dim theme', 'theme', []], ['Keyboard shortcuts', 'help', []],
+      ['Settings', 'settings', []], ['Plan & limits', 'settings', ['limits']], ['dim theme', 'theme', []], ['Keyboard shortcuts', 'help', []], ['New session', 'newSession', []],
     ];
     for (const [q, fn, args] of cases) {
       const { on, unmount } = setup();
@@ -247,6 +247,12 @@ describe('CommandPalette', () => {
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(under).not.toHaveBeenCalled();
+  });
+  it('Esc pressed in its search field (where the cursor is) closes it', () => {
+    const onClose = vi.fn();
+    render(<CommandPalette open onClose={onClose} sessions={live} loadHistory={async () => []} theme="light" on={actions()} />);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('a click on the backdrop closes it', () => {

@@ -102,3 +102,36 @@ describe('PlanLimitsCard (Analysis → Plan & limits)', () => {
     expect(c2.innerHTML).toBe('');
   });
 });
+
+describe('PlanLimitsCard: an early reset and usage credits', () => {
+  const now = Date.now(), H = 3_600_000;
+  it('a window reset early says so (good news, in green), with its current %, and the old 95 % line is gone', () => {
+    const limits = { ts: now, stale: false, sevenDay: { usedPct: 2, resetsAt: now + 9 * H }, earlyReset: { sevenDay: { at: now - H, fromPct: 99 } },
+      warnings: [{ key: 'sevenDay:1:reset:2', window: 'sevenDay', kind: 'reset', usedPct: 1, resetsAt: now + 9 * H }] };
+    const { container } = show(limits);
+    const line = container.querySelector('.limwarn.reset')!;
+    expect(line.textContent).toMatch(/Weekly limit \(all models\) was reset early — now 2% used/);
+    expect(line.textContent).toMatch(/was 99%/);
+  });
+  const credits = (c: object) => render(<PlanLimitsCard limits={{ ts: now, stale: false, sevenDay: { usedPct: 10, resetsAt: now + H } } as never} plan={pd('team')} credits={{ fetchedAt: now - 10 * 60_000, ...c } as never} />);
+  it('usage credits turned off by the organization: says who turned them off', () => {
+    credits({ extraUsage: { enabled: false, disabledReason: 'org_level_disabled' } });
+    expect(screen.getByText(/Usage credits/)).toBeInTheDocument();
+    expect(screen.getByText(/Off — your organization turned them off/)).toBeInTheDocument();
+  });
+  it('usage credits on: how much of the monthly limit is used, the balance, and a reached limit', () => {
+    credits({ extraUsage: { enabled: true, monthlyLimit: 100, used: 12.5, currency: 'USD', spendLimitReached: true }, balance: { amount: 40, currency: 'USD' }, autoReload: true });
+    expect(screen.getByText(/On · \$12\.50 of \$100\.00 this month/)).toBeInTheDocument();
+    expect(screen.getByText(/monthly limit reached/i)).toBeInTheDocument();
+    expect(screen.getByText(/Balance \$40\.00 · auto-reload on/)).toBeInTheDocument();
+  });
+  it('a free credit grant that is available is pointed out', () => {
+    credits({ extraUsage: { enabled: false }, grant: { available: true, eligible: true, granted: false, amount: 50, currency: 'USD' } });
+    expect(screen.getByText(/free credit grant of \$50\.00 is available/i)).toBeInTheDocument();
+  });
+  it('nothing from Claude Code about credits: no credits row', () => {
+    render(<PlanLimitsCard limits={null} plan={pd('team')} />);
+    expect(screen.queryByText(/Usage credits/)).toBeNull();
+  });
+});
+

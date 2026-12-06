@@ -1,0 +1,114 @@
+/* New session: start a Claude Code session from the dashboard */
+.modal.ns{width:min(600px,calc(calc(100 * var(--vw)) - 32px));gap:14px}
+.ns h3{margin:0}
+.ns .sub{margin:-8px 0 0;color:var(--dim);font-size:var(--fs-sm,13px)}
+.ns-f{display:flex;flex-direction:column;gap:5px;min-width:0}
+.ns-f>span,.ns-f>label{font-size:var(--fs-xs);font-weight:600;color:var(--dim);letter-spacing:.02em}
+.ns-in,.ns-msg,.ns-f select{font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.ns-in{font-size:13px}
+.ns-msg{resize:vertical;min-height:96px;line-height:1.5}
+.ns-in:focus,.ns-msg:focus,.ns-f select:focus{outline:2px solid color-mix(in srgb,var(--brand) 60%,transparent);outline-offset:0;border-color:var(--brand)}
+.ns-ideas{display:flex;flex-wrap:wrap;gap:6px;margin-top:-6px}
+.ns-idea{border:1px dashed var(--line);background:transparent;color:var(--txt);font:inherit;font-size:var(--fs-xs);padding:3px 10px;border-radius:999px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-idea:hover,.ns-idea:focus-visible{border-style:solid;border-color:var(--brand);color:var(--brand-ink)}
+.ns-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ns-err{margin:0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--err) 12%,var(--panel));color:color-mix(in srgb,var(--err-ink,var(--err)) 80%,var(--txt));font-size:var(--fs-sm,13px)}
+.ns .modal-f{display:flex;justify-content:flex-end;gap:8px}
+.ns .modal-f kbd{font-size:10px;opacity:.75;margin-left:4px}
+.ns-pend{display:flex;align-items:center;gap:10px}.ns-pend>.btn{margin-left:auto;flex:none}
+.ns-pend code{white-space:pre-wrap}
+.ns-spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--brand) 30%,transparent);border-top-color:var(--brand);animation:ns-spin .8s linear infinite;flex:none}
+@keyframes ns-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ns-spin{animation:none}}
+@media (max-width:560px){.ns-row{grid-template-columns:1fr}}
+.ns-frow{display:flex;gap:8px;min-width:0}
+.ns-frow .ns-in{flex:1}
+.ns-brbtn[aria-expanded=true]{border-color:var(--brand);color:var(--brand-ink)}
+.ns-br{display:flex;flex-direction:column;gap:6px;margin-top:-6px;padding:10px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg) 55%,var(--panel))}
+.ns-brh{display:flex;align-items:center;gap:8px;min-width:0}
+.ns-crumbs{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:2px;font-size:13px}
+.ns-cr{display:inline-flex;align-items:center;gap:2px;min-width:0}
+.ns-sep{color:var(--dim);padding:0 3px}
+.ns-crb{border:0;background:none;padding:2px 4px;border-radius:6px;font:inherit;color:var(--run-ink,var(--dim));cursor:pointer}
+.ns-crb:hover,.ns-crb:focus-visible{background:color-mix(in srgb,var(--brand) 10%,transparent);color:var(--txt)}
+.ns-cr b{padding:2px 4px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:240px}
+.ns-brl{display:flex;flex-direction:column;max-height:min(220px,calc(28 * var(--vh)));overflow:auto;border-radius:8px}
+.ns-dir{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 10px;border:0;border-radius:8px;background:transparent;color:var(--txt);font:inherit;font-size:13px;cursor:pointer}
+.ns-dir:hover,.ns-dir:focus-visible{background:color-mix(in srgb,var(--brand) 9%,var(--panel));outline:none}
+.ns-dir:focus-visible{box-shadow:inset 0 0 0 2px var(--brand)}
+.ns-dn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-dn::before{content:"";display:inline-block;width:14px;height:11px;margin-right:8px;vertical-align:-1px;border-radius:2px 3px 3px 3px;background:color-mix(in srgb,var(--brand) 55%,var(--dim));clip-path:polygon(0 0,40% 0,50% 18%,100% 18%,100% 100%,0 100%)}
+.ns-tag{flex:none;font-size:11px;font-weight:600;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+.ns-tag.ses{border-color:color-mix(in srgb,var(--brand) 45%,var(--line));color:var(--brand-ink)}
+.ns-chev{flex:none;color:var(--dim);font-size:16px;line-height:1}
+.ns-bre{margin:4px 2px;font-size:var(--fs-xs);color:var(--dim)}
+.ns .btn:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.6)}
+.ns-off{padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--warn,#d97706) 45%,var(--line));background:color-mix(in srgb,var(--warn,#d97706) 9%,var(--panel));font-size:var(--fs-sm,13px);line-height:1.5}
+.ns-off code{display:block;margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line);font-size:12px;user-select:all}
+.sl-new{flex:none;width:18px;height:18px;display:inline-grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--dim);font:600 13px/1 var(--sans);cursor:pointer;opacity:.55;transition:opacity var(--m-fast,.15s),color var(--m-fast,.15s),border-color var(--m-fast,.15s)}
+.sesslabel:hover .sl-new,.sl-new:focus-visible{opacity:1}
+.sl-new:hover,.sl-new:focus-visible{color:var(--brand-ink);border-color:var(--brand);outline:none}
+.ns-recs{display:flex;flex-wrap:wrap;gap:6px}
+.ns-rec{display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:100%;min-width:0;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.ns-rec b{font-size:13px;font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-rec span{font-size:11px;color:var(--dim);max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ns-rec:hover{border-color:color-mix(in srgb,var(--brand) 60%,var(--line))}
+.ns-rec[aria-pressed=true]{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--panel));box-shadow:inset 0 0 0 1px var(--brand)}
+.ns-rec:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.ns-filt{font:inherit;font-size:13px;color:var(--txt);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+.ns-filt:focus{outline:2px solid color-mix(in srgb,var(--brand) 60%,transparent);border-color:var(--brand)}
+.ns-modehelp{margin:-6px 0 0;font-size:var(--fs-xs);color:var(--dim)}
+.ns-starting{flex:1;display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-sm,13px);color:var(--txt)}
+.ns-sess{list-style:none;margin:-4px 0 0;padding:4px;display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg) 45%,var(--panel))}
+.ns-sess li{display:flex;align-items:center;gap:10px;min-width:0;padding:5px 6px 5px 10px;border-radius:8px}
+.ns-sess li.on{background:color-mix(in srgb,var(--brand) 10%,var(--panel))}
+.ns-sess b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600}
+.ns-when{flex:none;font-size:var(--fs-xs);color:var(--dim)}
+.ns-dot{flex:none;width:8px;height:8px;border-radius:50%;background:color-mix(in srgb,var(--dim) 45%,transparent)}
+.ns-dot.live{background:var(--ok)}
+.ns-dot.run{background:var(--run);box-shadow:0 0 0 3px color-mix(in srgb,var(--run) 25%,transparent)}
+.ns-go{flex:none;padding:2px 10px;font-size:var(--fs-xs)}
+.ns-go[aria-pressed=true]{border-color:var(--brand);color:var(--brand-ink)}
+.ns-cont{display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--brand) 45%,var(--line));background:color-mix(in srgb,var(--brand) 8%,var(--panel));font-size:var(--fs-sm,13px)}
+.ns-cont span{flex:1;min-width:0}
+.ns-x{flex:none;border:0;background:none;color:var(--dim);font:inherit;cursor:pointer;padding:2px 6px;border-radius:6px}
+.ns-x:hover,.ns-x:focus-visible{color:var(--txt);background:color-mix(in srgb,var(--dim) 15%,transparent)}
+.ns-trust{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--wait) 45%,var(--line));background:color-mix(in srgb,var(--wait) 9%,var(--panel));font-size:var(--fs-sm,13px)}
+.ns-trust p{margin:0;flex:1 1 320px;line-height:1.45}.ns-tcmd{display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0}.ns-tcmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;padding:4px 8px;border-radius:6px;background:var(--bg)}.ns-trust .btn{white-space:nowrap}
+/* task first: one composer — the task, then folder · model · permissions as chips under it (like Claude Code's own Code tab) */
+.ns-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ns-box{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--bg);transition:border-color var(--m-fast,.15s) var(--m-ease,ease),box-shadow var(--m-fast,.15s) var(--m-ease,ease)}
+.ns-box:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
+.ns-box .ns-msg{border:0;background:transparent;border-radius:12px 12px 0 0;padding:12px 14px 6px;min-height:92px;max-height:calc(34 * var(--vh));resize:none;font-size:14px}
+.ns-box .ns-msg:focus{outline:none;border:0}
+.ns-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 8px 8px}
+.ns-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--txt);font:inherit;font-size:var(--fs-xs);font-weight:600;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ns-chip:hover:not(:disabled){border-color:color-mix(in srgb,var(--brand) 55%,var(--line))}
+.ns-chip:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.ns-chip:disabled{opacity:.6;cursor:default}
+select.ns-chip{padding-right:6px}
+.ns-fold{max-width:min(260px,100%)}
+.ns-fold[aria-expanded=true]{border-color:var(--brand);color:var(--brand-ink)}
+.ns-fic{flex:none;width:13px;height:10px;border-radius:2px 3px 3px 3px;background:color-mix(in srgb,var(--brand) 55%,var(--dim));clip-path:polygon(0 0,40% 0,50% 18%,100% 18%,100% 100%,0 100%)}
+.ns-caret{flex:none;width:6px;height:6px;margin:-3px 1px 0 2px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(45deg);opacity:.7;transition:transform var(--m-fast,.15s) var(--m-ease,ease)}
+.ns-caret.side{transform:rotate(-45deg);margin-top:0}
+.ns-caret.open{transform:rotate(45deg)}
+.ns-fold[aria-expanded=true] .ns-caret{transform:rotate(225deg);margin-top:3px}
+.ns-pick{display:flex;flex-direction:column;gap:8px;margin-top:-4px;padding:10px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--bg) 55%,var(--panel))}
+.ns-pick .ns-br{margin-top:0}
+.ns-past{display:flex;flex-direction:column;gap:6px;margin-top:-4px}
+.ns-more{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:none;padding:2px 0;color:var(--dim);font:inherit;font-size:var(--fs-xs);cursor:pointer}
+.ns-more:hover,.ns-more:focus-visible{color:var(--txt);text-decoration:underline}
+.ns-past .ns-sess{margin:0}
+.modal.ns{gap:12px}
+.ns-modehelp b{color:var(--txt);font-weight:600}
+.ns-pick .ns-recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.ns-pick .ns-rec{max-width:none}.ns-pick .ns-rec b,.ns-pick .ns-rec span{max-width:100%}
+.ns-bar{flex-wrap:nowrap}.ns-bar .ns-fold{flex:0 1 auto;min-width:72px}.ns-bar select.ns-chip{flex:0 0 auto}.ns-fold{overflow:hidden}.ns-fold>:not(.ns-fic):not(.ns-caret){overflow:hidden;text-overflow:ellipsis}
+.ns-fname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the new session's name: a quiet title line above the task */
+.ns-box .ns-name{display:block;width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:12px 12px 0 0;padding:10px 14px 8px;font:inherit;font-size:13px;font-weight:600;color:var(--txt);outline:none}
+.ns-box .ns-name::placeholder{font-weight:400;color:var(--mut)}
+.ns-box .ns-name:focus-visible{border-bottom-color:var(--brand)}
+.ns-box .ns-cap{display:block;padding:10px 14px 0;font-size:var(--fs-xs);font-weight:600;color:var(--mut);letter-spacing:.01em}
+.ns-box .ns-cap + .ns-msg{border-radius:0;padding-top:6px}

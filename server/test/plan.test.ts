@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectPlan, effectivePlan, modelAccess, PLANS, planPrice, planPriceEditable, planWarnsOnLimits, perTokenPlan } from '@av/shared';
+import { detectPlan, detectSeat, effectivePlan, modelAccess, PLANS, planPrice, planPriceEditable, planWarnsOnLimits, perTokenPlan } from '@av/shared';
 
 describe('detectPlan', () => {
   it('a Team seat wins over the Max tier it carries', () => { expect(detectPlan('default_claude_max_5x', 'team_tier_1')).toBe('team'); });
@@ -12,6 +12,24 @@ describe('detectPlan', () => {
   it('Team / Enterprise named only in the tier', () => { expect(detectPlan('default_team', null)).toBe('team'); expect(detectPlan('enterprise_usage', null)).toBe('enterprise'); });
   it('case does not matter', () => { expect(detectPlan('DEFAULT_CLAUDE_MAX_20X', 'Team_Premium')).toBe('team'); });
   it('no plan at all, or an unknown tier: an API key', () => { expect(detectPlan(null, null)).toBe('api'); expect(detectPlan('', '')).toBe('api'); expect(detectPlan('something_new', null)).toBe('api'); });
+});
+
+describe('detectSeat (what a Team seat costs, from the usage it carries)', () => {
+  it('a Team seat with Max usage is Premium ($125 / month); with plain usage Standard ($25)', () => {
+    expect(detectSeat('default_claude_max_5x', 'team_tier_1')).toEqual({ seat: 'Premium', priceUsd: 125 });
+    expect(detectSeat('default_claude_max_20x', 'team')).toEqual({ seat: 'Premium', priceUsd: 125 });
+    expect(detectSeat('default_claude_ai', 'team_tier_1')).toEqual({ seat: 'Standard', priceUsd: 25 });
+    expect(detectSeat(null, 'team_tier_1')).toEqual({ seat: 'Standard', priceUsd: 25 });
+  });
+  it('a seat that names itself wins over the tier', () => {
+    expect(detectSeat('default_claude_ai', 'team_premium')).toEqual({ seat: 'Premium', priceUsd: 125 });
+    expect(detectSeat('default_claude_max_5x', 'team_standard')).toEqual({ seat: 'Standard', priceUsd: 25 });
+  });
+  it('not a Team seat: nothing to detect (Enterprise is by contract; other plans have a fixed price)', () => {
+    expect(detectSeat('default_claude_max_5x', 'enterprise_tier_1')).toBeNull();
+    expect(detectSeat('default_claude_max_5x', null)).toBeNull();
+    expect(detectSeat(null, null)).toBeNull();
+  });
 });
 
 describe('effectivePlan', () => {

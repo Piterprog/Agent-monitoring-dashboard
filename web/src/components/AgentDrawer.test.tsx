@@ -1,5 +1,5 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, cleanup, within } from '@testing-library/react';
+import { onTestFinished, describe, it, expect, vi } from 'vitest';
+import { act, render, screen, fireEvent, cleanup, within } from '@testing-library/react';
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { AgentDrawer } from './AgentDrawer';
 
@@ -25,7 +25,20 @@ describe('AgentDrawer', () => {
     expect(screen.getByText(/Waiting for your answer/)).toBeInTheDocument();
     expect(screen.queryByText(/Waiting for your permission/)).toBeNull();
     expect(screen.getAllByText(/claude attach /).length).toBeGreaterThan(0);
-    expect(screen.getByText(/running in the background/i)).toBeInTheDocument();
+    // the Terminal button attaches it, and says why in its tooltip
+    expect(screen.getByRole('button', { name: 'Terminal' }).title).toMatch(/claude attach[\s\S]*running in the background/i);
+  });
+  it('a question is said once: the header pill is just "Needs you", the box below quotes it (clamped, whole text in its tooltip)', () => {
+    const q = 'drag the picture into the chat or save it to ~/Desktop and send the path';
+    const job = { ...session, kind: 'bg', status: 'waiting' as const, waitingFor: q, job: { state: 'blocked', needs: q }, hasConversation: true, pid: 9, agents: [{ ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const }] };
+    const { container } = render(<AgentDrawer session={job as never} agent={job.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const pill = container.querySelector('.dhead .spill')!;
+    expect(pill.textContent).toMatch(/^Needs you · /);
+    expect(pill.textContent).not.toContain('drag the picture');
+    const quote = container.querySelector('.permbox .jq')!;
+    expect(quote.textContent).toContain(q);
+    expect(quote.getAttribute('title')).toBe(q);
+    expect(quote.nextElementSibling?.tagName).not.toBe('BR'); // the quote is a block: no empty line after it
   });
   it('the session panel shows the whole session: its tokens incl. sub-agents, no "· –" filler, and the last prompt as task', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', task: '', description: '', tokens: 100_000 };
@@ -48,13 +61,16 @@ describe('AgentDrawer', () => {
     expect(d.textContent).toMatch(/^1h/);
     expect(d.getAttribute('title')).toBe('running');
   });
-  it('the terminal button says what it does — it copies a command — and is not the primary action while the session is open elsewhere', () => {
+  it('the Terminal button copies the command (in its tooltip), never loud; while the session is open elsewhere the tooltip says so', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', children: 0 };
     render(<AgentDrawer session={{ ...session, status: 'idle', agents: [main] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    expect(screen.getByRole('button', { name: /Copy resume command/ }).className).toMatch(/\bpri\b/);
+    const b = screen.getByRole('button', { name: 'Terminal' });
+    expect(b.className).not.toMatch(/\bpri\b/);
+    expect(b.title).toMatch(/claude --resume/);
+    expect(b.title).not.toMatch(/another terminal/);
     cleanup();
     render(<AgentDrawer session={{ ...session, status: 'running', agents: [main] }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    expect(screen.getByRole('button', { name: /Copy resume command/ }).className).not.toMatch(/\bpri\b/);
+    expect(screen.getByRole('button', { name: 'Terminal' }).title).toMatch(/another terminal/);
   });
   it('an unfinished sub-agent of a closed session does not keep ticking', () => {
     const t0 = Date.now();
@@ -185,6 +201,22 @@ describe('AgentDrawer — sub-agent list heading', () => {
     expect(screen.queryByRole('button', { name: /^.?Timeline/ })).toBeNull();
     expect(container.querySelector('.tl')).toBeNull();
   });
+  it('on the Chats page a job question is quoted once up top; how to answer (command, suggested reply) is in the box below, not repeated', () => {
+    const job = { ...session, kind: 'bg', status: 'waiting' as const, waitingFor: 'Proceed?', job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' }, hasConversation: true, pid: 9, agents: [{ ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const }] };
+    const { container } = render(<AgentDrawer layout="page" session={job as never} agent={job.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const box = container.querySelector('.dhead .permbox')!;
+    expect(box.textContent).toContain('Proceed?');
+    expect(box.textContent).not.toMatch(/Suggested reply|claude attach/);
+  });
+  it('the git branch sits in the header of the side panel; on the Chats page it is in the message box below instead', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main' };
+    const s = { ...session, branch: 'feat/sso-login', agents: [main] };
+    const { container, unmount } = render(<AgentDrawer session={s as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.dhead')!.textContent).toContain('feat/sso-login');
+    unmount();
+    const page = render(<AgentDrawer layout="page" session={s as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(page.container.querySelector('.dhead')!.textContent).not.toContain('feat/sso-login');
+  });
   it('a job question shows the reply Claude Code suggests; a working job shows its tasks still in flight', () => {
     const job = { ...session, kind: 'bg', status: 'waiting' as const, waitingFor: 'Proceed?', job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' }, hasConversation: true, pid: 9, agents: [{ ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const }] };
     const { unmount } = render(<AgentDrawer session={job as never} agent={job.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
@@ -228,6 +260,24 @@ describe('AgentDrawer — sub-agent list heading', () => {
     expect(onOpenAgent).toHaveBeenCalledWith('main');
     expect(onClose).not.toHaveBeenCalled();
   });
+  it('a session the hook never reached (started before it was installed) says why it cannot be answered here, and how to fix it', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const };
+    const w = { ...session, id: 'd2b6e734-0000-4000-8000-000000000000', status: 'waiting' as const, hooked: false, agents: [main] };
+    const { unmount } = render(<AgentDrawer session={w as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText(/started before the dashboard's hook was installed/)).toBeInTheDocument();
+    expect(screen.getByText('claude --resume d2b6e734-0000-4000-8000-000000000000')).toBeInTheDocument();
+    unmount();
+    render(<AgentDrawer session={{ ...w, hooked: true } as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.queryByText(/started before the dashboard's hook was installed/)).toBeNull();
+  });
+  it('a question from a background copy of the card: answered there (claude attach <copy>), never "waiting for your permission"', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const };
+    const w = { ...session, status: 'waiting' as const, kind: 'interactive', pid: 5, job: { state: 'blocked', needs: 'push the commit?', sessionId: 'd2b6e734-ab5b-4cfb-8ff7-e33d40b80a14' }, agents: [main] };
+    render(<AgentDrawer session={w as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText('Waiting for your answer')).toBeInTheDocument();
+    expect(screen.queryByText(/Waiting for your permission/)).toBeNull();
+    expect(screen.getByText('claude attach d2b6e734')).toBeInTheDocument();
+  });
   it('a permission prompt says what it asks; a failed turn says why', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const };
     const w = { ...session, status: 'waiting' as const, permissionAsk: { tool: 'Bash', target: 'git push' }, agents: [main] };
@@ -235,6 +285,12 @@ describe('AgentDrawer — sub-agent list heading', () => {
     expect(screen.getByText('Claude needs your permission to use Bash')).toBeInTheDocument();
     expect(screen.getByText('git push')).toBeInTheDocument();
     unmount();
+    const q = { ...w, permissionAsk: { tool: 'AskUserQuestion', target: 'Which color?' } };
+    const r2 = render(<AgentDrawer session={q as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText('Claude asks you')).toBeInTheDocument();
+    expect(screen.getByText('Which color?')).toBeInTheDocument();
+    expect(screen.getByText(/Switch to the terminal to answer/)).toBeInTheDocument();
+    r2.unmount();
     const f = { ...session, status: 'idle' as const, failure: { error: 'rate_limit', details: 'You hit your limit', ts: 1 }, agents: [{ ...main, status: 'idle' as const }] };
     render(<AgentDrawer session={f as never} agent={f.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
     expect(screen.getByText('Rate limit')).toBeInTheDocument();
@@ -338,6 +394,9 @@ describe('AgentDrawer resize grip', () => {
   });
 
   it('Details lists the jobs that run on their own in the session: what, next run, runs, why and the prompt', () => {
+    // a fixed local noon: "in 10m" never crosses midnight (then the time would carry a date)
+    vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(2026, 11, 3, 12, 0));
+    onTestFinished(() => { vi.useRealTimers(); });
     const now = Date.now();
     const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' };
     const sched = { ...session, status: 'idle' as const, agents: [main], schedules: [
@@ -356,6 +415,22 @@ describe('AgentDrawer resize grip', () => {
     expect(jobs[1].querySelector('.sj-r')!.textContent).toMatch(/^ran 12× · last 2m ago$/);
     expect(jobs[1].querySelector('.sj-p')!.textContent).toBe('Check the collectors in monitoring');
     expect(jobs[1].getAttribute('title')).toMatch(/Ends when this session closes/);
+    expect(jobs[1].querySelector('.sj-more')).toBeNull(); // a short prompt has nothing to unfold
+  });
+
+  it('a long scheduled prompt is folded with a way to read it whole (it scrolls when very long)', () => {
+    const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' };
+    const long = '[cron: watch] Do this quietly.\n' + Array.from({ length: 12 }, (_, i) => `${i + 1}. Run step ${i + 1} and report what changed`).join('\n');
+    const sched = { ...session, status: 'idle' as const, agents: [main], schedules: [{ id: 'j1', via: 'cron' as const, human: 'Every 10 minutes', recurring: true, createdAt: Date.now() - 1000, fires: 0, prompt: long }] };
+    const { container } = render(<AgentDrawer session={sched} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const p = container.querySelector('.dsched .sj-p')!;
+    expect(p.classList.contains('open')).toBe(false);
+    const more = container.querySelector('.dsched .sj-more') as HTMLButtonElement;
+    expect(more.textContent).toBe('Show full prompt');
+    fireEvent.click(more);
+    expect(p.classList.contains('open')).toBe(true);
+    expect(p.textContent).toBe(long);
+    expect(more.textContent).toBe('Show less');
   });
 });
 
@@ -393,7 +468,7 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
     expect(within(pane()).getAllByText(/sub-agents/i).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole('tab', { name: /Activity/ }));
     expect(within(pane()).getByText('npm test')).toBeInTheDocument();
-    expect(within(pane()).getAllByRole('radio').map(r => r.textContent!.replace(/\s+\d+$/, ''))).toEqual(['All', 'Errors', 'Files', 'Narration']);
+    expect(within(pane()).getAllByRole('radio').map(r => r.textContent!.replace(/\s+\d+$/, ''))).toEqual(['All', 'Errors', 'Edits', 'Narration']);
   });
 
   it('each tab scrolls on its own, under the fixed header', () => {
@@ -424,7 +499,7 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
     } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
   });
 
-  it('history that loads after opening keeps the chat at the newest message, until you scroll it yourself', () => {
+  it('history that loads after opening keeps the chat at the newest message; any new message brings you back down', () => {
     let h = 900;
     Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
     try {
@@ -433,11 +508,86 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
       h = 1500;
       rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n2', ts: 3000, kind: 'narration', snippet: 'More.' }]} loadEvents={async () => []} onClose={() => {}} />);
       expect(sc.scrollTop).toBe(1500);
-      fireEvent.wheel(sc);
-      sc.scrollTop = 200; h = 2000;
+      sc.scrollTop = 200; fireEvent.scroll(sc); h = 2000;
       rerender(<AgentDrawer session={ses} agent={main} liveEvents={[...talk, { ...m, id: 'n3', ts: 4000, kind: 'narration', snippet: 'Even more.' }]} loadEvents={async () => []} onClose={() => {}} />);
-      expect(sc.scrollTop).toBe(200);
+      expect(sc.scrollTop).toBe(2000);
     } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  it('a click in the chat does not let it drift up; a new step or answer brings you down even after you scrolled up', () => {
+    let h = 900;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    const more = (n: number) => [...talk, ...Array.from({ length: n }, (_, i) => ({ ...m, id: `x${i}`, ts: 3000 + i, kind: 'narration', snippet: `More ${i}.` }) as AvEvent)];
+    try {
+      const { container, rerender } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      fireEvent.pointerDown(sc); fireEvent.keyDown(sc, { key: 'a' });
+      h = 1500;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={more(1)} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(1500);
+      sc.scrollTop = 300; fireEvent.scroll(sc);
+      h = 1800;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={more(2)} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(1800);
+      sc.scrollTop = 1800; fireEvent.scroll(sc);
+      h = 2400;
+      rerender(<AgentDrawer session={ses} agent={main} liveEvents={more(3)} loadEvents={async () => []} onClose={() => {}} />);
+      expect(sc.scrollTop).toBe(2400);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  it('switching to another conversation opens it at its newest message, even after you scrolled up in the last one', () => {
+    let h = 900;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    try {
+      const { container, rerender } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      sc.scrollTop = 100; fireEvent.scroll(sc);
+      h = 1300;
+      const other = { ...ses, id: 'S2' };
+      const evs2 = talk.map(e => ({ ...e, sessionId: 'S2', id: `b${e.id}` }));
+      rerender(<AgentDrawer session={other} agent={main} liveEvents={evs2} loadEvents={async () => []} onClose={() => {}} />);
+      expect((container.querySelector('#dpane-chat .dscroll') as HTMLElement).scrollTop).toBe(1300);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; }
+  });
+
+  it('opening a step or a thought keeps it where you clicked: the chat does not jump to the end as it grows', () => {
+    let fire: (() => void) | null = null;
+    const RO = globalThis.ResizeObserver;
+    (globalThis as { ResizeObserver: unknown }).ResizeObserver = class { constructor(cb: () => void) { fire = cb; } observe() {} disconnect() {} };
+    let h = 900;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    try {
+      const { container } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      const toggle = sc.querySelector('button[aria-expanded]') as HTMLElement;
+      sc.scrollTop = 900;
+      fireEvent.click(toggle);
+      h = 1400;
+      act(() => fire!());
+      expect(sc.scrollTop).toBe(900);
+    } finally { delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight; (globalThis as { ResizeObserver: unknown }).ResizeObserver = RO; }
+  });
+
+  it('the chat area shrinking under it (the message box appears) does not count as scrolling up: it stays at the end', () => {
+    let fire: (() => void) | null = null;
+    const RO = globalThis.ResizeObserver;
+    (globalThis as { ResizeObserver: unknown }).ResizeObserver = class { constructor(cb: () => void) { fire = cb; } observe() {} disconnect() {} };
+    let h = 900, ch = 0;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', { configurable: true, get: () => h });
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => ch });
+    try {
+      const { container } = open();
+      const sc = container.querySelector('#dpane-chat .dscroll') as HTMLElement;
+      expect(sc.scrollTop).toBe(900);
+      h = 1300; fireEvent.scroll(sc); // a scroll event while the view moved under it (not up): 400 px now below, nobody scrolled
+      act(() => fire!());
+      expect(sc.scrollTop).toBe(1300);
+    } finally {
+      delete (HTMLElement.prototype as { scrollHeight?: number }).scrollHeight;
+      delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight;
+      (globalThis as { ResizeObserver: unknown }).ResizeObserver = RO;
+    }
   });
 
   it('arrow keys move between the tabs', () => {

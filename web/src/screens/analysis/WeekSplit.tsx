@@ -1,5 +1,5 @@
 import type { ShareRow, WeekSplitReport } from '@av/shared';
-import { fmtDay, fmtWhen, modelLabel, shortPath } from '../../format';
+import { fmtDay, fmtWhen, modelLabel, projectName } from '../../format';
 import { ChartCard, Empty, Seg, pctExact, pctPts, pctShare, useTips, when } from './kit';
 
 function Bars({ title, hint, rows, usedPct, name, onOpen }: { title: string; /** what this block splits by, in a few words */ hint: string; rows: (ShareRow & { startedAt?: number })[]; usedPct: number | null; name: (r: ShareRow) => string; onOpen?: (key: string) => void }) {
@@ -35,7 +35,7 @@ function Bars({ title, hint, rows, usedPct, name, onOpen }: { title: string; /**
   );
 }
 
-export const projectName = (k: string) => { const n = k.startsWith('/') ? shortPath(k) : k; return n === '~' ? 'Home folder (~)' : n; };
+export { projectName };
 
 export function WeekSplitCard({ r, pick, onPick, onOpenSession }: { r: WeekSplitReport | null; pick: number | null; onPick: (resetsAt: number | null) => void; onOpenSession?: (id: string) => void }) {
   const opts = (r?.windows ?? []).map(w => ({ v: w.current ? 0 : w.resetsAt, label: w.current ? 'This week' : `To ${when(w.resetsAt, false)}`, title: w.usedPct !== null ? `${Math.round(w.usedPct)}% used` : undefined }));

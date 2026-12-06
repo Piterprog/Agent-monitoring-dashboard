@@ -8,7 +8,13 @@
 .htbl th.sortable button:hover,.htbl th.sortable button.on{color:var(--txt)}
 .htbl th.sortable button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:4px}
 .htbl th.sortable .sortarr{display:inline-block;width:10px;font-size:var(--fs-2xs)}
-.htbl td.sname{max-width:420px;overflow:hidden;text-overflow:ellipsis}
+/* the table fits its card: name, project and branch take what is left and cut with … (the whole text is in the tooltip) */
+.htbl td.sname{max-width:0;width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.htbl td.hproj,.htbl td.hbranch{max-width:0;width:13%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.htbl td.sname{min-width:200px}
+/* narrow windows: the branch column goes (the session itself shows it); names keep their room */
+@media (max-width:1180px){.htbl .hbranch{display:none}}
+.selbar .btn{white-space:nowrap}
 
 /* summary line: the cost of removed sessions reconciles it with Usage */
 #vH .hsummary .hremoved{cursor:help;border-bottom:1px dotted var(--line)}
@@ -68,3 +74,8 @@
 .hsess .ll .lt{color:var(--run2);display:flex;align-items:center;gap:5px}.hsess .ll .lt .tico{width:13px;height:13px;flex:none}
 .hsess .ll .jchat{display:block;margin-top:2px;width:max-content;font:600 var(--fs-2xs)/var(--lh-tight) var(--sans);padding:1px 4px;border-radius:3px;color:var(--run-ink);border:1px dashed var(--run)}
 .hsess .hf .ptitle{flex:1 1 420px}.hsess .hf .ptitle .psub{max-width:none}
+
+/* the list card clips sideways but is no scroll box of its own: the column heads stick to the page's scroll */
+.hcard{overflow-x:clip}
+.htbl thead th{z-index:2}
+.hsess>.fchanges.card{margin-bottom:12px}

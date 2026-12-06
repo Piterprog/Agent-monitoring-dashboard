@@ -42,3 +42,48 @@ describe('chatReduce', () => {
     expect(s.parts.map(p => p.kind)).toEqual(['ask']);
   });
 });
+
+describe('Claude Code status in the stream (compacting)', () => {
+  it('a compacting status shows until Claude Code clears it', () => {
+    const on = run([{ type: 'system', subtype: 'status', status: 'compacting' }]);
+    expect(on.status).toBe('compacting');
+    expect(run([{ type: 'system', subtype: 'status', status: 'compacting' }, { type: 'system', subtype: 'status', status: null }]).status).toBeUndefined();
+    expect(run([{ type: 'system', subtype: 'status', status: 'requesting' }]).status).toBeUndefined();
+  });
+});
+
+describe('questions that are not about permissions', () => {
+  it('a plan to approve (ExitPlanMode) keeps the plan text', () => {
+    const s = run([{ type: 'control_request', request_id: 'P1', request: { subtype: 'can_use_tool', tool_name: 'ExitPlanMode', input: { plan: '## Plan\n1. Read\n2. Fix' } } }]);
+    expect(s.parts[0]).toMatchObject({ kind: 'ask', requestId: 'P1', plan: '## Plan\n1. Read\n2. Fix', state: 'pending' });
+  });
+  it('Claude asking you (AskUserQuestion) keeps the questions and their options', () => {
+    const questions = [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: 'warm' }, { label: 'Blue' }] }];
+    const s = run([{ type: 'control_request', request_id: 'Q1', request: { subtype: 'can_use_tool', tool_name: 'AskUserQuestion', input: { questions } } }]);
+    expect(s.parts[0]).toMatchObject({ kind: 'ask', requestId: 'Q1', questions });
+  });
+});
+
+describe('chat errors say what to do', () => {
+  const run = (...lines: object[]) => lines.reduce((s: ReturnType<typeof initialChat>, l) => chatReduce(s, l as never), initialChat());
+  it("Claude's own error (a usage limit) is kept when the process then exits with code 1", () => {
+    const s = run({ type: 'result', is_error: true, result: 'Claude usage limit reached. Your limit will reset at 4pm.' }, { type: 'bridge_error', code: 1, stderr: 'Error: exited' });
+    expect(s.error).toMatch(/usage limit reached/);
+  });
+  it('known failures get the fix next to them', () => {
+    expect(run({ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }).error).toMatch(/run `claude` in a terminal and \/login/);
+    expect(run({ type: 'bridge_error', code: 1, stderr: "error: unknown option '--thinking-display'" }).error).toMatch(/update Claude Code/i);
+    expect(run({ type: 'bridge_error', code: -2, stderr: 'spawn claude ENOENT' }).error).toMatch(/could not find Claude Code/);
+    expect(run({ type: 'bridge_error', message: 'Stopped: a question waited 4 h unanswered. Send the message again to continue.' }).error).toBe('Stopped: a question waited 4 h unanswered. Send the message again to continue.');
+    expect(run({ type: 'bridge_error', code: null, signal: 'SIGKILL', stderr: '' }).error).toMatch(/Claude stopped unexpectedly \(SIGKILL\)/);
+  });
+});
+
+describe('a message handed to Claude Code as a background session (bridge_bg)', () => {
+  it('the turn is done at once and says where Claude works on it', () => {
+    const s = chatReduce(initialChat(), { type: 'bridge_bg', sessionId: '11111111-2222-3333-4444-555555555555', copy: false });
+    expect(s.done).toEqual({ ok: true });
+    expect(s.background).toEqual({ short: '11111111', copy: false });
+    expect(s.sessionId).toBe('11111111-2222-3333-4444-555555555555');
+  });
+});

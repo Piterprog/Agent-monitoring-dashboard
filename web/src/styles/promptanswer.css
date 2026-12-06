@@ -1,0 +1,15 @@
+/* Allow / Deny a terminal prompt from the dashboard (PromptAnswer): in the panel's permbox and in the attention panel */
+.pa{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.pa .btn.pa-allow{border-color:color-mix(in srgb,var(--ok) 55%,transparent);color:var(--ok-ink)}
+.pa .btn.pa-allow:hover{background:color-mix(in srgb,var(--ok) 14%,transparent)}
+.pa .btn.pa-deny:hover{border-color:color-mix(in srgb,var(--err) 55%,transparent);color:var(--err-ink)}
+.pa-hint{color:var(--mut);font-size:var(--fs-2xs)}
+.pa-err{flex-basis:100%;color:var(--err-ink);font-size:var(--fs-2xs)}
+.pa[role=status]{color:var(--mut);font-size:var(--fs-xs)}
+.pa.compact{margin:0;gap:4px}
+.attn .pa.compact{padding:0 14px 8px 38px}
+.pa-what{flex-basis:100%;white-space:pre-wrap;word-break:break-all;font-size:var(--fs-2xs);padding:4px 6px;border-radius:6px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
+/* a question (AskUserQuestion): the chat form, full width, the hint under it */
+.pa.pa-q{display:block}
+.pa.pa-q .ask-card{margin:0}
+.pa.pa-q .pa-hint,.pa.pa-q .pa-err{display:block;margin-top:4px}
