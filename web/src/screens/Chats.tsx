@@ -337,9 +337,9 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                     <button type="button" className={`ch-row ${st.key}`} aria-current={cur ? 'true' : undefined} draggable={!!folders}
                       onDragStart={e => { e.dataTransfer?.setData(DRAG, s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
                       onContextMenu={folders || onArchive ? e => { e.preventDefault(); setSure(null); setMenu({ kind: 'row', id: s.id }); } : undefined}
-                      onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f || g.needs ? ` · ${folderName(s.cwd)}` : ''}${s.branch ? ` · branch ${s.branch}` : ''}`}>
+                      onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f || g.needs ? ` · ${folderName(s.cwd)}` : ''}`}>
                       <span className={`sd ${st.dot}`} aria-hidden="true" />
-                      <span className="ch-nb"><span className="ch-n">{s.name}</span>{s.branch && <span className="ch-br">{s.branch}</span>}</span>
+                      <span className="ch-n">{s.name}</span>
                       {flag ? <span className="ch-flag">{flag}</span> : <span className="ch-t">{st.key === 'working' ? 'now' : agoShort(Math.max(0, now - (s.lastEventAt ?? now)))}</span>}
                     </button>
                     {(folders || onArchive) && <button type="button" className="ch-mv" aria-label={`Actions for ${s.name}`} title={folders ? 'Move to a folder or archive' : 'Archive'} aria-haspopup="menu" aria-expanded={mOpen} onClick={() => { setSure(null); setMenu(m => (m?.kind === 'row' && m.id === s.id ? null : { kind: 'row', id: s.id })); }}>⋯</button>}
