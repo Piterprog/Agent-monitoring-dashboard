@@ -87,13 +87,13 @@
 .ch-empty{padding:4px 14px 6px;color:var(--dim);font-size:var(--fs-xs);font-style:italic}
 .ch-li{position:relative;display:flex;align-items:center}
 .ch-li .ch-row{flex:1;min-width:0}
-.ch-mv{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:22px;height:22px;border:0;border-radius:6px;background:var(--panel2);color:var(--mut);font:inherit;line-height:1;cursor:pointer;opacity:0}
+.ch-mv{position:absolute;right:2px;top:50%;transform:translateY(-50%);width:28px;height:28px;border:0;border-radius:6px;background:var(--panel2);color:var(--mut);font:inherit;line-height:1;cursor:pointer;opacity:0}
 .ch-li:hover .ch-mv,.ch-mv:focus-visible,.ch-li.menu .ch-mv,.ch-li.cur .ch-mv{opacity:1}
 /* the open chat always shows its ⋯ (where Archive is), in place of its time */
-.ch-li.cur .ch-t,.ch-li.cur .ch-flag{margin-right:24px} /* the ⋯ button sits beside the time, not over it */
+.ch-li.cur .ch-t,.ch-li.cur .ch-flag{margin-right:28px} /* the ⋯ button sits beside the time, not over it */
 .ch-mv:hover{color:var(--txt)}
 .ch-mv:focus-visible{outline:2px solid var(--run);outline-offset:0}
-.ch-li:hover .ch-t,.ch-li:hover .ch-flag,.ch-li.menu .ch-t,.ch-li.menu .ch-flag{margin-right:24px}
+.ch-li:hover .ch-t,.ch-li:hover .ch-flag,.ch-li.menu .ch-t,.ch-li.menu .ch-flag{margin-right:28px}
 .ch-row[draggable=true]{cursor:pointer}
 .ch-mw{position:relative;display:inline-flex}
 .ch-dots{font-size:13px}
@@ -227,7 +227,10 @@ ul.cs-l{list-style:none;margin:6px 0 2px 10px;padding:0 0 0 12px;border-left:2px
 .me-pics{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}
 .me-pics img{max-width:160px;max-height:120px;border-radius:8px;display:block}
 .chat-compose:has(.chat-pics){border-color:var(--line)}
-.chat-branch{min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:var(--fs-2xs);color:var(--mut);margin-left:4px}
+/* the git branch: a quiet chip in the picker group (not a picker: no border, no arrow); shrinks before Send wraps */
+.chat-branch{flex:0 1 auto;min-width:0;max-width:220px;height:24px;box-sizing:border-box;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border-radius:6px;background:var(--panel2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:var(--fs-xs);color:var(--txt)}
+.chat-branch>[aria-hidden]{color:var(--mut)}
+.chat-bar .chat-send{margin-left:auto} /* wrapped onto its own row, Send stays on the right */
 .chat-ctx{flex:none;font-size:var(--fs-2xs);color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
 .chat-ctx.low{color:var(--wait-ink);font-weight:600}
 /* message actions: quiet, shown on hover or focus */

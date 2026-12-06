@@ -253,13 +253,13 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const helperCmds = useHelperCmds();
   const hint = !status || !status.available ? null
     : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
-    : branch ? `⑂ Continued in a chat branch (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
-    : session.resumeId ? `Your message continues the chat branch (${session.resumeId.slice(0, 8)}) — the newest part of this conversation.`
+    : branch ? `⑂ Continued in this chat’s own copy (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
+    : session.resumeId ? `Your message continues this chat’s own copy (${session.resumeId.slice(0, 8)}) — the newest part of this conversation.`
     // the process is the dashboard's own chat (the helper runs it), not a terminal
     : running || status.running?.includes(session.id) ? null
     // a background session is Claude Code's own: paused between turns and continued under its id (claude --resume <id> --bg)
     : session.pid && session.kind === 'bg' ? `Running in the background right now — your message continues this same Claude Code session (watch it in a terminal: claude attach ${session.id.slice(0, 8)}).`
-    : session.pid ? 'Open in a terminal right now — your message goes to a chat branch shown inside this card, with the full history (the terminal does not see it).'
+    : session.pid ? 'Open in a terminal right now — your message goes to a copy of this chat shown inside this card, with the full history (the terminal does not see it).'
     : null;
 
   // docked in the panel: the same hint in one short line (the whole explanation is its tooltip)
@@ -268,7 +268,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     : branch ? `⑂ Goes to this chat’s own copy — the ${where} is left as it is`
     : session.resumeId && hint.startsWith('Your message continues') ? '⑂ Goes to this chat’s own copy of the session, with the whole history'
     : session.pid && session.kind === 'bg' && session.hasConversation !== false && status?.available && status.background ? 'In the background — this continues the same session'
-    : session.pid && session.hasConversation !== false ? `Open in a terminal — this goes to a chat branch; the ${where} won’t see it`
+    : session.pid && session.hasConversation !== false ? `Open in a terminal — this goes to a copy of this chat; the ${where} won’t see it`
     : hint;
   const off = status && !status.available ? <HelperOff reason={status.reason} cmd={helperCmds.bridge} /> : null;
   const outdated = status?.available && status.outdated ? <small className="chat-hint warnc">The chat helper was started from an older version of Agent Monitor — restart it so new features work: <code>{helperCmds.bridge}</code></small> : null;
@@ -338,9 +338,9 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
             <option value="auto">Auto mode</option><option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="plan">Plan only</option></select></span>
           <span className="chat-sel"><select aria-label="Effort" value={effort} onChange={e => setEffort(e.target.value as ChatEffort | '')} disabled={running} title="How hard Claude thinks before it answers (claude --effort). Default keeps the session's own setting; higher thinks longer and uses more of your limits.">
             {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></span>
+          {session.branch && <span className="chat-branch mono" aria-label={`Git branch: ${session.branch}`} title={`Git branch this session works on: ${session.branch}`}><span aria-hidden="true">⎇</span> {session.branch}</span>}
           <input ref={filePick} type="file" multiple hidden aria-label="Attach pictures" accept={PIC_TYPES.join(',')} onChange={e => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <button type="button" className="cw-b chat-attach" aria-label="Attach a picture" title="Attach a picture — or paste a screenshot (Ctrl V) or drop it here" onClick={() => filePick.current?.click()}><Icon name="image" /></button>
-          {session.branch && <span className="chat-branch" title={`Git branch this session works on: ${session.branch}`}>⎇ {session.branch}</span>}
           <span style={{ flex: 1 }} />
           {session.contextLeftPct !== undefined && <span className={`chat-ctx${session.contextLevel ? ' low' : ''}`}
             title={session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'}>{session.contextLeftPct}% context left</span>}
@@ -355,7 +355,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
 
   return (
     <div className="chat">
-      {!docked && <div className="chat-h"><b>Chat with this session</b><small>{(session.pid && session.kind !== 'bg') || branch || session.resumeId ? 'continues this conversation in a dashboard chat branch' : 'your message is added to this same conversation'}</small></div>}
+      {!docked && <div className="chat-h"><b>Chat with this session</b><small>{(session.pid && session.kind !== 'bg') || branch || session.resumeId ? 'continues this conversation in a copy of this chat' : 'your message is added to this same conversation'}</small></div>}
       {!docked && off}
       {!docked && turns.length === 0 && empty && status?.available ? <div className="chat-empty">{empty}</div> : null}
       {shownTurns.length > 0 && (

@@ -183,11 +183,11 @@ describe('ChatBox', () => {
   it('a session open in a terminal: the message goes to a branch shown inside this card; every message is sent for this card', async () => {
     const send = vi.fn().mockResolvedValue(streamOf([{ type: 'system', subtype: 'init', model: 'claude-opus-5-5', session_id: 'COPY-1234' }, { type: 'result', is_error: false, total_cost_usd: 0.01 }]));
     render(<ChatBox session={sess({ pid: 42 })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
-    expect(screen.getByText(/goes to a chat branch shown inside this card/)).toBeInTheDocument();
+    expect(screen.getByText(/goes to a copy of this chat shown inside this card/)).toBeInTheDocument();
     expect(screen.queryByText(/own card/)).toBeNull();
     fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'hi' } });
     fireEvent.click(screen.getByRole('button', { name: /Send/ }));
-    expect(await screen.findByText(/Continued in a chat branch \(COPY-123\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Continued in this chat’s own copy \(COPY-123\)/)).toBeInTheDocument();
     // the server picks the branch to continue: the browser always talks to the card's own id
     fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'more' } });
     await vi.waitFor(() => expect(screen.getByRole('button', { name: /Send/ })).not.toBeDisabled());
@@ -195,9 +195,9 @@ describe('ChatBox', () => {
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send.mock.calls[1][0].sessionId).toBe('S');
   });
-  it('a conversation whose newest part is a chat branch says the message continues that branch', () => {
+  it('a conversation whose newest part is a chat copy says the message continues that copy ("branch" means git only)', () => {
     render(<ChatBox session={sess({ resumeId: 'BR-98765432', branches: [{ id: 'BR-98765432', startedAt: 0, lastEventAt: 1, tokens: 0, costUsd: 0 }] })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
-    expect(screen.getByText(/continues the chat branch \(BR-98765\)/)).toBeInTheDocument();
+    expect(screen.getByText(/continues this chat’s own copy \(BR-98765\)/)).toBeInTheDocument();
   });
   it('a background job that asked in its reply ("Needs you"): the box answers it — the message continues that session; Claude Code\'s suggested reply is one click', async () => {
     const send = vi.fn().mockResolvedValue(streamOf([{ type: 'bridge_bg', sessionId: 'S', copy: false }]));
@@ -356,7 +356,7 @@ describe('ChatBox docked in the Chat tab', () => {
     const slot = slotted();
     render(<ChatBox docked composeInto={slot} session={sess({ pid: 42 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     const hint = slot.querySelector('.chat-hint') as HTMLElement;
-    expect(hint.textContent).toBe('Open in a terminal — this goes to a chat branch; the terminal won’t see it');
+    expect(hint.textContent).toBe('Open in a terminal — this goes to a copy of this chat; the terminal won’t see it');
     expect(hint.title).toMatch(/with the full history/);
     slot.remove();
   });
@@ -446,11 +446,11 @@ describe('ChatBox: the composer works like Claude Code\'s prompt', () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it('queueing for a terminal that is busy says where it will go: a chat branch the terminal does not see', () => {
+  it('queueing for a terminal that is busy says where it will go: a copy of this chat the terminal does not see', () => {
     const slot = document.createElement('div'); document.body.appendChild(slot);
     render(<ChatBox docked composeInto={slot} session={sess({ id: 'Q7', status: 'running', pid: 42 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.getByRole('button', { name: /Queue/ })).toBeInTheDocument();
-    expect(slot.querySelector('.chat-hint')?.textContent).toMatch(/chat branch; the terminal won’t see it/);
+    expect(slot.querySelector('.chat-hint')?.textContent).toMatch(/copy of this chat; the terminal won’t see it/);
     slot.remove();
   });
   it('a closed session says your message continues it', () => {
@@ -679,7 +679,13 @@ describe('ChatBox: how much context is left', () => {
   });
   it('shows the git branch the session works on, next to the model and mode (none without one)', () => {
     const { rerender } = render(<ChatBox session={sess({ id: 'B1', branch: 'feat/sso-login' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
-    expect(screen.getByTitle(/Git branch/).textContent).toContain('feat/sso-login');
+    const chip = screen.getByLabelText('Git branch: feat/sso-login');
+    expect(chip.textContent).toContain('feat/sso-login');
+    expect(chip.querySelector('[aria-hidden="true"]')!.textContent).toBe('⎇'); // the glyph is not read aloud
+    // it sits with the pickers: right after Effort, before the picture button
+    const bar = chip.parentElement!;
+    const kids = [...bar.children];
+    expect(kids.indexOf(chip)).toBe(kids.indexOf(screen.getByLabelText('Effort').parentElement!) + 1);
     rerender(<ChatBox session={sess({ id: 'B1', branch: '' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.queryByTitle(/Git branch/)).toBeNull();
   });
