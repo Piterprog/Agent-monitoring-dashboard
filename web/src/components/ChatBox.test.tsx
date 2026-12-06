@@ -203,13 +203,23 @@ describe('ChatBox', () => {
     const send = vi.fn().mockResolvedValue(streamOf([{ type: 'bridge_bg', sessionId: 'S', copy: false }]));
     render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' } })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
     const box = screen.getByLabelText('Message to this session') as HTMLTextAreaElement;
-    expect(box.placeholder).toMatch(/Answer Claude/);
+    expect(box.placeholder).toMatch(/yes, go ahead/);
     expect(screen.queryByRole('button', { name: /Queue/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Use suggested reply: yes, go ahead' }));
     expect(box.value).toBe('yes, go ahead');
     fireEvent.click(screen.getByRole('button', { name: /Send/ }));
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     expect(send.mock.calls[0][0]).toMatchObject({ sessionId: 'S', message: 'yes, go ahead' });
+  });
+  it('Claude Code\'s suggested reply shows in the empty box (grey) and Tab takes it, as in the terminal', () => {
+    render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' } })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const box = screen.getByLabelText('Message to this session') as HTMLTextAreaElement;
+    expect(box.placeholder).toBe('yes, go ahead  ·  Tab to use it');
+    fireEvent.keyDown(box, { key: 'Tab' });
+    expect(box.value).toBe('yes, go ahead');
+    // with text in the box Tab is left alone
+    fireEvent.keyDown(box, { key: 'Tab' });
+    expect(box.value).toBe('yes, go ahead');
   });
   it('the same question with a chat helper too old for background sessions: no box to queue into (it would never arrive) — how to answer it, with copy buttons', () => {
     const send = vi.fn();

@@ -134,6 +134,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   // Claude Code's own background session (a helper too old for that cannot reach it — it is answered in the job)
   const jobQ = session.job?.state === 'blocked' && session.status === 'waiting' && !session.permissionAsk && !!status?.available && !status.outdated;
   const busy = session.status === 'running' || (session.status === 'waiting' && !jobQ);
+  /** Claude Code's suggested reply to that question (its job file): grey in the empty box, Tab takes it */
+  const sug = jobQ && !running ? session.job?.suggestedReply?.trim() || undefined : undefined;
   const locked = busy || running || !status?.available || session.hasConversation === false;
   const update = (fn: (t: Turn) => Turn) => setTurns(ts => ts.map((t, i) => (i === ts.length - 1 ? fn(t) : t)));
 
@@ -287,7 +289,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         </div>
       ) : (
       <div className="chat-compose" onDragOver={e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); }} onDrop={e => { const f = [...e.dataTransfer.files]; if (f.length) { e.preventDefault(); addFiles(f); } }}>
-        {jobQ && !running && session.job?.suggestedReply && !text && <button type="button" className="chat-sug" aria-label={`Use suggested reply: ${session.job.suggestedReply}`} title="Claude Code's suggested reply — it goes into the box, you send it" onClick={() => { setText(session.job!.suggestedReply!); box.current?.focus(); }}>↪ {session.job.suggestedReply}</button>}
+        {sug && !text && <button type="button" className="chat-sug" aria-label={`Use suggested reply: ${sug}`} title="Claude Code's suggested reply — it goes into the box (or press Tab), you send it" onClick={() => { setText(sug); box.current?.focus(); }}>↪ {sug} <kbd>Tab</kbd></button>}
         {queue.length > 0 && <>
           <ul className="chat-queue" aria-label="Queued messages">
             {queue.map((q, i) => <li key={i}><span className="cq-l">Queued</span><span className="cq-t" title={q.text}>{q.pics.length > 0 && `🖼 ${q.pics.length} · `}{q.text}</span>
@@ -313,7 +315,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           </ul>
           <div className="cc-foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> navigate · <kbd>↵</kbd> select · <kbd>esc</kbd> close</div>
         </div>}
-        <textarea ref={box} aria-label="Message to this session" placeholder={jobQ && !running ? 'Answer Claude — your message continues the session' : queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : session.pid ? 'Write to this session…' : 'Continue this conversation…'} value={text} rows={1}
+        <textarea ref={box} aria-label="Message to this session" placeholder={sug ? `${sug}  ·  Tab to use it` : jobQ && !running ? 'Answer Claude — your message continues the session' : queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : session.pid ? 'Write to this session…' : 'Continue this conversation…'} value={text} rows={1}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addFiles(f); } }}
           data-esc-own role="combobox" aria-autocomplete="list" aria-expanded={cmdOpen} aria-controls={cmdOpen ? 'chat-cmds' : undefined} aria-activedescendant={cmdOpen ? `chat-cmd-${cmdSel}` : undefined}
@@ -324,6 +326,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
               if (((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) && !exact) || e.key === 'Tab') { e.preventDefault(); pickCmd(cmdList[Math.min(cmdSel, cmdList.length - 1)]); return; }
               if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setCmdShut(text); return; }
             }
+            // like Claude Code: Tab in an empty box takes the suggested reply
+            if (e.key === 'Tab' && !e.shiftKey && sug && !text) { e.preventDefault(); setText(sug); return; }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); return; }
             // like Claude Code: ↑ in an empty box takes the last queued message back to edit
             if (e.key === 'ArrowUp' && !text && queue.length) { e.preventDefault(); const last = queue[queue.length - 1]; setText(last.text); setPics(p => [...last.pics, ...p].slice(0, MAX_PICS)); setQueue(queue.slice(0, -1)); }
