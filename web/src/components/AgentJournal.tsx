@@ -18,6 +18,8 @@ export type JRow = (
   | { type: 'thought'; id: string; ts: number; text: string }
   /** Claude Code compacted the conversation: text = trigger and token counts */
   | { type: 'compact'; id: string; ts: number; text: string }
+  /** Claude Code's recap when you come back (※ recap in the terminal): the chat shows it, Activity does not */
+  | { type: 'recap'; id: string; ts: number; text: string }
   | { type: 'denied'; id: string; ts: number; text?: string }
   | { type: 'done'; id: string; ts: number }) & { chat?: true };
 
@@ -36,6 +38,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
       rows.push({ type: 'tool', id: e.id, ts: e.ts, tool: e.tool ?? '', ...(e.target ? { target: e.target } : {}), spawn: e.kind === 'agent_spawn',
         ...(r ? { resultId: r.id, ok: r.ok, durationMs: r.ts - e.ts, ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}), ...(r.added !== undefined ? { added: r.added, removed: r.removed } : {}), ...(r.snippet ? { error: r.snippet } : {}), ...(r.output ? { output: r.output } : {}), ...(r.interrupted ? { interrupted: true } : {}), ...(r.timedOut ? { timedOut: true } : {}) } : {}) });
     } else if (e.kind === 'thinking') rows.push({ type: 'thought', id: e.id, ts: e.ts, text: e.snippet ?? '' });
+    else if (e.kind === 'recap' && e.agentId === 'main' && e.snippet) rows.push({ type: 'recap', id: e.id, ts: e.ts, text: e.snippet });
     else if (e.kind === 'compact') rows.push({ type: 'compact', id: e.id, ts: e.ts, text: e.snippet ?? e.target ?? '' });
     else if (e.kind === 'permission_denied') rows.push({ type: 'denied', id: e.id, ts: e.ts, ...(e.snippet ? { text: e.snippet } : {}) });
     else if (e.kind === 'agent_done') rows.push({ type: 'done', id: e.id, ts: e.ts });
@@ -57,6 +60,7 @@ export function journalToMarkdown(name: string, task: string, rows: JRow[]): str
     else if (r.type === 'denied') out.push(`- ${t} ⛔ permission denied${r.text ? ' — ' + r.text : ''}`);
     else if (r.type === 'done') out.push(`- ${t} ✓ finished`);
     else if (r.type === 'thought') continue;
+    else if (r.type === 'recap') out.push(`- ${t} ※ recap — ${r.text}`);
     else if (r.type === 'compact') out.push(`- ${t} ⇣ conversation compacted${r.text ? ' — ' + r.text : ''}`);
     else out.push(`- ${t} ${r.ok === false ? '✗' : r.ok ? '✓' : '…'} \`${r.tool}\` ${r.target ?? ''}${r.exitCode !== undefined ? ` — exit ${r.exitCode}` : ''}${r.added !== undefined ? ` (+${r.added} −${r.removed})` : ''}${r.durationMs !== undefined ? ` · ${dur(r.durationMs)}` : ''}${r.error && r.ok === false ? `\n  - ${r.error}` : ''}`);
   }
@@ -80,7 +84,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const chat = rows.filter(r => r.type === 'prompt' || r.type === 'narration');
   // the chat also shows the work between messages, folded into steps
   const chatSteps = rows.filter(r => r.type !== 'done');
-  const work = rows.filter((r): r is Exclude<JRow, { type: 'thought' | 'compact' }> => r.type !== 'thought' && r.type !== 'compact');
+  const work = rows.filter((r): r is Exclude<JRow, { type: 'thought' | 'compact' | 'recap' }> => r.type !== 'thought' && r.type !== 'compact' && r.type !== 'recap');
   const allShown = f === 'chat' ? [] : work.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' || (r.type === 'narration' && !!r.error) : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
   // opened from the activity log: jump to that event (also past the first page) and flash it
   const hlRow = highlightId ? rows.find(r => r.id === highlightId || (r.type === 'tool' && r.resultId === highlightId))?.id : undefined;
@@ -170,12 +174,12 @@ function Answer({ text }: { text: string }) {
 /** a thought knows how long it took: until whatever Claude did next */
 type Thought = Extract<JRow, { type: 'thought' }> & { ms?: number };
 type StepRow = Extract<JRow, { type: 'tool' | 'denied' }> | Thought;
-type ChatItem = Extract<JRow, { type: 'prompt' | 'narration' | 'compact' }> | { type: 'steps'; id: string; ts: number; steps: StepRow[]; chat?: true };
+type ChatItem = Extract<JRow, { type: 'prompt' | 'narration' | 'compact' | 'recap' }> | { type: 'steps'; id: string; ts: number; steps: StepRow[]; chat?: true };
 /** messages as they are; the thinking, tool calls (and denials) between two messages as one steps item */
 function chatItems(rows: JRow[]): ChatItem[] {
   const out: ChatItem[] = [];
   rows.forEach((r, i) => {
-    if (r.type === 'prompt' || r.type === 'narration' || r.type === 'compact') { out.push(r); return; }
+    if (r.type === 'prompt' || r.type === 'narration' || r.type === 'compact' || r.type === 'recap') { out.push(r); return; }
     if (r.type !== 'tool' && r.type !== 'denied' && r.type !== 'thought') return;
     const next = rows[i + 1];
     const step: StepRow = r.type === 'thought' && next ? { ...r, ms: next.ts - r.ts } : r;
@@ -216,10 +220,15 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
   let i = 0;
   while (i < shown.length) {
     // a scheduled run is a group of its own: Claude Code sent it, you did not
-    const who = (r: ChatItem) => (r.type === 'prompt' ? (r.auto ? 'auto' : 'me') : r.type === 'compact' ? 'compact' : 'ai');
+    const who = (r: ChatItem) => (r.type === 'prompt' ? (r.auto ? 'auto' : 'me') : r.type === 'compact' || r.type === 'recap' ? r.type : 'ai');
     const first = shown[i], me = first.type === 'prompt', w = who(first), day = new Date(first.ts).toDateString();
     const prev = shown[i - 1];
     if (!prev || new Date(prev.ts).toDateString() !== day) out.push(<div key={`d:${first.id}`} className="cday" role="separator"><span>{dayLabel(first.ts)}</span></div>);
+    if (first.type === 'recap') {
+      // as Claude Code prints it when you come back: where things stand and what is next
+      out.push(<div key={first.id} data-row={first.id} className="crecap" role="note" aria-label="Recap" title="Claude Code's recap for when you come back (turn it off in /config)"><b>※ recap:</b> {first.text}</div>);
+      i++; continue;
+    }
     if (first.type === 'compact') {
       // like Claude Code's own line: what came before was summarized to make room
       out.push(<div key={first.id} data-row={first.id} className="cday ccompact" role="separator" title="Claude Code summarized the conversation so far to free up context"><span>⇣ Conversation compacted{first.text ? ` · ${first.text}` : ''}</span></div>);
@@ -231,7 +240,7 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
       <div className="cg-h">{w === 'auto' ? '⏱ Scheduled' : me ? 'You' : 'Claude'} · {fmtTime(first.ts).slice(0, 5)}{first.type !== 'steps' && <ChatMark r={first} />}</div>
       {group.map(r => r.type === 'steps'
         ? <Steps key={r.id} steps={r.steps} />
-        : r.type === 'compact' ? null
+        : r.type === 'compact' || r.type === 'recap' ? null
         : r.type === 'narration' && r.error ? <div key={r.id} data-row={r.id} className="cfail" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{r.text}</span></div>
         : <div key={r.id} data-row={r.id} className="cb"><Bubble text={r.text} me={me} at={r.ts} whole={r.type === 'narration' && r.cmd} onReuse={me && w === 'me' ? onReuse : undefined} /></div>)}
     </div>);

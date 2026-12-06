@@ -361,6 +361,16 @@ describe('the chat reads like Claude Code: thinking, step output, compaction', (
     expect(sep.textContent).toMatch(/Conversation compacted · auto · 400\.0k → 30\.0k tokens/);
   });
 
+  it('Claude Code\'s recap reads in the chat as in the terminal (※ recap), at its time; Activity leaves it out', () => {
+    const ev = [...talk, { ...m, id: 'r1', ts: 8000, kind: 'recap', snippet: 'No task yet: you sent a test message. Next: tell me what to work on.' }];
+    const { unmount } = render(<AgentJournal view="chat" events={ev as never} />);
+    const note = screen.getByRole('note', { name: 'Recap' });
+    expect(note.textContent).toBe('※ recap: No task yet: you sent a test message. Next: tell me what to work on.');
+    unmount();
+    render(<AgentJournal view="activity" events={ev as never} />);
+    expect(screen.queryByText(/No task yet/)).toBeNull();
+  });
+
   it('while it thinks, the live line says so with the newest line of its thinking', () => {
     render(<AgentJournal view="chat" events={talk.slice(0, 2)} working />);
     const live = screen.getByRole('status', { name: 'Claude is working' });
