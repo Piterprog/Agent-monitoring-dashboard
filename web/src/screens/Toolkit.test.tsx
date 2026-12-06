@@ -328,6 +328,14 @@ describe('Toolkit QA round 4', () => {
     expect(screen.queryByRole('button', { name: /Open session/ })).toBeNull();
   });
 
+  it('the same start-up error in several sessions is shown once', async () => {
+    const failures = ['s1', 's2', 's3'].map((id, i) => ({ sessionId: id, project: 'repo-a', at: Date.now() - (i + 1) * 3600_000, error: 'AUTH_HEADER_REJECTED: bad token' }));
+    const { container } = show({ mcp: [row('logview', 'connected', { failures, tools: [{ name: 'lb_overview', calls: 1 }] })] });
+    fireEvent.click(await screen.findByRole('button', { name: /logview/ }));
+    expect(container.querySelectorAll('.tk-err').length).toBe(1);
+    expect(screen.getAllByText('same error as above').length).toBe(2);
+  });
+
   // design review: a row of status pills beside the filter looked like a second set of filters that did nothing
   it('what each status means: on each filter button and each row pill (no look-alike legend row)', async () => {
     const { container } = show({});
