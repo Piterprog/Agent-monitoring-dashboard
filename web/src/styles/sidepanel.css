@@ -121,3 +121,10 @@
 .sp-qc.ok{color:var(--ok-ink)}
 .sp-qc .ti{width:14px;height:14px}
 .sp-qc:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+/* Changes: Uncommitted (git) · By Claude */
+.sp-seg{display:flex;gap:2px;padding:2px;margin:0 0 10px;border:1px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--txt) 2.5%,transparent)}
+.sp-seg button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:28px;border:0;border-radius:8px;background:none;color:var(--mut);font:inherit;font-size:var(--fs-xs);cursor:pointer;transition:background-color .15s ease,color .15s ease}
+.sp-seg button:hover{color:var(--txt)}
+.sp-seg button.on{background:var(--drawer);color:var(--txt);box-shadow:0 1px 2px rgb(0 0 0 / .18)}
+.sp-seg button:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+.spv-changes .fchanges{padding-left:0;padding-right:0}

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { SidePanel, linksOf, plansOf, tasksOf } from './SidePanel';
 import { api } from '../api';
@@ -145,6 +145,7 @@ describe('SidePanel', () => {
   it('Details and Changes show what the drawer passes; empty views say so', async () => {
     render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
     fireEvent.click(screen.getByRole('button', { name: /Changes/ }));
+    fireEvent.click(screen.getByRole('tab', { name: /By Claude/ })); // nothing edited: it opens on git
     expect(await screen.findByText('No edits yet')).toBeTruthy(); // "Loading…" until the conversation's data is in
     fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
     fireEvent.click(screen.getByRole('button', { name: /Links/ }));
@@ -186,6 +187,31 @@ describe('SidePanel', () => {
     expect(row).toHaveAccessibleDescription('b.ts · a.ts');
     expect(row.querySelector('.sp-count')!.textContent).toBe('2');
     expect(screen.getByRole('button', { name: 'Tasks' })).toHaveAccessibleDescription(/to-do list/);
+  });
+  it('Changes: what git shows as uncommitted (anyone’s) next to what Claude edited; the row says how many', async () => {
+    const git = { root: '/w', branch: 'main', truncated: false, diff: '', files: [{ path: 'x.ts', status: 'M', staged: false, added: 2, removed: 0 }, { path: 'y.ts', status: '?', staged: false }] };
+    const get = vi.fn(async (u: string) => (u.endsWith('/git') ? git : u.includes('/files') ? { files: [{ path: '/w/a.ts', lastTs: 1 }], total: 1 } : []));
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} />);
+    const row = await screen.findByRole('button', { name: 'Changes, 1' });
+    await waitFor(() => expect(row).toHaveAccessibleDescription(/^2 uncommitted · a\.ts/));
+    fireEvent.click(row);
+    const tabs = screen.getByRole('tablist', { name: 'Changes' });
+    expect(within(tabs).getByRole('tab', { name: /Uncommitted/ })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText('2 uncommitted files')).toBeTruthy();
+    fireEvent.click(within(tabs).getByRole('tab', { name: /By Claude/ }));
+    expect(screen.getByText('BY CLAUDE')).toBeTruthy();
+  });
+  it('Changes with nothing uncommitted opens on what Claude edited; a sub-agent has no git view', async () => {
+    const get = vi.fn(async (u: string) => (u.endsWith('/git') ? { root: '/w', branch: 'main', truncated: false, diff: '', files: [] } : u.includes('/files') ? { files: [{ path: '/w/a.ts', lastTs: 1 }], total: 1 } : []));
+    const { unmount } = render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} />);
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/api/sessions/S1/git'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Changes, 1' }));
+    expect(screen.getByText('BY CLAUDE')).toBeTruthy();
+    unmount(); get.mockClear();
+    render(<SidePanel session={session} agent={{ ...agent, id: 'sub1' } as never} events={[]} details={null} changes={<p>BY CLAUDE</p>} get={get as never} />);
+    expect(await screen.findByText('BY CLAUDE')).toBeTruthy(); // the remembered section: Changes
+    expect(screen.queryByRole('tablist', { name: 'Changes' })).toBeNull();
+    expect(get).not.toHaveBeenCalledWith('/api/sessions/S1/git');
   });
   it('the close button calls onClose', () => {
     const onClose = vi.fn();

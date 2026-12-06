@@ -494,6 +494,11 @@ export interface FileSummary {
 
 export interface FileChangesResponse { files: FileSummary[]; total: number }
 
+/** What git shows as changed in a session's folder right now (through the chat helper; never stored). `added` / `removed`
+ *  are null for a binary file and missing for a new file git does not track yet (status '?'). */
+export interface GitFile { path: string; status: 'M' | 'A' | 'D' | 'R' | 'U' | '?'; from?: string; staged: boolean; added?: number | null; removed?: number | null }
+export interface GitChangesResponse { root: string; branch: string | null; files: GitFile[]; diff: string; truncated: boolean }
+
 /** One session as Claude Code's statusline describes it (whitelisted by the helper and the server). */
 export interface SessionStatusline {
   ts: number;

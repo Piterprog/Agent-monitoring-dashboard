@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync, execFile } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HOME = os.homedir();
@@ -72,6 +72,72 @@ export function folderTrusted(cwd, claudeJson, own = []) {
 }
 
 const TRUSTED = 'trusted-folders.json';
+/** The empty tree: what a repository with no commit yet is compared with. */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+const DIFF_CAP = 400_000;
+/** git, read-only and without anything the repository itself could make it run: no fsmonitor, no external diff or textconv,
+ *  no clean / process filters (their names come from the repo's own config and are emptied), no pager, no prompts, no index lock. */
+function gitRun(cwd, args, extra = []) {
+  return new Promise(resolve => {
+    execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'diff.external=', '-c', 'core.quotePath=false', ...extra, ...args], {
+      cwd, timeout: 8000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8',
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1' },
+    }, (err, stdout, stderr) => resolve({ ok: !err, out: stdout ?? '', err: String(stderr ?? err?.message ?? '') }));
+  });
+}
+
+/** What git shows as changed in a session's folder, for the side panel: each file with its status and +/- counts, and the diff
+ *  against HEAD (cut at DIFF_CAP). New files are listed without their content. Nothing is written. */
+export async function gitChanges(cwd, home = HOME) {
+  if (typeof cwd !== 'string' || !path.isAbsolute(cwd) || cwd.includes('\0')) return { error: 'bad folder' };
+  const bad = folderError(cwd, home);
+  if (bad) return { error: bad };
+  const dir = fs.realpathSync(cwd);
+  const top = await gitRun(dir, ['rev-parse', '--show-toplevel']);
+  if (!top.ok) return { error: 'not a git repository' };
+  // a filter's command comes from the repo's config: empty every one, so diff and status only read files
+  const cfg = await gitRun(dir, ['config', '--get-regexp', '^filter\\..*\\.(clean|smudge|process|required)$']);
+  const off = [...new Set(cfg.out.split('\n').map(l => l.match(/^filter\.(.+)\.(?:clean|smudge|process|required) /)?.[1]).filter(Boolean))]
+    .flatMap(n => ['-c', `filter.${n}.clean=`, '-c', `filter.${n}.smudge=`, '-c', `filter.${n}.process=`, '-c', `filter.${n}.required=false`]);
+  const head = await gitRun(dir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  const base = head.ok ? 'HEAD' : EMPTY_TREE;
+  const [branch, status, numstat, diff] = await Promise.all([
+    gitRun(dir, ['rev-parse', '--abbrev-ref', 'HEAD']),
+    gitRun(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], off),
+    gitRun(dir, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '--numstat', '-z', base, '--'], off),
+    gitRun(dir, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', base, '--'], off),
+  ]);
+  if (!status.ok) return { error: 'git status failed' };
+  const counts = new Map();
+  // -z numstat: "a\tr\tpath\0", or for a rename "a\tr\t\0old\0new\0"
+  const parts = numstat.out.split('\0');
+  for (let i = 0; i < parts.length; i++) {
+    const m = parts[i].match(/^(\d+|-)\t(\d+|-)\t(.*)$/s);
+    if (!m) continue;
+    let p = m[3];
+    if (p === '') { p = parts[i + 2] ?? ''; i += 2; }
+    counts.set(p, { added: m[1] === '-' ? null : Number(m[1]), removed: m[2] === '-' ? null : Number(m[2]) });
+  }
+  const files = [];
+  const st = status.out.split('\0');
+  for (let i = 0; i < st.length; i++) {
+    const e = st[i];
+    if (e.length < 4) continue;
+    const x = e[0], y = e[1], p = e.slice(3);
+    let from;
+    if (x === 'R' || x === 'C') { from = st[i + 1]; i++; }
+    const code = x === '?' ? '?' : x === 'R' || y === 'R' ? 'R' : x === 'A' ? 'A' : x === 'D' || y === 'D' ? 'D' : x === 'U' || y === 'U' ? 'U' : 'M';
+    const c = counts.get(p);
+    files.push({ path: p, status: code, ...(from ? { from } : {}), staged: x !== ' ' && x !== '?', ...(c ? c : {}) });
+    if (files.length >= 1000) break;
+  }
+  const text = diff.out;
+  return {
+    root: top.out.trim(), branch: branch.ok ? branch.out.trim() : null, files,
+    diff: text.length > DIFF_CAP ? text.slice(0, DIFF_CAP) : text, truncated: text.length > DIFF_CAP || files.length >= 1000,
+  };
+}
+
 /** the folders you trusted from the dashboard (the bridge's own list; Claude Code's file is never written) */
 export function trustedFolders(stateDir) {
   try { const a = JSON.parse(fs.readFileSync(path.join(stateDir, TRUSTED), 'utf8')); return Array.isArray(a) ? a.filter(x => typeof x === 'string') : []; } catch { return []; }
@@ -250,6 +316,12 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     if (req.method === 'POST' && req.url === '/folders/startable') {
       if (!Array.isArray(b?.paths) || b.paths.length > 200) return send(res, 400, { error: 'bad paths' });
       return send(res, 200, { paths: startableFolders(b.paths, home) });
+    }
+    // the side panel's Changes: read-only git in a session's folder (inside your home)
+    if (req.method === 'POST' && req.url === '/git/changes') {
+      if (typeof b?.cwd !== 'string') return send(res, 400, { error: 'bad folder' });
+      const r = await gitChanges(b.cwd, home);
+      return send(res, r.error ? 400 : 200, r);
     }
     if (req.method === 'POST' && req.url === '/stop') {
       const r = runs.get(b?.sessionId); if (r) { r.stopped = true; r.p.kill('SIGINT'); }

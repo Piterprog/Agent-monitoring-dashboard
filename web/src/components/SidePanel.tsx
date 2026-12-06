@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useEscape } from '../escStack';
 import { api } from '../api';
-import type { AvEvent, FileChangesResponse, LiveAgent, LiveSession } from '@av/shared';
+import type { AvEvent, FileChangesResponse, GitChangesResponse, LiveAgent, LiveSession } from '@av/shared';
+import { GitChanges } from './GitChanges';
 import { copyText } from '../clipboard';
 import { Icon } from './icons';
 import { Md } from './Markdown';
@@ -149,17 +150,22 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   const [loaded, setLoaded] = useState(false);
   // the edited files as the Changes section lists them (the journal's newest 500 events may miss older edits)
   const [edited, setEdited] = useState<string[] | null>(null);
+  // how many files git shows as uncommitted in the folder (the main conversation only: sub-agents share it); null = unknown
+  const [gitN, setGitN] = useState<number | null>(null);
+  const [changesTab, setChangesTab] = useState<'git' | 'claude' | null>(null);
   const evSession = agent.sessionId ?? session.id;
   // a conversation continued under a new id (moved to the background) keeps its plan and links under the old one
   const before = agent.id === 'main' && !agent.sessionId ? session.continuesFrom : undefined;
   useEffect(() => {
     let on = true;
-    setOlder([]); setLoaded(false); setEdited(null);
+    setOlder([]); setLoaded(false); setEdited(null); setGitN(null); setChangesTab(null);
     const q = agent.id !== 'main' ? `?agent=${encodeURIComponent(agent.id)}` : '';
     const ask = (sid: string) => get<AvEvent[]>(`/api/sessions/${encodeURIComponent(sid)}/side${q}`).then(e => (Array.isArray(e) ? e : []), () => []);
     void Promise.all([evSession, ...(before ? [before] : [])].map(ask)).then(lists => { if (on) { setOlder(lists.flat()); setLoaded(true); } });
     void get<FileChangesResponse>(`/api/sessions/${encodeURIComponent(evSession)}/files${q}`)
       .then(r => { if (on && Array.isArray(r?.files)) setEdited([...r.files].sort((a, b) => b.lastTs - a.lastTs).map(f => f.path)); }).catch(() => {});
+    if (agent.id === 'main') void Promise.resolve().then(() => get<GitChangesResponse>(`/api/sessions/${encodeURIComponent(evSession)}/git`))
+      .then(r => { if (on && Array.isArray(r?.files)) setGitN(r.files.length); }).catch(() => {});
     return () => { on = false; };
   }, [evSession, before, agent.id, get]);
   const events = useMemo(() => {
@@ -204,9 +210,9 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
     ...(activity ? [calls || live.length
       ? { v: 'activity' as const, icon: 'history', label: 'Activity', hint: calls ? `${calls} tool call${calls === 1 ? '' : 's'}, newest first` : 'Every step, newest first' }
       : { v: 'activity' as const, icon: 'history', label: 'Activity', hint: '', empty: 'Every step Claude takes (commands, edits, searches) shows here.' }] : []),
-    files.length
-      ? { v: 'changes', icon: 'edit', label: 'Changes', n: files.length, title: files.join('\n'), hint: <span className="mono">{files.slice(0, 3).map(base).join(' · ')}{files.length > 3 ? ` +${files.length - 3}` : ''}</span> }
-      : { v: 'changes', icon: 'edit', label: 'Changes', hint: '', empty: 'Files Claude edits show here, with their diffs.' },
+    files.length || gitN
+      ? { v: 'changes', icon: 'edit', label: 'Changes', ...(files.length ? { n: files.length } : {}), title: files.join('\n'), hint: <>{gitN ? `${gitN} uncommitted${files.length ? ' · ' : ''}` : ''}<span className="mono">{files.slice(0, 3).map(base).join(' · ')}{files.length > 3 ? ` +${files.length - 3}` : ''}</span></> }
+      : { v: 'changes', icon: 'edit', label: 'Changes', hint: '', empty: 'Files Claude edits, and what git shows as uncommitted, show here with their diffs.' },
     tasks.items.length
       ? { v: 'tasks', icon: 'tasks', label: 'Tasks', hint: <><span className="sp-mini" aria-hidden="true"><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></span>{done}/{tasks.items.length} done{doing ? ` · ${doing.text}` : ''}</> }
       : { v: 'tasks', icon: 'tasks', label: 'Tasks', hint: '', empty: 'When Claude works from a to-do list, its steps and progress show here.' },
@@ -242,7 +248,19 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
         : <div key={cur.v} className={`sp-body spv-${cur.v}${dir === 'in' ? ' sp-slide-in' : ''}`}>
           {cur.v === 'details' && details}
           {cur.v === 'activity' && (calls || live.length ? activity : <Empty icon="history" title="No steps yet" text={cur.empty} />)}
-          {cur.v === 'changes' && (files.length && changes ? changes : <Empty icon="edit" title="No edits yet" text={cur.empty} loading={!loaded} />)}
+          {cur.v === 'changes' && (() => {
+            const byClaude = files.length && changes ? changes : <Empty icon="edit" title="No edits yet" text="Files Claude edits show here, with their diffs." loading={!loaded} />;
+            if (agent.id !== 'main') return byClaude;
+            // git first when it has something (or Claude edited nothing); the reader's pick wins
+            const tab = changesTab ?? (gitN || !files.length ? 'git' : 'claude');
+            return <>
+              <div className="sp-seg" role="tablist" aria-label="Changes">
+                <button type="button" role="tab" aria-selected={tab === 'git'} className={tab === 'git' ? 'on' : ''} title="What git shows as changed in the folder now, whoever changed it" onClick={() => setChangesTab('git')}>Uncommitted{gitN ? <span className="sp-count">{gitN}</span> : null}</button>
+                <button type="button" role="tab" aria-selected={tab === 'claude'} className={tab === 'claude' ? 'on' : ''} title="Every edit Claude made in this conversation, in order" onClick={() => setChangesTab('claude')}>By Claude{files.length ? <span className="sp-count">{files.length}</span> : null}</button>
+              </div>
+              <div role="tabpanel">{tab === 'git' ? <GitChanges sessionId={evSession} get={get} /> : byClaude}</div>
+            </>;
+          })()}
           {cur.v === 'tasks' && (tasks.items.length
             ? <>
               <div className="sp-prog" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={tasks.items.length} aria-valuenow={done} aria-valuetext={`${done} of ${tasks.items.length} done`}><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></div>

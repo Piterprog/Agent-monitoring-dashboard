@@ -398,3 +398,75 @@ describe('folder browser', () => {
     b2.close();
   });
 });
+
+describe('git changes (read-only, for the side panel)', () => {
+  // @ts-expect-error plain ESM helper without types
+  const load = () => import('../../helper/bridge.mjs') as Promise<{ gitChanges: (cwd: string, home: string) => Promise<any> }>;
+  const sh = (cwd: string, ...args: string[]) => require('node:child_process').execFileSync('git', args, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  let home: string, repo: string;
+  beforeEach(() => {
+    home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'av-git-')));
+    repo = path.join(home, 'proj'); fs.mkdirSync(repo);
+    sh(repo, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'one\ntwo\n');
+    sh(repo, 'add', '.'); sh(repo, 'commit', '-qm', 'init');
+  });
+
+  it('lists changed, staged and new files with their counts, and the diff against HEAD', async () => {
+    const { gitChanges } = await load();
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'one\nTWO\nthree\n');
+    fs.writeFileSync(path.join(repo, 'new.txt'), 'x\n');
+    const r = await gitChanges(repo, home);
+    expect(r.branch).toBe('main');
+    expect(r.files).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: 'a.txt', status: 'M', added: 2, removed: 1 }),
+      expect.objectContaining({ path: 'new.txt', status: '?' }),
+    ]));
+    expect(r.diff).toContain('+TWO');
+    expect(r.diff).toContain('-two');
+  });
+
+  it('a clean repo has no files; a folder that is no repo says so', async () => {
+    const { gitChanges } = await load();
+    expect((await gitChanges(repo, home)).files).toEqual([]);
+    const plain = path.join(home, 'plain'); fs.mkdirSync(plain);
+    expect(await gitChanges(plain, home)).toEqual({ error: 'not a git repository' });
+  });
+
+  it('only folders inside your home (not ~/.claude, not elsewhere)', async () => {
+    const { gitChanges } = await load();
+    expect((await gitChanges('/etc', home)).error).toMatch(/outside your home/);
+    fs.mkdirSync(path.join(home, '.claude'));
+    expect((await gitChanges(path.join(home, '.claude'), home)).error).toMatch(/not a project folder/);
+  });
+
+  it('never runs a command the repository configures (fsmonitor, external diff)', async () => {
+    const { gitChanges } = await load();
+    const flag = path.join(home, 'ran');
+    sh(repo, 'config', 'core.fsmonitor', `touch ${flag}; false`);
+    sh(repo, 'config', 'diff.external', `sh -c 'touch ${flag}'`);
+    sh(repo, 'config', 'filter.evil.clean', `sh -c 'touch ${flag}; cat'`);
+    sh(repo, 'config', 'filter.evil.required', 'true');
+    fs.writeFileSync(path.join(repo, '.gitattributes'), 'a.txt filter=evil\n');
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'changed\n');
+    const r = await gitChanges(repo, home);
+    expect(r.files.map((f: { path: string }) => f.path)).toContain('a.txt');
+    expect(fs.existsSync(flag)).toBe(false);
+  });
+
+  it('a huge diff is cut, and says so', async () => {
+    const { gitChanges } = await load();
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'line\n'.repeat(200_000));
+    const r = await gitChanges(repo, home);
+    expect(r.truncated).toBe(true);
+    expect(r.diff.length).toBeLessThanOrEqual(400_100);
+  });
+});
+
+describe('POST /git/changes', () => {
+  it('needs the token and a folder', async () => {
+    expect((await post('/git/changes', {}, {})).status).toBe(401);
+    expect((await post('/git/changes', {})).status).toBe(400);
+    expect((await post('/git/changes', { cwd: '/etc' })).status).toBe(400);
+  });
+});

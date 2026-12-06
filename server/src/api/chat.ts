@@ -7,6 +7,7 @@ import type { Config } from '../config.js';
 import type { LiveState } from '../live/liveState.js';
 import type { Repo } from '../db/repo.js';
 import { CHAT_EFFORTS } from '@av/shared';
+import { redact } from '../ingest/redact.js';
 
 /** the modes the dashboard offers (never bypassPermissions) */
 const CHAT_MODES = ['ask', 'edits', 'auto', 'plan'];
@@ -164,6 +165,21 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
       const ok = new Set(((await r.json()) as { paths?: string[] }).paths ?? []);
       return { folders: all.filter(f => ok.has(f.cwd)) };
     } catch { return { folders: all }; }
+  });
+
+  /** The side panel's Changes: what git shows as changed in a session's folder, now. The bridge runs git (it alone sees your disk);
+   *  the diff is masked like everything else and passed through, never stored. */
+  app.get('/api/sessions/:id/git', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    if (!/^[\w-]{1,80}$/.test(id)) return reply.code(400).send({ error: 'bad id' });
+    const cwd = live.snapshot(now()).sessions.find(x => x.id === id)?.cwd ?? repo?.getSessionSummary(id)?.cwd;
+    if (!cwd) return reply.code(404).send({ error: 'session not found' });
+    let r: Response;
+    try { r = await call('/git/changes', { method: 'POST', body: JSON.stringify({ cwd }), signal: AbortSignal.timeout(12_000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { diff?: string; error?: string };
+    if (!r.ok) return reply.code(r.status === 401 ? 503 : r.status === 404 ? 503 : r.status).send(r.status === 404 ? { error: 'restart the chat helper to see git changes' } : j);
+    reply.header('cache-control', 'no-store');
+    return { ...j, diff: redact(j.diff ?? '') };
   });
 
   /** New session's folder browser: the bridge lists the folders (it alone sees your disk); each gets its session count */

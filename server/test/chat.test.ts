@@ -354,3 +354,27 @@ describe('folder browser API', () => {
     expect((await app.inject({ method: 'GET', url: '/api/folders' })).statusCode).toBe(503);
   });
 });
+
+describe('git changes API (side panel → Changes)', () => {
+  const git = (...a: string[]) => require('node:child_process').execFileSync('git', a, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  it('asks the bridge for git in the session’s own folder; secrets in the diff are masked', async () => {
+    git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(cwd, 'k.env'), 'x=1\n'); git('add', '.'); git('commit', '-qm', 'i');
+    fs.writeFileSync(path.join(cwd, 'k.env'), 'x=1\nTOKEN=ghp_' + 'a'.repeat(36) + '\n');
+    const r = await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` });
+    expect(r.statusCode).toBe(200);
+    const j = r.json() as { branch: string; files: { path: string; status: string; added: number }[]; diff: string };
+    expect(j.branch).toBe('main');
+    expect(j.files).toEqual([expect.objectContaining({ path: 'k.env', status: 'M', added: 1 })]);
+    expect(j.diff).toContain('+TOKEN=');
+    expect(j.diff).not.toContain('ghp_aaaa');
+  });
+  it('unknown session 404, bad id 400, not a repo comes back from the bridge, bridge down 503', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/sessions/nope/git' })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/sessions/a%20b/git' })).statusCode).toBe(400);
+    const r = await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` });
+    expect(r.json()).toEqual({ error: 'not a git repository' });
+    bridge.close(); await new Promise(res => setTimeout(res, 50));
+    expect((await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` })).statusCode).toBe(503);
+  });
+});
