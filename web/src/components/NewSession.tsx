@@ -52,8 +52,10 @@ const MODE_HELP: Record<ChatMode, string> = {
   plan: 'Claude only reads and writes a plan; it changes nothing until you approve the plan.',
 };
 /** a background session asks only through the hook: it is started as one only when the dashboard can answer it (Settings → Connections); else the dashboard's own run, which asks in the chat */
-const askWhere = (s: ChatStatus | null | undefined) => (s?.available && s.approvals
+const askWhere = (s: ChatStatus | null | undefined) => (s?.available && s.background
   ? 'It runs as a Claude Code background session (claude agents, /resume); you answer its questions in its Chat here.'
+  : s?.available && s.approvals
+  ? 'You answer its questions in its Chat here. To have it as a Claude Code background session (claude agents, /resume), run the install command in Settings → Connections again: the installed hook is from an older version.'
   : 'You answer its questions in its Chat here. To have it as a Claude Code background session (claude agents, /resume), turn on Settings → Connections → “Answer terminal prompts and questions here”.');
 
 /** what the dialog remembers for next time, in this browser only */

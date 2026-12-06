@@ -323,7 +323,7 @@ describe('ChatBox docked in the Chat tab', () => {
 
   it('an idle background session: the message continues that same Claude Code session (no copy)', () => {
     const slot = slotted();
-    render(<ChatBox docked composeInto={slot} session={sess({ pid: 42, kind: 'bg' })} status={{ available: true, approvals: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    render(<ChatBox docked composeInto={slot} session={sess({ pid: 42, kind: 'bg' })} status={{ available: true, approvals: true, background: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     const hint = slot.querySelector('.chat-hint') as HTMLElement;
     expect(hint.textContent).toBe('In the background — this continues the same session');
     expect(hint.title).toMatch(/claude attach/);
@@ -333,6 +333,12 @@ describe('ChatBox docked in the Chat tab', () => {
     const slot = slotted();
     render(<ChatBox docked composeInto={slot} session={sess({ pid: 42, kind: 'bg' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect((slot.querySelector('.chat-hint') as HTMLElement).textContent).not.toBe('In the background — this continues the same session');
+    slot.remove();
+  });
+  it('answering on with an old hook: still a copy (the server will not run it in the background)', () => {
+    const slot = slotted();
+    render(<ChatBox docked composeInto={slot} session={sess({ pid: 42, kind: 'bg' })} status={{ available: true, approvals: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(slot.querySelector('.chat-hint')?.textContent ?? '').not.toBe('In the background — this continues the same session');
     slot.remove();
   });
   it('approvals off: says Claude Code’s questions wait in the session unless you turn them on here (not while it works)', () => {

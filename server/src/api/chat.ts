@@ -51,7 +51,9 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
       const r = await call('/health', { signal: AbortSignal.timeout(1500) }, t);
       if (!r.ok) return { available: false, reason: r.status === 401 ? 'bad-token' : 'not-running' };
       const h = await r.json() as { running?: string[]; version?: string; approvals?: boolean };
-      return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}), ...(h.approvals === true ? { approvals: true } : {}) };
+      return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}), ...(h.approvals === true ? { approvals: true } : {}),
+        // a run would be a Claude Code background session (see bgAnswerable)
+        ...(h.approvals === true && (newestHookVersion(cfg.modesDir) ?? 0) >= HOOK_VERSION ? { background: true } : {}) };
     } catch { return { available: false, reason: 'not-running' }; }
   });
 

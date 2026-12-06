@@ -512,6 +512,12 @@ describe('background sessions: what the dashboard starts or continues is a real 
     r = await chat({ sessionId: SID, message: 'next', mode: 'ask', background: true });
     expect(r.body).not.toContain('bridge_bg');
   });
+  it('the status says when a run would be a background session (answering on and a current hook), not only that answering is on', async () => {
+    const st = async () => (await app.inject({ method: 'GET', url: '/api/chat/status' })).json();
+    expect(await st()).toEqual({ available: true, approvals: true, background: true });
+    fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 2 }));
+    expect(await st()).toEqual({ available: true, approvals: true });
+  });
   it('New session with background: claude --bg in the folder; the answer is the id Claude Code gave it', async () => {
     const r = await start({ cwd, message: 'fix it', model: 'claude-haiku-5-5', mode: 'edits', name: 'Fix login', background: true });
     expect(r.statusCode).toBe(200);

@@ -220,7 +220,7 @@ describe('NewSession', () => {
   });
 
   it('says what the chosen permissions mean, and where Claude\'s questions reach you', () => {
-    const p = setup({ status: { available: true, approvals: true } });
+    const p = setup({ status: { available: true, approvals: true, background: true } });
     const help = () => document.querySelector('.ns-modehelp')!.textContent;
     expect(help()).toBe('Ask me: Claude asks before every file edit and command. It runs as a Claude Code background session (claude agents, /resume); you answer its questions in its Chat here.');
     fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'plan' } });
@@ -229,6 +229,9 @@ describe('NewSession', () => {
     p.rerender({ status: { available: true } });
     fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'ask' } });
     expect(help()).toMatch(/You answer its questions in its Chat here\. To have it as a Claude Code background session \(claude agents, \/resume\), turn on Settings → Connections → “Answer terminal prompts and questions here”\./);
+    // answering on, but the installed hook is older: still the dashboard's own run — say what to update
+    p.rerender({ status: { available: true, approvals: true } });
+    expect(help()).toMatch(/You answer its questions in its Chat here\. To have it as a Claude Code background session \(claude agents, \/resume\), run the install command in Settings → Connections again: the installed hook is from an older version\./);
   });
 
   it('the chat helper is off: says how to start it, and Start stays off', async () => {
