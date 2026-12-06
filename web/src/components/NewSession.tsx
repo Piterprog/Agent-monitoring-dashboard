@@ -235,7 +235,8 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
           {/* a name for the new session: Claude Code's own (claude --name), so the terminal and /resume show it too; rename it later from its ⋯ menu */}
           {!cont && <input className="ns-name" aria-label="Session name (optional)" placeholder="Session name (optional) — otherwise Claude names it" maxLength={80} value={name} readOnly={!!run}
             onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ref.current?.querySelector('textarea')?.focus(); } }} />}
-          <label className="ns-vh" htmlFor={`${id}-msg`}>What should Claude do?</label>
+          {/* always shown, also once the box has text: says what goes in it */}
+          <label className="ns-cap" htmlFor={`${id}-msg`}>{cont ? 'Your next message' : 'What should Claude do?'}</label>
           <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Enter sends · Shift+Enter new line` : 'First task for Claude — e.g. “Find why the login test fails and fix it”. Enter starts · Shift+Enter new line'} readOnly={!!run}
             onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void go(); } }} />
           <div className="ns-bar">

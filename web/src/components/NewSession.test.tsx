@@ -265,7 +265,7 @@ describe("NewSession: the folder's sessions", () => {
     const p = setup(many());
     await listHere(); fireEvent.click(await screen.findByRole('button', { name: 'Continue Add Stripe webhooks' }));
     expect(screen.getByRole('note', { name: 'Continuing' })).toHaveTextContent('Add Stripe webhooks');
-    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Now add retries' } });
+    fireEvent.change(screen.getByLabelText('Your next message'), { target: { value: 'Now add retries' } });
     fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
     await waitFor(() => expect(p.send).toHaveBeenCalledWith({ sessionId: 'H1', message: 'Now add retries', model: 'claude-haiku-5-5', mode: 'ask' }, expect.anything()));
     expect(p.start).not.toHaveBeenCalled();

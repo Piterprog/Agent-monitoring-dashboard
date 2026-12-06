@@ -110,4 +110,5 @@ select.ns-chip{padding-right:6px}
 .ns-box .ns-name{display:block;width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:12px 12px 0 0;padding:10px 14px 8px;font:inherit;font-size:13px;font-weight:600;color:var(--txt);outline:none}
 .ns-box .ns-name::placeholder{font-weight:400;color:var(--mut)}
 .ns-box .ns-name:focus-visible{border-bottom-color:var(--brand)}
-.ns-box .ns-name + .ns-vh + .ns-msg{border-radius:0}
+.ns-box .ns-cap{display:block;padding:10px 14px 0;font-size:var(--fs-xs);font-weight:600;color:var(--mut);letter-spacing:.01em}
+.ns-box .ns-cap + .ns-msg{border-radius:0;padding-top:6px}
