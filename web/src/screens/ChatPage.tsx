@@ -38,7 +38,7 @@ export function ChatPage({ id, session, loaded, events }: { id: string; session:
     const seen = new Set<string>(); const out: AvEvent[] = [];
     for (const e of [...events, ...hist]) {
       const edit = e.kind === 'tool_call' && FILE_TOOLS.has(e.tool ?? '') && !!e.target; // file edits show as in the terminal
-      if (seen.has(e.id) || !ids.has(e.sessionId) || e.agentId !== 'main' || (e.kind !== 'prompt' && e.kind !== 'narration' && !edit)) continue;
+      if (seen.has(e.id) || !ids.has(e.sessionId) || e.agentId !== 'main' || (e.kind !== 'prompt' && e.kind !== 'narration' && !edit) || (e.kind === 'narration' && e.tool !== 'ApiError' && !(e.snippet ?? '').trim())) continue;
       seen.add(e.id); out.push(e);
     }
     return out.sort((a, b) => a.ts - b.ts).slice(-RECENT);

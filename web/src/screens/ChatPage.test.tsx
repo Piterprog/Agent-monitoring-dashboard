@@ -40,6 +40,10 @@ describe('ChatPage (#/chat/<id>, its own browser window)', () => {
     render(<ChatPage id="S" session={sess()} loaded events={live} />);
     expect(screen.getByRole('group', { name: /Update.*a\.ts/ }).textContent).toMatch(/Added 4 lines, removed 1 line/);
   });
+  it('a blank answer (an image only) is no empty bubble', () => {
+    const { container } = render(<ChatPage id="S" session={sess()} loaded events={[{ id: 'b1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'narration', snippet: ' ' }]} />);
+    expect(container.querySelectorAll('.cp-conv .bot')).toHaveLength(0);
+  });
   it('an API error is a failure line, not an answer', () => {
     const live: AvEvent[] = [{ id: 'e1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' }];
     const { container } = render(<ChatPage id="S" session={sess()} loaded events={live} />);

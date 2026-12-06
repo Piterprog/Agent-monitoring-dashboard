@@ -35,6 +35,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
     if (e.kind === 'prompt') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? e.target ?? '' });
     else if (e.kind === 'schedule_fire') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? 'Scheduled run', auto: true });
     else if (e.kind === 'command' && e.agentId === 'main' && e.target) rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.target }); // a slash command you typed (its name)
+    else if ((e.kind === 'narration' || e.kind === 'command_output') && !(e.snippet ?? '').trim() && e.tool !== 'ApiError') continue; // nothing to read (an image only, or blank): no empty bubble
     else if (e.kind === 'narration' || e.kind === 'command_output') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '', ...(e.tool === 'ApiError' ? { error: true as const } : {}), ...(e.kind === 'command_output' ? { cmd: true as const } : {}) }); // what it printed reads as the answer
     else if (e.kind === 'tool_call' || e.kind === 'agent_spawn') {
       const r = e.callId ? results.get(e.callId) : undefined;

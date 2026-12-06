@@ -402,6 +402,13 @@ describe('the chat reads like Claude Code: thinking, step output, compaction', (
     expect(getChange).toHaveBeenCalledTimes(1);
   });
 
+  it('an answer with no text (only an image, or blank) is no bubble — never a lone time and Copy; the hover bar never wraps', () => {
+    render(<AgentJournal view="chat" events={[talk[0], { ...m, id: 'nb', ts: 2000, kind: 'narration', snippet: '  \n' }, { ...m, id: 'n0', ts: 2100, kind: 'narration' }, { ...m, id: 'n9', ts: 3000, kind: 'narration', snippet: 'Real.' }]} />);
+    expect(screen.getAllByRole('button', { name: 'Copy message' })).toHaveLength(2); // your prompt and "Real."
+    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles/chats.css'), 'utf8');
+    expect(css).toMatch(/\.cb-acts\{[^}]*white-space:nowrap/);
+  });
+
   it('while it thinks, the live line says so with the newest line of its thinking', () => {
     render(<AgentJournal view="chat" events={talk.slice(0, 2)} working />);
     const live = screen.getByRole('status', { name: 'Claude is working' });
