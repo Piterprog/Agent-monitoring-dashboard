@@ -172,6 +172,27 @@ describe('LiveState', () => {
     expect(s('A')).toMatchObject({ status: 'running', job: { state: 'working' } });
   });
 
+  it('a job file that still says "blocked" after the session moved on (you answered in the terminal) is not "Needs you"', () => {
+    const l = new LiveState(600_000);
+    l.applyJobs([{ sessionId: 'S', name: 'S', cwd: '/w', state: 'blocked', tempo: 'blocked', needs: 'reply yes to push', detail: 'awaiting yes', createdAt: NOW - 3 * 86_400_000, updatedAt: NOW - 2 * 86_400_000 }]);
+    l.applyRegistry([reg('S', 'running')]);
+    const s = () => l.snapshot(NOW).sessions.find(x => x.id === 'S')!;
+    // nothing newer than the job file yet: it still waits for you
+    expect(s()).toMatchObject({ status: 'waiting', job: { state: 'blocked', needs: 'reply yes to push' } });
+    // your prompt and Claude's work after it: the question was answered, the stale question is gone
+    l.applyEvents([{ id: 'p', ts: NOW - 60_000, sessionId: 'S', agentId: 'main', kind: 'prompt', target: 'go on' }, { id: 't', ts: NOW - 5000, sessionId: 'S', agentId: 'main', kind: 'tool_call', tool: 'Bash' }]);
+    expect(s().status).toBe('running');
+    expect(s().job?.state).not.toBe('blocked');
+    expect(s().job?.needs).toBeUndefined();
+    // answered and the turn finished, the file still unchanged: the process decides (idle → not working, not needs you)
+    l.applyRegistry([reg('S', 'idle')]);
+    expect(['idle', 'done']).toContain(s().status);
+    l.applyRegistry([reg('S', 'running')]);
+    // the job file catches up and asks again: needs you again
+    l.applyJobs([{ sessionId: 'S', name: 'S', cwd: '/w', state: 'blocked', tempo: 'blocked', needs: 'push now?', createdAt: NOW - 3 * 86_400_000, updatedAt: NOW - 1000 }]);
+    expect(s()).toMatchObject({ status: 'waiting', job: { state: 'blocked', needs: 'push now?' } });
+  });
+
   it('a working background job counts "Working" from when it started working, not from its last event', () => {
     const l = new LiveState(600_000);
     l.applyJobs([{ sessionId: 'W', name: 'W', cwd: '/w', state: 'working', createdAt: NOW - 86_400_000, updatedAt: NOW - 30_000 }]);

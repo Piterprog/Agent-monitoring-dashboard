@@ -133,8 +133,16 @@ export class LiveState {
       s.kind = 'bg';
     }
   }
-  private jobStatus(s: SessState): { status: SessionStatus; since: number } | null {
+  /** the job as it stands now: a "blocked" file older than your last prompt was answered (in the terminal, or by
+   *  `claude attach`) — Claude Code rewrites the file only later, so until then the question is gone and the job works */
+  private jobOf(s: SessState): JobInfo | undefined {
     const j = this.jobs.get(s.meta.id);
+    if (j?.state !== 'blocked' || !s.lastPrompt || s.lastPrompt.ts <= j.updatedAt) return j;
+    const { needs: _n, suggestedReply: _r, ...rest } = j;
+    return { ...rest, state: s.status === 'running' ? 'working' : 'done' }; // the process says what it does now
+  }
+  private jobStatus(s: SessState): { status: SessionStatus; since: number } | null {
+    const j = this.jobOf(s);
     // the job file keeps its last state after the process is gone: only a running session is "needs input" / "working"
     if (!j || !s.inRegistry) return null;
     if (j.state === 'blocked') return { status: 'waiting', since: j.updatedAt };
@@ -458,7 +466,7 @@ export class LiveState {
     });
     return {
       id: s.meta.id, ...(this.forks.has(s.meta.id) ? { forkOf: this.forks.get(s.meta.id)! } : {}), name: s.meta.name, cwd: s.meta.cwd, branch: s.meta.branch, source: s.meta.source, status: this.effective(s, now), ...(() => { const since = this.sinceOf(s); return since !== undefined ? { statusSince: since } : {}; })(), ...(() => { const j = this.jobs.get(s.meta.id); const w = j?.state === 'blocked' && s.inRegistry ? (j.needs ?? j.detail) : s.status === 'waiting' ? s.waitingFor : this.chatWaits(s) ? 'permission prompt' : undefined; return w ? { waitingFor: w } : {}; })(),
-      ...(() => { const j = this.jobs.get(s.meta.id); return j ? { job: { state: j.state, ...(j.detail ? { detail: j.detail } : {}), ...(j.needs ? { needs: j.needs } : {}), ...(j.suggestedReply ? { suggestedReply: j.suggestedReply } : {}), ...(j.inFlight ? { inFlight: j.inFlight } : {}) } } : {}; })(), ...(s.kind ? { kind: s.kind } : {}), hasConversation: !!s.hasConversation, ...(s.pid ? { pid: s.pid } : {}),
+      ...(() => { const j = this.jobOf(s); return j ? { job: { state: j.state, ...(j.detail ? { detail: j.detail } : {}), ...(j.needs ? { needs: j.needs } : {}), ...(j.suggestedReply ? { suggestedReply: j.suggestedReply } : {}), ...(j.inFlight ? { inFlight: j.inFlight } : {}) } } : {}; })(), ...(s.kind ? { kind: s.kind } : {}), hasConversation: !!s.hasConversation, ...(s.pid ? { pid: s.pid } : {}),
       startedAt: s.meta.startedAt, lastEventAt: s.meta.lastEventAt, tokens: s.tokens, cacheReadTokens: s.cacheRead, costUsd: s.costUsd,
       ...this.contextOf(s),
       ...(() => { const sk = new Set<string>(), mc = new Set<string>(); for (const a of list) { a.skillSet?.forEach(x => sk.add(x)); a.mcpSet?.forEach(x => mc.add(x)); } return { ...(sk.size ? { skills: [...sk] } : {}), ...(mc.size ? { mcpServers: [...mc] } : {}) }; })(),
