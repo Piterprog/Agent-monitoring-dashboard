@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useEscape } from '../escStack';
 import { api } from '../api';
-import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
+import type { AvEvent, FileChangesResponse, LiveAgent, LiveSession } from '@av/shared';
+import { copyText } from '../clipboard';
 import { Icon } from './icons';
 import { Md } from './Markdown';
 import { CopyButton } from './CopyButton';
@@ -22,22 +23,32 @@ export interface TaskItem { text: string; status: TaskStatus }
 const MARK: Record<string, TaskStatus> = { '[x]': 'completed', '[>]': 'in_progress', '[ ]': 'pending' };
 const asStatus = (s: string | undefined): TaskStatus | 'deleted' => (s === 'completed' || s === 'in_progress' || s === 'deleted' ? s : 'pending');
 
-/** The task list as it stands: the latest TodoWrite list, else the TaskCreate tasks (numbered in order, as Claude Code
- *  numbers them) with their latest TaskUpdate status. `events` are newest first. */
+/** Event order within one moment: the line, then the part of the message (`uuid:2` before `uuid:10`). */
+const part = (e: AvEvent) => Number(/:(\d+)$/.exec(e.id)?.[1] ?? 0);
+const oldestFirst = (a: AvEvent, b: AvEvent) => a.ts - b.ts || (a.id.replace(/:\d+$/, '') === b.id.replace(/:\d+$/, '') ? part(a) - part(b) : 0);
+
+/** The task list as it stands: the latest TodoWrite list (an emptied one too), else the TaskCreate tasks with their
+ *  latest TaskUpdate status. Claude Code numbers tasks per session in creation order; a failed TaskCreate takes no
+ *  number. `events` are newest first. */
 export function tasksOf(events: AvEvent[]): { items: TaskItem[]; ts?: number } {
-  const todo = events.find(e => e.tool === 'TodoWrite' && e.snippet);
+  const todo = events.find(e => e.tool === 'TodoWrite' && e.snippet !== undefined);
   if (todo) return {
     ts: todo.ts,
     items: todo.snippet!.split('\n').map(l => ({ text: l.slice(4), status: MARK[l.slice(0, 3)] ?? 'pending' })).filter(t => t.text),
   };
-  const old = [...events].reverse();
-  const made = old.filter(e => e.tool === 'TaskCreate' && e.target);
+  const failed = new Set(events.filter(e => e.kind === 'tool_result' && e.ok === false && e.callId).map(e => e.callId!));
+  const old = events.filter(e => e.tool === 'TaskCreate' || e.tool === 'TaskUpdate').sort(oldestFirst);
+  const made = old.filter(e => e.tool === 'TaskCreate' && e.target && !(e.callId && failed.has(e.callId)));
   if (!made.length) return { items: [] };
   const status = new Map<string, TaskStatus | 'deleted'>();
-  for (const e of old) if (e.tool === 'TaskUpdate' && e.target && e.snippet) status.set(e.target, asStatus(e.snippet));
-  const items: TaskItem[] = [];
-  made.forEach((e, i) => { const s = status.get(String(i + 1)) ?? 'pending'; if (s !== 'deleted') items.push({ text: e.target!, status: s }); });
-  return { items, ts: Math.max(...old.filter(e => e.tool === 'TaskCreate' || e.tool === 'TaskUpdate').map(e => e.ts)) };
+  for (const e of old) if (e.tool === 'TaskUpdate' && e.target && e.snippet) status.set(`${e.sessionId}:${e.target}`, asStatus(e.snippet));
+  const items: TaskItem[] = [], n = new Map<string, number>();
+  for (const e of made) {
+    const id = (n.get(e.sessionId) ?? 0) + 1; n.set(e.sessionId, id);
+    const st = status.get(`${e.sessionId}:${id}`) ?? 'pending';
+    if (st !== 'deleted') items.push({ text: e.target!, status: st });
+  }
+  return { items, ts: old[old.length - 1]!.ts };
 }
 
 /** Plans Claude proposed (ExitPlanMode), newest first. */
@@ -46,11 +57,24 @@ export function plansOf(events: AvEvent[]): { id: string; ts: number; text: stri
 }
 
 export interface LinkItem { url: string; label: string; pr?: boolean; ts: number }
-const URL_RE = /\bhttps?:\/\/[^\s<>()[\]{}"'`|\\^]+/g;
+const URL_RE = /\bhttps?:\/\/[^\s<>[\]{}"'`|\\^]+/g;
+/** A link's end as people write it: sentence punctuation and an unpaired ")" (prose, a markdown link) are not part of it;
+ *  a trailing "_" or "~" is, unless the link was wrapped in it (_https://…_). */
+function trimUrl(raw: string, before: string): string {
+  let u = raw;
+  for (;;) {
+    const was = u;
+    u = u.replace(/[.,;:!?*]+$/, '');
+    if (u.endsWith(')') && (u.match(/\(/g)?.length ?? 0) < (u.match(/\)/g)?.length ?? 0)) u = u.slice(0, -1);
+    if ((before === '_' || before === '~') && u.endsWith(before)) u = u.slice(0, -1);
+    if (u === was) return u;
+  }
+}
 const GH_PR = /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/;
 /** GitLab projects sit in nested groups: the label keeps the last two parts */
 const GL_MR = /^https?:\/\/gitlab\.[^/]+\/(?:[^/]+\/)*?([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/;
-const prLabel = (url: string) => { const g = GH_PR.exec(url); if (g) return `${g[1]} #${g[2]}`; const m = GL_MR.exec(url); return m ? `${m[1]} !${m[2]}` : null; };
+/** the number first: rows of one repository differ there */
+const prLabel = (url: string) => { const g = GH_PR.exec(url); if (g) return `#${g[2]} · ${g[1]}`; const m = GL_MR.exec(url); return m ? `!${m[2]} · ${m[1]}` : null; };
 /** Links in the conversation (answers, your prompts, what commands printed, pages fetched): pull requests first, then newest first, each once. */
 export function linksOf(events: AvEvent[]): LinkItem[] {
   const seen = new Map<string, LinkItem>();
@@ -60,11 +84,12 @@ export function linksOf(events: AvEvent[]): LinkItem[] {
       // a secret in it was masked when stored (a webhook's sig=[REDACTED]): it would not open, so it is not offered
       const rest = (t ?? '').slice(hit.index! + hit[0].length, hit.index! + hit[0].length + 12);
       if (/^(?:\[|%5B)REDACTED/i.test(rest) || /REDACTED/i.test(hit[0])) continue;
-      const url = hit[0].replace(/[.,;:!?*_~]+$/, '');
+      const url = trimUrl(hit[0], (t ?? '')[hit.index! - 1] ?? '');
       if (seen.has(url) || seen.size >= 100) continue;
       const pr = prLabel(url);
       let label = url;
-      try { const u = new URL(url); label = (u.host + u.pathname).replace(/\/$/, '') + u.search; } catch { continue; }
+      // the page route (#/chats) and the query tell apart links to one host
+      try { const u = new URL(url); label = u.host + (u.pathname === '/' && !u.search && !u.hash ? '' : u.pathname) + u.search + u.hash; } catch { continue; }
       seen.set(url, { url, ts: e.ts, label: pr ?? label, ...(pr ? { pr: true } : {}) });
     }
   }
@@ -83,8 +108,16 @@ function termOf(session: LiveSession): { cmd: string; note: string } | null {
 }
 
 /** A section with nothing in it yet: what it is for, said once, in the middle of the panel. */
-function Empty({ icon, title, text }: { icon: string; title: string; text?: string }) {
+function Empty({ icon, title, text, loading }: { icon: string; title: string; text?: string; loading?: boolean }) {
+  if (loading) return <div className="sp-blank" role="status"><span className="sp-blank-i"><Icon name={icon} /></span><p>Loading…</p></div>;
   return <div className="sp-blank"><span className="sp-blank-i"><Icon name={icon} /></span><b>{title}</b>{text && <p>{text}</p>}</div>;
+}
+
+/** The Terminal card's own copy button: the command in one click, without opening the section. */
+function QuickCopy({ text }: { text: string }) {
+  const [done, setDone] = useState(false);
+  return <button type="button" className={`sp-qc${done ? ' ok' : ''}`} aria-label={done ? 'Copied' : 'Copy the terminal command'} title={done ? 'Copied' : `Copy: ${text}`}
+    onClick={() => void copyText(text).then(ok => { if (ok) { setDone(true); setTimeout(() => setDone(false), 1600); } })}>{done ? '✓' : <Icon name="copy" />}</button>;
 }
 
 const STATUS_WORD: Record<TaskStatus, string> = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
@@ -98,8 +131,10 @@ interface Props {
   /** the journal of every step (on Chats it lives here, not in a tab) */
   activity?: ReactNode;
   changes: ReactNode;
-  /** a section something asked for (a search hit, a notification): it opens on it */
-  openView?: SideView | null;
+  /** you just opened it: it animates in (not on a reload or a chat switch) */
+  opening?: boolean;
+  /** it covers the chat (narrow window): focus moves into it */
+  focusOnOpen?: boolean;
   onClose?: () => void;
   /** closing: it plays its slide-out before the drawer drops it */
   leaving?: boolean;
@@ -107,17 +142,24 @@ interface Props {
   get?: <T>(url: string) => Promise<T>;
 }
 
-export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, openView, leaving = false, now = Date.now(), get = api.get }: Props) {
+export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, now = Date.now(), get = api.get }: Props) {
   // the journal holds only the newest 500 events: the task list, plans and links come from the whole conversation
   const [older, setOlder] = useState<AvEvent[]>([]);
+  // until the whole conversation's data is in, an empty section says "Loading", not "nothing yet"
+  const [loaded, setLoaded] = useState(false);
+  // the edited files as the Changes section lists them (the journal's newest 500 events may miss older edits)
+  const [edited, setEdited] = useState<string[] | null>(null);
   const evSession = agent.sessionId ?? session.id;
   // a conversation continued under a new id (moved to the background) keeps its plan and links under the old one
   const before = agent.id === 'main' && !agent.sessionId ? session.continuesFrom : undefined;
   useEffect(() => {
     let on = true;
-    setOlder([]);
-    const ask = (sid: string) => get<AvEvent[]>(`/api/sessions/${encodeURIComponent(sid)}/side${agent.id !== 'main' ? `?agent=${encodeURIComponent(agent.id)}` : ''}`).then(e => (Array.isArray(e) ? e : []), () => []);
-    void Promise.all([evSession, ...(before ? [before] : [])].map(ask)).then(lists => { if (on) setOlder(lists.flat()); });
+    setOlder([]); setLoaded(false); setEdited(null);
+    const q = agent.id !== 'main' ? `?agent=${encodeURIComponent(agent.id)}` : '';
+    const ask = (sid: string) => get<AvEvent[]>(`/api/sessions/${encodeURIComponent(sid)}/side${q}`).then(e => (Array.isArray(e) ? e : []), () => []);
+    void Promise.all([evSession, ...(before ? [before] : [])].map(ask)).then(lists => { if (on) { setOlder(lists.flat()); setLoaded(true); } });
+    void get<FileChangesResponse>(`/api/sessions/${encodeURIComponent(evSession)}/files${q}`)
+      .then(r => { if (on && Array.isArray(r?.files)) setEdited([...r.files].sort((a, b) => b.lastTs - a.lastTs).map(f => f.path)); }).catch(() => {});
     return () => { on = false; };
   }, [evSession, before, agent.id, get]);
   const events = useMemo(() => {
@@ -128,7 +170,6 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   const [view, setView0] = useState<SideView | null>(() => { try { const v = localStorage.getItem(VIEW_KEY) as SideView | null; return v && VIEWS.includes(v) ? v : null; } catch { return null; } });
   // a section slides in from the right, the menu comes back from the left
   const [dir, setDir] = useState<'in' | 'back' | null>(null);
-  useEffect(() => { if (openView) { setDir('in'); setView0(openView); } }, [openView]);
   // focus follows the reader: a section opens on its heading, going back lands on the card it came from
   const head = useRef<HTMLHeadingElement>(null);
   const rowRefs = useRef<Partial<Record<SideView, HTMLButtonElement | null>>>({});
@@ -140,24 +181,29 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
     last.current = view;
   }, [view, dir]);
   const titleId = useId();
+  useEffect(() => { if (focusOnOpen) head.current?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Esc steps back like the arrow, then closes the panel (dialogs above it close first: the Esc stack)
   useEscape(() => { if (view) setView(null); else onClose?.(); }, !leaving);
   const setView = (v: SideView | null) => { setDir(v ? 'in' : 'back'); setView0(v); try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch { /* private mode */ } };
-  const tasks = tasksOf(events), plans = plansOf(events), links = linksOf(events);
+  // these scan every event: once per change of the events, not on every tick of the clock
+  const tasks = useMemo(() => tasksOf(events), [events]), plans = useMemo(() => plansOf(events), [events]), links = useMemo(() => linksOf(events), [events]);
   const term = agent.id === 'main' ? termOf(session) : null;
   // newest first: the files most recently edited lead
-  const files = [...new Set(events.filter(e => (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'MultiEdit' || e.tool === 'NotebookEdit') && e.target).map(e => e.target!))];
+  const fromEvents = useMemo(() => [...new Set(events.filter(e => (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'MultiEdit' || e.tool === 'NotebookEdit') && e.target).map(e => e.target!))], [events]);
+  const files = edited ?? fromEvents;
   const done = tasks.items.filter(t => t.status === 'completed').length;
   const doing = tasks.items.find(t => t.status === 'in_progress');
   const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
   const planTitle = plans[0] ? (plans[0].text.split('\n').map(l => l.replace(/^#+\s*/, '').trim()).find(Boolean) ?? 'Plan') : '';
-  const steps = events.filter(e => e.kind === 'tool_call' || e.kind === 'agent_spawn').length;
-  const fails = events.filter(e => e.kind === 'tool_result' && e.ok === false).length;
+  // the same count as Details (the whole session), not the journal's newest events
+  const calls = agent.toolCalls ?? 0;
   const subs = agent.id === 'main' ? (session.agents ?? []).filter(a => a.id !== 'main').length : 0;
   // what each section holds, said in its row: a preview, not only a count
   const rows: { v: SideView; icon: string; label: string; hint: ReactNode; title?: string; n?: number; empty?: string }[] = [
     { v: 'details', icon: 'info', label: 'Details', hint: `${ktok((agent.id === 'main' ? session.tokens : agent.tokens) ?? 0)} tokens · ${agent.toolCalls ?? 0} tool calls${subs ? ` · ${subs} sub-agent${subs === 1 ? '' : 's'}` : ''}` },
-    ...(activity ? [{ v: 'activity' as const, icon: 'history', label: 'Activity', hint: steps ? <>{steps} step{steps === 1 ? '' : 's'}{fails ? <span className="sp-err"> · {fails} failed</span> : null}</> : 'Every step Claude takes' }] : []),
+    ...(activity ? [calls || live.length
+      ? { v: 'activity' as const, icon: 'history', label: 'Activity', hint: calls ? `${calls} tool call${calls === 1 ? '' : 's'}, newest first` : 'Every step, newest first' }
+      : { v: 'activity' as const, icon: 'history', label: 'Activity', hint: '', empty: 'Every step Claude takes (commands, edits, searches) shows here.' }] : []),
     files.length
       ? { v: 'changes', icon: 'edit', label: 'Changes', n: files.length, title: files.join('\n'), hint: <span className="mono">{files.slice(0, 3).map(base).join(' · ')}{files.length > 3 ? ` +${files.length - 3}` : ''}</span> }
       : { v: 'changes', icon: 'edit', label: 'Changes', hint: '', empty: 'Files Claude edits show here, with their diffs.' },
@@ -175,19 +221,19 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   const full = rows.filter(r => !r.empty), empty = rows.filter(r => r.empty);
   const cur = view && rows.find(r => r.v === view);
   return (
-    <aside className={`dscroll dside sp${leaving ? ' leaving' : ''}${cur && (cur.v === 'activity' || cur.v === 'changes' || cur.v === 'plan') ? ' wide' : ''}`} aria-label="Side panel">
+    <aside id="av-side-panel" className={`dscroll dside sp${opening ? ' opening' : ''}${leaving ? ' leaving' : ''}`} aria-label="Side panel">
       <div className="sp-h">
         {cur ? <button type="button" className="sp-back" aria-label="All sections" title="All sections (Esc)" onClick={() => setView(null)}><span className="sp-chev" aria-hidden="true" /></button> : null}
         <h2 ref={head} id={titleId} tabIndex={-1} className="sp-title">{cur ? cur.label : 'This conversation'}</h2>
         {onClose && <button type="button" className="sp-x" aria-label="Close the side panel" title="Close the side panel" onClick={onClose}><Icon name="close" /></button>}
       </div>
       {!cur ? <nav key="menu" className={`sp-menu${dir === 'back' ? ' sp-slide-back' : ''}`} aria-label="Sections">
-        {full.map(r => <button key={r.v} ref={el => { rowRefs.current[r.v] = el; }} type="button" className="sp-row" title={r.title} onClick={() => setView(r.v)}
+        {full.map(r => <div key={r.v} className="sp-rw"><button ref={el => { rowRefs.current[r.v] = el; }} type="button" className="sp-row" title={r.title} onClick={() => setView(r.v)}
           aria-label={r.n !== undefined ? `${r.label}, ${r.n}` : r.label} aria-describedby={`${titleId}-${r.v}`}>
           <span className="sp-ic"><Icon name={r.icon} /></span>
           <span className="sp-rl"><span className="sp-rt">{r.label}{r.n !== undefined && <span className="sp-count" aria-hidden="true">{r.n}</span>}</span><small id={`${titleId}-${r.v}`}>{r.hint}</small></span>
           <span className="sp-chev fwd" aria-hidden="true" />
-        </button>)}
+        </button>{r.v === 'terminal' && term && <QuickCopy text={term.cmd} />}</div>)}
         {empty.length > 0 && <div className="sp-empty">
           <small>Nothing yet</small>
           <div className="sp-echips">{empty.map(r => <button key={r.v} ref={el => { rowRefs.current[r.v] = el; }} type="button" className="sp-echip" title={r.empty} onClick={() => setView(r.v)}><Icon name={r.icon} />{r.label}</button>)}</div>
@@ -195,8 +241,8 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
       </nav>
         : <div key={cur.v} className={`sp-body spv-${cur.v}${dir === 'in' ? ' sp-slide-in' : ''}`}>
           {cur.v === 'details' && details}
-          {cur.v === 'activity' && activity}
-          {cur.v === 'changes' && (files.length && changes ? changes : <Empty icon="edit" title="No edits yet" text={cur.empty} />)}
+          {cur.v === 'activity' && (calls || live.length ? activity : <Empty icon="history" title="No steps yet" text={cur.empty} />)}
+          {cur.v === 'changes' && (files.length && changes ? changes : <Empty icon="edit" title="No edits yet" text={cur.empty} loading={!loaded} />)}
           {cur.v === 'tasks' && (tasks.items.length
             ? <>
               <div className="sp-prog" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={tasks.items.length} aria-valuenow={done} aria-valuetext={`${done} of ${tasks.items.length} done`}><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></div>
@@ -205,7 +251,7 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
               </ul>
               <small className="sp-when">{done} of {tasks.items.length} done{tasks.ts ? ` · updated ${agoShort(Math.max(0, now - tasks.ts))}` : ''}</small>
             </>
-            : <Empty icon="tasks" title="No task list yet" text={cur.empty} />)}
+            : <Empty icon="tasks" title="No task list yet" text={cur.empty} loading={!loaded} />)}
           {cur.v === 'plan' && (plans.length
             ? <>
               <small className="sp-when">Proposed {agoShort(Math.max(0, now - plans[0]!.ts))}</small>
@@ -214,13 +260,13 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
                 {plans.slice(1).map(p => <div key={p.id} className="sp-plan"><small className="sp-when">{agoShort(Math.max(0, now - p.ts))}</small><Md text={p.text} /></div>)}
               </details>}
             </>
-            : <Empty icon="plan" title="No plan yet" text={cur.empty} />)}
+            : <Empty icon="plan" title="No plan yet" text={cur.empty} loading={!loaded} />)}
           {cur.v === 'links' && (links.length
             ? <ul className="sp-links">
               {links.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url} className={l.pr ? 'pr' : undefined}>
-                <Icon name={l.pr ? 'branch' : 'link'} /><span>{l.pr && <b>Pull request </b>}{l.label}</span></a></li>)}
+                <Icon name={l.pr ? 'branch' : 'link'} /><span>{l.pr && <b className="sp-pr">PR</b>} {l.label}</span></a></li>)}
             </ul>
-            : <Empty icon="link" title="No links yet" text={cur.empty} />)}
+            : <Empty icon="link" title="No links yet" text={cur.empty} loading={!loaded} />)}
           {cur.v === 'terminal' && term && <div className="sp-term">
             <p>{term.note}</p>
             <code className="sp-cmd">{term.cmd}</code>

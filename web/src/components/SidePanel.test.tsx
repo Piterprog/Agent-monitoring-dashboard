@@ -34,6 +34,26 @@ describe('tasksOf', () => {
       { text: 'Implement', status: 'in_progress' },
     ]);
   });
+  it('numbering skips a failed TaskCreate and runs per session (a chat branch has its own 1, 2 …)', () => {
+    const t = tasksOf(newestFirst([
+      ev({ tool: 'TaskCreate', target: 'A', callId: 'c1' }),
+      ev({ tool: 'TaskCreate', target: 'Broken', callId: 'c2' }),
+      ev({ kind: 'tool_result', callId: 'c2', ok: false }),
+      ev({ tool: 'TaskCreate', target: 'B', callId: 'c3' }),
+      ev({ tool: 'TaskCreate', target: 'Branch task', callId: 'c4', sessionId: 'BR' }),
+      ev({ tool: 'TaskUpdate', target: '2', snippet: 'completed' }),
+      ev({ tool: 'TaskUpdate', target: '1', snippet: 'in_progress', sessionId: 'BR' }),
+    ]));
+    expect(t.items).toEqual([
+      { text: 'A', status: 'pending' },
+      { text: 'B', status: 'completed' },
+      { text: 'Branch task', status: 'in_progress' },
+    ]);
+  });
+  it('an emptied to-do list replaces the old one', () => {
+    const t = tasksOf(newestFirst([ev({ tool: 'TodoWrite', target: '0/1 done', snippet: '[>] Old' }), ev({ tool: 'TodoWrite', target: '0/0 done', snippet: '' })]));
+    expect(t.items).toEqual([]);
+  });
   it('a deleted task leaves the list; nothing → empty', () => {
     expect(tasksOf(newestFirst([ev({ tool: 'TaskCreate', target: 'A' }), ev({ tool: 'TaskUpdate', target: '1', snippet: 'deleted' })])).items).toEqual([]);
     expect(tasksOf([]).items).toEqual([]);
@@ -56,16 +76,24 @@ describe('linksOf', () => {
       ev({ kind: 'command_output', snippet: 'Opened https://github.com/acme/app/pull/42 for review' }),
     ]));
     expect(l.map(x => x.url)).toEqual(['https://github.com/acme/app/pull/42', 'https://news.example.org/x', 'https://example.com/docs/page', 'https://example.com/a']);
-    expect(l[0]).toMatchObject({ pr: true, label: 'acme/app #42' });
+    expect(l[0]).toMatchObject({ pr: true, label: '#42 · acme/app' });
   });
   it('GitLab merge requests in nested groups count as pull requests; links that differ only by query keep it in the label', () => {
     const l = linksOf([ev({ kind: 'narration', snippet: 'MR https://gitlab.com/acme/ops/tools/app/-/merge_requests/48 and http://localhost:8080/?q=a and http://localhost:8080/?q=b' })]);
-    expect(l[0]).toMatchObject({ pr: true, label: 'tools/app !48' });
-    expect(l.slice(1).map(x => x.label)).toEqual(['localhost:8080?q=a', 'localhost:8080?q=b']);
+    expect(l[0]).toMatchObject({ pr: true, label: '!48 · tools/app' });
+    expect(l.slice(1).map(x => x.label)).toEqual(['localhost:8080/?q=a', 'localhost:8080/?q=b']);
   });
   it('a link whose secret was redacted (a webhook with sig=[REDACTED]) is left out: it cannot be opened', () => {
     const l = linksOf([ev({ kind: 'prompt', target: 'hook https://x.environment.api.powerplatform.com:443/powerautomate/invoke?api-version=1&sig=[REDACTED] and https://example.com/ok' })]);
     expect(l.map(x => x.url)).toEqual(['https://example.com/ok']);
+  });
+  it('balanced parentheses stay in a link, a closing one after it does not; a markdown link keeps its URL', () => {
+    const l = linksOf([ev({ kind: 'narration', snippet: 'See https://en.wikipedia.org/wiki/Foo_(bar) and [docs](https://example.com/a_b_) or (https://example.com/x).' })]);
+    expect(l.map(x => x.url)).toEqual(['https://en.wikipedia.org/wiki/Foo_(bar)', 'https://example.com/a_b_', 'https://example.com/x']);
+  });
+  it('pull requests read number first; a page route (#/…) stays in the label', () => {
+    const l = linksOf([ev({ kind: 'narration', snippet: 'https://github.com/acme/app/pull/74 http://localhost:7433/#/chats http://localhost:7433/#/graph' })]);
+    expect(l.map(x => x.label)).toEqual(['#74 · acme/app', 'localhost:7433/#/chats', 'localhost:7433/#/graph']);
   });
   it('only http(s) links', () => {
     expect(linksOf([ev({ kind: 'narration', snippet: 'javascript:alert(1) file:///etc/passwd ftp://x.org' })])).toEqual([]);
@@ -110,14 +138,14 @@ describe('SidePanel', () => {
     render(<SidePanel session={session} agent={agent} events={events} details={null} changes={null} />);
     const menu = screen.getByRole('navigation', { name: 'Sections' });
     expect(menu.textContent).toContain('vars.tf · main.tf');
-    expect(menu.textContent).toContain('acme/app #7');
+    expect(menu.textContent).toContain('#7 · acme/app');
     const chips = [...menu.querySelectorAll('.sp-echip')].map(b => b.textContent);
     expect(chips).toEqual(['Tasks', 'Plan']);
   });
-  it('Details and Changes show what the drawer passes; empty views say so', () => {
+  it('Details and Changes show what the drawer passes; empty views say so', async () => {
     render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
     fireEvent.click(screen.getByRole('button', { name: /Changes/ }));
-    expect(screen.getByText('No edits yet')).toBeTruthy();
+    expect(await screen.findByText('No edits yet')).toBeTruthy(); // "Loading…" until the conversation's data is in
     fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
     fireEvent.click(screen.getByRole('button', { name: /Links/ }));
     expect(screen.getByText('No links yet')).toBeTruthy();

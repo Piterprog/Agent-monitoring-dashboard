@@ -211,6 +211,8 @@ export default function App() {
       else if (sc.action === 'help') setHelp(h => !h);
       else if (sc.action === 'new') setNewAt({});
       else if (sc.action === 'kiosk') setKiosk(v => !v);
+      // Chats: the side panel, through its own button (the same open / close, focus and motion)
+      else if (sc.action === 'panel') document.querySelector<HTMLButtonElement>('.drawer.page .dpanel')?.click();
       // read the current settings from a ref: a save inside a state updater runs twice under StrictMode
       else if (sc.action === 'theme') { const s = settingsRef.current; if (s) void patch({ theme: s.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}); }
       // the search field of the screen in view: a screen marks it with [data-search]; History's is its "Search sessions" box; Usage / Toolkit have none (nothing happens)

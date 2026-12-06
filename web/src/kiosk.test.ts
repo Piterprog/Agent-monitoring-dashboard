@@ -20,6 +20,8 @@ describe('polish helpers', () => {
   it('shortcut map', () => {
     expect(shortcutFor('n')).toEqual({ action: 'new' });
     expect(shortcutFor('N')).toEqual({ action: 'new' });
+    expect(shortcutFor('p')).toEqual({ action: 'panel' });
+    expect(shortcutFor('P')).toEqual({ action: 'panel' });
     // the number is the place in the rail on the left, top to bottom
     expect(['1', '2', '3', '4', '5', '6', '7', '8'].map(k => (shortcutFor(k) as { tab: string }).tab)).toEqual(TABS.map(t => t[0]));
     expect(shortcutFor('2')).toEqual({ tab: 'chats' });

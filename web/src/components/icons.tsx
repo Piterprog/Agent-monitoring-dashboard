@@ -13,6 +13,7 @@ const P: Record<string, string> = {
   tasks: '<path d="M2.5 4l1.2 1.2L6 3M2.5 9l1.2 1.2L6 8"/><path d="M8.5 4.2h5M8.5 9.2h5M3 13.2h10.5"/>',
   plan: '<path d="M3 2.5h10v11H3z"/><path d="M5.5 5.5h5M5.5 8h5M5.5 10.5h3"/>',
   link: '<path d="M6.8 9.2a2.6 2.6 0 0 0 3.7 0l2.3-2.3a2.6 2.6 0 0 0-3.7-3.7l-.8.8"/><path d="M9.2 6.8a2.6 2.6 0 0 0-3.7 0L3.2 9.1a2.6 2.6 0 0 0 3.7 3.7l.8-.8"/>',
+  copy: '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5V3.8A1.3 1.3 0 0 0 9.2 2.5H3.8a1.3 1.3 0 0 0-1.3 1.3v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/>',
   term: '<path d="M3 4.5l3 3-3 3"/><path d="M8 11.5h5"/>',
   file: '<path d="M4 1.8h5l3 3v9.4H4z"/><path d="M9 1.8v3h3"/>',
   edit: '<path d="M3 13l1-3.5 7-7 2.5 2.5-7 7z"/>',

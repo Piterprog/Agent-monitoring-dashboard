@@ -45,14 +45,28 @@ describe('AgentDrawer as a page (the Chats screen)', () => {
     expect(within(panel).getByRole('button', { name: /\.md/ })).toBeInTheDocument(); // the journal, with its export
   });
 
-  it('without the side panel only the chat shows; opening Activity from elsewhere opens the panel on it', async () => {
-    const { rerender } = render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => {}} />);
-    expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull();
+  it('without the side panel only the chat shows; a pane left over from the Agents screen does not open it by itself', async () => {
+    render(<AgentDrawer layout="page" pane="details" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => {}} />);
     expect(await screen.findByLabelText('Message to this session')).toBeInTheDocument();
-    rerender(<AgentDrawer layout="page" pane="activity" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => {}} />);
-    const panel = await screen.findByRole('complementary', { name: 'Side panel' });
-    expect(within(panel).getByRole('button', { name: 'All sections' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Side panel' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Side panel' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('it animates in only when you open it, and closing from inside hands focus back to its button', async () => {
+    let side = false;
+    const { rerender } = render(<AgentDrawer layout="page" side={side} session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => { side = !side; }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Side panel' }));
+    rerender(<AgentDrawer layout="page" side={side} session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => { side = !side; }} />);
+    const panel = screen.getByRole('complementary', { name: 'Side panel' });
+    expect(panel).toHaveClass('opening');
+    within(panel).getByRole('button', { name: 'Close the side panel' }).focus();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close the side panel' }));
+    expect(screen.getByRole('button', { name: 'Side panel' })).toHaveFocus();
+  });
+
+  it('opened already (a reload, another chat), it does not animate', () => {
+    render(<AgentDrawer layout="page" side session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => {}} />);
+    expect(screen.getByRole('complementary', { name: 'Side panel' })).not.toHaveClass('opening');
   });
 
   it('the panel on the Agents screen is unchanged: Close and the docked page', () => {

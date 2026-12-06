@@ -27,7 +27,7 @@ import { attachCommand, resumeCommand } from '../resume';
 import { SessionChat, useChatModels, useChatStatus } from './SessionChat';
 import { openChatWindow, useChatWindows } from '../chatDock';
 import { FileChanges } from './FileChanges';
-import { SidePanel, type SideView } from './SidePanel';
+import { SidePanel } from './SidePanel';
 import { Icon } from './icons';
 import { api } from '../api';
 import { TipCard, type TipAct } from './TipCard';
@@ -80,19 +80,28 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const Root = page ? 'section' : 'aside';
   if (!page) side = false;
   const [hist, setHist] = useState<AvEvent[]>([]);
-  // the side panel stays mounted for its slide-out after it is closed
-  // on Chats the conversation is the page itself: Details, Activity and Terminal live in the side panel. Something that
-  // opens one of them (a search hit, a notification) opens the panel on it, without changing your panel setting
+  // on Chats the conversation is the page itself: Details, Activity and Terminal live in the side panel
   const pageMain = page && agent.id === 'main';
-  const [asked, setAsked] = useState<SideView | null>(() => (pageMain && (pane === 'details' || pane === 'activity') ? pane : pageMain && highlightId ? 'activity' : null));
-  useEffect(() => { setAsked(pageMain && (pane === 'details' || pane === 'activity') ? pane : pageMain && highlightId ? 'activity' : null); }, [pageMain, pane, highlightId, draft?.id]);
-  const sideOpen = side || !!asked;
+  const sideOpen = side && pageMain;
+  // the panel stays mounted for its slide-out after it is closed
   const [sideShown, setSideShown] = useState(sideOpen);
   useEffect(() => { if (sideOpen) { setSideShown(true); return; } const t = setTimeout(() => setSideShown(false), SIDE_OUT_MS); return () => clearTimeout(t); }, [sideOpen]);
-  const closeSide = () => { setAsked(null); if (side) onToggleSide?.(); };
-  const toggleSide = () => { if (sideOpen) closeSide(); else onToggleSide?.(); };
-  const sideDetails = useRef<React.ReactNode>(null);
-  const sideActivity = useRef<React.ReactNode>(null);
+  // it animates in only when you open it: not on a reload or when another chat opens with it already open
+  const [opening, setOpening] = useState(false);
+  const toggleBtn = useRef<HTMLButtonElement>(null);
+  const toggleSide = () => {
+    // closing from inside the panel hands focus back to its button (the panel's buttons are about to go)
+    if (sideOpen && document.activeElement?.closest?.('.dside.sp')) toggleBtn.current?.focus();
+    setOpening(!sideOpen);
+    onToggleSide?.();
+  };
+  // the slide-over (narrow window) closes on a click outside it, like a sheet
+  useEffect(() => {
+    if (!sideOpen || !sideOver) return;
+    const out = (e: PointerEvent) => { const t = e.target as Element | null; if (t && !t.closest?.('.dside.sp, .dpanel')) toggleSide(); };
+    document.addEventListener('pointerdown', out);
+    return () => document.removeEventListener('pointerdown', out);
+  });
   const [width, setWidth] = useState(savedW);
   const now = useTick(1000);
   const chat = useChatStatus(agent.id === 'main');
@@ -183,6 +192,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const otherName = (id: string) => { const n = others.get(id); return n === null ? 'a removed session' : n ?? id.slice(0, 8); };
   // every sub-agent under this one, at any depth — the same count as the session card
   const descendants = (() => { const ids = new Set([agent.id]); let grew = true; while (grew) { grew = false; for (const a of session.agents) if (a.parentId && ids.has(a.parentId) && !ids.has(a.id)) { ids.add(a.id); grew = true; } } return ids.size - 1; })();
+  // filled while the body renders below, then handed to the side panel (plain locals: nothing kept between renders)
+  let sideDetails: React.ReactNode = null, sideActivity: React.ReactNode = null;
   return (
     <Root className={`drawer${page ? ' page' : ''}${sideShown ? ' withside' : ''}${sideShown && sideOver ? ' sideover' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
       {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" title="Drag to resize · double-click to reset"
@@ -199,7 +210,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
         <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}<span className="hname" title={name}>{name}</span>{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label.split(' · ')[0] /* what it asks is in the box below, said once */} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
         {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && !pageMain && <TermButton session={session} viaChat={viaChat} />}
-          {pageMain && onToggleSide && <button type="button" className={`btn dpanel${sideOpen ? ' on' : ''}`} aria-label="Side panel" aria-pressed={sideOpen} title={sideOpen ? 'Close the side panel' : 'Side panel: details, activity, changes, tasks, plan, links, terminal'} onClick={toggleSide}><Icon name="panel" /></button>}
+          {pageMain && onToggleSide && <button ref={toggleBtn} type="button" className={`btn dpanel${sideOpen ? ' on' : ''}`} aria-label="Side panel" aria-pressed={sideOpen} aria-controls={sideShown ? 'av-side-panel' : undefined} title={sideOpen ? 'Close the side panel (P)' : 'Side panel: details, activity, changes and more (P)'} onClick={toggleSide}><Icon name="panel" /></button>}
           {agent.id === 'main' && !page && onReply && <button type="button" className="btn" onClick={() => onReply(session.id)} title="Talk to this session on the Chats screen">Open in Chats</button>}{actions}</div>}
         {agent.id === 'main' && session.hasConversation === false && <NoConversation session={session} />}
         <div className="sub">{/* in Chats the message box shows and sets the model and mode: no second copy up here */}{!page && <ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />}{agent.id === 'main' && !page && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
@@ -311,13 +322,13 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       const journal = <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />;
       const detailsTab = side || pageMain ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
       if (!page) return <>{chatPaneEl}{detailsTab}{activity}</>;
-      sideDetails.current = details;
-      sideActivity.current = pageMain ? journal : null;
+      sideDetails = details;
+      sideActivity = pageMain ? journal : null;
       return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{pageMain ? null : activity}</div></div>;
       })()}
       {/* the side panel runs the full height beside the header and the chat, as in Claude Desktop; it slides in and out */}
-      {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails.current} activity={sideActivity.current} leaving={!sideOpen} openView={asked}
-        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={closeSide} />}
+      {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails} activity={sideActivity} leaving={!sideOpen} opening={opening} focusOnOpen={opening && sideOver}
+        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={toggleSide} />}
     </Root>
   );
 }
