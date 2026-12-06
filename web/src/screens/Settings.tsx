@@ -1,5 +1,6 @@
+import { useChatStatus } from '../components/SessionChat';
 import { CopyButton } from '../components/CopyButton';
-import { useInstallCmd } from '../installCmd';
+import { useInstallCmd, useHelperCmds } from '../installCmd';
 import { PlanPicker } from '../components/PlanPicker';
 import { costVisible, effectivePlan, type DetectedSeat } from '../plan';
 import { perTokenPlan, planWarnsOnLimits, type PlanId } from '@av/shared';
@@ -14,9 +15,9 @@ import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
 
-const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
+const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Connections'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
-export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, seat = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; /** a Team seat read from the account */ seat?: DetectedSeat | null; focus?: 'limits' | 'set-tips';
+export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, seat = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; /** a Team seat read from the account */ seat?: DetectedSeat | null; focus?: 'limits' | 'set-tips' | 'connections';
   /** the installed version and the version check (App's useUpdate) */
   update?: UpdateHandle }) {
   const [name, setName] = useState(profile.name);
@@ -76,7 +77,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
   }, []);
   useEscape(onClose);
   // one section at a time (opened from "Enable limits": the plan)
-  const [tab, setTab] = useState(focus === 'limits' ? 'set-plan' : focus === 'set-tips' ? 'set-tips' : 'set-notify');
+  const [tab, setTab] = useState(focus === 'limits' ? 'set-plan' : focus === 'set-tips' ? 'set-tips' : focus === 'connections' ? 'set-helpers' : 'set-notify');
   // focus moves into the dialog on open and back to where it was (the gear) on close
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => { const prev = document.activeElement as HTMLElement | null; dialogRef.current?.focus(); return () => { prev?.focus?.(); }; }, []);
@@ -130,8 +131,10 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           </section>
           </div>
           <div className={`setpane ${tab === 'set-helpers' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-helpers-h">Claude Code helpers</h4>
+          <h4 className="sethead" id="set-helpers-h">Connections</h4>
           <section className="setcard" id="set-helpers" aria-labelledby="set-helpers-h">
+        <p className="sub">Agent Monitor reads Claude Code's files by itself. Two small optional helpers run on this computer, outside Docker, for the rest — each one command, each easy to undo.</p>
+        <ChatHelper />
         <ClaudeHelpers limits={limits} />
           </section>
           </div>
@@ -348,12 +351,16 @@ function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
   // the newest thing a helper wrote: the statusline (limits) or the hook (permission modes)
   const last = Math.max(h?.limits ?? 0, h?.modes ?? 0, limits?.ts ?? 0) || null;
   const silent = last !== null && Date.now() - last > HELPER_SILENT_MS;
+  // each part says for itself: a working hook must not hide a statusline that stopped (another tool took the statusline?)
+  const limitsAt = Math.max(h?.limits ?? 0, limits?.ts ?? 0) || null;
+  const part = (name: string, at: number | null) => at ? `${name} · last report ${agoShort(Date.now() - at)}` : `${name} · nothing yet`;
   return (
-    <div className="fld setsec"><small><b>Limits and live permission mode</b> from Claude Code, through its statusline and a hook.</small>
+    <div className="fld setsec"><small><b>2 · Limits and live permission mode</b> — your plan limits (the same numbers as <code>/usage</code>) and each session's permission mode the moment it changes, through Claude Code's statusline and a hook.</small>
+      {on && !silent && <ul className="conn-parts"><li className={limitsAt ? 'ok' : undefined}>{part('Limits', limitsAt)}</li><li className={h?.modes ? 'ok' : undefined}>{part('Permission modes', h?.modes ?? null)}</li></ul>}
       <small className={on && silent ? 'warnc' : undefined}>{on
         ? silent
           ? `Stopped reporting · last report ${agoShort(Date.now() - last!)} — is Claude Code running? If it is, run the install command again.`
-          : `Enabled · last report ${last ? agoShort(Date.now() - last) : 'not yet'}${h?.modes ? ' · receiving permission modes' : ''}`
+          : 'Enabled. Nothing yet for a part? It reports with your next Claude Code message.'
         : 'Not enabled. One command on this computer adds both: your Current session / Current week limits and each session\'s permission mode (auto mode, accept edits, plan …) the moment it changes. It shows the exact settings.json change and asks first; your own statusline and hooks keep working.'}</small>
       {!on && <><div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div>
         <small>Run it once in a terminal on this computer. Limits then appear here within a minute of your next Claude Code message — the same numbers as <code>/usage</code>.</small></>}
@@ -382,4 +389,22 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
       {update?.open && <button className="btn primary" onClick={update.open}>Update to v{st.latest.version}</button>}</div>}
     {on && st?.checkedAt != null && !st.error && !st.available && <p className="sub upd-ok">✓ You're on the latest version.</p>}
   </>);
+}
+
+/** 1 · the chat helper (helper/bridge.sh): what it gives, whether it runs, the exact commands to start, stop and find its log. */
+function ChatHelper() {
+  const status = useChatStatus(true);
+  const { bridge } = useHelperCmds();
+  const state = !status ? 'checking…' : status.available ? (status.outdated ? 'running · from an older version' : 'running') : status.reason === 'server' ? 'unknown — the dashboard server does not answer' : status.reason === 'bad-token' ? 'running, but it does not accept the dashboard\'s key' : 'not running';
+  const good = !!status?.available && !status.outdated;
+  return (
+    <div className="fld setsec"><small><b>1 · Chat helper</b> — chat with sessions, answer Allow / Deny and start new sessions from the dashboard. It runs your own <code>claude</code>, listens only on this computer and needs a private key the browser never sees.</small>
+      <small className={`conn-state ${good ? 'ok' : status ? 'warnc' : ''}`} role="status">Chat helper · {state}</small>
+      {status?.available && status.outdated && <small>It was started from an older version of Agent Monitor — restart it so new features work (a running chat is not cut off: it refuses until the chat ends).</small>}
+      {!good && <><div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>
+        <small>Run it in a terminal on this computer. It keeps running in the background — start it again after a restart of the computer (<code>sh start.sh</code> does it too).</small></>}
+      <details className="setmore"><summary>Stop, log, details</summary>
+        {good && <div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>}
+        <small>Stop it: <code>{bridge} stop</code> · its log: <code>~/.agents-view/bridge.log</code> · needs Node.js 18+ and the <code>claude</code> CLI. Linux: it listens on the Docker bridge address by itself; a firewall may need to allow port 7421 from Docker.</small></details></div>
+  );
 }

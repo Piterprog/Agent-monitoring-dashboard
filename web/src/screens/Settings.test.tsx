@@ -194,9 +194,35 @@ describe('Settings: deferred fixes', () => {
     await act(async () => {});
     f.mockRestore();
   };
-  it('helpers: enabled with the time of the last report', async () => {
+  it('helpers: limits and permission modes each say when they last reported', async () => {
     await withHealth({ limits: Date.now() - 3 * 60_000, modes: null });
-    expect(screen.getByText(/Enabled · last report 3m ago/)).toBeInTheDocument();
+    expect(screen.getByText(/Limits · last report 3m ago/)).toBeInTheDocument();
+    expect(screen.getByText(/Permission modes · nothing yet/)).toBeInTheDocument();
+  });
+  const withConn = async (chat: object, health: object = {}) => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u: RequestInfo | URL) => ({ ok: true, json: async () => (String(u).includes('/api/chat/status') ? chat : { helpers: {}, installCmd: 'sh /r/helper/install.sh', bridgeCmd: 'sh /r/helper/bridge.sh', ...health }) }) as Response);
+    render(<Settings api={api} profile={P} settings={base} focus="connections" onChange={() => {}} onClose={() => {}} />);
+    await act(async () => {});
+    return f;
+  };
+  it('Connections: the chat helper is running', async () => {
+    const f = await withConn({ available: true });
+    expect(screen.getByRole('heading', { name: 'Connections' })).toBeInTheDocument();
+    expect(screen.getByText(/Chat helper · running/)).toBeInTheDocument();
+    f.mockRestore();
+  });
+  it('Connections: the chat helper is not running — the full start command, the stop command and the restart-after-reboot note', async () => {
+    const f = await withConn({ available: false, reason: 'not-running' });
+    expect(screen.getByText(/Chat helper · not running/)).toBeInTheDocument();
+    expect(screen.getAllByText('sh /r/helper/bridge.sh').length).toBeGreaterThan(0);
+    expect(screen.getByText(/sh \/r\/helper\/bridge\.sh stop/)).toBeInTheDocument();
+    expect(screen.getByText(/after a restart of the computer/i)).toBeInTheDocument();
+    f.mockRestore();
+  });
+  it('Connections: a chat helper from an older version asks for a restart', async () => {
+    const f = await withConn({ available: true, outdated: true });
+    expect(screen.getByText(/started from an older version/)).toBeInTheDocument();
+    f.mockRestore();
   });
   it('helpers: "Stopped reporting" (amber) when the last report is older than 30 min', async () => {
     await withHealth({ limits: Date.now() - 45 * 60_000, modes: Date.now() - 40 * 60_000 });
@@ -262,7 +288,7 @@ describe('Settings: stuck / waiting alerts', () => {
   });
   it('points to the host notifier for when no dashboard tab is open', () => {
     render(<Settings api={api} profile={P} settings={withAlerts(10, 5)} onChange={() => {}} onClose={() => {}} />);
-    expect(screen.getByText('sh helper/notify.sh start')).toBeInTheDocument();
+    expect(screen.getByText(/^sh (\S+\/)?helper\/notify\.sh start$/)).toBeInTheDocument(); // the full path once /api/health said it
   });
 });
 
@@ -289,10 +315,10 @@ describe('Settings: evening day summary', () => {
     expect(screen.getByText(/Pick a time, e\.g\. 18:00/)).toBeInTheDocument();
   });
   const P = { name: 'P', createdAt: 0 };
-  it('sections in order of use: Notifications, Plan, Claude Code helpers, History & storage, Open it by name, Profile', () => {
+  it('sections in order of use: Notifications, Plan, Connections, History & storage, Open it by name, Profile', () => {
     const { container } = render(<Settings api={api} profile={P} settings={base} detected="team" onChange={() => {}} onClose={() => {}} />);
     const heads = [...container.querySelectorAll('.modal > .fld > span:first-child, .modal > div > .fld > span:first-child, .sethead')].map(h => h.textContent);
-    expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Tips', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
+    expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Tips', 'Plan', 'Connections', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     void heads;
     expect(container.textContent).not.toMatch(/don't miss anything/);
     expect(screen.getByText(/Session or weekly limit at 80%/)).toBeInTheDocument();
@@ -319,7 +345,7 @@ describe('Settings: evening day summary', () => {
     Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id); } as never;
     const { container } = render(<Settings api={api} profile={P} settings={base} detected="team" onChange={() => {}} onClose={() => {}} />);
     const nav = container.querySelector('nav.setnav')!;
-    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Notifications', 'Tips', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
+    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Notifications', 'Tips', 'Plan', 'Connections', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     // tabs: one section on screen at a time, the chosen one marked in the list
     const pane = (id: string) => container.querySelector(`#${id}`)!.closest('.setpane')!;
     expect(pane('set-notify').classList.contains('on')).toBe(true);

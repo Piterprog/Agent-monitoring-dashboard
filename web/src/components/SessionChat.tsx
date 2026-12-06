@@ -12,7 +12,7 @@ export function useChatStatus(on: boolean): ChatStatus | null {
   useEffect(() => {
     if (!on) return;
     let live = true;
-    const poll = () => void api.chatStatus().then(s => live && setStatus(s)).catch(() => live && setStatus({ available: false, reason: 'not-running' }));
+    const poll = () => void api.chatStatus().then(s => live && setStatus(s)).catch(() => live && setStatus({ available: false, reason: 'server' })); // the dashboard server itself did not answer
     poll(); const t = setInterval(poll, 5000);
     window.addEventListener(STARTED, poll);
     return () => { live = false; clearInterval(t); window.removeEventListener(STARTED, poll); };

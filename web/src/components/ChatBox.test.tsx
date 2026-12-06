@@ -73,6 +73,21 @@ describe('ChatBox', () => {
     rerender(<ChatBox session={sess()} status={{ available: false, reason: 'not-running' }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.getByText(/sh helper\/bridge\.sh/)).toBeInTheDocument();
   });
+  it('the chat helper states say what is wrong and what to do: server down, token, an older helper', () => {
+    const { rerender } = render(<ChatBox session={sess()} status={{ available: false, reason: 'server' }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByText(/The dashboard server is not answering/)).toBeInTheDocument();
+    expect(screen.queryByText(/sh helper\/bridge\.sh/)).toBeNull(); // starting the helper would not help
+    rerender(<ChatBox session={sess()} status={{ available: false, reason: 'bad-token' }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByText(/does not accept the dashboard's key/)).toBeInTheDocument();
+    expect(screen.getByText(/sh helper\/bridge\.sh/)).toBeInTheDocument();
+    expect(screen.queryByText(/docker compose restart/)).toBeNull();
+    rerender(<ChatBox session={sess()} status={{ available: false, reason: 'no-token' }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByText(/Chat helper is not running/)).toBeInTheDocument();
+    expect(screen.getByText(/Settings → Connections/)).toBeInTheDocument();
+    rerender(<ChatBox session={sess()} status={{ available: true, outdated: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByText(/started from an older version/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Message to this session')).not.toBeDisabled(); // it still works mostly: a warning, not a lock
+  });
   it('shows Allow / Deny for a permission question and sends the answer', async () => {
     let push: (o: object) => void = () => {};
     const send = vi.fn().mockResolvedValue(new ReadableStream({ start(c) { push = o => c.enqueue(new TextEncoder().encode(JSON.stringify(o) + '\n')); } }));

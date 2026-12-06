@@ -1,3 +1,4 @@
+import { useHelperCmds } from '../installCmd';
 import { Fragment, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
@@ -24,7 +25,9 @@ const EFFORTS: [ChatEffort | '', string][] = [['', 'Default effort'], ['low', 'L
 /** messages written while Claude works, per conversation: they outlive this box when you switch chats */
 const queues = new Map<string, QItem[]>();
 const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
-export type ChatStatus = { available: true; running?: string[] } | { available: false; reason: string };
+/** `reason`: not-running / no-token (start the helper), bad-token (restart it), server (the dashboard itself does not answer).
+ *  `outdated`: the helper was started from an older version of this project — it works, but should be restarted. */
+export type ChatStatus = { available: true; running?: string[]; outdated?: boolean } | { available: false; reason: string };
 interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number; pics?: string[] }
 const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
@@ -231,6 +234,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     if (queue.length) { const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics); setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS)); }
     stop(session.id); abort.current?.abort(); update(t => ({ ...t, running: false, reply: { ...t.reply, error: 'Stopped' } })); };
 
+  const helperCmds = useHelperCmds();
   const hint = !status || !status.available ? null
     : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
     : branch ? `⑂ Continued in a chat branch (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
@@ -247,10 +251,10 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     : session.resumeId && hint.startsWith('Your message continues') ? `Continues the chat branch (${session.resumeId.slice(0, 8)})`
     : session.pid && session.hasConversation !== false ? `${session.kind === 'bg' ? 'In the background' : 'Open in a terminal'} — this goes to a chat branch; the ${where} won’t see it`
     : hint;
-  const off = status && !status.available ? (
-    <div className="chat-off"><b>Chat helper is not running.</b> Start it once on this computer (localhost only, uses your own <code>claude</code>):
-      <code className="cmd">sh helper/bridge.sh</code>{status.reason === 'bad-token' && <small>The helper's token changed — restart the dashboard: <code>docker compose restart</code></small>}</div>) : null;
+  const off = status && !status.available ? <HelperOff reason={status.reason} cmd={helperCmds.bridge} /> : null;
+  const outdated = status?.available && status.outdated ? <small className="chat-hint warnc">The chat helper was started from an older version of Agent Monitor — restart it so new features work: <code>{helperCmds.bridge}</code></small> : null;
   const bottom = <>
+      {outdated}
       {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
       {jobAsks ? (
         <div className="chat-compose answer" role="status">
@@ -415,4 +419,11 @@ function QuestionAsk({ questions, state, onAnswer }: { questions: AskQuestion[];
       : <><button className="btn pri" disabled={!ready} onClick={() => onAnswer(Object.fromEntries(questions.map((q, i) => [q.question, value(i)])))}>Answer</button>
         <button className="btn" onClick={() => onAnswer(null)} title="Claude goes on without your answer">Skip</button></>}</div>
   </div>;
+}
+
+/** Why the chat cannot reach the chat helper, and the one thing to do about it. */
+export function HelperOff({ reason, cmd }: { reason: string; cmd: string }) {
+  if (reason === 'server') return <div className="chat-off"><b>The dashboard server is not answering.</b> It may be restarting (an update, or Docker starting) — the chat comes back by itself. If it stays like this: <code className="cmd">docker compose ps</code></div>;
+  if (reason === 'bad-token') return <div className="chat-off"><b>The chat helper does not accept the dashboard's key.</b> Restart the helper on this computer — it reads its key again: <span className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy restart command" /></span></div>;
+  return <div className="chat-off"><b>Chat helper is not running.</b> It runs your own <code>claude</code> for the dashboard (only on this computer). Start it once in a terminal — and again after a restart of the computer: <span className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy start command" /></span><small>More in Settings → Connections.</small></div>;
 }

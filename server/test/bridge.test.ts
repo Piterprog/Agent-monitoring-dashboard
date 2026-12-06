@@ -125,6 +125,8 @@ describe('chat bridge', () => {
     while (!got.includes('control_request')) got += new TextDecoder().decode((await rd.read()).value);
     const h = await (await fetch(base + '/health', { headers: { authorization: 'Bearer T0K' } })).json();
     expect(h.running).toEqual([CARD]);
+    // its version, so the dashboard can tell a helper started from an older checkout
+    expect(h.version).toBe(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8')).version);
     expect((await post('/chat', { ...ok(), key: CARD })).status).toBe(409);
     expect((await post('/answer', { sessionId: SID, requestId: 'R1', allow: true })).status).toBe(404);
     expect((await post('/answer', { sessionId: CARD, requestId: 'R1', allow: true })).status).toBe(200);

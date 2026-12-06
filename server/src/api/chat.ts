@@ -1,3 +1,4 @@
+import { appVersion } from '../update/updateCheck.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { Readable, Transform, pipeline } from 'node:stream';
@@ -18,6 +19,10 @@ const PICTURES_BODY = 40 * 1024 * 1024;
 const badEffort = (e: unknown) => e !== undefined && e !== '' && !(CHAT_EFFORTS as readonly unknown[]).includes(e);
 
 /** Chat with an existing session through the host bridge (helper/bridge.mjs). The browser never sees the token. */
+/** the chat helper was started from another checkout than this dashboard (an update not followed by its restart),
+ *  or is too old to say its version: the chat still works mostly, but newer requests may not */
+export const helperOutdated = (app: string, h: { version?: string }) => !h.version || h.version !== app;
+
 export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState, now: () => number, onChange: () => void = () => {}, repo?: Repo): void {
   const token = () => { try { return fs.readFileSync(cfg.bridgeTokenFile, 'utf8').trim() || null; } catch { return null; } };
   const call = (p: string, init: RequestInit = {}, t = token()) =>
@@ -41,8 +46,8 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     try {
       const r = await call('/health', { signal: AbortSignal.timeout(1500) }, t);
       if (!r.ok) return { available: false, reason: r.status === 401 ? 'bad-token' : 'not-running' };
-      const h = await r.json() as { running?: string[] };
-      return h.running?.length ? { available: true, running: h.running } : { available: true };
+      const h = await r.json() as { running?: string[]; version?: string };
+      return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}) };
     } catch { return { available: false, reason: 'not-running' }; }
   });
 

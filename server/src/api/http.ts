@@ -211,9 +211,10 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     // a command that works from any folder: the project's full path on the host, quoted when it has spaces
     const repo = trimSlashes(cfg.hostRepo);
     const installCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/install.sh` : 'helper/install.sh')}`;
+    const bridgeCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/bridge.sh` : 'helper/bridge.sh')}`;
     // what the ingester could not read (a newer transcript format?) and the first-index progress bar
     const { ingest, index } = currentIngestStatus();
-    return { claudeDirOk: ok, claudeDir: cfg.claudeDir, version: appVersion(), instance, helpers, installCmd, ingest, index, schemaVersion: schemaVersion(deps.repo.raw), ...(probe ? { probe } : {}) };
+    return { claudeDirOk: ok, claudeDir: cfg.claudeDir, version: appVersion(), instance, helpers, installCmd, bridgeCmd, ingest, index, schemaVersion: schemaVersion(deps.repo.raw), ...(probe ? { probe } : {}) };
   });
 
   // installed version + the opt-in release check: GitHub is asked only while settings.checkUpdates is on

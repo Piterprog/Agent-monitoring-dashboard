@@ -35,7 +35,7 @@ export const api = {
   removeChatFolder: (id: string) => j<{ ok: true }>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   moveToChatFolder: (sessionId: string, folderId: string | null) => j<{ ok: true }>(`/api/chat-folders/items/${encodeURIComponent(sessionId)}`, { method: 'PUT', body: JSON.stringify({ folderId }) }),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
-  chatStatus: () => j<{ available: true; running?: string[] } | { available: false; reason: string }>('/api/chat/status'),
+  chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean } | { available: false; reason: string }>('/api/chat/status'),
   chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; images?: { mediaType: string; data: string }[] }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
     const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b), signal });
     if (!r.ok || !r.body) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }

@@ -12,6 +12,7 @@ import { Repo } from '../src/db/repo.js';
 import { LiveState } from '../src/live/liveState.js';
 import { Hub } from '../src/api/ws.js';
 import { loadConfig } from '../src/config.js';
+import { helperOutdated } from '../src/api/chat.js';
 
 const SID = '11111111-2222-3333-4444-555555555555';
 const NOW = Date.now();
@@ -52,6 +53,15 @@ const chat = (b: object) => app.inject({ method: 'POST', url: '/api/chat', paylo
 describe('chat API', () => {
   it('status reports the bridge is up', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
+  });
+  it('a chat helper from another version (or one too old to say) is flagged: restart it', () => {
+    expect(helperOutdated('0.9.0', { version: '0.9.0' })).toBe(false);
+    expect(helperOutdated('0.9.0', { version: '0.8.1' })).toBe(true);
+    expect(helperOutdated('0.9.0', {})).toBe(true);
+  });
+  it('health gives the full chat helper commands (start and stop) next to the install command', async () => {
+    const h = (await app.inject({ method: 'GET', url: '/api/health' })).json();
+    expect(h.bridgeCmd).toMatch(/^sh .*helper\/bridge\.sh$/);
   });
 
   it('the slash commands Claude Code reports at the start of a chat are kept for the message box (names only; odd, internal and terminal-only ones dropped)', async () => {

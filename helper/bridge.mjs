@@ -169,6 +169,8 @@ export function claudeArgs(b) {
 
 /** this checkout: the bridge runs from <repo>/helper */
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+/** the version of the checkout it was started from: the dashboard flags a helper left running from an older one */
+const VERSION = (() => { try { return String(JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8')).version ?? ''); } catch { return ''; } })();
 
 /** "Update now": why it cannot run here, or null. update.sh checks the same again before it touches anything. */
 export function updateBlocker(repo) {
@@ -216,7 +218,7 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
   return http.createServer(async (req, res) => {
     if (req.headers.origin) return send(res, 403, { error: 'browsers may not call the bridge' });
     if (!authed(req)) return send(res, 401, { error: 'bad token' });
-    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()] });
+    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()], version: VERSION });
     if (req.method === 'GET' && (req.url === '/folders' || req.url.startsWith('/folders?'))) {
       const r = listFolders(new URL(req.url, 'http://x').searchParams.get('path') || undefined, home);
       return send(res, r.error ? 400 : 200, r);
