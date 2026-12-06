@@ -184,6 +184,8 @@ describe('Claude Code /usage wording', () => {
     expect(rows[0].forecast).toEqual({ insufficient: true });
     expect(rows[0].lengthMs).toBe(5 * 3_600_000);
     expect(limitRows({ ts: NOW, stale: false, sevenDay: { usedPct: 3, resetsAt: R } }).map(r => r.key)).toEqual(['sevenDay']);
+    // after an early reset the window runs from the reset: the marker says how much of THAT has passed
+    expect(limitRows({ ts: NOW, stale: false, sevenDay: { usedPct: 3, resetsAt: R }, earlyReset: { sevenDay: { at: NOW - 3_600_000, fromPct: 99 } } })[0]!.lengthMs).toBe(R - (NOW - 3_600_000));
     // an Opus-only week from the older field, unless model_scoped already names Opus
     expect(limitRows({ ts: NOW, stale: false, sevenDayOpus: { usedPct: 3, resetsAt: R } }).map(r => r.title)).toEqual(['Current week (Opus only)']);
     expect(limitRows({ ts: NOW, stale: false, sevenDayOpus: { usedPct: 3, resetsAt: R }, modelScoped: [{ name: 'Opus', usedPct: 3, resetsAt: R }] }).map(r => r.title)).toEqual(['Current week (Opus)']);

@@ -29,7 +29,7 @@ const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'ac
  *  `outdated`: the helper was started from an older version of this project — it works, but should be restarted. */
 export type ChatStatus = { available: true; running?: string[]; outdated?: boolean; approvals?: boolean } | { available: false; reason: string };
 interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number; pics?: string[] }
-const hhmm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 interface Props {
   session: LiveSession;

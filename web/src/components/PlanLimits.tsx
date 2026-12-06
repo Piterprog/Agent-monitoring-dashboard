@@ -43,10 +43,10 @@ export function PlanLimitsCard({ limits, plan, onSettings, credits }: { limits: 
   const now = Date.now();
   return (
     <div className="card limcard" style={{ gridColumn: 'span 12' }}>
-      <h4>Plan &amp; limits <small>shared across Claude Desktop, claude.ai and Claude Code</small></h4>
+      <h4 aria-level={3}>Plan &amp; limits <small>shared across Claude Desktop, claude.ai and Claude Code</small></h4>
       {plan.label && <div className="planrow"><span className="pl-n">★ {plan.label}{plan.priceText ? ` · ${plan.priceText}` : ''}</span>{onSettings && <button className="planchg" onClick={onSettings} title="Pick your plan in Settings">Change plan</button>}</div>}
       {limitLines(limits, now).filter(w => !hidden.has(w.key) && !isDismissed(w.key)).map(w => (
-        <div key={w.key} className={`limwarn ${w.kind}`} role="status"><span className="limwarn-i" aria-hidden="true">{w.kind === 'reset' ? '↺' : w.kind === 'p80' ? '◔' : '⚠'}</span><span className="limwarn-t">{warningText(w, now).title}{w.kind === 'reset' && limits?.earlyReset?.[w.window] ? <small> · was {Math.floor(limits.earlyReset[w.window]!.fromPct)}% at {new Date(limits.earlyReset[w.window]!.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small> : null}</span>
+        <div key={w.key} className={`limwarn ${w.kind}`} role="status"><span className="limwarn-i" aria-hidden="true">{w.kind === 'reset' ? '↺' : w.kind === 'p80' ? '◔' : '⚠'}</span><span className="limwarn-t">{warningText(w, now).title}{w.kind === 'reset' && limits?.earlyReset?.[w.window] ? <small> · was {Math.floor(limits.earlyReset[w.window]!.fromPct)}% at {new Date(limits.earlyReset[w.window]!.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}</small> : null}</span>
           <button className="limwarn-x" aria-label="Hide until the reset" title="Hide until the reset" onClick={() => { dismiss(w.key); setHidden(h => new Set(h).add(w.key)); }}>✕</button></div>))}
       {limits?.fiveHour || limits?.sevenDay ? <div className="limrows">
           {limitRows(limits).map(row => <LimitsBar key={row.key} label={row.title} info={row.key === 'fiveHour' ? SESSION_INFO : undefined} window={row.window} lengthMs={row.lengthMs} week={row.week} />)}
@@ -70,7 +70,7 @@ export function CreditsRow({ c }: { c: Credits }) {
     : OFF[x.disabledReason ?? ''] ?? (x.userDisabled ? OFF.user_disabled : 'Off');
   return (
     <div className="credrow">
-      <div className="credrow-h"><b>Usage credits</b> <small className="sub">keep working past your plan limits, paid per use · as of {new Date(c.fetchedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small></div>
+      <div className="credrow-h"><b>Usage credits</b> <small className="sub">keep working past your plan limits, paid per use · as of {new Date(c.fetchedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}</small></div>
       {state && <div className={`credrow-s ${x?.enabled ? 'on' : 'off'}`}>{state}{x?.spendLimitReached && <b className="warnc"> · monthly limit reached</b>}</div>}
       {c.balance && <div className="sub">Balance {money(c.balance.amount, c.balance.currency)}{c.autoReload !== undefined ? ` · auto-reload ${c.autoReload ? 'on' : 'off'}` : ''}</div>}
       {c.grant?.available && !c.grant.granted && <div className="credrow-g" role="status">🎁 A free credit grant{c.grant.amount !== undefined ? ` of ${money(c.grant.amount, c.grant.currency)}` : ''} is available for your account — Claude Code shows it in <code>/usage</code>.</div>}

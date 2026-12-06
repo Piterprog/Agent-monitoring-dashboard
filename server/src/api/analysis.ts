@@ -4,7 +4,7 @@ import type {
   ModelFamily, ModelMixReport, PacePoint, PaceWindow, PastWeek, RhythmReport, ShareRow, WeekSplitReport, Outcome, OutcomesReport, FrictionReport, OpusWork } from '@av/shared';
 import type { Repo } from '../db/repo.js';
 import type { LiveState } from '../live/liveState.js';
-import { forecast, rising } from '../live/forecast.js';
+import { earlyReset, forecast, rising, sinceReset } from '../live/forecast.js';
 import { localDays, projectKey } from './usage.js';
 import { cmdHead } from '../ingest/cmdHead.js';
 
@@ -82,6 +82,22 @@ function windows(all: LimitSample[]): { resetsAt: number; points: LimitSample[] 
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) < SAME_RESET;
+
+/** after an early reset the readings since it are a window of their own: they get a resetsAt apart from the old one */
+function splitEarly(all: LimitSample[]): LimitSample[] {
+  const groups: LimitSample[][] = [];
+  for (const s of [...all].sort((a, b) => a.resetsAt - b.resetsAt)) {
+    const g = groups[groups.length - 1];
+    if (g && s.resetsAt - g[0]!.resetsAt < SAME_RESET) g.push(s); else groups.push([s]);
+  }
+  return groups.flatMap(g => {
+    const r = earlyReset(g, g[0]!);
+    if (!r) return g;
+    return g.map(s => (s.ts >= r.at && s.usedPct < r.fromPct - 5 ? { ...s, resetsAt: s.resetsAt + 2 * SAME_RESET } : s));
+  });
+}
+/** when the current window really started: its early reset, if there was one */
+const startOf = (resetsAt: number, len: number, r: { at: number } | null | undefined) => (r ? Math.max(resetsAt - len, r.at) : resetsAt - len);
 const pts = (xs: LimitSample[]): PacePoint[] => xs.map(x => ({ ts: x.ts, usedPct: x.usedPct }));
 
 /**
@@ -120,15 +136,16 @@ export function limitPace(repo: Repo, o: Clock & { now: number; limits: Limits |
     }
     if (!cur) continue;
     const reading = cur;
-    const line = rising(mine.filter(s => near(s.resetsAt, reading.resetsAt) && s.ts <= o.now && s.usedPct <= reading.usedPct));
+    const er = o.limits?.earlyReset?.[w] ?? earlyReset(mine, reading);
+    const line = rising(sinceReset(mine, reading, er).filter(s => near(s.resetsAt, reading.resetsAt) && s.ts <= o.now && s.usedPct <= reading.usedPct));
     const points = [...pts(line).filter(p => p.ts < o.now), { ts: o.now, usedPct: reading.usedPct }];
     const f = forecast(mine.filter(s => s.ts >= o.now - 26 * H), reading, o.now, w); // the spread looks back up to a day
     const fc = 'insufficient' in f ? null : f;
     const atResetPct = fc ? Math.min(100, reading.usedPct + fc.ratePctPerHour * Math.max(0, reading.resetsAt - o.now) / H) : null;
-    const win: PaceWindow = { window: w, start: reading.resetsAt - WINDOW_LEN[w], resetsAt: reading.resetsAt, usedPct: reading.usedPct, points, forecast: fc, atResetPct };
+    const win: PaceWindow = { window: w, start: startOf(reading.resetsAt, WINDOW_LEN[w], er), resetsAt: reading.resetsAt, usedPct: reading.usedPct, points, forecast: fc, atResetPct };
     current[w] = win;
   }
-  const weekly = all.filter(s => s.window === 'sevenDay');
+  const weekly = splitEarly(all.filter(s => s.window === 'sevenDay'));
   const perReading = new Map(burns(weekly).map(b => [b.ts, b.pct]));
   const past: PastWeek[] = windows(weekly).filter(g => g.resetsAt <= o.now && g.points.length).reverse().slice(0, PAST_WEEKS).map(g => {
     const start = g.resetsAt - WEEK;
@@ -144,14 +161,17 @@ export function limitPace(repo: Repo, o: Clock & { now: number; limits: Limits |
 // ---------- 2. what ate my weekly limit ----------
 
 export function weekSplit(repo: Repo, o: { now: number; limits: Limits | null | undefined; retentionDays: number; resetsAt?: number }): WeekSplitReport {
-  const groups = windows(samples(repo, 'sevenDay'));
+  const raw7 = samples(repo, 'sevenDay');
+  const groups = windows(raw7);
   const live = o.limits?.sevenDay && o.limits.sevenDay.resetsAt > o.now ? o.limits.sevenDay : undefined;
   const top = (g: { points: LimitSample[] }) => Math.max(...g.points.map(p => p.usedPct));
   let cur: { resetsAt: number; usedPct: number } | undefined = live;
   if (!cur) { const g = groups.filter(x => x.resetsAt > o.now && x.points.length).pop(); if (g) cur = { resetsAt: g.resetsAt, usedPct: top(g) }; }
   const kept = o.now - o.retentionDays * DAY;
   const list: WeekSplitReport['windows'] = [];
-  if (cur) list.push({ start: cur.resetsAt - WEEK, resetsAt: cur.resetsAt, usedPct: cur.usedPct, current: true });
+  const er = cur ? o.limits?.earlyReset?.sevenDay ?? earlyReset(raw7, cur) : null;
+  const curStart = cur ? startOf(cur.resetsAt, WEEK, er) : 0;
+  if (cur) list.push({ start: curStart, resetsAt: cur.resetsAt, usedPct: cur.usedPct, current: true });
   const past = groups.filter(g => g.resetsAt <= o.now && g.points.length).reverse();
   for (const g of past.slice(0, PAST_WEEKS)) if (g.resetsAt > kept) list.push({ start: g.resetsAt - WEEK, resetsAt: g.resetsAt, usedPct: top(g), current: false });
 
@@ -161,7 +181,7 @@ export function weekSplit(repo: Repo, o: { now: number; limits: Limits | null | 
     const g = past.find(x => near(x.resetsAt, want));
     if (g) { window = { start: g.resetsAt - WEEK, resetsAt: g.resetsAt, current: false }; usedPct = top(g); }
   }
-  if (!window && cur) { window = { start: cur.resetsAt - WEEK, resetsAt: cur.resetsAt, current: true }; usedPct = cur.usedPct; }
+  if (!window && cur) { window = { start: curStart, resetsAt: cur.resetsAt, current: true }; usedPct = cur.usedPct; }
   const from = window ? window.start : o.now - WEEK;
   const to = window ? Math.min(window.resetsAt, o.now) : o.now;
 
@@ -226,7 +246,7 @@ export function modelMix(repo: Repo, o: PeriodOpts): ModelMixReport {
     if (d) d[f] += v;
     total[f] += v;
   }
-  const weekly = samples(repo, 'sevenDay').filter(s => s.ts <= o.now);
+  const weekly = splitEarly(samples(repo, 'sevenDay').filter(s => s.ts <= o.now));
   const burn = new Map<string, number>();
   for (const b of burns(weekly)) { const d = p.dayOf(b.ts); burn.set(d, (burn.get(d) ?? 0) + b.pct); }
   const firstDay = weekly.length ? p.dayOf(weekly[0].ts) : null;

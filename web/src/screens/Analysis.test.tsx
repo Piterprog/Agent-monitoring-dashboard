@@ -290,7 +290,7 @@ describe('Analysis tab', () => {
     const m = { ...(FULL.models as object), beforeHistory: { pct: 18, since: Date.parse('2026-11-30T15:37') } };
     const { container } = render(<Analysis load={loader({ ...FULL, models: m } as never)} retentionDays={30} />);
     await screen.findByText(/Estimated split/);
-    expect(container.querySelector('[data-chart=models] .burnnote')!.textContent).toMatch(/^\+18% of this week was used before limit history began \(Mon 30 Nov, 15:37\)/);
+    expect(container.querySelector('[data-chart=models] .burnnote')!.textContent).toMatch(/^\+18% of that week's limit was used before limit history began \(Mon 30 Nov, 15:37\)/);
   });
   it('where sessions got to (shipped / edited / explored / abandoned) and where time goes to problems', async () => {
     const data = { ...FULL,
