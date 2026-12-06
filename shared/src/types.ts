@@ -75,6 +75,8 @@ export interface ScheduleInfo {
   /** a recurring job expires at this time */
   expiresAt?: number;
   reason?: string;
+  /** you asked to stop it in the dashboard (ms): its next run deletes it instead of doing it */
+  stopAsked?: number;
 }
 export type Source = 'cli' | 'desktop' | 'sdk' | 'other';
 

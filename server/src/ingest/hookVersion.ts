@@ -3,6 +3,8 @@ import path from 'node:path';
 
 /** the hook version that can hold prompts for the dashboard safely (3: never one whose line hides a search folder, a sandbox flag or a background run) */
 export const HOOK_VERSION = 3;
+/** the hook that stops a scheduled task at its next run (stops/<session>.json) */
+export const HOOK_STOPS = 4;
 
 /** the `hv` of the newest mode file the hook wrote (0 for a hook from before versions), undefined when there is none */
 export function newestHookVersion(dir: string): number | undefined {

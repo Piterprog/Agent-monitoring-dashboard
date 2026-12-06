@@ -1,5 +1,5 @@
 import { appVersion } from '../update/updateCheck.js';
-import { HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
+import { HOOK_STOPS, HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { PassThrough, Readable, Transform, pipeline } from 'node:stream';
@@ -53,7 +53,9 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
       const h = await r.json() as { running?: string[]; version?: string; approvals?: boolean };
       return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}), ...(h.approvals === true ? { approvals: true } : {}),
         // a run would be a Claude Code background session (see bgAnswerable)
-        ...(h.approvals === true && (newestHookVersion(cfg.modesDir) ?? 0) >= HOOK_VERSION ? { background: true } : {}) };
+        ...(h.approvals === true && (newestHookVersion(cfg.modesDir) ?? 0) >= HOOK_VERSION ? { background: true } : {}),
+        // a scheduled task can be stopped from here (the installed hook reads stops)
+        ...((newestHookVersion(cfg.modesDir) ?? 0) >= HOOK_STOPS ? { stops: true } : {}) };
     } catch { return { available: false, reason: 'not-running' }; }
   });
 
@@ -215,6 +217,24 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     try { r = await call('/approvals', { method: 'POST', body: JSON.stringify({ on }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     if (!r.ok) return reply.code(r.status === 401 || r.status === 404 ? 503 : r.status).send(r.status === 404 ? { error: 'restart the chat helper to change this' } : await r.json().catch(() => ({ error: 'bridge error' })));
     return { approvals: on };
+  });
+
+  /** Stop a scheduled task (CronCreate job or /loop). It lives inside the Claude Code process, so nothing reaches it at once: the
+   *  bridge keeps it for the hook, and the task's next run tells Claude to delete it instead of doing it (a later run is skipped). */
+  app.post('/api/sessions/:id/schedules/:task/stop', async (req, reply) => {
+    const { id, task } = req.params as { id: string; task: string };
+    const j = live.scheduleOf(id, task);
+    if (!j) return reply.code(404).send({ error: 'no such scheduled task in an open session' });
+    if ((newestHookVersion(cfg.modesDir) ?? 0) < HOOK_STOPS) return reply.code(409).send({ error: 'the installed hook cannot stop scheduled tasks yet: run the install command in Settings → Connections again' });
+    // only the start the dashboard knows for sure (a stored prompt is redacted and cut): the hook matches a run that begins with it
+    const known = (j.prompt ?? '').split('[REDACTED]')[0].replace(/…$/, '').trim();
+    if (known.length < 8) return reply.code(409).send({ error: 'its prompt is not known well enough to recognise its runs: ask in its chat to stop it' });
+    let r: Response;
+    try { r = await call('/schedule/stop', { method: 'POST', body: JSON.stringify({ sessionId: id, id: task, via: j.via, prompt: known }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    if (!r.ok) return reply.code(r.status === 401 || r.status === 404 ? 503 : r.status).send(r.status === 404 ? { error: 'restart the chat helper to stop scheduled tasks from here' } : await r.json().catch(() => ({ error: 'bridge error' })));
+    live.markScheduleStop(id, task, now());
+    onChange();
+    return { ok: true };
   });
 
   /** Allow / Deny for a terminal session's permission prompt that the hook holds for the dashboard (the terminal prompt shows too;

@@ -1284,7 +1284,7 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .st-sub{font-size:var(--fs-xs);color:var(--soft);font-variant-numeric:tabular-nums;cursor:help}
 .st-model{display:inline-flex}
 .st-why{font-size:var(--fs-xs);color:var(--soft)}
-.st-side{grid-area:side;display:flex;align-items:center;gap:8px;min-width:0;width:280px}.st-side .st-s{flex:1}
+.st-side{grid-area:side;display:flex;align-items:center;gap:8px;min-width:0;width:340px}.st-side .st-s{flex:1}
 .st-s{all:unset;box-sizing:border-box;display:inline-flex;flex:0 1 auto;align-items:center;gap:7px;min-height:30px;max-width:100%;padding:0 10px;border-radius:7px;border:1px solid var(--line2);font-size:var(--fs-xs);color:var(--txt);cursor:pointer;min-width:0}
 .st-s:hover{background:color-mix(in srgb,var(--txt) 6%,transparent)}.st-s:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .st-sn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}.st-go{color:var(--mut)}
@@ -1292,10 +1292,14 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .st-more{all:unset;flex:none;min-width:88px;text-align:center;cursor:pointer;white-space:nowrap;font-size:var(--fs-xs);color:var(--soft);min-height:30px;padding:0 6px;border-radius:6px}
 .st-more:hover{color:var(--txt);text-decoration:underline}.st-more:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .st-p{grid-area:prompt;font-size:var(--fs-xs);color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;max-height:320px;overflow-y:auto;padding:10px 12px;border-radius:8px;background:color-mix(in srgb,var(--txt) 4%,transparent)}
+.st-stop{flex:none}
+.st-stopping{flex:none;font-size:var(--fs-xs);font-weight:600;color:var(--wait-ink, var(--soft));cursor:help;white-space:nowrap}
+.st-confirm{grid-column:2/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--err) 35%,var(--line2));background:color-mix(in srgb,var(--err) 6%,transparent);font-size:var(--fs-xs);color:var(--soft)}
+.st-confirm>span:first-child{flex:1 1 320px;line-height:1.45}.st-cbtn{display:inline-flex;gap:6px}.st-confirm .warnc{flex-basis:100%}
 .st-empty{padding:18px 20px;display:flex;flex-direction:column;gap:6px;max-width:720px}
 .tabbadge.sched{background:var(--soft);color:var(--bg)} /* the count reads in both themes (soft is light in dark) */
 /* narrow: the session and the prompt button go under the text */
-@media (max-width:760px){.stask{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"clock main" "clock side";column-gap:14px;padding:12px 14px}.stask.open{grid-template-areas:"clock main" "clock side" "details details" "prompt prompt"}.st-side{width:auto}}
+@media (max-width:760px){.st-confirm{grid-column:1/-1}.stask{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"clock main" "clock side";column-gap:14px;padding:12px 14px}.stask.open{grid-template-areas:"clock main" "clock side" "details details" "prompt prompt"}.st-side{width:auto}}
 @media (prefers-reduced-motion:reduce){.st-arc{transition:none}.st-run::before{animation:none}.st-clock.running svg{animation:none}}
 /* Agents graph: sessions below the visible part — a pill at the bottom says how many and what they do, and scrolls there */
 #vD .canvas{scroll-behavior:smooth}

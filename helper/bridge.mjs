@@ -165,6 +165,25 @@ export function permissionAnswer(b, stateDir = DIR, now = Date.now()) {
   return { code: 200 };
 }
 
+/** Stop a scheduled task (CronCreate job or /loop) at its next run: written privately to stops/<session>.json, which the hook
+ *  reads when that task's prompt arrives (it tells Claude to delete the task, and skips a run after that). Kept 8 days at most
+ *  (a recurring job ends on its own after 7). The task lives inside the Claude Code process: nothing can reach it sooner. */
+export function stopSchedule(b, stateDir = DIR, now = Date.now()) {
+  if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  if (typeof b.id !== 'string' || !/^[0-9A-Za-z_-]{1,40}$/.test(b.id)) return { code: 400, error: 'bad id' };
+  if (b.via !== 'cron' && b.via !== 'loop') return { code: 400, error: 'bad kind' };
+  if (typeof b.prompt !== 'string' || !b.prompt.trim() || b.prompt.length > 20000) return { code: 400, error: 'bad prompt' };
+  const dir = path.join(stateDir, 'stops'), f = path.join(dir, `${b.sessionId}.json`);
+  let tasks = [];
+  try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (Array.isArray(j?.tasks)) tasks = j.tasks.filter(t => t && typeof t === 'object' && t.id !== b.id && Number(t.until) > now); } catch { /* none yet */ }
+  tasks.push({ id: b.id, via: b.via, prompt: b.prompt.slice(0, 2000), at: now, until: now + 8 * 86400000 });
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const tmp = path.join(dir, `.${b.sessionId}.${process.pid}`);
+  fs.writeFileSync(tmp, JSON.stringify({ tasks }), { mode: 0o600 });
+  fs.renameSync(tmp, f);
+  return { code: 200 };
+}
+
 /** start time + command line of a process, from ps (UTC, C locale: the way Claude Code writes procStart); null when it is gone */
 function psInfo(pid) {
   const r = spawnSync('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' }, timeout: 3000 });
@@ -564,6 +583,10 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       const f = path.join(stateDir, 'approvals.on');
       try { if (!b.on) fs.rmSync(f, { force: true }); else { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(f, '', { mode: 0o600 }); } } catch (e) { return send(res, 500, { error: e.message }); }
       return send(res, 200, { approvals: b.on });
+    }
+    if (req.method === 'POST' && req.url === '/schedule/stop') {
+      let r; try { r = stopSchedule(b, stateDir); } catch (e) { r = { code: 500, error: e.message }; }
+      return send(res, r.code, r.error ? { error: r.error } : { ok: true });
     }
     if (req.method === 'POST' && req.url === '/permission') {
       const r = permissionAnswer(b, stateDir);

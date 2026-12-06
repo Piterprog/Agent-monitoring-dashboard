@@ -144,7 +144,32 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     assert.equal(r.stdout, '');
     const m = JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8'));
     assert.equal(m.mode, 'plan');
-    assert.equal(m.hv, 3, 'the hook says which version it is: the dashboard tells an old copy from one that can hold prompts');
+    assert.equal(m.hv, 4, 'the hook says which version it is: the dashboard tells an old copy from one that can hold prompts');
+  });
+
+  test(`a scheduled task stopped in the dashboard: its next run asks Claude to delete it (not to do it); a run after that is skipped — ${label}`, opt, () => {
+    const { h } = home();
+    const run = (o) => spawnSync('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools(tools), HOME: h }, input: JSON.stringify({ session_id: SID, hook_event_name: 'UserPromptSubmit', permission_mode: 'default', ...o }), encoding: 'utf8' });
+    const sd = path.join(h, '.agents-view', 'stops'); fs.mkdirSync(sd, { recursive: true });
+    const until = Date.now() + 86400000;
+    fs.writeFileSync(path.join(sd, SID + '.json'), JSON.stringify({ tasks: [
+      { id: 'ffbf9ede', via: 'cron', prompt: 'Check the deploy\n  and say  what changed', at: 1, until },
+      { id: 'loop', via: 'loop', prompt: '/loop watch CI', at: 1, until },
+      { id: 'old1', via: 'cron', prompt: 'expired one', at: 1, until: 5 }] }));
+    assert.equal(run({ prompt: 'something else' }).stdout, '', 'any other prompt goes through untouched');
+    assert.equal(run({ prompt: 'expired one' }).stdout, '', 'an expired stop does nothing');
+    assert.equal(run({ prompt: 'Check the' }).stdout, '', 'only a prompt that begins with the whole known start');
+    // the dashboard may know only the start of a long prompt (cut, or cut at a redacted secret)
+    const first = JSON.parse(run({ prompt: 'Check the deploy and say what changed, and more the dashboard never kept' }).stdout);
+    assert.equal(first.hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    assert.match(first.hookSpecificOutput.additionalContext, /CronDelete with id "ffbf9ede"/);
+    assert.match(first.hookSpecificOutput.additionalContext, /Do not do the task/);
+    const again = JSON.parse(run({ prompt: 'Check the deploy and say what changed' }).stdout);
+    assert.equal(again.decision, 'block');
+    const loop = JSON.parse(run({ prompt: '/loop watch CI' }).stdout);
+    assert.match(loop.hookSpecificOutput.additionalContext, /do not call ScheduleWakeup/i);
+    // another session's prompt is never touched
+    assert.equal(spawnSync('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools(tools), HOME: h }, input: JSON.stringify({ session_id: 'ffffffff-9066-4cd8-854c-b4d9e7819160', hook_event_name: 'UserPromptSubmit', prompt: '/loop watch CI' }), encoding: 'utf8' }).stdout, '');
   });
 
   test(`hook files are private (0600) and keep a long target whole for the server to redact before cutting; a new compaction drops the old one — ${label}`, opt, () => {

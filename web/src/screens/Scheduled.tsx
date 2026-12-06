@@ -71,7 +71,11 @@ export function taskTitle(j: ScheduleInfo): string {
 const runs = (j: ScheduleInfo, now: number) => (j.fires ? `ran ${j.fires}×${j.lastFireAt ? ` · last ${agoShort(now - j.lastFireAt)}` : ''}` : 'not run yet');
 
 /** The Scheduled tasks screen: what Claude Code runs on its own (CronCreate jobs, /loop), when next, in which session, and what each run asks. */
-export function Scheduled({ sessions, onOpen }: { sessions: LiveSession[]; onOpen: (sessionId: string) => void }) {
+export function Scheduled({ sessions, onOpen, onStop, stopWhy }: { sessions: LiveSession[]; onOpen: (sessionId: string) => void;
+  /** stop a task at its next run (rejects with the reason) */
+  onStop?: (sessionId: string, taskId: string) => Promise<void>;
+  /** why a task cannot be stopped from here (Stop is shown, disabled, with this as its tooltip) */
+  stopWhy?: string }) {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(t); }, []);
   const now = Date.now();
@@ -79,21 +83,29 @@ export function Scheduled({ sessions, onOpen }: { sessions: LiveSession[]; onOpe
   return (
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Scheduled tasks</h2>
-        <div className="psub">Tasks Claude Code runs on its own on a schedule (<code>CronCreate</code>, <code>/loop</code>) · each runs while its session stays open. To add, change or stop one, ask in its session’s chat — a task lives inside that Claude Code process, so only the session itself can change it</div></div></div>
+        <div className="psub">Tasks Claude Code runs on its own on a schedule (<code>CronCreate</code>, <code>/loop</code>) · each runs while its session stays open. Stop one here: a task lives inside its Claude Code process, so it stops at its next run. To add or change one, ask in its session’s chat</div></div></div>
       {!items.length && <div className="card st-empty">
         <b>No scheduled tasks right now.</b>
         <div className="sub">Ask Claude Code in a session to do something on a schedule — “check the deploy every 10 minutes” — or use <code>/loop</code>. The task shows here with its next run, and each run shows in that session’s chat.</div>
       </div>}
       <div className="stasks">
-        {items.map(({ session: s, job: j, next }) => <TaskCard key={`${s.id}:${j.id}`} s={s} j={j} next={next} now={now} onOpen={onOpen} />)}
+        {items.map(({ session: s, job: j, next }) => <TaskCard key={`${s.id}:${j.id}`} s={s} j={j} next={next} now={now} onOpen={onOpen} onStop={onStop} stopWhy={stopWhy} />)}
       </div>
     </>
   );
 }
 
 /** One task: the clock, then what it does, how often and how it ran, why (a /loop), its session and the prompt each run sends. */
-function TaskCard({ s, j, next, now, onOpen }: { s: LiveSession; j: ScheduleInfo; next?: number; now: number; onOpen: (id: string) => void }) {
+function TaskCard({ s, j, next, now, onOpen, onStop, stopWhy }: { s: LiveSession; j: ScheduleInfo; next?: number; now: number; onOpen: (id: string) => void;
+  onStop?: (sessionId: string, taskId: string) => Promise<void>; stopWhy?: string }) {
   const [open, setOpen] = useState(false);
+  // Stop: ask → (busy) → done (the job then says "Stopping") / error
+  const [stop, setStop] = useState<{ ask?: boolean; busy?: boolean; error?: string }>({});
+  const doStop = () => {
+    if (!onStop) return;
+    setStop({ ask: true, busy: true });
+    onStop(s.id, j.id).then(() => setStop({}), (e: unknown) => setStop({ ask: true, error: e instanceof Error ? e.message : 'could not stop it' }));
+  };
   // a run is going on: the session works and the task ran in the last quarter hour
   const running = s.status === 'running' && !!j.lastFireAt && now - j.lastFireAt < 15 * 60_000;
   const title = taskTitle(j);
@@ -116,7 +128,15 @@ function TaskCard({ s, j, next, now, onOpen }: { s: LiveSession; j: ScheduleInfo
         <button type="button" className="st-s" onClick={() => onOpen(s.id)} aria-label={`Open session ${s.name}`} title={`${s.name}\nOpen this session · ${shortPath(s.cwd)}`}>
           <span className={`st-dot ${s.status}`} aria-hidden="true" /><span className="st-sn">{s.name}</span><span className="st-go" aria-hidden="true">›</span></button>
         <button type="button" className="st-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide details' : 'Show details'}</button>
+        {onStop && (j.stopAsked
+          ? <span className="st-stopping" title="Stopping at its next run: that run tells Claude to delete it instead of doing it (a run after that is skipped)">Stopping…</span>
+          : <button type="button" className="btn tiny st-stop" disabled={!!stopWhy || stop.busy} title={stopWhy ?? 'Stop this task: its next run deletes it instead of running it'} aria-expanded={!!stop.ask} onClick={() => setStop(x => ({ ask: !x.ask }))}>Stop</button>)}
       </div>
+      {stop.ask && !j.stopAsked && <div className="st-confirm" role="group" aria-label="Stop this task?">
+        <span>A task lives inside its Claude Code process, so it cannot be removed this second. Its next run deletes it instead of running it{next ? ` (${fmtWhen(next, now, true)})` : ''}; a run after that is skipped.</span>
+        <span className="st-cbtn"><button type="button" className="btn tiny danger" disabled={stop.busy} onClick={doStop}>Stop it</button><button type="button" className="btn tiny" onClick={() => setStop({})}>Cancel</button></span>
+        {stop.error && <small className="warnc" role="alert">{stop.error}</small>}
+      </div>}
       {open && <div className="st-d">{tip.split('\n').map(l => <span key={l}>{l}</span>)}</div>}
       {open && long && j.prompt && <div className="st-p open">{j.prompt}</div>}
     </div>

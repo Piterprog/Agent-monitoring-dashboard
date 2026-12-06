@@ -1,5 +1,6 @@
 import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
+import { useChatStatus } from './components/SessionChat';
 import { Tips } from './screens/Tips';
 import { Chats, type FolderApi } from './screens/Chats';
 
@@ -41,7 +42,15 @@ export interface ViewProps {
 /** what the side panel opens on: a session or agent, optionally one exact event, a tab, or a chat draft (Ask Claude) */
 export interface Focus { sessionId: string; agentId: string; eventId?: string; pane?: 'chat' | 'details' | 'activity'; /** Ask Claude */ draft?: { id: string; text: string; tipKey: string } }
 
+/** why a scheduled task cannot be stopped from here, or nothing */
+function stopWhy(st: ReturnType<typeof useChatStatus>): string | undefined {
+  if (!st) return undefined;
+  if (!st.available) return 'Start the chat helper (sh helper/bridge.sh) to stop tasks from here';
+  return st.stops ? undefined : 'The installed hook cannot stop tasks yet: run the install command in Settings → Connections again';
+}
+
 export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, seat = null, onTab, tipHandlers }: ViewProps) {
+  const schedSt = useChatStatus(tab === 'scheduled');
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
   const plan = planDisplay(settings, detected, seat);
   const all = live.snapshot?.sessions ?? [];
@@ -92,7 +101,8 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
-        {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }} />}
+        {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }}
+          onStop={api.stopSchedule} stopWhy={stopWhy(schedSt)} />}
       </section>
       <section className={`view ${tab === 'tips' ? 'on' : ''}`} id="vT">
         {tab === 'tips' && tipHandlers && <Tips tips={live.snapshot?.tips} sessions={all} handlers={tipHandlers} onOpenSession={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'details' }); }} />}

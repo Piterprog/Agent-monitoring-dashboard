@@ -145,6 +145,18 @@ export class LiveState {
     const { needs: _n, suggestedReply: _r, ...rest } = j;
     return { ...rest, state: s.status === 'running' ? 'working' : 'done' }; // the process says what it does now
   }
+  /** a scheduled job of an open session, as the dashboard knows it */
+  scheduleOf(sessionId: string, id: string): ScheduleInfo | undefined {
+    const s = this.sessions.get(sessionId);
+    return s?.inRegistry ? s.scheds?.get(id) : undefined;
+  }
+  /** you asked to stop it: shown on the job until its next run */
+  markScheduleStop(sessionId: string, id: string, at: number): boolean {
+    const j = this.scheduleOf(sessionId, id);
+    if (!j) return false;
+    j.stopAsked = at;
+    return true;
+  }
   /** a background job that only asked in its reply ("Needs you") while its process is idle: the next message answers it
    *  (as Claude Code's own background session — a dashboard chat would land in a copy) */
   answersJob(id: string): boolean {
@@ -437,7 +449,8 @@ export class LiveState {
       const j = id ? m.get(id) : undefined; if (!j) return;
       if (j.lastFireAt && e.ts > j.lastFireAt) j.gapMs = e.ts - j.lastFireAt;
       j.fires++; j.lastFireAt = Math.max(j.lastFireAt ?? 0, e.ts);
-      if (!j.recurring) m.delete(j.id);
+      // a run after you asked to stop it is told to delete it (or is skipped by the hook): it is done here
+      if (!j.recurring || (j.stopAsked && e.ts >= j.stopAsked)) m.delete(j.id);
       else if (j.via === 'loop' && j.nextAt && j.nextAt <= e.ts + 60_000) delete j.nextAt; // this wake-up happened; the next one is armed anew
       return;
     }

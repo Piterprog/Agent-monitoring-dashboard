@@ -16,6 +16,9 @@
 # The terminal shows its own prompt meanwhile: whichever answers first wins. The hook stops waiting when a tool result reaches
 # the transcript (answered in the terminal) or after AV_APPROVE_WAIT_S (570 s), and then prints nothing. It only ever prints one
 # allow or deny for that one prompt: never rules, never a mode.
+# Stop a scheduled task from the dashboard (~/.agents-view/stops/<session>.json, written by the bridge on your click): when
+# that task's prompt arrives (a CronCreate job or a /loop run), the hook tells Claude to delete it (CronDelete) or end the
+# loop instead of doing it; if the same task runs again after that, the run is blocked. Nothing else is ever changed.
 input=$(cat)
 base="${AV_STATE_DIR:-$HOME/.agents-view}"
 py='
@@ -36,8 +39,39 @@ def write(sub,obj):
     os.replace(tmp,os.path.join(dr,sid+".json"))
 mode=d.get("permission_mode")
 if isinstance(mode,str) and re.fullmatch(r"[A-Za-z]{1,32}",mode):
-    write("modes",{"mode":mode,"ts":now,"event":ev,"hv":3})
+    write("modes",{"mode":mode,"ts":now,"event":ev,"hv":4})
 def s(v,n): return v[:n] if isinstance(v,str) else None
+STOP_MSG={"cron":"Agent Monitor: the user stopped this scheduled task in the dashboard. Do not do the task. Call CronDelete with id \"%s\" now, then reply only: Stopped the scheduled task.",
+    "loop":"Agent Monitor: the user stopped this /loop in the dashboard. Do not do the task and do not call ScheduleWakeup again (that ends the loop). Reply only: Stopped the loop."}
+def stops(prompt):
+    # a stop for this prompt in this session: the reply Claude Code reads, or None
+    sf=os.path.join(base,"stops",sid+".json")
+    try:
+        st=os.lstat(sf)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid!=os.getuid(): return None
+        with open(sf) as f: x=json.load(f)
+    except Exception: return None
+    ts=x.get("tasks") if isinstance(x,dict) else None
+    if not isinstance(ts,list): return None
+    # the prompt of the task as the dashboard knows it (its start, maybe cut): this prompt must begin with it
+    n=lambda v:" ".join(v.split())
+    p=n(prompt)
+    for t in ts:
+        k=n(t["prompt"])[:200] if isinstance(t,dict) and isinstance(t.get("prompt"),str) else ""
+        if len(k)<8 or not p.startswith(k): continue
+        if not isinstance(t.get("until"),(int,float)) or t["until"]<now: continue
+        tid=t.get("id"); via=t.get("via")
+        if via not in STOP_MSG or not isinstance(tid,str) or not re.fullmatch(r"[0-9A-Za-z_-]{1,40}",tid): continue
+        if t.get("told"): return {"decision":"block","reason":"Agent Monitor: this scheduled task was stopped in the dashboard, so this run is skipped."}
+        t["told"]=now
+        try: write("stops",x)
+        except Exception: pass
+        return {"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":STOP_MSG[via]%tid if via=="cron" else STOP_MSG[via]}}
+    return None
+if ev=="UserPromptSubmit" and isinstance(d.get("prompt"),str):
+    r=stops(d["prompt"])
+    if r: sys.stdout.write(json.dumps(r))
+    sys.exit(0)
 def ancestors():
     out=set(); p=os.getppid()
     for _ in range(16):
@@ -179,8 +213,18 @@ const d=JSON.parse(s);if(!d||typeof d!=="object")return;
 const sid=d.session_id||"";if(typeof sid!=="string"||!/^[0-9A-Za-z-]{8,64}$/.test(sid))return;
 process.umask(0o077);const base=process.argv[1],now=Date.now(),ev=d.hook_event_name;
 const write=(sub,o)=>{const dr=p.join(base,sub);fs.mkdirSync(dr,{recursive:true});const t=p.join(dr,"."+sid+"."+process.pid);fs.writeFileSync(t,JSON.stringify(o));fs.renameSync(t,p.join(dr,sid+".json"))};
-const m=d.permission_mode;if(typeof m==="string"&&/^[A-Za-z]{1,32}$/.test(m))write("modes",{mode:m,ts:now,event:ev,hv:3});
+const m=d.permission_mode;if(typeof m==="string"&&/^[A-Za-z]{1,32}$/.test(m))write("modes",{mode:m,ts:now,event:ev,hv:4});
 const str=(v,n)=>typeof v==="string"?v.slice(0,n):null;
+const STOP={cron:id=>`Agent Monitor: the user stopped this scheduled task in the dashboard. Do not do the task. Call CronDelete with id "${id}" now, then reply only: Stopped the scheduled task.`,loop:()=>"Agent Monitor: the user stopped this /loop in the dashboard. Do not do the task and do not call ScheduleWakeup again (that ends the loop). Reply only: Stopped the loop."};
+if(ev==="UserPromptSubmit"&&typeof d.prompt==="string"){const sf=p.join(base,"stops",sid+".json");let x=null;
+  try{const st=fs.lstatSync(sf);if(st.isFile()&&st.uid===process.getuid())x=JSON.parse(fs.readFileSync(sf,"utf8"))}catch{}
+  const ts=x&&typeof x==="object"&&Array.isArray(x.tasks)?x.tasks:[];const nz=v=>v.split(/\s+/).filter(Boolean).join(" ");const pr=nz(d.prompt);
+  for(const t of ts){const k=t&&typeof t==="object"&&typeof t.prompt==="string"?nz(t.prompt).slice(0,200):"";if(k.length<8||!pr.startsWith(k))continue;
+    if(typeof t.until!=="number"||t.until<now)continue;if(!STOP[t.via]||typeof t.id!=="string"||!/^[0-9A-Za-z_-]{1,40}$/.test(t.id))continue;
+    if(t.told){process.stdout.write(JSON.stringify({decision:"block",reason:"Agent Monitor: this scheduled task was stopped in the dashboard, so this run is skipped."}));return}
+    t.told=now;try{write("stops",x)}catch{}
+    process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:"UserPromptSubmit",additionalContext:STOP[t.via](t.id)}}));return}
+  return}
 const target=i=>{if(!i||typeof i!=="object")return null;for(const k of["command","file_path","notebook_path","url","pattern","path","query","description"]){const v=i[k];if(typeof v==="string"&&v.trim())return v.trim().split("\n")[0].slice(0,2000)}return null};
 const ancestors=()=>{const out=new Set();let q=process.ppid;for(let i=0;i<16&&q>1&&!out.has(q);i++){out.add(q);try{q=parseInt(require("child_process").execFileSync("ps",["-o","ppid=","-p",String(q)],{encoding:"utf8",timeout:2000}).trim()||"0",10)}catch{break}}return out};
 const kind=()=>{const sd=p.join(process.env.CLAUDE_CONFIG_DIR||p.join(os.homedir(),".claude"),"sessions");let names=[],up=null;try{names=fs.readdirSync(sd)}catch{return null}for(const n of names){if(!/^[0-9]{1,10}\.json$/.test(n))continue;try{const r=JSON.parse(fs.readFileSync(p.join(sd,n),"utf8"));if(!r||r.sessionId!==sid||!Number.isInteger(r.pid)||r.pid<=1)continue;if(!up)up=ancestors();if(up.has(r.pid))return r.kind}catch{}}return null};

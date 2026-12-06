@@ -20,6 +20,18 @@ const created = [
 ];
 
 describe('LiveState: scheduled jobs', () => {
+  it('a stop asked from the dashboard: the job says so until its next run, which is its last one here', () => {
+    const l = mk();
+    l.applyEvents(created);
+    expect(l.scheduleOf('A', 'j1')?.prompt).toBe('check the collectors');
+    expect(l.scheduleOf('A', 'nope')).toBeUndefined();
+    expect(l.markScheduleStop('A', 'j1', NOW - 2 * MIN)).toBe(true);
+    expect(l.markScheduleStop('A', 'nope', NOW)).toBe(false);
+    expect(of(l)![0].stopAsked).toBe(NOW - 2 * MIN);
+    l.applyEvents([ev('f1', NOW - MIN, 'schedule_fire', { via: 'cron', id: 'j1' })]);
+    expect(of(l)).toBeUndefined();
+  });
+
   it('a CronCreate job: its cron, words, prompt, first run and expiry; each run counts', () => {
     const l = mk();
     l.applyEvents([...created, ev('f1', NOW - 25 * MIN + 47_000, 'schedule_fire', { via: 'cron', id: 'j1' }), ev('f2', NOW - 20 * MIN + 47_000, 'schedule_fire', { via: 'cron', id: 'j1' })]);

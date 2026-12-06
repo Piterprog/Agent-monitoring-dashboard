@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule, renameSession, bgStart, bgMessage } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule, renameSession, bgStart, bgMessage, stopSchedule } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -762,5 +762,29 @@ describe('bridge routes for background sessions', () => {
     const s2 = await post('/bg/message', { sessionId: 'nope', cwd, message: 'x' });
     expect(s2.status).toBe(400);
     expect((await post('/bg/start', {}, {})).status).toBe(401);
+  });
+});
+
+describe('stopSchedule: a scheduled task to stop at its next run (the hook reads it)', () => {
+  const SIDX = '4b75757d-9d2d-4f08-9efe-a82654e8b9a7';
+  it('writes the task privately for that session, replaces an earlier stop of the same task, and keeps others', () => {
+    const st = fs.mkdtempSync(path.join(os.tmpdir(), 'av-stop-'));
+    expect(stopSchedule({ sessionId: SIDX, id: 'ffbf9ede', via: 'cron', prompt: 'check it' }, st, 1000).code).toBe(200);
+    expect(stopSchedule({ sessionId: SIDX, id: 'loop', via: 'loop', prompt: '/loop x' }, st, 2000).code).toBe(200);
+    expect(stopSchedule({ sessionId: SIDX, id: 'ffbf9ede', via: 'cron', prompt: 'check it' }, st, 3000).code).toBe(200);
+    const f = path.join(st, 'stops', `${SIDX}.json`);
+    expect(fs.statSync(f).mode & 0o777).toBe(0o600);
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    expect(j.tasks).toEqual([
+      { id: 'loop', via: 'loop', prompt: '/loop x', at: 2000, until: 2000 + 8 * 86400000 },
+      { id: 'ffbf9ede', via: 'cron', prompt: 'check it', at: 3000, until: 3000 + 8 * 86400000 }]);
+  });
+  it('refuses what it cannot use', () => {
+    const st = fs.mkdtempSync(path.join(os.tmpdir(), 'av-stop-'));
+    expect(stopSchedule({ sessionId: '../x', id: 'a', via: 'cron', prompt: 'p' }, st).code).toBe(400);
+    expect(stopSchedule({ sessionId: SIDX, id: 'a b', via: 'cron', prompt: 'p' }, st).code).toBe(400);
+    expect(stopSchedule({ sessionId: SIDX, id: 'a', via: 'other', prompt: 'p' }, st).code).toBe(400);
+    expect(stopSchedule({ sessionId: SIDX, id: 'a', via: 'cron', prompt: '  ' }, st).code).toBe(400);
+    expect(fs.existsSync(path.join(st, 'stops'))).toBe(false);
   });
 });

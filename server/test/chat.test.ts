@@ -518,6 +518,28 @@ describe('background sessions: what the dashboard starts or continues is a real 
     fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 2 }));
     expect(await st()).toEqual({ available: true, approvals: true });
   });
+  it('Stop a scheduled task: needs a hook that knows stops; the bridge keeps it for the hook, the job says "stopping"', async () => {
+    const MIN = 60_000;
+    live.applyEvents([
+      { id: 'c1', ts: NOW - 30 * MIN, sessionId: SID, agentId: 'main', kind: 'schedule', sched: { via: 'cron', cron: '*/10 * * * *', recurring: true }, callId: 'tc1', snippet: 'Check the deploy [REDACTED] and report' },
+      { id: 'c2', ts: NOW - 30 * MIN + 500, sessionId: SID, agentId: 'main', kind: 'schedule', sched: { via: 'cron', id: 'ffbf9ede', human: 'Every 10 minutes', recurring: true, nextAt: NOW + MIN }, callId: 'tc1' },
+    ]);
+    const stop = (id: string, sid = SID) => app.inject({ method: 'POST', url: `/api/sessions/${sid}/schedules/${id}/stop`, headers: { origin: 'http://localhost:7420' } });
+    // hv 3: the installed hook would not read it
+    let r = await stop('ffbf9ede');
+    expect(r.statusCode).toBe(409); expect(r.json().error).toMatch(/install command/);
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).not.toHaveProperty('stops');
+    fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 4 }));
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toMatchObject({ stops: true });
+    expect((await stop('nope')).statusCode).toBe(404);
+    r = await stop('ffbf9ede');
+    expect(r.statusCode).toBe(200);
+    const f = JSON.parse(fs.readFileSync(path.join(dir, 'state', 'stops', `${SID}.json`), 'utf8'));
+    // only the start the dashboard knows for sure: cut before a redacted secret
+    expect(f.tasks).toEqual([expect.objectContaining({ id: 'ffbf9ede', via: 'cron', prompt: 'Check the deploy' })]);
+    expect(live.snapshot(NOW).sessions.find(x => x.id === SID)!.schedules![0].stopAsked).toBeGreaterThan(0);
+    expect((await app.inject({ method: 'POST', url: `/api/sessions/${SID}/schedules/ffbf9ede/stop`, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+  });
   it('New session with background: claude --bg in the folder; the answer is the id Claude Code gave it', async () => {
     const r = await start({ cwd, message: 'fix it', model: 'claude-haiku-5-5', mode: 'edits', name: 'Fix login', background: true });
     expect(r.statusCode).toBe(200);

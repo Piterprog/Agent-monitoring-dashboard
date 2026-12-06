@@ -138,3 +138,29 @@ describe('ringAt: the short time inside the clock ring (never a full date: it wo
     for (const t of [at(3, 23, 58), at(4, 0, 6), at(7, 9, 0), at(12, 9, 0)]) expect(ringAt(t, now).length).toBeLessThanOrEqual(10);
   });
 });
+
+describe('Stop a scheduled task', () => {
+  const one = [ses('A', 'GitHub watch', [job({ id: 'g', human: 'Every 30 minutes', nextAt: NOW + 4 * 60_000, prompt: 'Check the public repo for anything new' })])];
+  it('Stop asks first (it takes effect at its next run), then stops it; an error is shown', async () => {
+    const onStop = vi.fn().mockRejectedValueOnce(new Error('chat helper is not running')).mockResolvedValue(undefined);
+    render(<Scheduled sessions={one} onOpen={() => {}} onStop={onStop} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.getByText(/Its next run deletes it instead of running it/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop it' }));
+    expect(onStop).toHaveBeenCalledWith('A', 'g');
+    expect(await screen.findByRole('alert')).toHaveTextContent('chat helper is not running');
+    fireEvent.click(screen.getByRole('button', { name: 'Stop it' }));
+    expect(onStop).toHaveBeenCalledTimes(2);
+  });
+  it('a stop asked: says it stops at its next run, no Stop button', () => {
+    render(<Scheduled sessions={[ses('A', 'S', [job({ id: 'g', human: 'Every 30 minutes', nextAt: NOW + 4 * 60_000, prompt: 'Check it', stopAsked: NOW - 1000 })])]} onOpen={() => {}} onStop={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(screen.getByText('Stopping…').title).toMatch(/Stopping at its next run/);
+  });
+  it('cannot stop from here: the button says why and does nothing', () => {
+    const onStop = vi.fn();
+    render(<Scheduled sessions={one} onOpen={() => {}} onStop={onStop} stopWhy="Run the install command again" />);
+    const b = screen.getByRole('button', { name: 'Stop' });
+    expect(b).toBeDisabled(); expect(b.title).toBe('Run the install command again');
+  });
+});

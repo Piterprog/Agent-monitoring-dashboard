@@ -11,7 +11,7 @@ describe('Scheduled tasks: one row per task', () => {
     expect(rule('.stasks')).not.toContain('align-items:stretch');
     expect(rule('.st-t')).toContain('-webkit-line-clamp:2');
     // every row's session button starts at the same place (one fixed column on the right)
-    expect(css).toMatch(/\.st-side\{grid-area:side;[^}]*width:280px/);
+    expect(css).toMatch(/\.st-side\{grid-area:side;[^}]*width:340px/);
     // a compact list: no wide empty middle between the text and the session
     expect(rule('.stasks')).toContain('max-width:820px');
   });
