@@ -1,7 +1,7 @@
 import { Md } from './Markdown';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AvEvent } from '@av/shared';
-import { fmtDay, fmtTime } from '../format';
+import { fmtDay, fmtTime, ktok } from '../format';
 import { ToolIcon } from './ToolIcon';
 import { useTick } from '../useTick';
 import { prettyMcp } from './ToolChips';
@@ -73,7 +73,7 @@ const ChatMark = ({ r }: { r: JRow }) => r.chat ? <span className="jchat" title=
 
 /** homeSessionId: rows from any other session id (a dashboard chat branch folded into this conversation) get a "⑂ chat" mark */
 /** view: the side panel shows the conversation ('chat') and the work ('activity') on tabs of their own; without it, both with a filter */
-export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working, onReuse }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
+export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working, turnTokens, onReuse }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** tokens Claude wrote this turn (the terminal's ↓ count) */ turnTokens?: number; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
   const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
   // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
   const hasChat = view !== 'activity' && rows.some(r => r.type === 'prompt');
@@ -105,7 +105,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const files = new Map<string, { reads: number; writes: number; add: number; rem: number }>();
   for (const r of rows) if (r.type === 'tool' && r.target && ['Read', 'Edit', 'Write', 'NotebookEdit'].includes(r.tool)) { const x = files.get(r.target) ?? { reads: 0, writes: 0, add: 0, rem: 0 }; if (r.tool === 'Read') x.reads++; else x.writes++; x.add += r.added ?? 0; x.rem += r.removed ?? 0; files.set(r.target, x); }
   const errors = rows.filter(r => (r.type === 'tool' && r.ok === false) || r.type === 'denied' || (r.type === 'narration' && r.error)).length;
-  if (view === 'chat') return <div className="journal"><ChatLog rows={chatSteps} working={working} onReuse={onReuse} /></div>;
+  if (view === 'chat') return <div className="journal"><ChatLog rows={chatSteps} working={working} turnTokens={turnTokens} onReuse={onReuse} /></div>;
   return (
     <div className="journal">
       {result && result.type === 'narration' && <div className="jresult" data-testid="journal-result"><i>Result</i><Answer text={result.text} /></div>}
@@ -117,7 +117,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
         {onExport && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => onExport(rows)} title="Download this agent's journal as Markdown">⬇ .md</button>}
       </div>
       {files.size > 0 && f !== 'chat' && <div className="jfiles"><i>Files</i>{[...files.entries()].slice(0, 6).map(([p, x]) => <span key={p} className="chip" title={p}>{p.split('/').pop()}{x.add || x.rem ? ` +${x.add} −${x.rem}` : x.writes ? ' (written)' : ' (read)'}</span>)}{files.size > 6 && <span className="sub">+{files.size - 6} more</span>}</div>}
-      {f === 'chat' ? <ChatLog rows={chatSteps} working={working} onReuse={onReuse} /> : <div className="feed">
+      {f === 'chat' ? <ChatLog rows={chatSteps} working={working} turnTokens={turnTokens} onReuse={onReuse} /> : <div className="feed">
         {shown.map(r => r.type === 'prompt'
           ? <div key={r.id} data-row={r.id} className={`jr prompt${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">👤 {r.text.length > 220 ? r.text.replace(/\s+/g, ' ').slice(0, 220) + '…' : r.text}</span></div>
           : r.type === 'narration'
@@ -193,7 +193,7 @@ function chatItems(rows: JRow[]): ChatItem[] {
 /** "3s", "1m 12s" — Claude Code's way of saying how long */
 export const took = (ms: number) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`; };
 
-function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: boolean; onReuse?: (text: string) => void }) {
+function ChatLog({ rows: all, working, turnTokens, onReuse }: { rows: JRow[]; working?: boolean; turnTokens?: number; onReuse?: (text: string) => void }) {
   const rows = useMemo(() => chatItems(all), [all]);
   const [limit, setLimit] = useState(150);
   const shown = rows.slice(-limit);
@@ -250,7 +250,7 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
       {rows.length > shown.length && <button className="btn" style={{ margin: '4px auto 8px' }} onClick={() => setLimit(l => l + 150)}>Show {Math.min(150, rows.length - shown.length)} older</button>}
       {out}
       {!shown.length && <div className="sub" style={{ padding: 12 }}>No messages yet.</div>}
-      {working && <Working rows={shown} />}
+      {working && <Working rows={shown} tokens={turnTokens} />}
       {!atEnd && shown.length > 0 && <button type="button" className="cnew" aria-label="Jump to the newest message" onClick={toEnd}>↓ Newest</button>}
       <div ref={end} className="cend" aria-hidden="true" />
     </div>
@@ -338,7 +338,22 @@ function StepItem({ s }: { s: Extract<StepRow, { type: 'tool' }> }) {
  * The end of the chat while Claude works, the way Claude Code's terminal says it: what it does and for how long since your
  * message; under it (⎿) the step it is on, or the newest line of its thinking.
  */
-function Working({ rows }: { rows: ChatItem[] }) {
+/** one short tip under the live line, as Claude Code shows its own (those are not written anywhere the dashboard can read) */
+const TIPS = [
+  'Compact at a clean breakpoint: /compact keep the plan and open TODOs',
+  'Between unrelated tasks, /clear gives Claude a fresh context',
+  'Undo Claude’s last changes with /rewind',
+  'Plan first: pick “Plan only” under Permissions, or Shift+Tab in the terminal',
+  'See what fills the context with /context',
+  'Approve a command for good with /permissions',
+  'Put what Claude cannot find out by itself in CLAUDE.md — /init starts one',
+  'Pick the model per task: /model',
+  'Write while Claude works: your message waits and goes when it finishes',
+  'More in Library: guides and recipes for Claude Code',
+];
+const tipFor = (id: string) => TIPS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % TIPS.length];
+
+function Working({ rows, tokens }: { rows: ChatItem[]; tokens?: number }) {
   const now = useTick(1000);
   const last = rows.at(-1);
   const step = last?.type === 'steps' ? last.steps.at(-1) : undefined;
@@ -347,9 +362,10 @@ function Working({ rows }: { rows: ChatItem[] }) {
   const asked = [...rows].reverse().find(r => r.type === 'prompt');
   const since = asked ? now - asked.ts : undefined;
   return <div className="cworking" role="status" aria-label="Claude is working">
-    <div className="cw-1"><span className="ns-spin" aria-hidden="true" /><b>{run ? 'Working…' : 'Thinking…'}</b>{since !== undefined && since > 0 && <span className="mono sub">({took(since)})</span>}</div>
+    <div className="cw-1"><span className="ns-spin" aria-hidden="true" /><b>{run ? 'Working…' : 'Thinking…'}</b>{since !== undefined && since > 0 && <span className="mono sub" title={tokens ? 'How long this turn has run · tokens Claude wrote so far' : undefined}>({took(since)}{tokens ? ` · ↓ ${ktok(tokens)} tokens` : ''})</span>}</div>
     {run ? <div className="cw-2"><span aria-hidden="true">⎿</span><b>{toolLabel(run.tool)}</b>{run.target && <span className="mono cs-x">{run.target}</span>}<span className="mono sub">{took(now - run.ts)}</span></div>
       : thought ? <div className="cw-2 think"><span aria-hidden="true">⎿</span><span className="ct-1">{thought}</span></div> : null}
+    {asked && <div className="cw-2 cw-tip"><span aria-hidden="true">⎿</span><span>Tip: {tipFor(asked.id)}</span></div>}
   </div>;
 }
 

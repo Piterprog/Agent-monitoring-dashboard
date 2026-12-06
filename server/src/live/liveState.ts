@@ -56,6 +56,8 @@ interface SessState {
   hasConversation?: boolean;
   pid?: number;
   lastPrompt?: { text: string; ts: number };
+  /** output tokens written since the turn began (`since` = that prompt's time) */
+  turnOut?: { since: number; out: number };
   /** files this session (any agent) edited, with the newest time */
   edits?: Map<string, number>;
   /** how long the last turn took (Claude Code's turn_duration) */
@@ -358,6 +360,11 @@ export class LiveState {
         const a = s.agents.get(u.agentId);
         if (a) a.tokens += t;
       }
+      // this turn's output (the terminal's ↓ count): every request since your last prompt, sub-agents included
+      if (totals && s.lastPrompt && u.ts >= s.lastPrompt.ts) {
+        if (s.turnOut?.since !== s.lastPrompt.ts) s.turnOut = { since: s.lastPrompt.ts, out: 0 };
+        s.turnOut.out += u.output;
+      }
       this.noteModel(s, u.agentId, u.model, u.ts, u.speed === 'fast', u.effort);
       if (u.agentId === MAIN) {
         const c = u.input + u.cacheRead + u.cacheWrite + u.cacheWrite1h;
@@ -490,6 +497,7 @@ export class LiveState {
       })(),
       ...(() => { const sc = this.schedulesOf(s, now); return sc.length ? { schedules: sc } : {}; })(),
       ...(s.recap && (!s.lastPrompt || s.recap.ts > s.lastPrompt.ts) ? { recap: s.recap } : {}),
+      ...(() => { const st = this.effective(s, now); return (st === 'running' || st === 'waiting') && s.turnOut && s.lastPrompt && s.turnOut.since === s.lastPrompt.ts && s.turnOut.out > 0 ? { turnOutputTokens: s.turnOut.out } : {}; })(),
       ...(() => { const pm = this.modeOf(s); return pm ? { permissionMode: pm } : {}; })(),
       ...(s.meta.continuesFrom ? { continuesFrom: s.meta.continuesFrom } : {}),
       ...(() => { const m = s.models.get(MAIN); return m ? { model: m.model, ...(m.fast ? { fast: true } : {}) } : {}; })(),

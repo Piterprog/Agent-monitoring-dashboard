@@ -378,6 +378,13 @@ describe('the chat reads like Claude Code: thinking, step output, compaction', (
     expect(live.textContent).toMatch(/Then run the tests\./);
   });
 
+  it('the live line reads like the terminal\'s: time and tokens written this turn, and a tip under it', () => {
+    render(<AgentJournal view="chat" events={talk.slice(0, 1)} working turnTokens={1234} />);
+    const live = screen.getByRole('status', { name: 'Claude is working' });
+    expect(live.textContent).toMatch(/· ↓ 1\.2k tokens\)/);
+    expect(live.querySelector('.cw-tip')!.textContent).toMatch(/^⎿Tip: ./);
+  });
+
   it('the Activity tab keeps to the work: no thoughts there', () => {
     render(<AgentJournal view="activity" events={talk} />);
     expect(screen.queryByText(/I should read a\.ts/)).toBeNull();

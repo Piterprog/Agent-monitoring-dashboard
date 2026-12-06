@@ -229,6 +229,8 @@ export interface LiveSession {
   lastTurn?: { ms: number; ts: number };
   /** Claude Code's recap for when you come back; only while nothing was written after it */
   recap?: { text: string; ts: number };
+  /** while it works: tokens Claude wrote this turn (output since your last prompt), the terminal's ↓ count */
+  turnOutputTokens?: number;
   /** jobs that run on their own in this open session (CronCreate jobs, /loop) */
   schedules?: ScheduleInfo[];
   agents: LiveAgent[];

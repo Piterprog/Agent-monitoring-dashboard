@@ -233,6 +233,19 @@ describe('LiveState', () => {
     expect(s.map(x => [x.id, x.status])).toEqual([['RECENT', 'ended']]);
   });
 
+  it('while it works, the card says how many tokens Claude wrote this turn (output since your last prompt), as the terminal\'s ↓ count', () => {
+    const l = mk();
+    l.applyEvents([{ id: 'p1', ts: NOW - 30_000, sessionId: 'A', agentId: 'main', kind: 'prompt', target: 'fix it' }]);
+    l.applyUsage([use({ ts: NOW - 40_000, output: 999 }), use({ ts: NOW - 20_000, output: 700 }), use({ ts: NOW - 10_000, output: 500, agentId: 'sub1' })]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'A')!.turnOutputTokens).toBe(1200);
+    // a new prompt starts again
+    l.applyEvents([{ id: 'p2', ts: NOW - 5000, sessionId: 'A', agentId: 'main', kind: 'prompt', target: 'and this' }]);
+    l.applyUsage([use({ ts: NOW - 2000, output: 40 })]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'A')!.turnOutputTokens).toBe(40);
+    // not working: not shown
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'C')!.turnOutputTokens).toBeUndefined();
+  });
+
   it('tokensPerMin counts only the last 60 s; needsYou counts waiting', () => {
     const l = mk();
     l.applyUsage([use({}), use({ ts: NOW - 120_000 })]);
