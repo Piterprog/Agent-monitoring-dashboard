@@ -257,3 +257,7 @@ ul.cs-l{list-style:none;margin:6px 0 2px 10px;padding:0 0 0 12px;border-left:2px
 .drawer .dacts .btn.dterm .ti{width:14px;height:14px;flex:none}
 .drawer.page .dhead>.dtabs::before{content:"";align-self:center;width:1px;height:18px;margin:0 8px 0 4px;background:var(--line)}
 .cb-time{align-self:center;padding:0 6px 0 4px;color:var(--dim);font-size:var(--fs-2xs);border-right:1px solid var(--line2)}
+/* a project = a directory: an outline folder before its name (your own folders have the filled, coloured one) */
+.ch-dir{flex:none;display:inline-grid;place-items:center;width:14px;height:14px;color:var(--mut)}
+.ch-dir svg{width:14px;height:14px}
+.ch-needs .ch-dir{color:var(--wait-ink)}

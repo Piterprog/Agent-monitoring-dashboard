@@ -51,6 +51,13 @@ describe('Chats screen', () => {
     expect(within(web).getByRole('button', { name: /^Fix checkout totals/ })).toHaveAttribute('aria-current', 'true');
   });
 
+  it('a project heading shows a folder icon (it is a directory); its full path is the tooltip', () => {
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    const head = screen.getByRole('list', { name: 'web-shop' }).closest('section')!.querySelector('.ch-ph')!;
+    expect(head.querySelector('.ch-dir svg')).not.toBeNull();
+    expect(head.querySelector('.ch-pn')!.getAttribute('title')).toMatch(/web-shop$/);
+  });
+
   it('a chat waiting for you says so in the list', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     expect(screen.getByRole('button', { name: /^Add Stripe webhooks/ }).textContent).toMatch(/Approval/);

@@ -250,7 +250,7 @@ export function Chats({ sessions: everyone, events, loadEvents, focus, onFocus, 
               {f && renaming === f.id
                 ? <FolderForm initial={{ name: f.name, color: f.color }} onCancel={() => setRenaming(null)} onDone={name => { setRenaming(null); if (name !== f.name) act(folders!.update(f.id, { name })); }} />
                 : <div className="ch-ph">
-                  {f && <span className="ch-fi" aria-hidden="true" />}
+                  {f ? <span className="ch-fi" aria-hidden="true" /> : <span className="ch-dir" aria-hidden="true"><Icon name="folder" /></span>}
                   <span className="ch-pn" title={g.title}>{g.name}</span>
                   <span className="ch-pc">{g.sessions.length}</span>
                   {f
