@@ -1,11 +1,11 @@
 import { deliverWarnings } from './limitAlerts';
 import { useDaySummaryNotice } from './daySummaryNotice';
-import { detectPlan, PLANS, type PlanId } from '@av/shared';
-import { CostVisibleContext, PerTokenContext, effectivePlan, planDisplay } from './plan';
+import { detectPlan, detectSeat, PLANS, type PlanId } from '@av/shared';
+import { CostVisibleContext, PerTokenContext, effectivePlan, planDisplay, type DetectedSeat } from './plan';
 import { ChatDock } from './components/ChatDock';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PlanConfirmBanner } from './components/PlanPicker';
-import { tabFromHash, hashForTab } from './route';
+import { tabFromHash, hashForTab, hashFitsTab, chatFromHash } from './route';
 import { modalOpen, typingIn } from './escStack';
 import { revealFilter } from './components/SessionFilter';
 import { useCallback, useEffect, useState } from 'react';
@@ -16,7 +16,14 @@ import { Header, type Tab } from './components/Header';
 import { Onboarding } from './screens/Onboarding';
 import { Settings } from './screens/Settings';
 import { greeting, tierName } from './format';
-import { Views } from './Views';
+import { Views, type Focus } from './Views';
+import { useTipHandlers } from './tipHandlers';
+import { useChatModels, useChatStatus } from './components/SessionChat';
+import { useChatBadge } from './chatBadge';
+import { NEW_SESSION_EVENT, NewSession, PendingStart } from './components/NewSession';
+import type { LiveSession } from '@av/shared';
+import { TipToast } from './components/TipToast';
+import { SessionPicker } from './components/SessionPicker';
 import { ShortcutHelp } from './components/ShortcutHelp';
 import { CommandPalette, REPLAY_EVENT } from './components/CommandPalette';
 import { KioskIdle, setFavicon, shortcutFor, titleFor } from './kiosk';
@@ -26,6 +33,10 @@ import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
 import './styles/shell.css';
 import './styles/phone.css';
+import './styles/tips.css';
+import './styles/newsession.css';
+import './styles/settings.css';
+import './styles/report.css';
 import { UpdateDialog } from './components/UpdateDialog';
 import { UpdateNudge } from './components/UpdateNudge';
 import { clearUpdateStarted, markAnnounced, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, updateToAnnounce, useUpdate, useUpdateProgress } from './update';
@@ -52,17 +63,39 @@ export default function App() {
   useEffect(() => {
     if (!loaded || intro) return;
     const h = location.hash, want = hashForTab(tab);
-    if (h === want) return;
+    if (hashFitsTab(h, tab)) return;
     if (tabFromHash(h)) history.pushState(null, '', want); else history.replaceState(null, '', want);
   }, [tab, loaded, intro]);
   // Back / Forward is a tab switch like a click: the old tab's panels close too
-  useEffect(() => { const h = () => { const t = tabFromHash(location.hash); if (t) goTabRef.current(t); }; window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h); }, []);
-  const [showSettings, setShowSettings] = useState(false);
+  // #/settings opens the Settings dialog (it is no screen); an address that names nothing goes back to the open tab's
+  useEffect(() => {
+    const h = () => {
+      const hs = location.hash, t = tabFromHash(hs);
+      if (t) { goTabRef.current(t); return; }
+      if (hs === '#/settings') setShowSettings(true);
+      if (hs !== '#/welcome' && !chatFromHash(hs)) history.replaceState(null, '', hashForTab(tabRef.current));
+    };
+    window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h);
+  }, []);
+  const [showSettings, setShowSettings] = useState(() => location.hash === '#/settings');
+  const tabRef = useRef(tab); tabRef.current = tab;
   const [settingsFocus, setSettingsFocus] = useState<'limits' | undefined>(undefined);
   const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
+  const [seat, setSeat] = useState<DetectedSeat | null>(null); // a Team seat (Premium / Standard) read from the account
   const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
   const [help, setHelp] = useState(false);
-  // the opt-in update check: the header button and its dialog ("Later" is remembered per browser, per version)
+  // + New: the dialog, then the session that was just started until its card exists
+  // the dialog, open with an optional folder (+ on a project)
+  const [newAt, setNewAt] = useState<{ cwd?: string; text?: string } | null>(null);
+  const newOpen = !!newAt;
+  const setNewOpen = (on: boolean) => setNewAt(on ? {} : null);
+  useEffect(() => {
+    const h = (e: Event) => { if (!modalOpen()) setNewAt({ cwd: (e as CustomEvent<{ cwd?: string }>).detail?.cwd }); };
+    window.addEventListener(NEW_SESSION_EVENT, h);
+    return () => window.removeEventListener(NEW_SESSION_EVENT, h);
+  }, []);
+  const [pendingNew, setPendingNew] = useState<{ id: string; cwd: string } | null>(null);
+  // the version check (on by default): the header button and its dialog ("Later" is remembered per browser, per version)
   const upd = useUpdate(api);
   const [skipped, setSkipped] = useState<string | null>(() => skippedVersion());
   const [showUpdate, setShowUpdate] = useState(false);
@@ -104,11 +137,11 @@ export default function App() {
   useEffect(() => { const t = setInterval(() => setNowTick(Date.now()), 15_000); return () => clearInterval(t); }, []);
   const live = useLive();
   const [plan, setPlan] = useState<{ tier: string; seat?: string; since?: string } | null>(null);
-  useEffect(() => { void api.get<{ plan: { tier: string | null; seat: string | null; since: string | null } | null }>('/api/account').then(a => (setDetected(detectPlan(a.plan?.tier ?? null, a.plan?.seat ?? null)), setPlan(a.plan ? { tier: tierName(a.plan.tier), ...(a.plan.seat ? { seat: tierName(a.plan.seat) } : {}), ...(a.plan.since ? { since: a.plan.since } : {}) } : { tier: 'API key' }))).catch(() => {}); }, []);
-  const [focusAgent, setFocusAgent] = useState<{ sessionId: string; agentId: string; eventId?: string } | null>(null);
+  useEffect(() => { void api.get<{ plan: { tier: string | null; seat: string | null; since: string | null } | null }>('/api/account').then(a => (setDetected(detectPlan(a.plan?.tier ?? null, a.plan?.seat ?? null)), setSeat(detectSeat(a.plan?.tier ?? null, a.plan?.seat ?? null)), setPlan(a.plan ? { tier: tierName(a.plan.tier), ...(a.plan.seat ? { seat: tierName(a.plan.seat) } : {}), ...(a.plan.since ? { since: a.plan.since } : {}) } : { tier: 'API key' }))).catch(() => {}); }, []);
+  const [focusAgent, setFocusAgent] = useState<Focus | null>(null);
 
   useEffect(() => { void Promise.all([api.getProfile(), api.getSettings()]).then(([p, s]) => { setProfile(p); setSettings(s); setTab(tabFromHash(location.hash) ?? 'graph'); /* the graph is the one live view (a saved 'wall' from before it was removed opens it too) */ applyTheme(s.theme); }).catch(() => setProfile(null)); }, []);
-  const patch = useCallback(async (p: Partial<S>) => { const s = await api.updateSettings(p); setSettings(s); if (p.theme) applyTheme(s.theme); return s; }, []);
+  const patch = useCallback(async (p: Partial<S>) => { const s = await api.updateSettings(p); setSettings(s); applyTheme(s.theme); /* another tab may have changed it: the page follows what the server holds */ return s; }, []);
 
   useEffect(() => { void api.get<{ claudeDirOk: boolean; claudeDir: string }>('/api/health').then(setHealth).catch(() => {}); }, []);
   useEffect(() => { if (live.connected) setEverConnected(true); }, [live.connected]);
@@ -118,7 +151,7 @@ export default function App() {
   useEffect(() => {
     const ws = live.snapshot?.limits?.warnings; if (!ws?.length || !settings) return;
     // limits belong to a plan: an API key never gets limit notifications (an unknown account neither, until it is known)
-    const onPlan = (settings.plan ?? detected) !== null && !planDisplay(settings, detected).perToken;
+    const onPlan = (settings.plan ?? detected) !== null && !planDisplay(settings, detected, seat).perToken;
     deliverWarnings(ws, { enabled: settings.notifyLimits && onPlan, seen: limitSeen.current, now: Date.now(), ack: k => void api.limitWarningShown(k),
       notify: (t, w) => { let shown = false; if (settings.notifySound && document.visibilityState === 'visible') { chime('approval'); shown = true; } /* the chime only in a tab you can see, not in every open tab */ if (typeof Notification !== 'undefined' && Notification.permission === 'granted') { new Notification(`⏳ ${t.title}`, { body: t.body, tag: `av-limit-${w.key}`, icon: '/favicon.svg' }); shown = true; } return shown; } });
   }, [live.snapshot?.limits?.warnings, settings?.notifyLimits, settings?.plan, detected]);
@@ -162,6 +195,14 @@ export default function App() {
     setTab(t);
     if (t === 'graph' && settings && settings.view !== t) void patch({ view: t });
   };
+  // smart tips: Ask Claude opens the session's chat with the prompt in the box (never sent by itself)
+  const askTips = (live.snapshot?.tips ?? []).some(t => t.action.kind === 'prompt');
+  const chatSt = useChatStatus(askTips || tab === 'tips'); // the Library's prompts ask too
+  const newChat = useChatStatus(newOpen);
+  const chatsBadge = useChatBadge(tab === 'chats', live.snapshot?.sessions); // the Chats button shows what runs there
+  const newModels = useChatModels(newOpen);
+  const openNew = useCallback((id: string) => { setPendingNew(null); setAttnOpen(false); goTabRef.current('chats'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); }, []);
+  const tips = useTipHandlers({ chat: chatSt, open: (sessionId, t) => { goTabRef.current('chats'); setFocusAgent({ sessionId, agentId: 'main', pane: 'chat', draft: { id: `${t.key}@${Date.now()}`, text: t.action.text, tipKey: t.key } }); } });
   const goTabRef = useRef(goTab);
   goTabRef.current = goTab;
   const settingsRef = useRef(settings);
@@ -178,7 +219,10 @@ export default function App() {
       e.preventDefault();
       if ('tab' in sc) goTabRef.current(sc.tab);
       else if (sc.action === 'help') setHelp(h => !h);
+      else if (sc.action === 'new') setNewAt({});
       else if (sc.action === 'kiosk') setKiosk(v => !v);
+      // Chats: the side panel, through its own button (the same open / close, focus and motion)
+      else if (sc.action === 'panel') document.querySelector<HTMLButtonElement>('.drawer.page .dpanel')?.click();
       // read the current settings from a ref: a save inside a state updater runs twice under StrictMode
       else if (sc.action === 'theme') { const s = settingsRef.current; if (s) void patch({ theme: s.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}); }
       // the search field of the screen in view: a screen marks it with [data-search]; History's is its "Search sessions" box; Usage / Toolkit have none (nothing happens)
@@ -216,7 +260,7 @@ export default function App() {
 
   if (profile === undefined || !settings) return <div className="view-empty">Loading…</div>;
   // no subscription: $ is real spend — never assumed while the account is unknown
-  const perToken = planDisplay(settings, detected).perToken;
+  const perToken = planDisplay(settings, detected, seat).perToken;
   if (intro) return <Onboarding api={api} detected={detected} onCancel={closeIntro} initial={profile ? { name: profile.name, retentionDays: settings.retentionDays, plan: { plan: effectivePlan(settings, detected ?? 'api'), priceUsd: settings.planPriceUsd }, checkUpdates: settings.checkUpdates } : undefined} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); closeIntro(); }} />;
   if (!profile) return <Onboarding api={api} detected={detected} onDone={async n => { setProfile({ name: n, createdAt: Date.now() }); setSettings(await api.getSettings()); }} />;
 
@@ -224,34 +268,40 @@ export default function App() {
     if (!o) { const next = new Set(attention.map(attKey)); setAttnSeen(next); try { localStorage.setItem('av.attnSeen', JSON.stringify([...next])); } catch { /* private mode */ } }
     return !o;
   });
+  const backgroundNew = (id: string, cwd: string) => { setNewOpen(false); setPendingNew({ id, cwd }); };
   const showSession = (id: string) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); };
 
   return (
     <>
-      <Header greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('limits')}
+      <Header chats={chatsBadge} greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('limits')}
         update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => { setUpdSnap(upd.status); setShowUpdate(true); } } : undefined}
         onAgents={() => { goTab('graph'); if (settings.sessionFilter !== 'work') void patch({ sessionFilter: 'work' }); }}
         onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
-        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} onSettings={() => openSettings('limits')} detected={detected} onTab={goTab} />
+        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={() => openSettings('limits')} detected={detected} seat={seat} onTab={goTab} />
       </main>
       {/* floating chat windows, one per session (not modal: the graph stays usable) */}
-      <ErrorBoundary label="chat windows"><PerTokenContext.Provider value={perToken}><CostVisibleContext.Provider value={planDisplay(settings, detected).showCost}>
+      <ErrorBoundary label="chat windows"><PerTokenContext.Provider value={perToken}><CostVisibleContext.Provider value={planDisplay(settings, detected, seat).showCost}>
         <ChatDock sessions={live.snapshot?.sessions ?? []} reserveRight={tab === 'graph' && focusAgent ? drawerWidth() : 0} />
       </CostVisibleContext.Provider></PerTokenContext.Provider></ErrorBoundary>
       {health && !health.claudeDirOk && <div className="banner err" role="alert">Can't read Claude Code data at {health.claudeDir} — check the ~/.claude volume in docker-compose.yml</div>}
+      {settings.tips !== 'off' && <TipToast tips={live.snapshot?.tips} claim={tips.handlers.claim} onAct={tips.handlers.act} onMute={tips.handlers.mute} onAsk={tips.handlers.ask} askDisabled={tips.handlers.askDisabled} />}
+      {tips.picking && <SessionPicker sessions={live.snapshot?.sessions ?? []} title={tips.picking.title} onPick={tips.pick} onNew={tips.picking.action?.kind === 'prompt' ? () => { const text = tips.picking?.action?.text; tips.cancelPick(); setNewAt({ text }); } : undefined} onClose={tips.cancelPick} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
-      <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true) }} />
+      {newAt && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} browse={api.browseFolders} start={api.newSession}
+        sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} history={cwd => api.sessions({ cwd, limit: 8 })} send={api.chat} onOpen={id => { setNewOpen(false); openNew(id); }} initialCwd={newAt.cwd} initialText={newAt.text} onStarted={id => { setNewOpen(false); openNew(id); }} onBackground={backgroundNew} onClose={() => setNewOpen(false)} />}
+      <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph') setTab('graph'); setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true), newSession: () => setNewAt({}) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
       <div className="nudges">
+        {pendingNew && <PendingStart id={pendingNew.id} cwd={pendingNew.cwd} sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} onReady={openNew} onDismiss={() => setPendingNew(null)} />}
         <IndexProgress />
         <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />
         <NotifyNudge />
         {/* names the plan in force: a plan picked by hand (not yet confirmed) is not called "detected" */}
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
       </div>
-      {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} focus={settingsFocus} onClose={() => setShowSettings(false)}
+      {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} seat={seat} focus={settingsFocus} onClose={() => setShowSettings(false)}
         onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={{ ...upd, open: () => { setShowSettings(false); setUpdSnap(upd.status); setShowUpdate(true); } }} />}
       {showUpdate && dlgStatus?.latest && <UpdateDialog status={dlgStatus} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(dlgStatus.latest!.version); setSkipped(dlgStatus.latest!.version); setShowUpdate(false); }}
         onUpdateNow={async () => { await api.runUpdate(); const t = Date.now() - 2000; markUpdateStarted(t); setUpdStarted(t); }}
@@ -260,6 +310,15 @@ export default function App() {
     </>
   );
 }
+
+/** the model of the session used most recently, when the account offers it (New session preselects it) */
+function lastModel(sessions: LiveSession[], models: { id: string }[]): string | undefined {
+  const m = [...sessions].sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0)).map(x => x.model).find(Boolean);
+  return m && models.some(x => x.id === m) ? m : models[0]?.id;
+}
+
+/** a few ready prompts from the Tips library, to start from */
+const loadRecipes = () => api.tipLibrary().then(r => r.entries.filter(e => e.kind === 'recipe' && e.action?.kind === 'prompt').map(e => ({ title: e.title, text: e.action!.text })));
 
 /** The side panel's width (it can be dragged), so the chat windows dock left of it. */
 function drawerWidth() {

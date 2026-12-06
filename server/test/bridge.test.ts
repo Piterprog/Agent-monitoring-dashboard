@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule, renameSession, bgStart, bgMessage, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -65,7 +65,8 @@ describe('chat bridge', () => {
     expect(claudeArgs({ ...ok(), mode: 'auto' })).toContain('auto');
     expect(claudeArgs({ ...ok(), mode: 'plan' })).toContain('plan');
     expect(validate({ ...ok(), message: ' ' }, claudeDir)).toMatch(/message/);
-    expect(claudeArgs({ ...ok(), mode: 'edits' })).toEqual(['-p', '--resume', SID, '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages']);
+    expect(claudeArgs({ ...ok(), mode: 'edits' })).toEqual(['-p', '--resume', SID, '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--thinking-display', 'summarized']);
+    // as in the terminal: Claude's thinking comes as a readable summary (headless runs leave it out by default)
     expect(claudeArgs(ok())).toContain('manual');
     expect(claudeArgs(ok()).join(' ')).not.toMatch(/bypass/);
     // a session that is open elsewhere (terminal / background) gets a copy instead
@@ -124,6 +125,8 @@ describe('chat bridge', () => {
     while (!got.includes('control_request')) got += new TextDecoder().decode((await rd.read()).value);
     const h = await (await fetch(base + '/health', { headers: { authorization: 'Bearer T0K' } })).json();
     expect(h.running).toEqual([CARD]);
+    // its version, so the dashboard can tell a helper started from an older checkout
+    expect(h.version).toBe(JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8')).version);
     expect((await post('/chat', { ...ok(), key: CARD })).status).toBe(409);
     expect((await post('/answer', { sessionId: SID, requestId: 'R1', allow: true })).status).toBe(404);
     expect((await post('/answer', { sessionId: CARD, requestId: 'R1', allow: true })).status).toBe(200);
@@ -133,5 +136,667 @@ describe('chat bridge', () => {
 
   it('answers only a question that is actually pending', async () => {
     expect((await post('/answer', { sessionId: SID, requestId: 'nope', allow: true })).status).toBe(404);
+  });
+});
+
+describe('a run that ends by a signal', () => {
+  it('is reported (Claude was killed), unless you pressed Stop', async () => {
+    const killer = path.join(dir, 'killed-claude.sh');
+    fs.writeFileSync(killer, '#!/bin/sh\nread line\nkill -9 $$\n', { mode: 0o755 });
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin: killer });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(b2.address() as AddressInfo).port}`;
+    const r = await fetch(url + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(ok()) });
+    const lines = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+    expect(lines.at(-1)).toMatchObject({ type: 'bridge_error', signal: 'SIGKILL' });
+    b2.close();
+  });
+});
+
+describe('nobody watching', () => {
+  it('a run that is working goes on when every connection drops (a long task is never cut off for that)', async () => {
+    const slow = path.join(dir, 'slow-claude.mjs');
+    fs.writeFileSync(slow, `#!/usr/bin/env node
+import readline from 'node:readline';
+readline.createInterface({ input: process.stdin }).once('line', () => setTimeout(() => process.stdout.write(JSON.stringify({ type: 'result', result: 'done' }) + '\\n'), 400));
+`, { mode: 0o755 });
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin: slow, orphanMs: 50 });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(b2.address() as AddressInfo).port}`;
+    const ac = new AbortController();
+    const r = await fetch(url + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(ok()), signal: ac.signal });
+    expect(r.status).toBe(200); ac.abort();
+    await new Promise(res => setTimeout(res, 200)); // well past orphanMs: still running
+    const h = await (await fetch(url + '/health', { headers: { authorization: 'Bearer T0K' } })).json();
+    expect(h.running).toEqual([SID]);
+    const att = await fetch(url + `/attach?sessionId=${SID}`, { headers: { authorization: 'Bearer T0K' } });
+    expect((await att.text())).toContain('"result":"done"');
+    b2.close();
+  });
+
+  it('a question left unanswered that long stops the run, and says why', async () => {
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin, orphanMs: 150 });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(b2.address() as AddressInfo).port}`;
+    const r = await fetch(url + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(ok()) });
+    const lines = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+    expect(lines.at(-1)).toMatchObject({ type: 'bridge_error', message: expect.stringMatching(/question .* unanswered/i) });
+    expect(lines.filter(l => l.type === 'bridge_error')).toHaveLength(1);
+    b2.close();
+  });
+});
+
+describe('new session', () => {
+  const NEW = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
+  const nb = (o: object = {}) => ({ ...ok(), sessionId: NEW, new: true, ...o });
+  let nsrv: any, nbase: string;
+  /** what Claude Code keeps after you accept its trust dialog in a folder */
+  const trustIn = (...folders: string[]) => fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ oauthAccount: { emailAddress: 'x@y.z' }, projects: Object.fromEntries(folders.map(f => [fs.realpathSync(f), { hasTrustDialogAccepted: true }])) }));
+  beforeEach(async () => {
+    trustIn(cwd);
+    nsrv = createBridge({ token: 'T0K', claudeDir, bin, home: dir, stateDir: path.join(dir, 'state') });
+    await new Promise<void>(r => nsrv.listen(0, '127.0.0.1', r));
+    nbase = `http://127.0.0.1:${(nsrv.address() as AddressInfo).port}`;
+  });
+  afterEach(() => nsrv.close());
+
+  it('a folder Claude Code has not been trusted in is refused: headless claude would run its hooks and MCP servers unasked', () => {
+    const fresh = path.join(dir, 'cloned'); fs.mkdirSync(fresh);
+    expect(validate(nb({ cwd: fresh }), claudeDir, dir)).toBe('folder not trusted');
+    expect(validate(nb({ cwd: fresh, trust: true }), claudeDir, dir)).toBeNull(); // you said so in the dashboard
+    expect(validate(nb({ cwd: fresh, trust: 'yes' }), claudeDir, dir)).toBe('bad trust');
+    // trust is per folder, as its own entry says: not inherited from a parent, not from a "false" entry, not from a broken file
+    const sub = path.join(cwd, 'pkg'); fs.mkdirSync(sub);
+    expect(folderTrusted(sub, path.join(dir, '.claude.json'))).toBe(false);
+    fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(fresh)]: { hasTrustDialogAccepted: false } } }));
+    expect(folderTrusted(fresh, path.join(dir, '.claude.json'))).toBe(false);
+    fs.writeFileSync(path.join(dir, '.claude.json'), '{nope');
+    expect(folderTrusted(cwd, path.join(dir, '.claude.json'))).toBe(false);
+    expect(folderTrusted(cwd, path.join(dir, '.claude.json'), [fs.realpathSync(cwd)])).toBe(true); // trusted from the dashboard before
+  });
+  it('trusting a folder from the dashboard is remembered by the bridge (its own file, never ~/.claude.json), so it asks once', async () => {
+    const fresh = path.join(dir, 'cloned'); fs.mkdirSync(fresh);
+    const before = fs.readFileSync(path.join(dir, '.claude.json'), 'utf8');
+    const npost = (b: object) => fetch(nbase + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(b) });
+    const stop = (id: string) => fetch(nbase + '/stop', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ sessionId: id }) });
+    const no = await npost(nb({ cwd: fresh }));
+    expect(no.status).toBe(400);
+    expect(await no.json()).toEqual({ error: 'folder not trusted' });
+    const r = await npost(nb({ cwd: fresh, trust: true }));
+    expect(r.status).toBe(200);
+    await stop(NEW); await r.body!.cancel();
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'trusted-folders.json'), 'utf8'))).toEqual([fs.realpathSync(fresh)]);
+    expect(fs.statSync(path.join(dir, 'state', 'trusted-folders.json')).mode & 0o777).toBe(0o600);
+    expect(fs.readFileSync(path.join(dir, '.claude.json'), 'utf8')).toBe(before);
+    const ID2 = '9e30fe47-2961-4207-8967-49e1c2a2d309';
+    const again = await npost(nb({ cwd: fresh, sessionId: ID2 }));
+    expect(again.status).toBe(200);
+    await stop(ID2); await again.body!.cancel();
+  });
+  it('a new session runs in the checked real folder, not in the name that was sent (a link cannot be swapped after the check)', () => {
+    fs.symlinkSync(cwd, path.join(dir, 'alias'));
+    expect(realCwd(nb({ cwd: path.join(dir, 'alias') })).cwd).toBe(fs.realpathSync(cwd));
+    expect(realCwd(nb({ cwd: path.join(dir, 'gone') })).cwd).toBe(path.join(dir, 'gone')); // validate says why
+    expect(realCwd({ ...ok(), cwd: path.join(dir, 'alias') }).cwd).toBe(path.join(dir, 'alias')); // an existing session keeps its recorded folder
+  });
+  it('a folder inside your home, with no transcript yet for that id', () => {
+    expect(validate(nb(), claudeDir, dir)).toBeNull();
+    fs.mkdirSync(path.join(claudeDir, 'projects', '-elsewhere'), { recursive: true });
+    fs.writeFileSync(path.join(claudeDir, 'projects', '-elsewhere', `${NEW}.jsonl`), '');
+    expect(validate(nb(), claudeDir, dir)).toBe('session already exists');
+  });
+  it('refuses your whole home folder, hidden folders (~/.ssh, a/.git) and ~/Library for a new session; browsing home still works', () => {
+    expect(validate(nb({ cwd: dir }), claudeDir, dir)).toBe('home folder');
+    for (const sub of ['.ssh', path.join('code', '.git'), 'Library', path.join('Library', 'x')]) {
+      fs.mkdirSync(path.join(dir, sub), { recursive: true });
+      expect(validate(nb({ cwd: path.join(dir, sub) }), claudeDir, dir)).toBe('not a project folder');
+    }
+    expect(listFolders(undefined, dir)).not.toHaveProperty('error');
+  });
+  it('a folder with spaces and non-ASCII letters is fine', () => {
+    const odd = path.join(dir, 'my prój');
+    fs.mkdirSync(odd);
+    expect(validate(nb({ cwd: odd, trust: true }), claudeDir, dir)).toBeNull();
+  });
+  it('refuses a file, a missing folder, a folder outside home and Claude / dashboard folders', () => {
+    fs.writeFileSync(path.join(dir, 'f.txt'), '');
+    expect(validate(nb({ cwd: path.join(dir, 'f.txt') }), claudeDir, dir)).toBe('not a folder');
+    expect(validate(nb({ cwd: path.join(dir, 'gone') }), claudeDir, dir)).toBe('session folder no longer exists');
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'av-out-'));
+    expect(validate(nb({ cwd: out }), claudeDir, dir)).toBe('folder outside your home');
+    for (const sub of ['.claude', path.join('.claude', 'x'), '.agents-view']) {
+      fs.mkdirSync(path.join(dir, sub), { recursive: true });
+      expect(validate(nb({ cwd: path.join(dir, sub) }), claudeDir, dir)).toBe('not a project folder');
+    }
+    fs.symlinkSync(out, path.join(dir, 'link'));
+    expect(validate(nb({ cwd: path.join(dir, 'link') }), claudeDir, dir)).toBe('folder outside your home');
+    fs.rmSync(out, { recursive: true, force: true });
+  });
+  it('effort: only Claude Code\'s own levels, passed as --effort; none means the session\'s default', () => {
+    for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      expect(validate({ ...ok(), effort: e }, claudeDir)).toBeNull();
+      const a = claudeArgs({ ...ok(), effort: e });
+      expect(a[a.indexOf('--effort') + 1]).toBe(e);
+    }
+    expect(validate({ ...ok(), effort: 'ultra; rm -rf /' }, claudeDir)).toBe('bad effort');
+    expect(validate({ ...ok(), effort: 3 }, claudeDir)).toBe('bad effort');
+    expect(claudeArgs(ok())).not.toContain('--effort');
+  });
+
+  it('the answer to a question: Allow keeps the input; your picks for Claude\'s questions go along as answers; Deny says who denied', () => {
+    const q = { questions: [{ question: 'Which color?', options: [{ label: 'Red' }, { label: 'Blue' }] }] };
+    expect(answerOf(q, { allow: true })).toEqual({ behavior: 'allow', updatedInput: q });
+    expect(answerOf(q, { allow: true, answers: { 'Which color?': 'Blue' } })).toEqual({ behavior: 'allow', updatedInput: { ...q, answers: { 'Which color?': 'Blue' } } });
+    expect(answerOf(q, { allow: false })).toEqual({ behavior: 'deny', message: 'Denied by the user in Agent Monitor' });
+    // only plain text answers, a handful of them
+    expect(answerOf(q, { allow: true, answers: { 'Which color?': 7 } })).toBe('bad answers');
+    expect(answerOf(q, { allow: true, answers: ['Blue'] })).toBe('bad answers');
+    expect(answerOf(q, { allow: true, answers: { a: 'x'.repeat(5001) } })).toBe('bad answers');
+    expect(answerOf(q, { allow: true, answers: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`q${i}`, 'a'])) })).toBe('bad answers');
+  });
+
+  it('pictures: up to 5 png / jpeg / gif / webp, base64, 5 MB each; they go before the text as image blocks', () => {
+    const png = { mediaType: 'image/png', data: 'iVBORw0KGgo=' };
+    expect(validate({ ...ok(), images: [png] }, claudeDir)).toBeNull();
+    expect(userContent({ message: 'look', images: [png] })).toEqual([{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'iVBORw0KGgo=' } }, { type: 'text', text: 'look' }]);
+    expect(userContent({ message: 'plain' })).toBe('plain');
+    expect(validate({ ...ok(), images: [{ ...png, mediaType: 'image/svg+xml' }] }, claudeDir)).toBe('bad images');
+    expect(validate({ ...ok(), images: [{ ...png, data: 'not base64!' }] }, claudeDir)).toBe('bad images');
+    expect(validate({ ...ok(), images: Array(6).fill(png) }, claudeDir)).toBe('bad images');
+    expect(validate({ ...ok(), images: [{ ...png, data: 'A'.repeat(7_000_004) }] }, claudeDir)).toBe('bad images');
+    expect(validate({ ...ok(), images: 'x' }, claudeDir)).toBe('bad images');
+  });
+
+  it('a message with a picture of a few MB gets through (the body limit is not 100 KB)', async () => {
+    const big = { mediaType: 'image/png', data: 'A'.repeat(3_000_000) };
+    const r = await post('/chat', { ...ok(), images: [big] });
+    expect(r.status).toBe(200);
+    await r.body!.cancel();
+  });
+
+  it('new must be a boolean and never a fork', () => {
+    expect(validate(nb({ new: 'yes' }), claudeDir, dir)).toBe('bad new');
+    expect(validate(nb({ fork: true }), claudeDir, dir)).toBe('bad fork');
+  });
+  it('starts claude with --session-id, never --resume', () => {
+    const a = claudeArgs(nb());
+    expect(a.slice(0, 3)).toEqual(['-p', '--session-id', NEW]);
+    expect(a).not.toContain('--resume');
+    expect(a).not.toContain('--fork-session');
+  });
+  it('POST /chat with new: runs in that folder; a second start of the same id is refused', async () => {
+    const r = await fetch(nbase + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(nb()) });
+    expect(r.status).toBe(200);
+    const rd = r.body!.getReader();
+    const first = JSON.parse(new TextDecoder().decode((await rd.read()).value).split('\n')[0]!);
+    expect(first.args).toContain(`--session-id ${NEW}`);
+    expect(fs.realpathSync(first.pwd)).toBe(fs.realpathSync(cwd));
+    const again = await fetch(nbase + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(nb()) });
+    expect(again.status).toBe(409);
+    await fetch(nbase + '/stop', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ sessionId: NEW }) });
+    await rd.cancel();
+  });
+});
+
+describe('folder browser', () => {
+  const mk = (...p: string[]) => fs.mkdirSync(path.join(dir, ...p), { recursive: true });
+  it('lists the folders inside a folder of your home, sorted, hidden ones left out, git repos marked', () => {
+    mk('code', 'beta', '.git'); mk('code', 'Alpha'); mk('code', '.cache'); fs.writeFileSync(path.join(dir, 'code', 'notes.txt'), '');
+    const r = listFolders(path.join(dir, 'code'), dir);
+    const real = fs.realpathSync(path.join(dir, 'code'));
+    expect(r.path).toBe(real);
+    expect(r.parent).toBe(fs.realpathSync(dir));
+    expect(r.dirs).toEqual([{ name: 'Alpha', path: path.join(real, 'Alpha'), git: false }, { name: 'beta', path: path.join(real, 'beta'), git: true }]);
+  });
+  it('starts at home, which has no parent to go up to', () => {
+    const r = listFolders(undefined, dir);
+    expect(r.path).toBe(fs.realpathSync(dir));
+    expect(r.parent).toBeNull();
+    expect(r.dirs.map((d: { name: string }) => d.name)).toContain('proj');
+  });
+  it('refuses outside home, Claude / dashboard folders, a relative path, and leaves out a link that leads outside', () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'av-out-'));
+    expect(listFolders(out, dir)).toEqual({ error: 'folder outside your home' });
+    mk('.claude', 'x');
+    expect(listFolders(path.join(dir, '.claude'), dir)).toEqual({ error: 'not a project folder' });
+    expect(listFolders('code', dir)).toEqual({ error: 'bad path' });
+    mk('box'); fs.symlinkSync(out, path.join(dir, 'box', 'escape')); mk('box', 'ok');
+    expect(listFolders(path.join(dir, 'box'), dir).dirs.map((d: { name: string }) => d.name)).toEqual(['ok']);
+    fs.rmSync(out, { recursive: true, force: true });
+  });
+  it('of a list of folders, keeps those a new session could start in (gone, outside home, home itself and hidden ones dropped)', () => {
+    const home = dir;
+    fs.mkdirSync(path.join(home, 'keep')); fs.mkdirSync(path.join(home, '.secret'));
+    expect(startableFolders([path.join(home, 'keep'), path.join(home, 'gone'), home, path.join(home, '.secret'), '/etc', 'rel', 42], home)).toEqual([path.join(home, 'keep')]);
+    expect(startableFolders('nope', home)).toEqual([]);
+  });
+
+  it('POST /folders/startable: token required, browsers refused, at most 200 paths', async () => {
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin, home: dir });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(b2.address() as AddressInfo).port}/folders/startable`;
+    try {
+      expect((await fetch(url, { method: 'POST', body: '{}' })).status).toBe(401);
+      expect((await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K', origin: 'http://x' }, body: '{}' })).status).toBe(403);
+      const r = await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ paths: [cwd, path.join(dir, 'gone')] }) });
+      expect(await r.json()).toEqual({ paths: [cwd] });
+      expect((await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ paths: Array(201).fill(cwd) }) })).status).toBe(400);
+    } finally { b2.close(); }
+  });
+
+  it('GET /folders: token required, browsers refused', async () => {
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin, home: dir });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const u = `http://127.0.0.1:${(b2.address() as AddressInfo).port}/folders?path=${encodeURIComponent(path.join(dir, 'proj'))}`;
+    expect((await fetch(u)).status).toBe(401);
+    expect((await fetch(u, { headers: { authorization: 'Bearer T0K', origin: 'http://localhost:7420' } })).status).toBe(403);
+    const r = await fetch(u, { headers: { authorization: 'Bearer T0K' } });
+    expect(r.status).toBe(200);
+    expect((await r.json()).path).toBe(fs.realpathSync(path.join(dir, 'proj')));
+    const bad = await fetch(`http://127.0.0.1:${(b2.address() as AddressInfo).port}/folders?path=%2Fetc`, { headers: { authorization: 'Bearer T0K' } });
+    expect(bad.status).toBe(400);
+    b2.close();
+  });
+});
+
+describe('git changes (read-only, for the side panel)', () => {
+  // @ts-expect-error plain ESM helper without types
+  const load = () => import('../../helper/bridge.mjs') as Promise<{ gitChanges: (cwd: string, home: string) => Promise<any> }>;
+  const sh = (cwd: string, ...args: string[]) => require('node:child_process').execFileSync('git', args, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  let home: string, repo: string;
+  beforeEach(() => {
+    home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'av-git-')));
+    repo = path.join(home, 'proj'); fs.mkdirSync(repo);
+    sh(repo, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'one\ntwo\n');
+    sh(repo, 'add', '.'); sh(repo, 'commit', '-qm', 'init');
+  });
+
+  it('lists changed, staged and new files with their counts, and the diff against HEAD', async () => {
+    const { gitChanges } = await load();
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'one\nTWO\nthree\n');
+    fs.writeFileSync(path.join(repo, 'new.txt'), 'x\n');
+    const r = await gitChanges(repo, home);
+    expect(r.branch).toBe('main');
+    expect(r.files).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: 'a.txt', status: 'M', added: 2, removed: 1 }),
+      expect.objectContaining({ path: 'new.txt', status: '?' }),
+    ]));
+    expect(r.diff).toContain('+TWO');
+    expect(r.diff).toContain('-two');
+  });
+
+  it('a clean repo has no files; a folder that is no repo says so', async () => {
+    const { gitChanges } = await load();
+    expect((await gitChanges(repo, home)).files).toEqual([]);
+    const plain = path.join(home, 'plain'); fs.mkdirSync(plain);
+    expect(await gitChanges(plain, home)).toEqual({ error: 'not a git repository' });
+  });
+
+  it('only folders inside your home (not ~/.claude, not elsewhere)', async () => {
+    const { gitChanges } = await load();
+    expect((await gitChanges('/etc', home)).error).toMatch(/outside your home/);
+    fs.mkdirSync(path.join(home, '.claude'));
+    expect((await gitChanges(path.join(home, '.claude'), home)).error).toMatch(/not a project folder/);
+  });
+
+  it('never runs a command the repository configures (fsmonitor, external diff)', async () => {
+    const { gitChanges } = await load();
+    const flag = path.join(home, 'ran');
+    sh(repo, 'config', 'core.fsmonitor', `touch ${flag}; false`);
+    sh(repo, 'config', 'diff.external', `sh -c 'touch ${flag}'`);
+    sh(repo, 'config', 'filter.evil.clean', `sh -c 'touch ${flag}; cat'`);
+    sh(repo, 'config', 'filter.evil.required', 'true');
+    fs.writeFileSync(path.join(repo, '.gitattributes'), 'a.txt filter=evil\n');
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'changed\n');
+    const r = await gitChanges(repo, home);
+    expect(r.files.map((f: { path: string }) => f.path)).toContain('a.txt');
+    expect(fs.existsSync(flag)).toBe(false);
+  });
+
+  it('a huge diff is cut, and says so', async () => {
+    const { gitChanges } = await load();
+    fs.writeFileSync(path.join(repo, 'a.txt'), 'line\n'.repeat(200_000));
+    const r = await gitChanges(repo, home);
+    expect(r.truncated).toBe(true);
+    expect(r.diff.length).toBeLessThanOrEqual(400_100);
+    expect(r.diff.endsWith('\n')).toBe(true); // cut between lines, never mid-line
+  });
+
+  it('never your home folder itself, nor a repository whose top is your home (a dotfiles repo would list everything)', async () => {
+    const { gitChanges } = await load();
+    expect((await gitChanges(home, home)).error).toBeTruthy();
+    sh(home, 'init', '-q', '-b', 'main');
+    const sub = path.join(home, 'notes'); fs.mkdirSync(sub);
+    expect((await gitChanges(sub, home)).error).toBeTruthy();
+  });
+
+  it('does not go into submodules (their config is not read, their files not listed)', async () => {
+    const { gitChanges } = await load();
+    const other = path.join(home, 'lib'); fs.mkdirSync(other);
+    sh(other, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(other, 'l.txt'), 'l\n'); sh(other, 'add', '.'); sh(other, 'commit', '-qm', 'l');
+    sh(repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', other, 'lib'); sh(repo, 'commit', '-qm', 'sub');
+    fs.writeFileSync(path.join(repo, 'lib', 'l.txt'), 'changed\n');
+    const flag = path.join(home, 'ran');
+    sh(path.join(repo, 'lib'), 'config', 'core.fsmonitor', `touch ${flag}; false`);
+    const r = await gitChanges(repo, home);
+    expect(r.error).toBeUndefined();
+    expect(r.files.map((f: { path: string }) => f.path)).not.toContain('lib');
+    expect(fs.existsSync(flag)).toBe(false);
+  });
+});
+
+describe('POST /git/changes', () => {
+  it('needs the token and a folder', async () => {
+    expect((await post('/git/changes', {}, {})).status).toBe(401);
+    expect((await post('/git/changes', {})).status).toBe(400);
+    expect((await post('/git/changes', { cwd: '/etc' })).status).toBe(400);
+  });
+});
+
+describe('POST /permission (Allow / Deny for a terminal prompt, via the hook)', () => {
+  let st: string, b2: any, b2base: string;
+  const S2 = '3b303fe4-9066-4cd8-854c-b4d9e7819160', ID = 'a'.repeat(32);
+  beforeEach(async () => {
+    st = fs.mkdtempSync(path.join(os.tmpdir(), 'av-perm-'));
+    fs.mkdirSync(path.join(st, 'hooks'));
+    b2 = createBridge({ token: 'T0K', stateDir: st });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    b2base = `http://127.0.0.1:${(b2.address() as AddressInfo).port}`;
+  });
+  afterEach(() => b2.close());
+  const ask = (o: object) => fs.writeFileSync(path.join(st, 'hooks', `${S2}.json`), JSON.stringify({ ask: { tool: 'Bash', target: 'rm x', ts: Date.now(), ...o } }));
+  const send = (body: object) => fetch(`${b2base}/permission`, { method: 'POST', headers: { authorization: 'Bearer T0K', 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const decision = () => JSON.parse(fs.readFileSync(path.join(st, 'decisions', `${S2}.json`), 'utf8'));
+
+  it('writes the one answer for the waiting prompt, privately', async () => {
+    ask({ id: ID, until: Date.now() + 60_000 });
+    expect((await send({ sessionId: S2, id: ID, allow: true })).status).toBe(200);
+    expect(decision()).toEqual({ id: ID, behavior: 'allow' });
+    expect(fs.statSync(path.join(st, 'decisions', `${S2}.json`)).mode & 0o777).toBe(0o600);
+    expect((await send({ sessionId: S2, id: ID, allow: false })).status).toBe(200);
+    expect(decision().behavior).toBe('deny');
+  });
+  it('answering terminal prompts from the dashboard is off until turned on (approvals.on); health says which', async () => {
+    const health = async () => (await (await fetch(`${b2base}/health`, { headers: { authorization: 'Bearer T0K' } })).json()).approvals;
+    expect(await health()).toBe(false);
+    const set = (on: unknown) => fetch(`${b2base}/approvals`, { method: 'POST', headers: { authorization: 'Bearer T0K', 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+    expect((await set(true)).status).toBe(200);
+    expect(fs.existsSync(path.join(st, 'approvals.on'))).toBe(true);
+    expect(await health()).toBe(true);
+    expect((await set(false)).status).toBe(200);
+    expect(await health()).toBe(false);
+    // turned off on purpose: remembered, so the default never turns it back on
+    expect(fs.existsSync(path.join(st, 'approvals.off'))).toBe(true);
+    expect((await set(true)).status).toBe(200);
+    expect(fs.existsSync(path.join(st, 'approvals.off'))).toBe(false);
+    expect((await set('no')).status).toBe(400);
+  });
+  it('on by default: a bridge start turns answering on unless you turned it off', () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'av-appr-'));
+    approvalsDefault(d);
+    expect(fs.existsSync(path.join(d, 'approvals.on'))).toBe(true);
+    fs.rmSync(path.join(d, 'approvals.on')); fs.writeFileSync(path.join(d, 'approvals.off'), '');
+    approvalsDefault(d);
+    expect(fs.existsSync(path.join(d, 'approvals.on'))).toBe(false);
+  });
+  it('refuses a prompt that is not waiting (another id, expired, none) and bad input', async () => {
+    ask({ id: ID, until: Date.now() - 1 });
+    expect((await send({ sessionId: S2, id: ID, allow: true })).status).toBe(409);
+    ask({ id: 'b'.repeat(32), until: Date.now() + 60_000 });
+    expect((await send({ sessionId: S2, id: ID, allow: true })).status).toBe(409);
+    expect((await send({ sessionId: '../x', id: ID, allow: true })).status).toBe(400);
+    expect((await send({ sessionId: S2, id: 'zz', allow: true })).status).toBe(400);
+    expect((await send({ sessionId: S2, id: ID, allow: 'yes' })).status).toBe(400);
+    expect(fs.existsSync(path.join(st, 'decisions'))).toBe(false);
+  });
+  it('passes the picks for a question on to the hook (by question order, plain text only)', async () => {
+    ask({ id: ID, until: Date.now() + 60_000 });
+    expect((await send({ sessionId: S2, id: ID, allow: true, answers: ['Blue', 'S, L'] })).status).toBe(200);
+    expect(decision()).toEqual({ id: ID, behavior: 'allow', answers: ['Blue', 'S, L'] });
+    for (const answers of ['Blue', [1], ['a', 'b', 'c', 'd', 'e'], ['x'.repeat(1001)]]) expect((await send({ sessionId: S2, id: ID, allow: true, answers })).status).toBe(400);
+    expect((await send({ sessionId: S2, id: ID, allow: false, answers: ['Blue'] })).status).toBe(400); // a skip carries no picks
+  });
+});
+
+describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or in the background)', () => {
+  const S = '7052d3d0-e51d-444b-b9db-008f57d0d856';
+  let cd: string;
+  beforeEach(() => { cd = fs.mkdtempSync(path.join(os.tmpdir(), 'av-stop-')); fs.mkdirSync(path.join(cd, 'sessions')); });
+  const reg = (pid: number, o: object = {}) => fs.writeFileSync(path.join(cd, 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: S, kind: 'interactive', procStart: 'Sun Dec  6 06:04:08 2026', ...o }));
+  const ps = (args = 'claude --resume x', start = 'Sun Dec  6 06:04:08 2026') => (pid: number) => (pid === 4242 ? { args, start } : null);
+  it('Claude Code run by its full path or through node counts as claude', () => {
+    reg(4242);
+    for (const args of ['/opt/homebrew/bin/claude --resume x', 'node /usr/local/lib/node_modules/@anthropic-ai/claude-code/cli.js', 'claude bg-spare --bg-spare /tmp/x.sock'])
+      expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(args), kill: () => {} }).code).toBe(200);
+  });
+  it('sends Ctrl+C (SIGINT) to the very process the registry lists for that session', () => {
+    reg(4242);
+    const kill: [number, string][] = [];
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill: (p: number, sig: string) => kill.push([p, sig]) })).toEqual({ code: 200 });
+    expect(kill).toEqual([[4242, 'SIGINT']]);
+  });
+  it('refuses anything else: no entry, odd kind, pid 1, a reused pid (other start or not claude), bad id', () => {
+    const killed: number[] = [];
+    const kill = (p: number) => { killed.push(p); }; // a throwing kill would hide a signal sent (stopTerminal reports it as 409)
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
+    reg(4242, { kind: 'sdk' });
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
+    reg(4242);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('vim notes'), kill }).code).toBe(409);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('claude', 'Mon Dec  7 01:00:00 2026'), kill }).code).toBe(409);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: () => null, kill }).code).toBe(409); // gone already
+    // claude only as the program itself, not as a word in an argument (an MCP server under ~/.claude)
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('node /Users/me/.claude/plugins/x/server.js'), kill }).code).toBe(409);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps('python -m claude'), kill }).code).toBe(409);
+    // no start time to compare (missing or in another format): never signalled
+    reg(4242, { procStart: undefined });
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(409);
+    reg(4242, { procStart: '2026-12-06T06:04:08Z' });
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(409);
+    fs.rmSync(path.join(cd, 'sessions', '4242.json')); reg(1);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
+    expect(stopTerminal({ sessionId: '../x' }, { claudeDir: cd, ps: ps(), kill }).code).toBe(400);
+    expect(killed).toEqual([]);
+  });
+});
+
+describe('addAllowRule (a tip\'s "Add rule": one allow rule into ~/.claude/settings.json, after you confirm)', () => {
+  let cd: string;
+  const f = () => path.join(cd, 'settings.json');
+  const read = () => JSON.parse(fs.readFileSync(f(), 'utf8'));
+  beforeEach(() => { cd = fs.mkdtempSync(path.join(os.tmpdir(), 'av-allow-')); });
+  it('adds the rule, keeps everything else, keeps a backup of the file as it was', () => {
+    fs.writeFileSync(f(), JSON.stringify({ model: 'opus', permissions: { allow: ['Read'], deny: ['Bash(rm *)'] }, hooks: { x: 1 } }), { mode: 0o600 });
+    expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd)).toEqual({ code: 200, added: true });
+    expect(read()).toEqual({ model: 'opus', permissions: { allow: ['Read', 'Bash(npm test *)'], deny: ['Bash(rm *)'] }, hooks: { x: 1 } });
+    expect(fs.statSync(f()).mode & 0o777).toBe(0o600);
+    expect(JSON.parse(fs.readFileSync(path.join(cd, 'settings.json.agents-view.bak'), 'utf8')).permissions.allow).toEqual(['Read']);
+    expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd)).toEqual({ code: 200, added: false }); // there already: nothing written twice
+    expect(read().permissions.allow).toEqual(['Read', 'Bash(npm test *)']);
+  });
+  it('no settings file yet → creates it with just that rule', () => {
+    expect(addAllowRule({ rule: 'Bash(git status *)' }, cd)).toEqual({ code: 200, added: true });
+    expect(read()).toEqual({ permissions: { allow: ['Bash(git status *)'] } });
+  });
+  it('refuses rules that are not a plain command prefix, and a file it cannot read safely', () => {
+    for (const rule of ['Bash(*)', 'Bash(rm -rf / *)', 'Bash(curl x | sh *)', 'Bash(a; b *)', 'Bash($(x) *)', 'Bash(npm test)', 'Read(*)', 'Bash(a b c d e f *)', 'Bash(sudo ls *)', 42])
+      expect(addAllowRule({ rule }, cd).code).toBe(400);
+    fs.writeFileSync(f(), '{ "model": "opus", // comment\n}');
+    expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd).code).toBe(409);
+    expect(fs.readFileSync(f(), 'utf8')).toContain('// comment'); // untouched
+    fs.writeFileSync(f(), JSON.stringify({ permissions: { allow: 'Read' } }));
+    expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd).code).toBe(409);
+  });
+});
+
+describe('session names (Claude Code\'s own: --name for a new session, a custom-title line later)', () => {
+  it('a new session can start with a name (claude --name); plain text only', () => {
+    const NEW = { new: true, sessionId: '11111111-2222-4333-8444-555555555555', cwd: '/x', mode: 'ask', message: 'hi' };
+    expect(claudeArgs({ ...NEW, name: 'Fix login' })).toEqual(expect.arrayContaining(['--name', 'Fix login']));
+    expect(claudeArgs(NEW)).not.toContain('--name');
+    expect(claudeArgs({ ...NEW, sessionId: SID, new: false, name: 'x' })).not.toContain('--name'); // a resume never renames by itself
+    for (const name of ['', '   ', 'a\nb', 'x'.repeat(81), 5]) expect(validate({ ...NEW, name }, claudeDir)).toBe('bad name');
+  });
+  let cd: string, f: string;
+  const S = '7052d3d0-e51d-444b-b9db-008f57d0d856';
+  beforeEach(() => {
+    cd = fs.mkdtempSync(path.join(os.tmpdir(), 'av-ren-'));
+    fs.mkdirSync(path.join(cd, 'projects', '-w-app'), { recursive: true }); fs.mkdirSync(path.join(cd, 'sessions'));
+    f = path.join(cd, 'projects', '-w-app', `${S}.jsonl`);
+    fs.writeFileSync(f, '{"type":"user"}'); // no newline at the end
+  });
+  it('renames a closed session the way /rename does: one custom-title line appended', () => {
+    expect(renameSession({ sessionId: S, name: '  Fix login bug ' }, { claudeDir: cd })).toEqual({ code: 200 });
+    const lines = fs.readFileSync(f, 'utf8').split('\n');
+    expect(lines[0]).toBe('{"type":"user"}');
+    expect(JSON.parse(lines[1])).toEqual({ type: 'custom-title', customTitle: 'Fix login bug', sessionId: S });
+    expect(lines[2]).toBe('');
+  });
+  it('not while a reply runs or while it is open in a terminal (its process would put its own name back); bad input refused', () => {
+    expect(renameSession({ sessionId: S, name: 'x' }, { claudeDir: cd, running: new Set([S]) }).code).toBe(409);
+    fs.writeFileSync(path.join(cd, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: S, kind: 'interactive' }));
+    const r = renameSession({ sessionId: S, name: 'x' }, { claudeDir: cd });
+    expect(r).toMatchObject({ code: 409, open: true });
+    fs.rmSync(path.join(cd, 'sessions', `${process.pid}.json`));
+    fs.writeFileSync(path.join(cd, 'sessions', '999999.json'), JSON.stringify({ pid: 999999, sessionId: S, kind: 'interactive' })); // a stale entry: no such process
+    expect(renameSession({ sessionId: S, name: 'ok' }, { claudeDir: cd }).code).toBe(200);
+    expect(renameSession({ sessionId: S, name: 'a\u0007b' }, { claudeDir: cd }).code).toBe(400);
+    expect(renameSession({ sessionId: '../x', name: 'a' }, { claudeDir: cd }).code).toBe(400);
+    expect(renameSession({ sessionId: '11111111-2222-4333-8444-555555555555', name: 'a' }, { claudeDir: cd }).code).toBe(404);
+  });
+});
+
+describe('background sessions (claude --bg): the dashboard starts real Claude Code sessions', () => {
+  let home: string, cd: string, proj: string;
+  const FULL = 'abcdef12-3456-4789-8abc-def012345678';
+  const reg = (pid: number, o: object) => fs.writeFileSync(path.join(cd, 'sessions', `${pid}.json`), JSON.stringify({ pid, kind: 'bg', status: 'idle', ...o }));
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'av-bg-')); cd = path.join(home, '.claude'); proj = path.join(home, 'proj');
+    fs.mkdirSync(proj); fs.mkdirSync(path.join(cd, 'sessions'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(proj)]: { hasTrustDialogAccepted: true } } }));
+  });
+  /** a fake `claude`: --bg prints the attach line and lists the session in the registry; stop takes it out */
+  const fake = (o: { id?: string; fail?: string } = {}) => {
+    const calls: { args: string[]; cwd: string }[] = [];
+    const run = async (args: string[], cwd: string) => {
+      calls.push({ args, cwd });
+      if (args[0] === 'rm') { fs.rmSync(path.join(cd, 'jobs', args[1]), { recursive: true, force: true }); return { code: 0, out: 'removed', err: '' }; }
+      if (args[0] === 'stop') { for (const n of fs.readdirSync(path.join(cd, 'sessions'))) fs.rmSync(path.join(cd, 'sessions', n)); return { code: 0, out: 'stopped', err: '' }; }
+      if (o.fail) return { code: 1, out: '', err: o.fail };
+      const id = o.id ?? FULL;
+      reg(process.pid, { sessionId: id, cwd });
+      return { code: 0, out: `Started in the background.\n  claude attach ${id.slice(0, 8)}    open in this terminal\n`, err: '' };
+    };
+    return { run, calls };
+  };
+  /** Claude Code's job record of a background session (claude agents lists it; --resume then makes a copy unless it is removed) */
+  const job = (short: string, o: object = { bgIsolation: 'none' }) => { fs.mkdirSync(path.join(cd, 'jobs', short), { recursive: true }); fs.writeFileSync(path.join(cd, 'jobs', short, 'state.json'), JSON.stringify({ state: 'done', ...o })); };
+  const START = () => ({ cwd: proj, message: '--do the thing', model: 'claude-haiku-5-5', mode: 'ask', name: 'Fix login' });
+
+  it('start: claude --bg in the folder, with name / model / mode, the task after -- ; answers the full session id', async () => {
+    const f = fake();
+    const r = await bgStart(START(), { claudeDir: cd, home, run: f.run });
+    expect(r).toEqual({ code: 200, sessionId: FULL });
+    expect(f.calls[0].cwd).toBe(fs.realpathSync(proj));
+    expect(f.calls[0].args).toEqual(['--bg', '--name', 'Fix login', '--model', 'claude-haiku-5-5', '--permission-mode', 'manual', '--', '--do the thing']);
+    expect(f.calls[0].args.join(' ')).not.toMatch(/bypass/);
+  });
+  it('start: only in a folder Claude Code itself trusts (a background session cannot ask); bad input refused; Claude\'s own refusal passed on', async () => {
+    const f = fake();
+    fs.writeFileSync(path.join(home, '.claude.json'), '{}');
+    expect(await bgStart(START(), { claudeDir: cd, home, run: f.run })).toMatchObject({ code: 400, error: 'folder not trusted by Claude Code' });
+    expect(f.calls).toEqual([]);
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(proj)]: { hasTrustDialogAccepted: true } } }));
+    for (const bad of [{ mode: 'bypassPermissions' }, { message: ' ' }, { model: 'x y' }, { name: 'a\nb' }, { cwd: '/etc' }])
+      expect((await bgStart({ ...START(), ...bad }, { claudeDir: cd, home, run: f.run })).code).toBe(400);
+    expect((await bgStart(START(), { claudeDir: cd, home, run: fake({ fail: 'Workspace not trusted. Run claude once' }).run }))).toMatchObject({ code: 502, error: expect.stringMatching(/Workspace not trusted/) });
+  });
+  const transcript = (sid: string) => { fs.mkdirSync(path.join(cd, 'projects', encodeCwd(proj)), { recursive: true }); fs.writeFileSync(path.join(cd, 'projects', encodeCwd(proj), `${sid}.jsonl`), ''); };
+  it('a message to an idle background session: stop it and take it off Claude Code\'s list (else it starts a copy), then continue it under the same id', async () => {
+    transcript(FULL); reg(process.pid, { sessionId: FULL, cwd: proj }); job('abcdef12', { bgIsolation: 'none', respawnFlags: ['--name', 'Fix login', '--model', 'x'] });
+    const f = fake();
+    const r = await bgMessage({ sessionId: FULL, cwd: proj, message: 'next step', mode: 'edits' }, { claudeDir: cd, run: f.run, waitMs: 2000 });
+    expect(r).toEqual({ code: 200, sessionId: FULL, copy: false });
+    expect(f.calls.map(c => c.args.slice(0, 2).join(' '))).toEqual(['stop abcdef12', 'rm abcdef12', `--resume ${FULL}`]);
+    // its name goes with it (taken off the list, Claude Code would name it anew)
+    expect(f.calls[2].args).toEqual(['--resume', FULL, '--bg', '--name', 'Fix login', '--permission-mode', 'acceptEdits', '--', 'next step']);
+  });
+  it('a finished background session is taken off the list first too; one in its own worktree never is (rm would delete the worktree): Claude Code copies it', async () => {
+    transcript(FULL); job('abcdef12', {});
+    const f = fake();
+    await bgMessage({ sessionId: FULL, cwd: proj, message: 'go' }, { claudeDir: cd, run: f.run });
+    expect(f.calls.map(c => c.args[0])).toEqual(['rm', '--resume']);
+    for (const n of fs.readdirSync(path.join(cd, 'sessions'))) fs.rmSync(path.join(cd, 'sessions', n)); // it finished again
+    job('abcdef12', { bgIsolation: 'worktree' });
+    const g = fake();
+    await bgMessage({ sessionId: FULL, cwd: proj, message: 'go' }, { claudeDir: cd, run: g.run });
+    expect(g.calls.map(c => c.args[0])).toEqual(['--resume']);
+  });
+  it('a session open in a terminal is never taken off the list (even with an old job record): Claude Code copies it', async () => {
+    transcript(FULL); job('abcdef12', {});
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const COPY = '99999999-1111-4222-8333-444444444444';
+    const f = fake({ id: COPY });
+    expect(await bgMessage({ sessionId: FULL, cwd: proj, message: 'x' }, { claudeDir: cd, run: f.run })).toEqual({ code: 200, sessionId: COPY, copy: true });
+    expect(f.calls.map(c => c.args[0])).toEqual(['--resume']);
+    expect(fs.existsSync(path.join(cd, 'jobs', 'abcdef12'))).toBe(true);
+  });
+  it('taken off the list but the resume failed: the error says so and how to continue it', async () => {
+    transcript(FULL); job('abcdef12', {});
+    const r = await bgMessage({ sessionId: FULL, cwd: proj, message: 'x' }, { claudeDir: cd, run: fake({ fail: 'Not logged in' }).run });
+    expect(r.code).not.toBe(200);
+    expect(r.error).toMatch(/off Claude Code's list.*claude --resume abcdef12/);
+  });
+  it('a closed session continues in the background too (no stop); a busy one is refused; a copy says so', async () => {
+    transcript(FULL);
+    const f = fake();
+    expect(await bgMessage({ sessionId: FULL, cwd: proj, message: 'go on' }, { claudeDir: cd, run: f.run })).toEqual({ code: 200, sessionId: FULL, copy: false });
+    expect(f.calls.map(c => c.args[0])).toEqual(['--resume']);
+    reg(process.pid, { sessionId: FULL, cwd: proj, status: 'busy' });
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x' }, { claudeDir: cd, run: f.run })).code).toBe(409);
+    // open in a terminal: Claude Code continues it in a copy (its terminal keeps the original)
+    for (const n of fs.readdirSync(path.join(cd, 'sessions'))) fs.rmSync(path.join(cd, 'sessions', n));
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const COPY = '99999999-1111-4222-8333-444444444444';
+    const g = fake({ id: COPY });
+    expect(await bgMessage({ sessionId: FULL, cwd: proj, message: 'x' }, { claudeDir: cd, run: g.run })).toEqual({ code: 200, sessionId: COPY, copy: true });
+    expect(g.calls.map(c => c.args[0])).toEqual(['--resume']); // never stops a terminal session
+    expect((await bgMessage({ sessionId: '../x', cwd: proj, message: 'x' }, { claudeDir: cd, run: g.run })).code).toBe(400);
+    expect((await bgMessage({ sessionId: FULL, cwd: '/nope', message: 'x' }, { claudeDir: cd, run: g.run })).code).toBe(404);
+  });
+});
+
+describe('bridge routes for background sessions', () => {
+  it('/bg/start and /bg/message validate through HTTP and need the token', async () => {
+    const s1 = await post('/bg/start', { cwd: '/etc', message: 'x', mode: 'ask' });
+    expect(s1.status).toBe(400);
+    const s2 = await post('/bg/message', { sessionId: 'nope', cwd, message: 'x' });
+    expect(s2.status).toBe(400);
+    expect((await post('/bg/start', {}, {})).status).toBe(401);
+  });
+});
+
+describe('stopSchedule: a scheduled task to stop at its next run (the hook reads it)', () => {
+  const SIDX = '4b75757d-9d2d-4f08-9efe-a82654e8b9a7';
+  it('writes the task privately for that session, replaces an earlier stop of the same task, and keeps others', () => {
+    const st = fs.mkdtempSync(path.join(os.tmpdir(), 'av-stop-'));
+    expect(stopSchedule({ sessionId: SIDX, id: 'ffbf9ede', via: 'cron', prompt: 'check it' }, st, 1000).code).toBe(200);
+    expect(stopSchedule({ sessionId: SIDX, id: 'loop', via: 'loop', prompt: '/loop x' }, st, 2000).code).toBe(200);
+    expect(stopSchedule({ sessionId: SIDX, id: 'ffbf9ede', via: 'cron', prompt: 'check it' }, st, 3000).code).toBe(200);
+    const f = path.join(st, 'stops', `${SIDX}.json`);
+    expect(fs.statSync(f).mode & 0o777).toBe(0o600);
+    const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+    expect(j.tasks).toEqual([
+      { id: 'loop', via: 'loop', prompt: '/loop x', at: 2000, until: 2000 + 8 * 86400000 },
+      { id: 'ffbf9ede', via: 'cron', prompt: 'check it', at: 3000, until: 3000 + 8 * 86400000 }]);
+  });
+  it('refuses what it cannot use', () => {
+    const st = fs.mkdtempSync(path.join(os.tmpdir(), 'av-stop-'));
+    expect(stopSchedule({ sessionId: '../x', id: 'a', via: 'cron', prompt: 'p' }, st).code).toBe(400);
+    expect(stopSchedule({ sessionId: SIDX, id: 'a b', via: 'cron', prompt: 'p' }, st).code).toBe(400);
+    expect(stopSchedule({ sessionId: SIDX, id: 'a', via: 'other', prompt: 'p' }, st).code).toBe(400);
+    expect(stopSchedule({ sessionId: SIDX, id: 'a', via: 'cron', prompt: '  ' }, st).code).toBe(400);
+    expect(fs.existsSync(path.join(st, 'stops'))).toBe(false);
   });
 });

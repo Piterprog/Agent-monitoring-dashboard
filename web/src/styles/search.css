@@ -3,7 +3,7 @@
 .cmdk-o .cmdk-snip{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mut);font-size:var(--fs-xs)}
 .cmdk-o.cmdk-all .cmdk-l{color:var(--brand-ink);max-width:none}
 
-.sr{width:min(760px,100%);max-height:min(720px,84vh);display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 30px 60px -24px var(--shadow);overflow:hidden}
+.sr{width:min(760px,100%);max-height:min(720px,calc(84 * var(--vh)));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 30px 60px -24px var(--shadow);overflow:hidden}
 .sr .cmdk-in input::-webkit-search-cancel-button{display:none}
 .sr-x{flex:none;background:transparent;border:0;color:var(--dim);font:inherit;cursor:pointer;padding:2px 6px;border-radius:6px}
 .sr-x:hover{color:var(--txt);background:var(--panel2)}

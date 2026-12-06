@@ -194,9 +194,67 @@ describe('Settings: deferred fixes', () => {
     await act(async () => {});
     f.mockRestore();
   };
-  it('helpers: enabled with the time of the last report', async () => {
+  it('helpers: limits and permission modes each say when they last reported', async () => {
     await withHealth({ limits: Date.now() - 3 * 60_000, modes: null });
-    expect(screen.getByText(/Enabled · last report 3m ago/)).toBeInTheDocument();
+    expect(screen.getByText(/Limits · last report 3m ago/)).toBeInTheDocument();
+    expect(screen.getByText(/Permission modes · nothing yet/)).toBeInTheDocument();
+  });
+  const withConn = async (chat: object, health: object = {}) => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u: RequestInfo | URL) => ({ ok: true, json: async () => (String(u).includes('/api/chat/status') ? chat : { helpers: {}, installCmd: 'sh /r/helper/install.sh', bridgeCmd: 'sh /r/helper/bridge.sh', ...health }) }) as Response);
+    render(<Settings api={api} profile={P} settings={base} focus="connections" onChange={() => {}} onClose={() => {}} />);
+    await act(async () => {});
+    return f;
+  };
+  it('Connections: the chat helper is running', async () => {
+    const f = await withConn({ available: true });
+    expect(screen.getByRole('heading', { name: 'Connections' })).toBeInTheDocument();
+    expect(screen.getByText(/Chat helper · running/)).toBeInTheDocument();
+    f.mockRestore();
+  });
+  it('Connections: answering terminal permission prompts here is a switch, OFF until you turn it on, saved through the chat helper', async () => {
+    const f = await withConn({ available: true });
+    const sw = screen.getByRole('checkbox', { name: /Answer terminal prompts and questions here/ });
+    expect(sw).not.toBeChecked();
+    expect(sw).toHaveAccessibleDescription(/one answer for that one prompt/);
+    expect(sw).toHaveAccessibleDescription(/already open when you installed the helper keeps asking only in its terminal until you restart it/);
+    await act(async () => { fireEvent.click(sw); });
+    const call = f.mock.calls.find(c => String(c[0]).includes('/api/chat/approvals'));
+    expect(call && JSON.parse(String((call[1] as RequestInit).body))).toEqual({ on: true });
+    expect(sw).toBeChecked();
+    f.mockRestore();
+  });
+  it('Connections: the switch shows on only when the helper says so', async () => {
+    const f = await withConn({ available: true, approvals: true });
+    expect(screen.getByRole('checkbox', { name: /Answer terminal prompts and questions here/ })).toBeChecked();
+    f.mockRestore();
+  });
+  it('Connections: a chat helper from an older version cannot do it — no switch, a restart note', async () => {
+    const f = await withConn({ available: true, outdated: true });
+    expect(screen.queryByRole('checkbox', { name: /Answer terminal prompts and questions here/ })).toBeNull();
+    f.mockRestore();
+  });
+  it('Connections: a hook installed from an older version says to run the install command again', async () => {
+    const f = await withConn({ available: true, approvals: true }, { helpers: { modes: Date.now(), limits: Date.now(), hookAnswers: false } });
+    expect(screen.getAllByText(/installed hook is from an older version/).length).toBeGreaterThan(0);
+    f.mockRestore();
+  });
+  it('Profile: the name field is named "Your name" only (the Save button is not part of its label)', async () => {
+    const f = await withConn({ available: true });
+    expect(screen.getByRole('textbox', { name: 'Your name' })).toBeInTheDocument();
+    f.mockRestore();
+  });
+  it('Connections: the chat helper is not running — the full start command, the stop command and the restart-after-reboot note', async () => {
+    const f = await withConn({ available: false, reason: 'not-running' });
+    expect(screen.getByText(/Chat helper · not running/)).toBeInTheDocument();
+    expect(screen.getAllByText('sh /r/helper/bridge.sh').length).toBeGreaterThan(0);
+    expect(screen.getByText(/sh \/r\/helper\/bridge\.sh stop/)).toBeInTheDocument();
+    expect(screen.getByText(/after a restart of the computer/i)).toBeInTheDocument();
+    f.mockRestore();
+  });
+  it('Connections: a chat helper from an older version asks for a restart', async () => {
+    const f = await withConn({ available: true, outdated: true });
+    expect(screen.getByText(/started from an older version/)).toBeInTheDocument();
+    f.mockRestore();
   });
   it('helpers: "Stopped reporting" (amber) when the last report is older than 30 min', async () => {
     await withHealth({ limits: Date.now() - 45 * 60_000, modes: Date.now() - 40 * 60_000 });
@@ -262,7 +320,7 @@ describe('Settings: stuck / waiting alerts', () => {
   });
   it('points to the host notifier for when no dashboard tab is open', () => {
     render(<Settings api={api} profile={P} settings={withAlerts(10, 5)} onChange={() => {}} onClose={() => {}} />);
-    expect(screen.getByText('sh helper/notify.sh start')).toBeInTheDocument();
+    expect(screen.getByText(/^sh (\S+\/)?helper\/notify\.sh start$/)).toBeInTheDocument(); // the full path once /api/health said it
   });
 });
 
@@ -289,10 +347,10 @@ describe('Settings: evening day summary', () => {
     expect(screen.getByText(/Pick a time, e\.g\. 18:00/)).toBeInTheDocument();
   });
   const P = { name: 'P', createdAt: 0 };
-  it('sections in order of use: Notifications, Plan, Claude Code helpers, History & storage, Open it by name, Profile', () => {
+  it('sections in order of use: Notifications, Plan, Connections, History & storage, Open it by name, Profile', () => {
     const { container } = render(<Settings api={api} profile={P} settings={base} detected="team" onChange={() => {}} onClose={() => {}} />);
     const heads = [...container.querySelectorAll('.modal > .fld > span:first-child, .modal > div > .fld > span:first-child, .sethead')].map(h => h.textContent);
-    expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
+    expect([...container.querySelectorAll('.sethead')].map(h => h.textContent)).toEqual(['Notifications', 'Tips', 'Plan', 'Connections', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     void heads;
     expect(container.textContent).not.toMatch(/don't miss anything/);
     expect(screen.getByText(/Session or weekly limit at 80%/)).toBeInTheDocument();
@@ -308,7 +366,7 @@ describe('Settings: evening day summary', () => {
   it('the plan picks up the detected plan when the account answers after the dialog opened', () => {
     const { rerender, container } = render(<Settings api={api} profile={P} settings={{ ...(base as object), plan: null } as never} detected={null} onChange={() => {}} onClose={() => {}} />);
     rerender(<Settings api={api} profile={P} settings={{ ...(base as object), plan: null } as never} detected="team" onChange={() => {}} onClose={() => {}} />);
-    expect(container.querySelector('[aria-checked=true]')?.textContent ?? container.querySelector('.plan-card.on, .pc.on')?.textContent ?? '').toMatch(/Team/);
+    expect(container.querySelector('#set-plan [aria-checked=true]')?.textContent ?? container.querySelector('.plan-card.on, .pc.on')?.textContent ?? '').toMatch(/Team/);
   });
   it('the day summary time cannot be edited while the summary is off', () => {
     render(<Settings api={api} profile={P} settings={{ ...(base as object), notifyDaySummary: false } as never} onChange={() => {}} onClose={() => {}} />);
@@ -319,7 +377,7 @@ describe('Settings: evening day summary', () => {
     Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id); } as never;
     const { container } = render(<Settings api={api} profile={P} settings={base} detected="team" onChange={() => {}} onClose={() => {}} />);
     const nav = container.querySelector('nav.setnav')!;
-    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Notifications', 'Plan', 'Claude Code helpers', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
+    expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Notifications', 'Tips', 'Plan', 'Connections', 'History & storage', 'Open it by name', 'Profile', 'Keyboard shortcuts', 'About']);
     // tabs: one section on screen at a time, the chosen one marked in the list
     const pane = (id: string) => container.querySelector(`#${id}`)!.closest('.setpane')!;
     expect(pane('set-notify').classList.contains('on')).toBe(true);
@@ -328,7 +386,7 @@ describe('Settings: evening day summary', () => {
     expect(pane('set-notify').classList.contains('on')).toBe(false);
     expect(within(nav as HTMLElement).getByText('Plan').getAttribute('aria-current')).toBe('page');
     void scrolled;
-    expect(container.querySelectorAll('.setcard').length).toBe(8);
+    expect(container.querySelectorAll('.setcard').length).toBe(9);
     expect(container.querySelector('.setcard input[type=checkbox].switch')).not.toBeNull();
     expect([...container.querySelectorAll('details.setmore > summary')].length).toBeGreaterThanOrEqual(2);
   });
@@ -357,12 +415,14 @@ describe('Settings → About', () => {
     expect(screen.getByText('Agent Monitor v0.1.2')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Changelog/ }).getAttribute('href')).toBe('https://github.com/Piterprog/Agent-monitoring-dashboard/blob/main/CHANGELOG.md');
   });
-  it('the update check is off by default, says what it sends, and turns on with the switch', () => {
+  it('the version check says what it fetches (Agent Monitor and Claude Code), and turns on and off with the switch', () => {
     const { save } = open({ ...(base as object), checkUpdates: false }, {});
-    const sw = screen.getByRole('checkbox', { name: /Check GitHub for new versions/ });
+    const sw = screen.getByRole('checkbox', { name: /Check for new versions/ });
     expect(sw).not.toBeChecked();
-    expect(screen.getByText(/to api\.github\.com/)).toBeInTheDocument();
-    expect(screen.getByText(/every 6 hours/)).toBeInTheDocument();
+    expect(screen.getByText(/On by default/)).toBeInTheDocument();
+    expect(screen.getByText(/api\.github\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/Claude Code's changelog/)).toBeInTheDocument();
+    expect(screen.getByText(/every 6 hours/i)).toBeInTheDocument();
     expect(screen.getByText(/nothing about you or your sessions/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Check now' })).toBeDisabled();
     fireEvent.click(sw);
@@ -390,5 +450,19 @@ describe('Settings → About', () => {
     const { openUpdate } = open({ ...(base as object), checkUpdates: true }, { enabled: true, checkedAt: Date.now(), available: true, latest: { version: '0.2.0', notes: '', url: 'u', publishedAt: '' } });
     fireEvent.click(screen.getByRole('button', { name: 'Update to v0.2.0' }));
     expect(openUpdate).toHaveBeenCalled();
+  });
+});
+
+describe('Settings → Tips', () => {
+  it('on / no pop-ups / off, and muted kinds come back with Unmute', async () => {
+    const updateSettings = vi.fn(async (p: object) => Object.assign({}, base, p));
+    const tipsMuted = vi.fn().mockResolvedValue([{ rule: 'model-mix', title: 'Pick the model per task' }]);
+    const tipMute = vi.fn().mockResolvedValue(undefined);
+    render(<Settings api={{ ...(api as unknown as object), updateSettings, tipsMuted, tipMute } as never} profile={{ name: 'P', createdAt: 0 }} settings={Object.assign({}, base, { tips: 'on' }) as never} onChange={() => {}} onClose={() => {}} focus="set-tips" />);
+    const group = screen.getByRole('radiogroup', { name: 'Smart tips' });
+    fireEvent.click(within(group).getByRole('radio', { name: 'No pop-ups' }));
+    expect(updateSettings).toHaveBeenCalledWith({ tips: 'quiet' });
+    fireEvent.click(await screen.findByRole('button', { name: /Unmute Pick the model per task/ }));
+    expect(tipMute).toHaveBeenCalledWith('model-mix', false);
   });
 });

@@ -1,7 +1,9 @@
+import { NEW_SESSION_EVENT } from '../components/NewSession';
 import { ModelBadge, ForkBadge, PermBadge, BranchChip } from '../components/ModelBadge';
 import { schedulesLine, schedulesTip } from '../schedule';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { LiveAlert, AvEvent, LiveSession } from '@av/shared';
+import type { LiveAlert, AvEvent, LiveSession, Tip } from '@av/shared';
+import { cardTip } from '../tips';
 import { isCollapsed, layoutSessions, subAgentCounts, RW, type GNode } from './graphLayout';
 import { useExiting } from '../useExiting';
 import { StatusDot } from '../components/StatusDot';
@@ -59,6 +61,8 @@ interface Props {
   /** unused: chat opens from the side panel, never from a card */
   onChat?: (sessionId: string) => void;
   sessions: LiveSession[]; selected: string | null; onSelect: (sessionId: string, agentId: string) => void; events: AvEvent[];
+  /** smart tips: one line on the card it belongs to; a click opens it in the side panel */
+  tips?: Tip[]; onTip?: (tip: Tip) => void;
   /** server-detected stuck / waiting alerts (Settings → Notifications thresholds) */
   alerts?: LiveAlert[];
 }
@@ -76,7 +80,10 @@ export function belowFold(nodes: { sessionId: string; y: number; h: number }[], 
   return { count: below.length, working: below.filter(n => stateOf(n.sessionId) === 'working').length, needs: below.filter(n => stateOf(n.sessionId) === 'approval').length, firstY: below[0]?.y ?? null };
 }
 
-export function GraphView({ sessions, selected, onSelect, events, alerts = [] }: Props) {
+export function GraphView({ sessions, selected, onSelect, events, alerts = [], tips, onTip }: Props) {
+  // a card shows a tip only while it does not need you (the tip must never compete with a question)
+  const cardTips = useMemo(() => new Map(sessions.filter(s => s.status !== 'waiting' && s.status !== 'ended').map(s => [s.id, cardTip(tips, s.id)] as const).filter((x): x is [string, Tip] => !!x[1])), [sessions, tips]);
+  const tipped = useMemo(() => new Set(cardTips.keys()), [cardTips]);
   const cw = costWords(usePerToken()); // the card's $: API-equivalent on a plan, real spend with an API key
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
@@ -90,7 +97,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
     const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
     ro.observe(el); return () => ro.disconnect();
   }, [sessions.length > 0]);
-  const L = useMemo(() => layoutSessions(sessions, collapsed, showDone, measureTitle, minute * 60_000, width, statusSections), [sessions, collapsed, showDone, minute, width]);
+  const L = useMemo(() => layoutSessions(sessions, collapsed, showDone, measureTitle, minute * 60_000, width, statusSections, tipped), [sessions, collapsed, showDone, minute, width, tipped]);
   const toggleDone = (key: string) => setShowDone(c => { const n = new Set(c); n.has(key) ? n.delete(key) : n.add(key); return n; });
   const seen = useRef(new Set<string>());
   const fresh = new Set(L.nodes.filter(n => !seen.current.has(n.id)).map(n => n.id));
@@ -173,7 +180,8 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
         <div key={g.key} data-flip={`g:${g.key}`} className={`ggroup ${g.cls}`} style={{ top: g.y }} title={g.hint}>
           <span className="gi">{g.icon}</span><b>{g.label}</b><span className="gc">{g.count}</span><i />
         </div>))}
-      {L.labels.map(l =>  <div key={l.sessionId} data-flip={`l:${l.sessionId}`} className="sesslabel" style={{ left: l.x, top: l.y, maxWidth: RW }} title={l.text}><bdi dir="ltr">{shortPath(l.text)}</bdi></div>)}
+      {L.labels.map(l =>  <div key={l.sessionId} data-flip={`l:${l.sessionId}`} className="sesslabel" style={{ left: l.x, top: l.y, maxWidth: RW }} title={l.text}><span className="sl-t"><bdi dir="ltr">{shortPath(l.text)}</bdi></span>
+        <button type="button" className="sl-new" aria-label={`New session in ${shortPath(l.text)}`} title={`New session in ${shortPath(l.text)}`} onClick={e => { e.stopPropagation(); window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: { cwd: l.text } })); }}>+</button></div>)}
       {nodes.map(({ item: n, leaving }) => {
         const s = sess.get(n.sessionId);
         if (!s) return null;
@@ -224,12 +232,16 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [] }:
                   // Claude Code is compacting: a running bar until it is done (the hook says when it starts and ends)
                   if (s.compacting) return <div className="rnow compacting" title="Claude Code is compacting the conversation — summarising it to free the context"><span className="lastact">Compacting conversation…</span><i className="cbar" aria-hidden="true" /></div>;
                   // the local hook: what the permission prompt asks, or why the turn failed — said in Claude Code's words
+                  if (rs!.key === 'approval' && s.permissionAsk?.tool === 'AskUserQuestion') return <div className="rnow ask" title={`Claude asks you${s.permissionAsk.target ? `: ${s.permissionAsk.target}` : ''}`}><span className="lastact">{s.permissionAsk.target ? `Asks: ${s.permissionAsk.target}` : 'Claude asks you something'}</span></div>;
                   if (rs!.key === 'approval' && s.permissionAsk) return <div className="rnow ask" title={`Claude needs your permission to use ${s.permissionAsk.tool}${s.permissionAsk.target ? ` — ${s.permissionAsk.target}` : ''}`}><ToolIcon tool={s.permissionAsk.tool} target={s.permissionAsk.target} /><span className="lastact">{/* the command first: the pill says "Approval needed", the tooltip the whole sentence */}{s.permissionAsk.target ? <>{s.permissionAsk.tool}: <span className="mono">{s.permissionAsk.target}</span></> : `Allow ${s.permissionAsk.tool}?`}</span></div>;
                   if (s.failure && rs!.key !== 'working') return <div className="rnow fail" title={s.failure.details ?? failureText(s.failure.error)}><span aria-hidden="true">✗</span><span className="lastact">{failureText(s.failure.error)}{s.failure.details ? ` — ${s.failure.details}` : ''}</span></div>;
                   // a finished session: Claude Code's own recap says more than its last command; the pill already has the time
                   if (quiet && s.recap) return <div className="rnow recapline" title={s.recap.text}><span className="rcp" aria-hidden="true">↺</span><span className="lastact">{s.recap.text.replace(/\s+/g, ' ')}</span></div>;
                   const mn = mainNow(s);
                   return <div className="rnow" title={mn.full ?? mn.text}>{mn.last ? <ToolIcon tool={mn.last.tool} target={mn.last.target} ts={mn.last.ts} live={st === 'running'} /> : null}<TickerText className="lastact" text={mn.text || idleText(s)} /><span className="ago">{mn.last && !quiet ? ago(now - mn.last.ts) : ''}</span></div>; })()}
+                {(() => { const tp = cardTips.get(s.id); if (!tp) return null;
+                  return <button type="button" className={`tipline${tp.level === 'urgent' ? ' urgent' : ''}`} title={`${tp.title}\n${tp.why}\nOpen the tip`}
+                    onClick={e => { e.stopPropagation(); onTip?.(tp); }} onKeyDown={e => e.stopPropagation()}><span className="tl-i" aria-hidden="true">💡</span><span className="tl-t">{tp.title}</span></button>; })()}
                 <div className="rk">
                   {/* a closed session runs nothing: its sub-agents that never finished are "unfinished", not "running" */}
                   {/* a session that never started a sub-agent has no "0 Running / 0 Done" */}

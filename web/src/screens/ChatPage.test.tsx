@@ -33,6 +33,24 @@ describe('ChatPage (#/chat/<id>, its own browser window)', () => {
     expect(container.querySelector('header nav, .tabs')).toBeNull();
     expect(document.title).toContain('fix login');
   });
+  it('a file edit shows as in the terminal: Update(path) and what it changed (other tool calls stay out)', () => {
+    const live: AvEvent[] = [
+      { id: 'c1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'tool_call', tool: 'Edit', target: '/w/src/a.ts', callId: 'ue' },
+      { id: 'r1', ts: 3100, sessionId: 'S', agentId: 'main', kind: 'tool_result', callId: 'ue', ok: true, added: 4, removed: 1 }];
+    render(<ChatPage id="S" session={sess()} loaded events={live} />);
+    expect(screen.getByRole('group', { name: /Update.*a\.ts/ }).textContent).toMatch(/Added 4 lines, removed 1 line/);
+  });
+  it('a blank answer (an image only) is no empty bubble', () => {
+    const { container } = render(<ChatPage id="S" session={sess()} loaded events={[{ id: 'b1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'narration', snippet: ' ' }, { id: 'b2', ts: 3100, sessionId: 'S', agentId: 'main', kind: 'narration', snippet: '(no content)' }]} />);
+    expect(container.querySelectorAll('.cp-conv .bot')).toHaveLength(0);
+  });
+  it('an API error is a failure line, not an answer', () => {
+    const live: AvEvent[] = [{ id: 'e1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' }];
+    const { container } = render(<ChatPage id="S" session={sess()} loaded events={live} />);
+    const row = screen.getByText(/Login expired/).closest('.cfail');
+    expect(row).not.toBeNull();
+    expect(container.querySelector('.bot .cfail, .bot')?.textContent ?? '').not.toContain('Login expired');
+  });
   it('opens scrolled to the newest message', async () => {
     const { container } = render(<ChatPage id="S" session={sess()} loaded events={[]} />);
     const box = container.querySelector<HTMLElement>('.cp-conv')!;

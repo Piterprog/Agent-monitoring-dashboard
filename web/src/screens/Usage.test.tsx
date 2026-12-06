@@ -279,6 +279,48 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     byTask: { today: [], d7: [], d30: [{ key: 'ticket:DS-1', kind: 'ticket', label: 'DS-1', costUsd: 3, tokens: 10, lastActive: now, sessions: [] }] } };
   const show = (plan = pd('team', 200, false), limits: unknown = lim) => render(<Usage load={vi.fn().mockResolvedValue(rep)} limits={limits as never} budget={40} onBudget={() => {}} plan={plan} retentionDays={30} />);
 
+  it('the day chart works by keyboard: one tab stop, each day named with its share, the arrows move', async () => {
+    const { container } = show();
+    await screen.findByText('Usage by day');
+    const hits = [...container.querySelectorAll<SVGElement>('.dayhit')];
+    expect(hits.length).toBeGreaterThan(1);
+    expect(hits.filter(h => h.getAttribute('tabindex') === '0')).toHaveLength(1);
+    expect(hits[hits.length - 1].getAttribute('aria-label')).toMatch(/^\d+%|<1%/);
+    expect(hits[hits.length - 1].getAttribute('aria-label')).toMatch(/Today/);
+    (hits[0] as unknown as HTMLElement).focus();
+    fireEvent.keyDown(hits[0], { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(hits[1]);
+    expect(screen.getByRole('tooltip')).toBeInTheDocument();
+    fireEvent.keyDown(hits[1], { key: 'End' }); // today in one key
+    expect(document.activeElement).toBe(hits[hits.length - 1]);
+    fireEvent.keyDown(hits[hits.length - 1], { key: 'Home' });
+    expect(document.activeElement).toBe(hits[0]);
+  });
+  it('one way to set up limits (the plan row), not a second link in the note', async () => {
+    const { container } = show(undefined, null);
+    await screen.findByText('Usage by day');
+    expect(container.querySelector('.usage-note')!.textContent).not.toMatch(/enable them/);
+    expect(container.querySelector('.plansum')!.textContent).toMatch(/Set up in Analysis/);
+  });
+  it('the Token mix text says <1% for a tiny share, like its bars', async () => {
+    render(<Usage load={vi.fn().mockResolvedValue({ ...rep, costByType: { input: 0.001, output: 10, cacheWrite: 10, cacheRead: 80 } })} limits={lim as never} budget={40} onBudget={() => {}} plan={pd('team', 200, false)} retentionDays={30} />);
+    expect(await screen.findByText(/input <1%/)).toBeInTheDocument();
+  });
+  it('the day chart labels its days like the rest of the app ("30 Nov"), not ISO', async () => {
+    const { container } = show();
+    await screen.findByText('Usage by day');
+    const labs = [...container.querySelectorAll('.dlab')].map(e => e.textContent);
+    expect(labs.length).toBeGreaterThan(0);
+    for (const l of labs) expect(l).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/);
+  });
+  it('Token mix bars use the same measure as its text: share of usage (tokens in the tooltip)', async () => {
+    const { container } = show();
+    await screen.findByText('Usage by day');
+    const card = [...container.querySelectorAll('.card')].find(c => c.querySelector('h4')?.textContent?.startsWith('Token mix'))!;
+    expect([...card.querySelectorAll('.hb .v')].map(v => v.textContent)).toEqual(['67%', '33%', '0%', '0%']);
+    expect(card.querySelector('.hb .t')!.getAttribute('title')).toMatch(/tokens/);
+  });
+
   it('no $ anywhere but the plan price; shares of usage instead of $; limits as one line', async () => {
     const { container } = show();
     await screen.findByText('Usage by day');
@@ -321,6 +363,8 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     const { container: c2 } = show(undefined, null);
     await waitFor(() => expect(c2.querySelector('.ktiles')).not.toBeNull());
     expect([...c2.querySelectorAll('.ktiles > div')].pop()!.querySelector('h4')!.textContent).toBe('Cache reads');
+    // of the token volume, not "of all tokens" (Token mix shows a share of usage, a different measure)
+    expect([...c2.querySelectorAll('.ktiles > div')].pop()!.querySelector('.sub')!.textContent).toMatch(/^of token volume/);
   });
   it('the day chart says what its % is: each day\'s share of the whole period', async () => {
     show();
@@ -437,5 +481,13 @@ describe('Usage by day on a narrow screen', () => {
   it('day labels keep at least 56px apart', () => {
     expect(labelEvery(28)).toBe(2);
     expect(labelEvery(7.6)).toBe(8);
+  });
+});
+
+describe('names match Analysis', () => {
+  it('the home folder reads "Home folder (~)" in Top projects, as in Analysis', async () => {
+    const { projectRow } = await import('./Usage');
+    expect(projectRow(['/Users/me', 2])[0]).toBe('Home folder (~)');
+    expect(projectRow(['/Users/me/shop', 2])[0]).toBe('~/shop');
   });
 });

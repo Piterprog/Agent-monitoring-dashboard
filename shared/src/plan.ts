@@ -26,6 +26,15 @@ export function detectPlan(tier: string | null, seat: string | null): PlanId {
   return 'api';
 }
 
+/** A Team seat from ~/.claude.json: Premium carries Max usage, Standard does not (monthly list prices, claude.com/pricing).
+ *  null for anything that is not a Team seat. An annual price or a typed one (Settings) wins over this. */
+export function detectSeat(tier: string | null, seat: string | null): { seat: 'Premium' | 'Standard'; priceUsd: number } | null {
+  if (detectPlan(tier, seat) !== 'team') return null;
+  const named = /premium/i.test(seat ?? '') ? 'Premium' : /standard/i.test(seat ?? '') ? 'Standard' : null; // the seat may say it
+  const premium = named ? named === 'Premium' : /max|ultra/i.test(tier ?? '');
+  return premium ? { seat: 'Premium', priceUsd: 125 } : { seat: 'Standard', priceUsd: 25 };
+}
+
 /** The plan everything is shown for: the one chosen in Settings, else the detected one (no account → an API key). */
 export function effectivePlan(chosen: PlanId | null | undefined, detected: PlanId | null | undefined): PlanId {
   return chosen ?? detected ?? 'api';

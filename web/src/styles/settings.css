@@ -1,0 +1,6 @@
+/* Settings → Connections: one line per part, a dot that says whether it reports */
+.conn-parts{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;font-size:var(--fs-sm,13px);color:var(--mut)}
+.conn-parts li::before,.conn-state::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:7px;vertical-align:1px;background:var(--mut);opacity:.6}
+.conn-parts li.ok::before,.conn-state.ok::before{background:var(--ok);opacity:1}
+.conn-state.warnc::before{background:var(--wait);opacity:1}
+.conn-state{font-weight:500}

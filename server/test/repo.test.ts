@@ -18,7 +18,7 @@ describe('Repo', () => {
   });
 
   it('settings defaults and persistence', () => {
-    expect(repo.getSettings()).toEqual({ retentionDays: 14, theme: 'light', view: 'graph', sessionFilter: 'all', dailyBudgetUsd: null, notifyApproval: true, notifyFinished: true, notifySound: false, remindEveryMin: 5, alertStuckMin: 10, alertWaitMin: 5, notifyDaySummary: false, daySummaryAt: '18:00', customHost: null, plan: null, planPriceUsd: null, planConfirmed: false, notifyLimits: true, showCost: false, checkUpdates: false });
+    expect(repo.getSettings()).toEqual({ retentionDays: 14, theme: 'light', view: 'graph', sessionFilter: 'all', dailyBudgetUsd: null, notifyApproval: true, notifyFinished: true, notifySound: false, remindEveryMin: 5, alertStuckMin: 10, alertWaitMin: 5, notifyDaySummary: false, daySummaryAt: '18:00', customHost: null, plan: null, planPriceUsd: null, planConfirmed: false, notifyLimits: true, showCost: false, checkUpdates: true, tips: 'on' });
     repo.updateSettings({ retentionDays: 7 });
     expect(repo.getSettings().retentionDays).toBe(7);
   });
@@ -38,6 +38,32 @@ describe('Repo', () => {
   it('insertUsage returns only newly inserted', () => {
     expect(repo.insertUsage([us('k1', 1)])).toHaveLength(1);
     expect(repo.insertUsage([us('k1', 1)])).toEqual([]);
+  });
+
+  it('sideEvents: the whole conversation’s task list, plans and links, however old (the journal only loads the newest 500)', () => {
+    const old = [
+      ev('t1', 1, { tool: 'TodoWrite', target: '0/1 done', snippet: '[ ] old' }),
+      ev('t2', 2, { tool: 'TodoWrite', target: '1/1 done', snippet: '[x] new' }),
+      ev('c1', 3, { tool: 'TaskCreate', target: 'Research' }),
+      ev('u1', 4, { tool: 'TaskUpdate', target: '1', snippet: 'completed' }),
+      ev('p1', 5, { tool: 'ExitPlanMode', target: 'Plan', snippet: '# Plan' }),
+      ev('n1', 6, { kind: 'narration', tool: undefined, target: undefined, snippet: 'PR: https://github.com/a/b/pull/1' }),
+      ev('n2', 7, { kind: 'narration', tool: undefined, target: undefined, snippet: 'no link here' }),
+      ev('w1', 8, { tool: 'WebFetch', target: 'https://example.com/x' }),
+      ev('o1', 9, { sessionId: 'OTHER', tool: 'ExitPlanMode', target: 'Plan', snippet: '# Not this one' }),
+    ];
+    repo.insertEvents(old);
+    repo.insertEvents(Array.from({ length: 600 }, (_, i) => ev(`b${i}`, 100 + i)));
+    const ids = repo.sideEvents(['S1'], 'main').map(e => e.id).sort();
+    expect(ids).toEqual(['c1', 'n1', 'p1', 't2', 'u1', 'w1']);
+  });
+
+  it('sideEvents: every TaskCreate of the conversation (numbering needs them all) and the failed ones’ results', () => {
+    repo.insertEvents(Array.from({ length: 700 }, (_, i) => ev(`c${i}`, i + 1, { tool: 'TaskCreate', target: `T${i}`, callId: `k${i}` })));
+    repo.insertEvents([ev('bad', 900, { kind: 'tool_result', tool: undefined, target: undefined, callId: 'k3', ok: false }), ev('good', 901, { kind: 'tool_result', tool: undefined, target: undefined, callId: 'k4', ok: true })]);
+    const got = repo.sideEvents(['S1'], 'main');
+    expect(got.filter(e => e.tool === 'TaskCreate')).toHaveLength(700);
+    expect(got.filter(e => e.kind === 'tool_result').map(e => e.id)).toEqual(['bad']);
   });
 
   it('listEvents text filter matches tool/target, newest first', () => {

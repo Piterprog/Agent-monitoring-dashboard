@@ -57,7 +57,7 @@ export function taskKeyOf(s: { name?: string | null; branch?: string | null; cwd
   const t = ticketIn(String(s.name ?? '')) ?? ticketIn(String(s.branch ?? ''));
   if (t) return { key: `ticket:${t}`, kind: 'ticket', label: t };
   const project = projectKey(s.cwd), b = String(s.branch ?? '').trim();
-  if (MAIN_LINE.has(b)) return { key: `main:${project}`, kind: 'main', label: 'main line', project };
+  if (MAIN_LINE.has(b)) return { key: `main:${project}`, kind: 'main', label: b, project }; // the branch's name; its badge says "main line"
   if (b && b !== 'HEAD') return { key: `branch:${project}:${b}`, kind: 'branch', label: b, project };
   return { key: `project:${project}`, kind: 'project', label: project, project };
 }

@@ -31,6 +31,8 @@ describe('sessionState', () => {
 
   it('approval label says what it waits for', () => {
     expect(sessionState({ ...s('waiting', 1000), waitingFor: 'dialog open' }, NOW).label).toBe('Approval needed · dialog open');
+    // Claude asks you something (AskUserQuestion) → Claude Code's own word, not a permission
+    expect(sessionState({ ...s('waiting', 1000), waitingFor: 'approve AskUserQuestion', permissionAsk: { tool: 'AskUserQuestion', target: 'Which color?' } }, NOW).label).toBe('Needs you · a question');
   });
   it('a background job that asks a question needs input, and that group is where it lives', () => {
     const blocked = { ...s('waiting', 1000), waitingFor: 'Proceed?', job: { state: 'blocked', needs: 'Proceed?' } };

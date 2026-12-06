@@ -1,4 +1,4 @@
-import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type UsageRec } from '@av/shared';
+import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type Tip, type UsageRec } from '@av/shared';
 import type { SessionRegistryEntry } from '../ingest/registry.js';
 import type { AgentMeta, SessionMeta } from '../ingest/ingester.js';
 import type { HookState } from '../ingest/hookFiles.js';
@@ -56,6 +56,8 @@ interface SessState {
   hasConversation?: boolean;
   pid?: number;
   lastPrompt?: { text: string; ts: number };
+  /** output tokens written since the turn began (`since` = that prompt's time) */
+  turnOut?: { since: number; out: number };
   /** files this session (any agent) edited, with the newest time */
   edits?: Map<string, number>;
   /** how long the last turn took (Claude Code's turn_duration) */
@@ -66,6 +68,8 @@ interface SessState {
   scheds?: Map<string, ScheduleInfo>;
   schedCalls?: Map<string, { cron?: string; recurring?: boolean; prompt?: string; reason?: string }>;
   inRegistry: boolean;
+  /** when the running process started (registry): hooks load then */
+  procStart?: number;
   /** the registry carries a name the user picked */
   regUserName?: boolean;
   /** the start time is only from housekeeping lines so far */
@@ -100,6 +104,8 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const CONFLICT_MS = 30 * 60_000;
 
 export class LiveState {
+  /** smart tips for this snapshot (set by the server's TipEngine) */
+  tipsFor?: (sessions: LiveSession[], limits: Limits | null, now: number) => Tip[];
   private sessions = new Map<string, SessState>();
   private hidden = new Map<string, number>();
   /** dashboard chats: running since / finished at — `claude -p` runs never appear in the session registry */
@@ -131,8 +137,35 @@ export class LiveState {
       s.kind = 'bg';
     }
   }
-  private jobStatus(s: SessState): { status: SessionStatus; since: number } | null {
+  /** the job as it stands now: a "blocked" file older than your last prompt was answered (in the terminal, or by
+   *  `claude attach`) — Claude Code rewrites the file only later, so until then the question is gone and the job works */
+  private jobOf(s: SessState): JobInfo | undefined {
     const j = this.jobs.get(s.meta.id);
+    if (j?.state !== 'blocked' || !s.lastPrompt || s.lastPrompt.ts <= j.updatedAt) return j;
+    const { needs: _n, suggestedReply: _r, ...rest } = j;
+    return { ...rest, state: s.status === 'running' ? 'working' : 'done' }; // the process says what it does now
+  }
+  /** a scheduled job of an open session, as the dashboard knows it */
+  scheduleOf(sessionId: string, id: string): ScheduleInfo | undefined {
+    const s = this.sessions.get(sessionId);
+    return s?.inRegistry ? s.scheds?.get(id) : undefined;
+  }
+  /** you asked to stop it: shown on the job until its next run */
+  markScheduleStop(sessionId: string, id: string, at: number): boolean {
+    const j = this.scheduleOf(sessionId, id);
+    if (!j) return false;
+    j.stopAsked = at;
+    return true;
+  }
+  /** a background job that only asked in its reply ("Needs you") while its process is idle: the next message answers it
+   *  (as Claude Code's own background session — a dashboard chat would land in a copy) */
+  answersJob(id: string): boolean {
+    const own = (x: string) => { const s = this.sessions.get(x); return !!s && s.inRegistry && this.jobOf(s)?.state === 'blocked' && s.status !== 'running' && s.status !== 'waiting' && !this.chatWaits(s); };
+    // the card's own question, or one a chat copy folded into it asks
+    return own(id) || [...this.forks].some(([b, of]) => of === id && own(b));
+  }
+  private jobStatus(s: SessState): { status: SessionStatus; since: number } | null {
+    const j = this.jobOf(s);
     // the job file keeps its last state after the process is gone: only a running session is "needs input" / "working"
     if (!j || !s.inRegistry) return null;
     if (j.state === 'blocked') return { status: 'waiting', since: j.updatedAt };
@@ -147,6 +180,11 @@ export class LiveState {
   private hookStates = new Map<string, HookState>();
   /** the local hook's latest signals for this session */
   setHookState(id: string, st: HookState): void { this.hookStates.set(id, st); }
+  /** the hook reported this session at or after `since` (its mode at start-up or any action, a prompt, a compaction…) */
+  private hookedSince(id: string, since: number): boolean {
+    const h = this.hookStates.get(id), m = this.hookModes.get(id);
+    return [m?.ts, h?.ask?.ts, h?.failure?.ts, h?.compact?.ts, h?.ended?.ts].some(t => t !== undefined && t >= since);
+  }
   /** the statusline helper's latest extract for this session */
   setStatusline(id: string, st: SessionStatusline): void { this.statuslines.set(id, st); }
   private modeOf(s: SessState): string | undefined {
@@ -203,7 +241,7 @@ export class LiveState {
         s.hasMeta = true;
         const main = s.agents.get(MAIN); if (main) main.startedAt = s.meta.startedAt;
       }
-      s.waitingFor = e.waitingFor; s.kind = e.kind ?? (this.jobs.has(e.sessionId) ? 'bg' : undefined); s.pid = e.pid;
+      s.procStart = e.startedAt || undefined; s.waitingFor = e.waitingFor; s.kind = e.kind ?? (this.jobs.has(e.sessionId) ? 'bg' : undefined); s.pid = e.pid;
       if (s.status !== e.status || s.statusSince === undefined) s.statusSince = e.updatedAt || Date.now();
       s.status = e.status;
       s.inRegistry = true;
@@ -253,6 +291,7 @@ export class LiveState {
       const s = this.ensure(e.sessionId);
       // a recap is written while you are away: it is no activity of the session (its "Completed" time stays)
       if (e.kind === 'schedule' || e.kind === 'schedule_fire') { this.applySchedule(s, e); continue; } // a run is no activity of its own: the turn it starts is
+      if (e.kind === 'command') continue; // a typed slash command only feeds the Library's habits
       if (e.kind === 'recap') { if (e.agentId === MAIN && e.snippet && (!s.recap || e.ts >= s.recap.ts)) s.recap = { text: e.snippet, ts: e.ts }; continue; }
       if (e.kind === 'turn' && e.agentId === MAIN && e.durationMs && (!s.lastTurn || e.ts >= s.lastTurn.ts)) s.lastTurn = { ms: e.durationMs, ts: e.ts };
       if (e.kind === 'tool_call' && e.target && EDIT_TOOLS.has(e.tool ?? '') && e.target.startsWith('/')) { const m = (s.edits ??= new Map()); m.set(e.target, Math.max(m.get(e.target) ?? 0, e.ts)); }
@@ -268,7 +307,7 @@ export class LiveState {
       if (e.kind === 'tool_call' && e.tool?.startsWith('mcp__')) (a.mcpSet ??= new Set()).add(e.tool.split('__')[1]);
       if (e.kind === 'tool_call' || e.kind === 'agent_spawn') {
         a.toolCalls++;
-        if (!a.last || e.ts >= a.last.ts) a.last = { tool: e.tool ?? '', ...(e.target ? { target: e.target } : {}), ts: e.ts };
+        if (!a.last || e.ts >= a.last.ts) a.last = { tool: e.tool ?? '', ...(e.target ? { target: e.target.length > 300 ? `${e.target.slice(0, 300)}…` : e.target } : {}), ts: e.ts }; // the card shows a line: the whole command stays in the journal
       }
       if (e.kind === 'agent_done') { a.finished = true; a.endedAt = Math.max(a.endedAt ?? 0, e.ts); } // a resumed agent's later end wins over a replayed first one
       if (e.kind === 'compact' && e.agentId === MAIN && e.ts >= (s.compactedAt ?? 0)) {
@@ -341,6 +380,11 @@ export class LiveState {
         const a = s.agents.get(u.agentId);
         if (a) a.tokens += t;
       }
+      // this turn's output (the terminal's ↓ count): every request since your last prompt, sub-agents included
+      if (totals && s.lastPrompt && u.ts >= s.lastPrompt.ts) {
+        if (s.turnOut?.since !== s.lastPrompt.ts) s.turnOut = { since: s.lastPrompt.ts, out: 0 };
+        s.turnOut.out += u.output;
+      }
       this.noteModel(s, u.agentId, u.model, u.ts, u.speed === 'fast', u.effort);
       if (u.agentId === MAIN) {
         const c = u.input + u.cacheRead + u.cacheWrite + u.cacheWrite1h;
@@ -405,7 +449,8 @@ export class LiveState {
       const j = id ? m.get(id) : undefined; if (!j) return;
       if (j.lastFireAt && e.ts > j.lastFireAt) j.gapMs = e.ts - j.lastFireAt;
       j.fires++; j.lastFireAt = Math.max(j.lastFireAt ?? 0, e.ts);
-      if (!j.recurring) m.delete(j.id);
+      // a run after you asked to stop it is told to delete it (or is skipped by the hook): it is done here
+      if (!j.recurring || (j.stopAsked && e.ts >= j.stopAsked)) m.delete(j.id);
       else if (j.via === 'loop' && j.nextAt && j.nextAt <= e.ts + 60_000) delete j.nextAt; // this wake-up happened; the next one is armed anew
       return;
     }
@@ -455,24 +500,26 @@ export class LiveState {
     });
     return {
       id: s.meta.id, ...(this.forks.has(s.meta.id) ? { forkOf: this.forks.get(s.meta.id)! } : {}), name: s.meta.name, cwd: s.meta.cwd, branch: s.meta.branch, source: s.meta.source, status: this.effective(s, now), ...(() => { const since = this.sinceOf(s); return since !== undefined ? { statusSince: since } : {}; })(), ...(() => { const j = this.jobs.get(s.meta.id); const w = j?.state === 'blocked' && s.inRegistry ? (j.needs ?? j.detail) : s.status === 'waiting' ? s.waitingFor : this.chatWaits(s) ? 'permission prompt' : undefined; return w ? { waitingFor: w } : {}; })(),
-      ...(() => { const j = this.jobs.get(s.meta.id); return j ? { job: { state: j.state, ...(j.detail ? { detail: j.detail } : {}), ...(j.needs ? { needs: j.needs } : {}), ...(j.suggestedReply ? { suggestedReply: j.suggestedReply } : {}), ...(j.inFlight ? { inFlight: j.inFlight } : {}) } } : {}; })(), ...(s.kind ? { kind: s.kind } : {}), hasConversation: !!s.hasConversation, ...(s.pid ? { pid: s.pid } : {}),
+      ...(() => { const j = this.jobOf(s); return j ? { job: { state: j.state, ...(j.detail ? { detail: j.detail } : {}), ...(j.needs ? { needs: j.needs } : {}), ...(j.suggestedReply ? { suggestedReply: j.suggestedReply } : {}), ...(j.inFlight ? { inFlight: j.inFlight } : {}) } } : {}; })(), ...(s.kind ? { kind: s.kind } : {}), hasConversation: !!s.hasConversation, ...(s.pid ? { pid: s.pid } : {}),
       startedAt: s.meta.startedAt, lastEventAt: s.meta.lastEventAt, tokens: s.tokens, cacheReadTokens: s.cacheRead, costUsd: s.costUsd,
       ...this.contextOf(s),
       ...(() => { const sk = new Set<string>(), mc = new Set<string>(); for (const a of list) { a.skillSet?.forEach(x => sk.add(x)); a.mcpSet?.forEach(x => mc.add(x)); } return { ...(sk.size ? { skills: [...sk] } : {}), ...(mc.size ? { mcpServers: [...mc] } : {}) }; })(),
       ...(s.lastPrompt ? { lastPrompt: s.lastPrompt } : {}),
       ...(s.lastTurn ? { lastTurn: s.lastTurn } : {}),
       ...(this.statuslines.has(s.meta.id) ? { statusline: this.statuslines.get(s.meta.id)! } : {}),
+      ...(s.inRegistry ? { hooked: this.hookedSince(s.meta.id, (s.procStart ?? 0) - 5000) } : {}),
       ...(() => { // the local hook: what a permission prompt asks (while it waits), a failed turn and a compaction (until it works again)
         const h = this.hookStates.get(s.meta.id); if (!h) return {};
         const status = this.effective(s, now), after = (ts: number) => (s.activityAt ?? 0) <= ts + 300;
         return {
-          ...(h.ask && status === 'waiting' && h.ask.ts >= (s.statusSince ?? 0) - 5000 ? { permissionAsk: { tool: h.ask.tool, ...(h.ask.target ? { target: h.ask.target } : {}) } } : {}),
+          ...(h.ask && status === 'waiting' && h.ask.ts >= (s.statusSince ?? 0) - 5000 ? { permissionAsk: { tool: h.ask.tool, ...(h.ask.target ? { target: h.ask.target } : {}), ...(h.ask.id && h.ask.until && h.ask.until > now ? { id: h.ask.id, until: h.ask.until } : {}), ...(h.ask.questions ? { questions: h.ask.questions } : {}) } } : {}),
           ...(h.failure && after(h.failure.ts) && status !== 'running' ? { failure: { error: h.failure.error, ...(h.failure.details ? { details: h.failure.details } : {}), ts: h.failure.ts } } : {}),
           ...(h.compact && !h.compact.done && now - h.compact.ts < 10 * 60_000 ? { compacting: true } : {}),
         };
       })(),
       ...(() => { const sc = this.schedulesOf(s, now); return sc.length ? { schedules: sc } : {}; })(),
       ...(s.recap && (!s.lastPrompt || s.recap.ts > s.lastPrompt.ts) ? { recap: s.recap } : {}),
+      ...(() => { const st = this.effective(s, now); return (st === 'running' || st === 'waiting') && s.turnOut && s.lastPrompt && s.turnOut.since === s.lastPrompt.ts && s.turnOut.out > 0 ? { turnOutputTokens: s.turnOut.out } : {}; })(),
       ...(() => { const pm = this.modeOf(s); return pm ? { permissionMode: pm } : {}; })(),
       ...(s.meta.continuesFrom ? { continuesFrom: s.meta.continuesFrom } : {}),
       ...(() => { const m = s.models.get(MAIN); return m ? { model: m.model, ...(m.fast ? { fast: true } : {}) } : {}; })(),
@@ -515,7 +562,9 @@ export class LiveState {
       if (headMain.fast) main.fast = true; else delete main.fast;
       if (headMain.effort) main.effort = headMain.effort; else delete main.effort;
     }
-    const { contextPct: _p, contextLevel: _l, contextLeftPct: _r, compaction: _c, model: _m, fast: _f, statusSince: _s, waitingFor: _w, ...rest } = own;
+    const { contextPct: _p, contextLevel: _l, contextLeftPct: _r, compaction: _c, model: _m, fast: _f, statusSince: _s, waitingFor: _w, ...rest0 } = own;
+    const { permissionAsk: _a, ...restNoAsk } = rest0;
+    const rest = lead.s !== root ? restNoAsk : rest0;
     const ctx = head.e.contextPct !== undefined || head.e.compaction ? head.e : own;
     const mod = head.e.model ? head.e : own;
     const lastPrompt = all.map(x => x.e.lastPrompt).filter(x => !!x).sort((a, b) => b!.ts - a!.ts)[0];
@@ -533,6 +582,15 @@ export class LiveState {
       agents: [...own.agents, ...extra],
       branches: parts.map(p => ({ id: p.s.meta.id, startedAt: p.e.startedAt, lastEventAt: p.e.lastEventAt, status: p.e.status, tokens: p.e.tokens, cacheReadTokens: p.e.cacheReadTokens ?? 0, costUsd: p.e.costUsd })),
       ...(head.s !== root ? { resumeId: head.s.meta.id } : {}),
+      // a copy that leads (waiting, working): its prompt goes with its own id (answered there), and — the original being
+      // closed — its process, so Stop session reaches it
+      ...(lead.s !== root ? {
+        ...(lead.e.permissionAsk ? { permissionAsk: { ...lead.e.permissionAsk, sessionId: lead.s.meta.id } } : {}),
+        ...(lead.e.hooked !== undefined ? { hooked: lead.e.hooked } : {}),
+        ...(lead.e.job ? { job: { ...lead.e.job, sessionId: lead.s.meta.id } } : {}),
+        // Stop session stops the part that is at work or asks (never the terminal in place of its copy)
+        ...(lead.e.pid ? { stopId: lead.s.meta.id, ...(lead.e.kind ? { stopKind: lead.e.kind } : {}), ...(!own.pid ? { pid: lead.e.pid, ...(lead.e.kind ? { kind: lead.e.kind } : {}) } : {}) } : {}),
+      } : {}),
     };
   }
 
@@ -613,6 +671,8 @@ export class LiveState {
       tokensToday: this.today.tokens,
       costTodayUsd: this.today.cost,
     };
-    return { sessions, kpis, limits: this.limits, serverTime: now, alerts: computeAlerts(subjects, now, this.alertCfg), presence: { ...this.presence } };
+    let tips: Tip[] | undefined;
+    if (this.tipsFor) { try { tips = this.tipsFor(sessions, this.limits ?? null, now); } catch (e) { console.error('[tips]', e); tips = []; } }
+    return { sessions, kpis, limits: this.limits, serverTime: now, alerts: computeAlerts(subjects, now, this.alertCfg), presence: { ...this.presence }, ...(tips ? { tips } : {}) };
   }
 }

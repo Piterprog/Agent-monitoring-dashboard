@@ -12,4 +12,13 @@ describe('ShortcutHelp', () => {
     const css = fs.readFileSync(path.join(__dirname, '../styles.css'), 'utf8');
     expect(css).toMatch(/\.modal \.tbl td\.keys\{[^}]*white-space:nowrap/);
   });
+
+  it('lists the chat box keys too: Enter sends (or queues while Claude works), Shift+Enter, ↑ for the last queued one', () => {
+    const { container } = render(<ShortcutHelp onClose={() => {}} />);
+    const t = container.textContent!;
+    expect(t).toMatch(/Enter.*Send the message — while Claude works it waits in the queue/);
+    expect(t).toMatch(/Shift Enter.*New line/);
+    expect(t).toMatch(/↑.*empty message box: edit the last queued message/);
+    expect(t).toMatch(/Tab.*use the reply Claude suggests/);
+  });
 });

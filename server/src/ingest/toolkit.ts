@@ -12,9 +12,17 @@ export interface McpRow { name: string; source: string; type: string | null; sta
   /** the latest sessions where it failed to start (newest first, at most 5, one per session); project = the folder name only */
   failures?: McpFailure[] }
 export interface McpFailure { sessionId: string; project: string | null; at: number; error: string | null }
+/** timedOut = failed runs that hit the timeout; exitCode = the last non-zero exit; command = the last failing command (redacted, home → ~) */
+export interface HookRow { name: string; n: number; fail: number; avgMs: number; timedOut?: number; timeoutMs?: number; exitCode?: number; command?: string }
+/** a hook command for display: secrets redacted, the home folder as ~, at most 120 characters */
+export function hookCommand(c: unknown): string | undefined {
+  if (typeof c !== 'string' || !c.trim()) return undefined;
+  const s = redact(c.trim().slice(0, 400)).replace(/(^|[\s'"=])\/(?:Users|home)\/[^/\s'"]+(?=\/)/g, '$1~');
+  return s.length > 120 ? s.slice(0, 119) + '…' : s;
+}
 export interface ToolkitReport {
   mcp: McpRow[]; skillsUsed: { name: string; n: number; sessions: number; last: number }[]; skillsAvailable: string[];
-  plugins: { name: string; version: string | null; enabled: boolean }[]; hooks: { name: string; n: number; fail: number; avgMs: number }[];
+  plugins: { name: string; version: string | null; enabled: boolean; /** ms, from installed_plugins.json */ installedAt?: number }[]; hooks: HookRow[];
   /** hook events set in ~/.claude/settings.json (event names only) — transcripts record only some of their runs */
   hooksConfigured: string[];
   agentTypes: string[]; effort: [string, number][]; speed: [string, number][];
@@ -59,7 +67,7 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
   const setStatus = (k: string, st: McpStatus, ts: number) => { const e = m(k); e.mention = Math.max(e.mention, ts); if (st === 'connected') e.everConnected = true; if (st === 'pending' && e.status && e.status !== 'pending') return; if (e.statusAt === null || ts >= e.statusAt || e.status === 'pending') { e.status = st; e.statusAt = ts; } };
   const skills = new Map<string, { n: number; sessions: Set<string>; last: number }>();
   const avail = new Set<string>(), agents = new Set<string>();
-  const hooks = new Map<string, { n: number; fail: number; ms: number }>();
+  const hooks = new Map<string, { n: number; fail: number; ms: number; timedOut: number; timeoutMs?: number; exitCode?: number; command?: string }>();
   const effort = new Map<string, number>(), speed = new Map<string, number>(), reqSeen = new Set<string>();
   const tools = new Map<string, Map<string, number>>();
   const toolOf = (srv: string) => tools.get(srv) ?? tools.set(srv, new Map()).get(srv)!;
@@ -123,8 +131,14 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
         // a run has an exit code or a duration (success / error / blocking / cancelled); hook_additional_context and
         // hook_system_message are what a hook said, not runs
         if (typeof a.type === 'string' && a.type.startsWith('hook_') && (a.exitCode !== undefined || a.durationMs !== undefined || /error|cancel|block/.test(a.type)) && fresh) {
-          const h = hooks.get(a.hookName ?? '?') ?? { n: 0, fail: 0, ms: 0 };
-          h.n++; h.ms += Number(a.durationMs ?? 0); if (a.type !== 'hook_success' || Number(a.exitCode ?? 0) !== 0) h.fail++;
+          const h = hooks.get(a.hookName ?? '?') ?? { n: 0, fail: 0, ms: 0, timedOut: 0 };
+          h.n++; h.ms += Number(a.durationMs ?? 0);
+          if (a.type !== 'hook_success' || Number(a.exitCode ?? 0) !== 0) {
+            h.fail++;
+            if (a.timedOut === true) { h.timedOut++; if (Number(a.timeoutMs) > 0) h.timeoutMs = Number(a.timeoutMs); }
+            else if (Number(a.exitCode ?? 0) !== 0) h.exitCode = Number(a.exitCode);
+            h.command = hookCommand(a.command) ?? h.command;
+          }
           hooks.set(a.hookName ?? '?', h);
         }
         continue;
@@ -200,7 +214,7 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
   const plugins: ToolkitReport['plugins'] = [];
   try {
     const ip = JSON.parse(await fs.readFile(path.join(o.claudeDir, 'plugins', 'installed_plugins.json'), 'utf8'));
-    for (const [name, v] of Object.entries<any>(ip.plugins ?? ip)) plugins.push({ name, version: (Array.isArray(v) ? v[0] : v)?.version ?? null, enabled: enabled[name] !== false });
+    for (const [name, v] of Object.entries<any>(ip.plugins ?? ip)) { const rec = Array.isArray(v) ? v[0] : v, at = Date.parse(rec?.installedAt ?? ''); plugins.push({ name, version: rec?.version ?? null, enabled: enabled[name] !== false, ...(Number.isFinite(at) ? { installedAt: at } : {}) }); }
   } catch { /* none */ }
   // plugins synced from your claude.ai organisation: plugins/synced/<org>/<dir>/.claude-plugin/plugin.json
   const synced = path.join(o.claudeDir, 'plugins', 'synced');
@@ -223,7 +237,9 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
     mcp: rows,
     skillsUsed: [...skills.entries()].map(([name, s]) => ({ name, n: s.n, sessions: s.sessions.size, last: s.last })).sort((a, b) => b.n - a.n),
     skillsAvailable: [...avail].sort(), plugins, hooksConfigured,
-    hooks: [...hooks.entries()].map(([name, h]) => ({ name, n: h.n, fail: h.fail, avgMs: Math.round(h.ms / Math.max(1, h.n)) })).sort((a, b) => b.n - a.n),
+    hooks: [...hooks.entries()].map(([name, h]): HookRow => ({ name, n: h.n, fail: h.fail, avgMs: Math.round(h.ms / Math.max(1, h.n)),
+      ...(h.timedOut ? { timedOut: h.timedOut } : {}), ...(h.timeoutMs ? { timeoutMs: h.timeoutMs } : {}),
+      ...(h.exitCode !== undefined ? { exitCode: h.exitCode } : {}), ...(h.command ? { command: h.command } : {}) })).sort((a, b) => b.n - a.n),
     skillInfo,
     agentTypes: [...agents].sort(), effort: [...effort.entries()].sort((a, b) => b[1] - a[1]), speed: [...speed.entries()].sort((a, b) => b[1] - a[1]),
   };

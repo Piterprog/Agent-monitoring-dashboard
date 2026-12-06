@@ -194,6 +194,13 @@ describe('Repo: History shows a dashboard copy inside its original', () => {
     expect(repo.listEvents({ sessionId: 'COPY', limit: 10 }, { withBranches: true }).map(e => e.id)).toEqual(['e2']);
   });
 
+  it('an archived branch leaves the original\'s totals (like the live card); the original stays', () => {
+    repo.raw.prepare('INSERT INTO hidden_sessions (id, hidden_at) VALUES (?, ?)').run('COPY', 100);
+    const o = repo.listSessions({ limit: 10 }).find(r => r.id === 'ORIG')!;
+    expect(o.tokens).toBe(60);
+    expect(o.costUsd).toBeCloseTo(1);
+    expect(o.branches).toBeUndefined();
+  });
   it('removing the conversation removes its branches too, until new activity', () => {
     repo.insertEvents([ev('e2', 87, 'COPY')]);
     repo.hideSession('ORIG', 100);

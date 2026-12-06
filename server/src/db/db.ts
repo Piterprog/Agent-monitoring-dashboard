@@ -86,6 +86,41 @@ export const MIGRATIONS: readonly Migration[] = [
     name: 'request effort',
     up: db => addColumn(db, 'usage', 'effort', 'TEXT'),
   },
+  {
+    // smart tips: the user's choices (dismiss, snooze, acted, shown) and rule rests — not transcript data, so the
+    // retention purge leaves them alone (pruneTipState drops finished rows after 90 days)
+    version: 5,
+    name: 'tips',
+    up: db => db.exec(`CREATE TABLE IF NOT EXISTS tip_state (key TEXT PRIMARY KEY, rule TEXT NOT NULL, state TEXT NOT NULL, until INTEGER,
+        first_at INTEGER NOT NULL, shown_at INTEGER, acted_at INTEGER);
+      CREATE TABLE IF NOT EXISTS tip_rest (rule TEXT NOT NULL, subject TEXT NOT NULL, until INTEGER, reason TEXT NOT NULL, PRIMARY KEY (rule, subject));`),
+  },
+  {
+    version: 6,
+    name: 'skill history',
+    // one Claude Code level sample a day (Tips → your level over time); numbers only
+    up: db => db.exec('CREATE TABLE IF NOT EXISTS skill_samples (day TEXT PRIMARY KEY, score INTEGER NOT NULL, doing INTEGER NOT NULL, total INTEGER NOT NULL);'),
+  },
+  {
+    version: 7,
+    name: 'chat folders',
+    // the Chats screen's own folders (name, color) and which session is in which; the user's choices, kept past retention
+    up: db => db.exec(`CREATE TABLE IF NOT EXISTS chat_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS chat_folder_items (session_id TEXT PRIMARY KEY, folder_id TEXT NOT NULL REFERENCES chat_folders(id) ON DELETE CASCADE);`),
+  },
+  {
+    version: 8,
+    name: 'project colors',
+    // a color you picked for a project (a folder on disk) in the Chats list; the user's choice, kept past retention
+    up: db => db.exec('CREATE TABLE IF NOT EXISTS project_colors (cwd TEXT PRIMARY KEY, color TEXT NOT NULL);'),
+  },
+  {
+    version: 9,
+    name: 'update check stays off for earlier installs',
+    // the update check is on by default for new installs; one made before (it has a profile) and never switched keeps
+    // it off, as it was promised then: opt-in only
+    up: db => db.exec(`INSERT OR IGNORE INTO settings (key, value) SELECT 'checkUpdates', 'false' WHERE EXISTS (SELECT 1 FROM profile WHERE id = 1)`),
+  },
 ];
 
 /** the schema version this build writes */

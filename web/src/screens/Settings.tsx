@@ -1,23 +1,24 @@
+import { useChatStatus } from '../components/SessionChat';
 import { CopyButton } from '../components/CopyButton';
-import { useInstallCmd } from '../installCmd';
+import { useInstallCmd, useHelperCmds } from '../installCmd';
 import { PlanPicker } from '../components/PlanPicker';
-import { costVisible, effectivePlan } from '../plan';
+import { costVisible, effectivePlan, type DetectedSeat } from '../plan';
 import { perTokenPlan, planWarnsOnLimits, type PlanId } from '@av/shared';
 import { useEscape } from '../escStack';
 import { ShortcutTable } from '../components/ShortcutHelp';
 import { useEffect, useRef, useState } from 'react';
 import type { PlanValue } from '../components/PlanPicker';
-import { RETENTIONS, type Limits, type Profile, type Settings as S } from '@av/shared';
+import { RETENTIONS, type Limits, type Profile, type Settings as S, type TipsMode } from '@av/shared';
 import { agoShort, fmtDay } from '../format';
-import type { Api } from '../api';
+import { api, type Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
 
-const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-plan', 'Plan'], ['set-helpers', 'Claude Code helpers'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
+const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Connections'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
-export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; focus?: 'limits';
-  /** the installed version and the opt-in update check (App's useUpdate) */
+export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, seat = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; /** a Team seat read from the account */ seat?: DetectedSeat | null; focus?: 'limits' | 'set-tips' | 'connections';
+  /** the installed version and the version check (App's useUpdate) */
   update?: UpdateHandle }) {
   const [name, setName] = useState(profile.name);
   const [budget, setBudget] = useState(settings.dailyBudgetUsd?.toString() ?? '');
@@ -76,7 +77,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
   }, []);
   useEscape(onClose);
   // one section at a time (opened from "Enable limits": the plan)
-  const [tab, setTab] = useState(focus === 'limits' ? 'set-plan' : 'set-notify');
+  const [tab, setTab] = useState(focus === 'limits' ? 'set-plan' : focus === 'set-tips' ? 'set-tips' : focus === 'connections' ? 'set-helpers' : 'set-notify');
   // focus moves into the dialog on open and back to where it was (the gear) on close
   const dialogRef = useRef<HTMLDivElement>(null);
   useEffect(() => { const prev = document.activeElement as HTMLElement | null; dialogRef.current?.focus(); return () => { prev?.focus?.(); }; }, []);
@@ -109,11 +110,17 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <NotifierHint /></div>
           </section>
           </div>
+          <div className={`setpane ${tab === 'set-tips' ? 'on' : ''}`}>
+          <h4 className="sethead" id="set-tips-h">Tips</h4>
+          <section className="setcard" id="set-tips" aria-labelledby="set-tips-h">
+            <TipsSetting api={api} mode={settings.tips ?? 'on'} save={save} />
+          </section>
+          </div>
           <div className={`setpane ${tab === 'set-plan' ? 'on' : ''}`}>
           <h4 className="sethead" id="set-plan-h">Plan</h4>
           <section className="setcard" id="set-plan" aria-labelledby="set-plan-h">
         <div id="plan-limits" className={`fld setsec ${focus === 'limits' ? 'spot' : ''}`} ref={limitsRef}>
-          <PlanPicker detected={detected} value={planDraft} onChange={onPlan} />
+          <PlanPicker detected={detected} seat={seat} value={planDraft} onChange={onPlan} />
           {/* $ on a plan is only what the work would cost through the API: hidden unless asked for; an API key always shows its spend */}
           {!(inForce && perTokenPlan(inForce)) && <label className="fld chk"><input type="checkbox" className="switch" checked={!!settings.showCost} onChange={e => save({ showCost: e.target.checked })} /><span>Show API-equivalent cost
             <small style={{ display: 'block' }}>What the same work would cost through the API — not a bill. Off: limits and shares of usage instead.</small></span></label>}
@@ -124,8 +131,10 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           </section>
           </div>
           <div className={`setpane ${tab === 'set-helpers' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-helpers-h">Claude Code helpers</h4>
+          <h4 className="sethead" id="set-helpers-h">Connections</h4>
           <section className="setcard" id="set-helpers" aria-labelledby="set-helpers-h">
+        <p className="sub">Agent Monitor reads Claude Code's files by itself. Small optional helpers run on this computer, outside Docker, for the rest — each one command, each easy to undo.</p>
+        <ChatHelper />
         <ClaudeHelpers limits={limits} />
           </section>
           </div>
@@ -153,8 +162,8 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <div className={`setpane ${tab === 'set-profile' ? 'on' : ''}`}>
           <h4 className="sethead" id="set-profile-h">Profile</h4>
           <section className="setcard" id="set-profile" aria-labelledby="set-profile-h">
-        <label className="fld"><span>Your name</span>
-          <span className="row2"><input value={name} maxLength={40} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void saveName(); }} /><button className="btn" aria-label="Save name" disabled={!nameChanged} onClick={() => void saveName()}>Save</button></span></label>
+        <div className="fld"><label htmlFor="set-name">Your name</label>
+          <span className="row2"><input id="set-name" value={name} maxLength={40} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void saveName(); }} /><button className="btn" aria-label="Save name" disabled={!nameChanged} onClick={() => void saveName()}>Save</button></span></div>
         <button className="linkbtn" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => { onClose(); location.hash = '#/welcome'; }}>▸ Show intro again</button>
           </section>
           </div>
@@ -239,11 +248,24 @@ function NotifyPermission() {
   const [perm, setPerm] = useState(supported ? Notification.permission : 'denied');
   if (!supported) return <small>This browser does not support desktop notifications.</small>;
   if (perm === 'granted') return <small>Desktop notifications: allowed ✓</small>;
-  if (perm === 'denied') return <small>Desktop notifications are blocked for this page — allow them in the browser's site settings for localhost:7420.</small>;
+  if (perm === 'denied') return <small>Desktop notifications are blocked for this page — allow them in the browser's site settings for {location.host}.</small>;
   return <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => void Notification.requestPermission().then(setPerm)}>Allow desktop notifications</button>;
 }
 
 interface Storage { dbFile: string; dbBytes: number; location: string; events: number; oldestEventAt: number | null; sessions: number; usageRows: number; retentionDays: number; claudeDir: string }
+const TIP_MODES: [TipsMode, string, string][] = [['on', 'On', 'Tips on cards and the Tips tab; urgent ones may pop up'], ['quiet', 'No pop-ups', 'Tips on cards and the Tips tab only'], ['off', 'Off', 'No tips anywhere']];
+/** Smart tips: on / no pop-ups / off, and the kinds you muted (each can come back). */
+function TipsSetting({ api, mode, save }: { api: Api; mode: TipsMode; save: (p: Partial<S>) => Promise<boolean> }) {
+  const [muted, setMuted] = useState<{ rule: string; title: string }[] | null>(null);
+  useEffect(() => { let on = true; void api.tipsMuted?.().then(m => { if (on) setMuted(m); }).catch(() => on && setMuted([])); return () => { on = false; }; }, [api]);
+  return <div className="fld setsec">
+    <div className="srow"><span className="srow-t"><b>Smart tips</b><small>{TIP_MODES.find(m => m[0] === mode)?.[2]}. Built from your own sessions on this computer; nothing is sent anywhere.</small></span>
+      <span className="seg" role="radiogroup" aria-label="Smart tips">{TIP_MODES.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={mode === id} className={mode === id ? 'on' : ''} onClick={() => void save({ tips: id })}>{label}</button>)}</span></div>
+    {!!muted?.length && <div className="srow sub"><span className="srow-t"><b>Kinds you turned off</b><small>“Don’t show tips like this”</small></span>
+      <ul className="mutedl">{muted.map(m => <li key={m.rule}><span>{m.title}</span><button type="button" className="btn tiny" aria-label={`Unmute ${m.title}`} onClick={() => void api.tipMute(m.rule, false).then(() => setMuted(x => (x ?? []).filter(y => y.rule !== m.rule))).catch(() => {})}>Unmute</button></li>)}</ul></div>}
+  </div>;
+}
+
 function StorageInfo({ api }: { api: Api }) {
   const [st, setSt] = useState<Storage | null>(null);
   useEffect(() => { void api.get<Storage>('/api/storage').then(setSt).catch(() => {}); }, [api]);
@@ -317,24 +339,36 @@ function AddressSetting({ current, onSave }: { current: string | null; onSave: (
   );
 }
 
+type Helpers = { limits: number | null; modes: number | null; hookAnswers?: boolean };
+/** whether the installed hook can hold a terminal prompt (from /api/health); undefined while unknown */
+function useHookAnswers(): boolean | undefined {
+  const [v, setV] = useState<boolean | undefined>(undefined);
+  useEffect(() => { void fetch('/api/health').then(r => r.json()).then((d: { helpers?: Helpers }) => setV(d.helpers?.hookAnswers)).catch(() => {}); }, []);
+  return v;
+}
 /** A helper that has written nothing for this long has stopped reporting. */
 const HELPER_SILENT_MS = 30 * 60_000;
 
 /** Optional Claude Code helpers: subscription limits (statusline) + live permission mode (hook). One installer for both. */
 function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
   const installCmd = useInstallCmd();
-  const [h, setH] = useState<{ limits: number | null; modes: number | null } | null>(null);
+  const [h, setH] = useState<Helpers | null>(null);
   useEffect(() => { void fetch('/api/health').then(r => r.json()).then(d => setH(d.helpers ?? null)).catch(() => {}); }, []);
+  const hookOld = h?.hookAnswers === false;
   const on = !!(h?.modes || h?.limits || limits);
   // the newest thing a helper wrote: the statusline (limits) or the hook (permission modes)
   const last = Math.max(h?.limits ?? 0, h?.modes ?? 0, limits?.ts ?? 0) || null;
   const silent = last !== null && Date.now() - last > HELPER_SILENT_MS;
+  // each part says for itself: a working hook must not hide a statusline that stopped (another tool took the statusline?)
+  const limitsAt = Math.max(h?.limits ?? 0, limits?.ts ?? 0) || null;
+  const part = (name: string, at: number | null) => at ? `${name} · last report ${agoShort(Date.now() - at)}` : `${name} · nothing yet`;
   return (
-    <div className="fld setsec"><small><b>Limits and live permission mode</b> from Claude Code, through its statusline and a hook.</small>
+    <div className="fld setsec"><small><b>2 · Limits, live permission mode and prompts</b> — your plan limits (the same numbers as <code>/usage</code>), each session's permission mode the moment it changes and, only if you turn it on in 1, a terminal permission prompt you can answer here, through Claude Code's statusline and a hook.</small>
+      {on && !silent && <ul className="conn-parts"><li className={limitsAt ? 'ok' : undefined}>{part('Limits', limitsAt)}</li><li className={h?.modes ? 'ok' : undefined}>{part('Permission modes', h?.modes ?? null)}</li></ul>}
       <small className={on && silent ? 'warnc' : undefined}>{on
         ? silent
           ? `Stopped reporting · last report ${agoShort(Date.now() - last!)} — is Claude Code running? If it is, run the install command again.`
-          : `Enabled · last report ${last ? agoShort(Date.now() - last) : 'not yet'}${h?.modes ? ' · receiving permission modes' : ''}`
+          : hookOld ? 'Enabled, but the installed hook is from an older version — run the install command again to get the new parts.' : 'Enabled. Nothing yet for a part? It reports with your next Claude Code message.'
         : 'Not enabled. One command on this computer adds both: your Current session / Current week limits and each session\'s permission mode (auto mode, accept edits, plan …) the moment it changes. It shows the exact settings.json change and asks first; your own statusline and hooks keep working.'}</small>
       {!on && <><div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div>
         <small>Run it once in a terminal on this computer. Limits then appear here within a minute of your next Claude Code message — the same numbers as <code>/usage</code>.</small></>}
@@ -345,7 +379,7 @@ function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
 }
 
 const CHANGELOG_URL = 'https://github.com/Piterprog/Agent-monitoring-dashboard/blob/main/CHANGELOG.md';
-/** the installed version, and the opt-in GitHub release check (off by default: nothing leaves the machine) */
+/** the installed version, and the version check (on by default; nothing about the user is sent) */
 function AboutSection({ settings, update, save }: { settings: S; update?: UpdateHandle; save: (p: Partial<S>) => Promise<boolean> }) {
   const st = update?.status ?? null;
   const on = !!settings.checkUpdates;
@@ -353,8 +387,8 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
   const checkNow = async () => { if (!update) return; setBusy(true); try { await update.checkNow(); } finally { setBusy(false); } };
   return (<>
     <div className="aboutver"><b>{st ? `Agent Monitor v${st.installed}` : 'Agent Monitor'}</b> <a href={CHANGELOG_URL} target="_blank" rel="noreferrer">Changelog ↗</a></div>
-    <label className="fld chk"><input type="checkbox" className="switch" checked={on} onChange={e => void save({ checkUpdates: e.target.checked })} /><span>Check GitHub for new versions</span></label>
-    <p className="sub">Off by default. When on: a request to api.github.com for the latest release every 6 hours (at most once an hour while the dashboard is open) — nothing about you or your sessions is sent.</p>
+    <label className="fld chk"><input type="checkbox" className="switch" checked={on} onChange={e => void save({ checkUpdates: e.target.checked })} /><span>Check for new versions</span></label>
+    <p className="sub">On by default. Every 6 hours (at most once an hour while the dashboard is open): the latest Agent Monitor release from api.github.com and the top of Claude Code's changelog from raw.githubusercontent.com — nothing about you or your sessions is sent. Off: nothing leaves this computer.</p>
     <div className="aboutact">
       <button className="btn" disabled={!on || busy || !update} onClick={() => void checkNow()}>{busy ? 'Checking…' : 'Check now'}</button>
       {on && st?.checkedAt != null && <span className="sub">{st.error ? `Last check failed (${st.error}) · ${agoShort(Date.now() - st.checkedAt)}` : `Last checked ${agoShort(Date.now() - st.checkedAt)}`}</span>}
@@ -363,4 +397,38 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
       {update?.open && <button className="btn primary" onClick={update.open}>Update to v{st.latest.version}</button>}</div>}
     {on && st?.checkedAt != null && !st.error && !st.available && <p className="sub upd-ok">✓ You're on the latest version.</p>}
   </>);
+}
+
+/** 1 · the chat helper (helper/bridge.sh): what it gives, whether it runs, the exact commands to start, stop and find its log. */
+function ChatHelper() {
+  const status = useChatStatus(true);
+  const { bridge } = useHelperCmds();
+  const state = !status ? 'checking…' : status.available ? (status.outdated ? 'running · from an older version' : 'running') : status.reason === 'server' ? 'unknown — the dashboard server does not answer' : status.reason === 'bad-token' ? 'running, but it does not accept the dashboard\'s key' : 'not running';
+  const good = !!status?.available && !status.outdated;
+  // answering terminal prompts here: off unless you turned it on (the helper keeps the choice); a change shows at once
+  const [approvals, setApprovals] = useState<boolean | null>(null);
+  const [apErr, setApErr] = useState<string | null>(null);
+  const approvalsOn = approvals ?? (status?.available === true && status.approvals === true);
+  const hookOld = useHookAnswers() === false;
+  const toggleApprovals = async (on: boolean) => {
+    setApprovals(on); setApErr(null);
+    try {
+      await api.setApprovals(on);
+    } catch (e) { setApprovals(!on); setApErr(e instanceof Error ? e.message : 'could not save'); }
+  };
+  return (
+    <div className="fld setsec"><small><b>1 · Chat helper</b> — chat with sessions, answer Allow / Deny and start new sessions from the dashboard. It runs your own <code>claude</code>, listens only on this computer and needs a private key the browser never sees.</small>
+      <small className={`conn-state ${good ? 'ok' : status ? 'warnc' : ''}`} role="status">Chat helper · {state}</small>
+      {status?.available && status.outdated && <small>It was started from an older version of Agent Monitor — restart it so new features work (a running chat is not cut off: it refuses until the chat ends).</small>}
+      {status?.available && !status.outdated && <>
+        <label className="fld chk"><input type="checkbox" className="switch" checked={approvalsOn} aria-describedby="ap-why" onChange={e => void toggleApprovals(e.target.checked)} /><span>Answer terminal prompts and questions here</span></label>
+        <small id="ap-why">On by default (turn it off here; it stays off). A session open in a terminal that asks for permission then gets Allow / Deny in its panel and in Needs input too, with the whole command shown — one answer for that one prompt, never "always allow". The terminal asks as usual; whichever answers first counts. Only short, one-line actions (a command, a URL, a file to read) are offered; anything else stays in the terminal. When Claude asks you to pick (its questions with choices), you can pick here too. Anyone who can use this dashboard can then answer, so keep it on this computer only. Needs the helper in 2 (its hook holds the prompt for up to about 10 minutes). Claude Code loads hooks when a session starts: a session that was already open when you installed the helper keeps asking only in its terminal until you restart it (<code>claude --resume</code>).</small>
+        {approvalsOn && hookOld && <small className="warnc">The installed hook is from an older version — run the install command in 2 again (the new one keeps prompts it cannot show whole, like a search in another folder, in the terminal).</small>}
+        {apErr && <small className="warnc" role="alert">{apErr}</small>}</>}
+      {!good && <><div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>
+        <small>Run it in a terminal on this computer. It keeps running in the background — start it again after a restart of the computer (<code>sh start.sh</code> does it too).</small></>}
+      <details className="setmore"><summary>Stop, log, details</summary>
+        {good && <div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>}
+        <small>Stop it: <code>{bridge} stop</code> · its log: <code>~/.agents-view/bridge.log</code> · needs Node.js 18+ and the <code>claude</code> CLI. Linux: it listens on the Docker bridge address by itself; a firewall may need to allow port 7421 from Docker.</small></details></div>
+  );
 }

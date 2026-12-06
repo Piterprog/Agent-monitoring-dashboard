@@ -4,8 +4,9 @@ Thanks for helping! Agent Monitor is a small project with a few firm rules.
 
 ## Ground rules
 
-- **Local only.** Nothing leaves the computer. The server keeps its Host / Origin guard; no telemetry, no external
-  calls from the dashboard.
+- **Local only.** Your data never leaves the computer. The server keeps its Host / Origin guard; no telemetry. The only
+  external calls are the version checks (`server/src/update/`: Agent Monitor's latest release and Claude Code's
+  changelog), behind one setting the user can turn off; do not add others.
 - **Read-only on Claude Code's files.** The container never writes to `~/.claude`. New data from Claude files is read
   through a whitelist, redacted before it is stored, and listed in README → Privacy.
 - **Match Claude Code.** Names, colours and numbers follow what Claude Code itself shows (`/usage`, `/stats`, status

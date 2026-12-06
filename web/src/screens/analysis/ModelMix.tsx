@@ -24,7 +24,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
   const [ref, W] = useWidth(300, 1200);
   const tipsBot = useTips();
   if (!r) return <ChartCard id="models" periodBound question="Am I spending Opus on work a cheaper model could do?" how="…"><Empty>Loading…</Empty></ChartCard>;
-  const fams = MODEL_FAMILIES.filter(f => r.total[f] > 0);
+  const fams = MODEL_FAMILIES.filter(f => r.total[f] > 0).sort((a, b) => r.total[b] - r.total[a]); // biggest first
   const total = fams.reduce((a, f) => a + r.total[f], 0) || 1;
   const work = r.opusWork ?? [];
   const workMax = 1; // a share of the period's usage, drawn against the whole
@@ -64,11 +64,11 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
               </div>)}
             </section>
           </div>
-          <div ref={ref} className="ablock achart" role="region" aria-label="Weekly limit burned per day">
+          {/* no readings: no empty chart (the Plan & limits card says how to set them up) */}
+          {r.burnKnown && <div ref={ref} className="ablock achart" role="region" aria-label="Weekly limit burned per day">
             <div className="ablock-h"><h4 className="subq">Weekly limit burned per day</h4><span className="sub">from your limit readings</span><span className="sub unit">% of limit</span></div>
-            {r.beforeHistory && <p className="burnnote sub">+{pctPts(r.beforeHistory.pct)} of this week was used before limit history began ({when(r.beforeHistory.since)}) — it cannot be placed on a day.</p>}
-            {!r.burnKnown ? <div className="sub">No weekly limit readings in this period (they start when the statusline helper is installed).</div>
-              : n < 2 ? <div className="sub">One day of readings so far — the chart starts with the second day.</div> : (
+            {r.beforeHistory && <p className="burnnote sub">+{pctPts(r.beforeHistory.pct)} of that week's limit was used before limit history began ({when(r.beforeHistory.since)}) — it cannot be placed on a day.</p>}
+            {n < 2 ? <div className="sub">One day of readings so far — the chart starts with the second day.</div> : (
               <div ref={tipsBot.box} className="tipbox burnchart" onKeyDown={tipsBot.onKeyDown}>
                 <svg width={CW} height={H2} viewBox={`0 0 ${CW} ${H2}`} className="uchart" role="img" aria-label="Weekly limit % burned per day" aria-describedby="mb-d">
                   <desc id="mb-d">Percentage points of the weekly limit used each day, from the first day with a limit reading.</desc>
@@ -85,7 +85,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
                 {tipsBot.layer}
               </div>
             )}
-          </div>
+          </div>}
           <details className="atable"><summary>Table</summary>
             <table><thead><tr><th>Day</th>{fams.map(f => <th key={f}>{FAMILY_LABEL[f]}</th>)}<th>Weekly limit burned</th></tr></thead>
               <tbody>{r.days.map(d => <tr key={d.day}><td>{dayName(d.day)}</td>{fams.map(f => <td key={f} className="mono">{pctShare(d.byFamily[f])}</td>)}<td className="mono">{d.burnPct === null ? '—' : pctPts(d.burnPct)}</td></tr>)}</tbody></table>

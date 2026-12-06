@@ -17,6 +17,12 @@ describe('HistorySession', () => {
     render(<HistorySession api={{ ...(api as object), get } as never} id="S" onBack={() => {}} />);
     expect(await screen.findByRole('button', { name: /Files changed \(1\)/ })).toBeInTheDocument();
   });
+  it('Continue in Chats: the replay opens the conversation on the Chats screen', async () => {
+    const onReply = vi.fn();
+    render(<HistorySession api={api} id="S" onBack={() => {}} onReply={onReply} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Continue in Chats/ }));
+    expect(onReply).toHaveBeenCalledWith('S');
+  });
   it('the replayed card shows the last action, not "no activity yet"', async () => {
     const { container } = render(<HistorySession api={api} id="S" onBack={() => {}} />);
     await waitFor(() => expect(container.querySelector('.node.root .lastact')?.textContent).toContain('Bash · curl x'));
@@ -54,6 +60,13 @@ describe('HistorySession', () => {
     expect(screen.getByText('cmd 1381')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Load older/ })).toBeNull();
     expect(screen.getByText(/620 events/).textContent).not.toMatch(/latest/);
+  });
+  it('the activity list has no scroll of its own: the page scrolls, older events load on demand', async () => {
+    const { container } = render(<HistorySession api={api} id="S" onBack={() => {}} />);
+    await waitFor(() => expect(container.querySelector('.lb .ll')).not.toBeNull());
+    const lb = container.querySelector<HTMLElement>('.lb')!;
+    expect(lb.style.maxHeight).toBe('');
+    expect(lb.style.overflow).toBe('');
   });
   it('a session that is gone says so instead of loading forever', async () => {
     const a = { session: () => Promise.reject(new Error('404 {"error":"not found"}')), events: async () => [] } as never;
@@ -100,7 +113,7 @@ describe('HistorySession', () => {
     expect(ll('from the terminal').textContent).not.toContain('⑂ chat');
     Element.prototype.scrollIntoView = vi.fn();
     fireEvent.click(ll('from the chat'));
-    await waitFor(() => expect(container.querySelector('.openterm .cmd')!.textContent).toBe("cd '/w' && claude --resume BRANCH01-x"));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Terminal' }).title).toContain("cd '/w' && claude --resume BRANCH01-x"));
     expect(container.querySelector('.branches')!.textContent).toContain('BRANCH01');
     // the clicked branch event is found in the panel's journal, marked as chat
     expect(container.querySelector('.journal .jr.hl')!.textContent).toContain('⑂ chat');
@@ -203,5 +216,26 @@ describe('HistorySession', () => {
       expect(screen.queryByText('cmd 1000')).toBeNull();
       expect(screen.getByRole('button', { name: /Load older/ })).toBeInTheDocument();
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('HistorySession: an API error', () => {
+  it('reads as an API error in the timeline (marked bad), not as an answer', async () => {
+    const errApi = { ...(api as object), events: async () => [ev('e', 4500, { kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' })] } as never;
+    const { container } = render(<HistorySession api={errApi} id="S" onBack={() => {}} />);
+    await screen.findByText(/Login expired/);
+    const row = container.querySelector('.ll')!;
+    expect(row).toHaveClass('bad');
+    expect(row.textContent).toContain('API error');
+  });
+});
+
+describe('HistorySession: a long last command', () => {
+  it('the replayed card carries a short line (the whole command stays in the timeline)', async () => {
+    const longApi = { ...(api as object), events: async () => [ev('b', 3000, { tool: 'Bash', target: 'echo ' + 'x'.repeat(3990) })] } as never;
+    const { container } = render(<HistorySession api={longApi} id="S" onBack={() => {}} />);
+    await waitFor(() => expect(container.querySelector('.ll')).not.toBeNull());
+    const now = await waitFor(() => { const el = container.querySelector('.rnow'); expect(el).not.toBeNull(); return el!; });
+    expect((now.getAttribute('title') ?? '').length).toBeLessThan(400);
   });
 });

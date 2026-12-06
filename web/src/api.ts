@@ -1,4 +1,5 @@
-import type { AvEvent, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
+import type { ChatFolder, ChatFolderColor, ChatFolders } from '@av/shared';
+import type { AvEvent, ClaudeCodeNews, LibraryReport, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   // content-type only with a body: Fastify rejects an empty JSON body (DELETE without body)
@@ -17,16 +18,82 @@ export const api = {
   events: (q: { sessionId?: string; agentId?: string; kind?: string; q?: string; before?: number; limit?: number }) => j<AvEvent[]>('/api/events?' + qs(q)),
   sessions: (q: { from?: number; to?: number; cwd?: string; branch?: string; limit?: number } = {}) => j<SessionSummary[]>('/api/sessions?' + qs(q)),
   session: (id: string) => j<{ summary: SessionSummary; agents: LiveAgent[] }>(`/api/sessions/${encodeURIComponent(id)}`),
+  // smart tips: the user's choices (each POST pushes a fresh snapshot)
+  /** the pop-up claim: true only for the first tab to ask (the server answers first: false to the rest) */
+  tipClaim: (key: string) => j<{ ok: true; first?: boolean }>(`/api/tips/${encodeURIComponent(key)}/shown`, { method: 'POST' }).then(r => r.first === true),
+  tipAct: (key: string, action: 'dismiss' | 'snooze' | 'acted' | 'shown') => j<{ ok: true }>(`/api/tips/${encodeURIComponent(key)}/${action}`, { method: 'POST' }).then(() => undefined),
+  tipMute: (rule: string, on = true) => j<{ ok: true }>(`/api/tips/rules/${encodeURIComponent(rule)}/${on ? 'mute' : 'unmute'}`, { method: 'POST' }).then(() => undefined),
+  tipLibrary: () => j<LibraryReport>('/api/tips/library'),
+  claudeCodeNews: () => j<ClaudeCodeNews>('/api/update/claude-code'),
+  tipsMuted: () => j<{ rules: { rule: string; title: string }[] }>('/api/tips/muted').then(r => r.rules),
+  tipsPicked: () => j<{ picked: { rule: string; subject: string; at: number; text: string }[] }>('/api/tips/picked').then(r => r.picked),
   limitWarningShown: (key: string) => j<{ ok: true }>(`/api/limits/warnings/${encodeURIComponent(key)}/shown`, { method: 'POST' }).then(() => undefined).catch(() => undefined),
+  // the Chats screen's folders (dashboard DB only)
+  chatFolders: () => j<ChatFolders>('/api/chat-folders'),
+  addChatFolder: (name: string, color: ChatFolderColor) => j<ChatFolder>('/api/chat-folders', { method: 'POST', body: JSON.stringify({ name, color }) }),
+  updateChatFolder: (id: string, p: Partial<Pick<ChatFolder, 'name' | 'color'>>) => j<ChatFolder>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
+  removeChatFolder: (id: string) => j<{ ok: true }>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** Rename: Claude Code's own session name (the chat helper appends what /rename writes); rejects with the reason */
+  renameSession: async (sessionId: string, name: string): Promise<void> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
+  setProjectColor: (cwd: string, color: ChatFolderColor | null) => j<{ ok: true }>('/api/chat-folders/project-color', { method: 'PUT', body: JSON.stringify({ cwd, color }) }),
+  moveToChatFolder: (sessionId: string, folderId: string | null) => j<{ ok: true }>(`/api/chat-folders/items/${encodeURIComponent(sessionId)}`, { method: 'PUT', body: JSON.stringify({ folderId }) }),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
-  chatStatus: () => j<{ available: true; running?: string[] } | { available: false; reason: string }>('/api/chat/status'),
-  chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan' }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
-    const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b), signal });
+  chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string }>('/api/chat/status'),
+  chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; images?: { mediaType: string; data: string }[] }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
+    // as Claude Code's own background session (it then shows in claude agents and /resume); pictures go the chat way
+    const r = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...b, ...(b.images?.length ? {} : { background: true }) }), signal });
     if (!r.ok || !r.body) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
     return r.body;
   },
+  /** start Claude Code in a folder of yours (through the chat helper); the answer is the new session's id */
+  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean; name?: string }): Promise<{ sessionId: string }> => {
+    // a real Claude Code background session; trusting a folder for the dashboard only (Start here only) runs it from here
+    const r = await fetch('/api/sessions/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...b, ...(b.trust ? {} : { background: true }) }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+    return r.json() as Promise<{ sessionId: string }>;
+  },
+  /** New session's folder browser (through the chat helper); rejects with the helper's reason */
+  browseFolders: async (path?: string) => {
+    const r = await fetch('/api/folders' + (path ? `?path=${encodeURIComponent(path)}` : ''));
+    const j = await r.json().catch(() => ({})) as { error?: string };
+    if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+    return j as import('./components/NewSession').FolderList;
+  },
+  folders: () => j<{ folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] }>('/api/sessions/folders').then(r => r.folders),
+  /** Allow / Deny a terminal session's permission prompt (the hook holds it for the dashboard); rejects with the reason */
+  answerPrompt: async (sessionId: string, id: string, allow: boolean, answers?: string[]): Promise<void> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/permission`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, allow, ...(answers ? { answers } : {}) }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
+  /** a tip's Add rule: one allow rule into ~/.claude/settings.json (the chat helper writes it); rejects with the reason */
+  addAllowRule: async (rule: string): Promise<{ added: boolean }> => {
+    const r = await fetch('/api/settings/allow-rule', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ rule }) });
+    const j = await r.json().catch(() => ({})) as { error?: string; added?: boolean };
+    if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
+    return { added: j.added !== false };
+  },
+  /** Stop session: Ctrl+C for a session open in a terminal / the background (the chat helper signals that process); rejects with the reason */
+  stopSession: async (sessionId: string): Promise<void> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/stop`, { method: 'POST' });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
+  /** stop a scheduled task at its next run (the chat helper keeps it for the hook); rejects with the reason */
+  stopSchedule: async (sessionId: string, taskId: string): Promise<void> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/schedules/${encodeURIComponent(taskId)}/stop`, { method: 'POST' });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
+  /** what git shows as uncommitted in a session's folder (the chat helper runs git); rejects with "<status> <body>" */
+  gitChanges: (sessionId: string) => j<import('@av/shared').GitChangesResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/git`, { method: 'POST' }),
+  /** turn answering terminal prompts from the dashboard on or off (a file the chat helper keeps); rejects with the reason */
+  setApprovals: async (on: boolean): Promise<void> => {
+    const r = await fetch('/api/chat/approvals', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
   chatStop: (sessionId: string) => j<{ stopped: boolean }>('/api/chat/stop', { method: 'POST', body: JSON.stringify({ sessionId }) }).catch(() => undefined),
-  chatAnswer: (sessionId: string, requestId: string, allow: boolean) => j<{ ok: true }>('/api/chat/answer', { method: 'POST', body: JSON.stringify({ sessionId, requestId, allow }) }).catch(() => undefined),
+  chatAnswer: (sessionId: string, requestId: string, allow: boolean, answers?: Record<string, string>) => j<{ ok: true }>('/api/chat/answer', { method: 'POST', body: JSON.stringify({ sessionId, requestId, allow, ...(answers ? { answers } : {}) }) }), // rejects with the reason: the chat shows it
   chatAttach: async (sessionId: string): Promise<ReadableStream<Uint8Array> | null> => {
     const r = await fetch(`/api/chat/attach/${encodeURIComponent(sessionId)}`);
     if (r.status === 404) return null;

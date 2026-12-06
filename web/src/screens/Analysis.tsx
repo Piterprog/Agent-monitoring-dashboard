@@ -1,3 +1,4 @@
+import type { Credits } from '@av/shared';
 import { useEffect, useState } from 'react';
 import type { Limits } from '@av/shared';
 import { PlanLimitsCard } from '../components/PlanLimits';
@@ -112,18 +113,20 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession, limit
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>('all');
   const d0 = new Date(now), today = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
   const ccs = useReport<{ stats: CcStats | null }>(load, `/api/analysis/stats?period=${statsPeriod}&today=${today}`, 300_000);
+  // usage credits: Claude Code's own /usage cache (refreshed with the account every 5 minutes)
+  const acct = useReport<{ credits?: Credits | null }>(load, '/api/account', 300_000);
 
   return (
     <>
       <div className="hf">
         <div className="ptitle" style={{ marginRight: 'auto' }}><h2>Analysis</h2>
-          <div className="psub">How your plan's limits get used — live from Claude Code's own limit readings.</div></div>
+          <div className="psub">How your Claude Code work goes: limits, models, rhythm, delegation and outcomes.</div></div>
         <div className="period" title="The charts marked with a period (“Last N days” or a custom range) follow this. The limit charts use your plan's own windows; Your Claude Code stats has its own switch."><span className="sub">Period</span><Seg label="Period" value={range ? -1 : days} options={opts} onChange={d => { setRange(null); setDays(d); }} /><CustomRange retentionDays={retentionDays} range={range} onApply={setRange} onClear={() => { setRange(null); setDays(Math.min(30, retentionDays)); }} /></div>
       </div>
       <Glance busy={rhythm.busy || models.busy || autonomy.busy} tiles={glance({ pace: pace.data, rhythm: rhythm.data, models: models.data, autonomy: autonomy.data, now })} />
       <PeriodContext.Provider value={periodLabel}>
       <div className="ugrid agrid">
-        {plan && <PlanLimitsCard limits={limits} plan={plan} onSettings={onSettings} />}
+        {plan && <PlanLimitsCard limits={limits} plan={plan} onSettings={onSettings} credits={acct.data?.credits ?? null} />}
         <PaceCard r={pace.data} now={now} onSettings={onSettings} />
         <WeekSplitCard r={split.data} pick={week} onPick={setWeek} onOpenSession={onOpenSession} />
         <ModelMixCard r={models.data} busy={models.busy} />

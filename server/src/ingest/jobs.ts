@@ -53,3 +53,17 @@ export class JobsReader {
     return out;
   }
 }
+
+/** How many background sessions (`claude --bg`, also the ones the dashboard starts) were created since `from`. Reads only state and createdAt. */
+export function bgJobsSince(dir: string, from: number): number {
+  let ids: string[];
+  try { ids = fs.readdirSync(dir); } catch { return 0; }
+  let n = 0;
+  for (const id of ids) {
+    try {
+      const d = JSON.parse(fs.readFileSync(path.join(dir, id, 'state.json'), 'utf8'));
+      if (STATES.has(d?.state) && (Date.parse(d.createdAt) || 0) >= from) n++;
+    } catch { /* not a job */ }
+  }
+  return n;
+}

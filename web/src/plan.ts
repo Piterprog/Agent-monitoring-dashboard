@@ -1,5 +1,8 @@
 import { createContext, useContext } from 'react';
-import { PLANS, perTokenPlan, planPrice, planPriceEditable, planWarnsOnLimits, type PlanId, type Settings } from '@av/shared';
+import { PLANS, perTokenPlan, planPrice, planPriceEditable, planWarnsOnLimits, type PlanId, type Settings, type detectSeat } from '@av/shared';
+
+/** a Team seat read from the account (shared detectSeat) */
+export type DetectedSeat = NonNullable<ReturnType<typeof detectSeat>>;
 
 /** The plan in force: the one the user chose, else the one detected from the account. */
 export const effectivePlan = (s: Pick<Settings, 'plan'>, detected: PlanId): PlanId => s.plan ?? detected;
@@ -41,15 +44,18 @@ export const costVisible = (plan: PlanId | null, s: Partial<Pick<Settings, 'show
   (plan !== null && perTokenPlan(plan)) || s.showCost === true;
 
 /** The plan as every screen shows it: the chosen plan, else the detected one; unknown never reads as a bill. */
-export function planDisplay(s: Pick<Settings, 'plan' | 'planPriceUsd'> & Partial<Pick<Settings, 'showCost'>>, detected: PlanId | null): PlanDisplay {
+export function planDisplay(s: Pick<Settings, 'plan' | 'planPriceUsd'> & Partial<Pick<Settings, 'showCost'>>, detected: PlanId | null, seat: DetectedSeat | null = null): PlanDisplay {
   const id = s.plan ?? detected;
+  // a Team seat read from the account prices itself (Premium / Standard) until you type your own price
+  const teamSeat = id === 'team' && seat ? seat : null;
   // only an API key pays per token; an unknown account is never shown as a bill
   const perToken = id !== null && perTokenPlan(id);
   const perSeat = id !== null && planPriceEditable(id);
-  const raw = id ? planPrice(id, s.planPriceUsd) : null;
+  const raw = id ? planPrice(id, s.planPriceUsd ?? teamSeat?.priceUsd ?? null) : null;
   const price = raw !== null && raw > 0 ? raw : null;
   const priceText = price === null ? null : `${money(price)} / ${perSeat ? 'seat / ' : ''}month${id === 'proAnnual' ? ' · billed yearly' : ''}`;
-  return { id, label: id ? PLANS.find(p => p.id === id)?.label ?? null : null, perToken, limits: id === null || planWarnsOnLimits(id), price, perSeat, priceText, cost: costWords(perToken), showCost: costVisible(id, s) };
+  const name = id ? PLANS.find(p => p.id === id)?.label ?? null : null;
+  return { id, label: name && teamSeat ? `${name} · ${teamSeat.seat} seat` : name, perToken, limits: id === null || planWarnsOnLimits(id), price, perSeat, priceText, cost: costWords(perToken), showCost: costVisible(id, s) };
 }
 
 /** Billed per token? Read by the cards (Graph, History) to word their $. Default: a plan (never a bill). */

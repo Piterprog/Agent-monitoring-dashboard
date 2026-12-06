@@ -1,0 +1,44 @@
+/* what /usage and the like print, drawn as Claude Code draws it: a bar per limit, a bar per share, chips for the tops */
+.rp{display:flex;flex-direction:column;gap:8px;min-width:min(420px,100%)}
+.rp-text{margin:0;color:var(--dim);font-size:var(--fs-sm,13px)}
+.rp-meter{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.rp-mh{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.rp-mh b{font-weight:600}
+.rp-mh span{font-size:var(--fs-sm,13px);font-weight:600}
+.rp-bar{height:8px;border-radius:999px;background:color-mix(in srgb,var(--line) 70%,transparent);overflow:hidden}
+.rp-bar i{display:block;height:100%;border-radius:inherit;background:var(--run);transition:width var(--m-slow,.4s) var(--m-ease,ease)}
+.rp-meter.warn .rp-bar i{background:var(--wait)}
+.rp-meter.hot .rp-bar i{background:var(--err)}
+.rp-meter small,.rp-share small,.rp-head small{color:var(--dim);font-size:var(--fs-xs)}
+.rp-head{display:flex;flex-direction:column;gap:1px;margin-top:6px}
+.rp-head b{font-weight:700}
+.rp-share{display:grid;grid-template-columns:42px 1fr;gap:10px;align-items:start;padding:1px 0}
+.rp-pct{text-align:right;font-weight:700;font-size:var(--fs-sm,13px);padding-top:4px}
+.rp-st{display:flex;flex-direction:column;gap:3px;min-width:0}
+.rp-sl{font-size:var(--fs-sm,13px);line-height:1.4}
+.rp-sbar{display:block;height:5px;margin-top:4px;border-radius:999px;background:color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden}
+.rp-sbar i{display:block;height:100%;border-radius:inherit;background:color-mix(in srgb,var(--brand) 75%,var(--run))}
+.rp code{font-size:.95em}
+.rp-tops{display:flex;flex-wrap:wrap;align-items:center;gap:5px;padding-left:52px}
+.rp-tl{font-size:var(--fs-xs);color:var(--dim);margin-right:2px}
+.rp-chip{display:inline-flex;align-items:center;gap:5px;padding:1px 8px;border:1px solid var(--line);border-radius:999px;font-size:var(--fs-xs);background:var(--panel)}
+.rp-chip b{font-weight:600;color:var(--dim)}
+/* a percentage cell in a table (/context) */
+.md td .mdbar{display:block;height:4px;margin-top:3px;min-width:60px;border-radius:999px;background:color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden}
+.md td .mdbar i{display:block;height:100%;background:var(--run);border-radius:inherit}
+/* tables in answers: headers never break inside a word; only long cells (paths) may */
+.md th{white-space:nowrap}
+.md th,.md td{overflow-wrap:normal}
+.md td.mdlong{overflow-wrap:anywhere;min-width:180px}
+/* /context: the context meter and the stacked bar of what fills it */
+.md .mdctx{max-width:420px;margin:2px 0 10px}
+.md .mdctx.warn i{background:var(--wait)}
+.mdtw{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
+.mdtw table{margin:0}
+.mdstackw{display:flex;flex-direction:column;gap:6px;max-width:560px}
+.mdstack{display:flex;height:12px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:color-mix(in srgb,var(--line) 35%,transparent)}
+.mdseg{display:block;height:100%;min-width:2px}
+.mdseg+.mdseg{box-shadow:inset 1px 0 0 var(--panel)}
+.mdleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-xs);color:var(--dim)}
+.mdleg span{display:inline-flex;align-items:center;gap:5px}
+.mdleg i{width:9px;height:9px;border-radius:2px;border:1px solid var(--line)}

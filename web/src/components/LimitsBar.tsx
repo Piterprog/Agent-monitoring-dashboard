@@ -37,8 +37,10 @@ const H5 = 5 * 3_600_000, WEEK = 7 * 86_400_000;
  */
 export function limitRows(l: Limits): LimitRow[] {
   const rows: LimitRow[] = [];
-  if (l.fiveHour) rows.push({ key: 'fiveHour', title: 'Current session', window: l.fiveHour, week: false, lengthMs: H5, ...(l.forecast?.fiveHour ? { forecast: l.forecast.fiveHour } : {}) });
-  if (l.sevenDay) rows.push({ key: 'sevenDay', title: 'Current week (all models)', window: l.sevenDay, week: true, lengthMs: WEEK, ...(l.forecast?.sevenDay ? { forecast: l.forecast.sevenDay } : {}) });
+  if (l.fiveHour) rows.push({ key: 'fiveHour', title: 'Current session', window: l.fiveHour, week: false, lengthMs: l.earlyReset?.fiveHour && l.fiveHour.resetsAt - l.earlyReset.fiveHour.at < H5 ? l.fiveHour.resetsAt - l.earlyReset.fiveHour.at : H5, ...(l.forecast?.fiveHour ? { forecast: l.forecast.fiveHour } : {}) });
+  const er = l.earlyReset;
+  const len = (w: 'fiveHour' | 'sevenDay', resetsAt: number, full: number) => { const r = er?.[w]; return r && resetsAt - r.at < full ? resetsAt - r.at : full; };
+  if (l.sevenDay) rows.push({ key: 'sevenDay', title: 'Current week (all models)', window: l.sevenDay, week: true, lengthMs: len('sevenDay', l.sevenDay.resetsAt, WEEK), ...(l.forecast?.sevenDay ? { forecast: l.forecast.sevenDay } : {}) });
   if (l.sevenDaySonnet) rows.push({ key: 'sevenDaySonnet', title: 'Current week (Sonnet only)', window: l.sevenDaySonnet, week: true, lengthMs: WEEK });
   // the older Opus-only field, unless a model-scoped limit already names Opus
   if (l.sevenDayOpus && !l.modelScoped?.some(m => /opus/i.test(m.name))) rows.push({ key: 'sevenDayOpus', title: 'Current week (Opus only)', window: l.sevenDayOpus, week: true, lengthMs: WEEK });

@@ -1,6 +1,6 @@
 import { pctCostTip, pctShown, resetLabel } from '../components/LimitsBar';
 import { planDisplay, valueLine, type PlanDisplay } from '../plan';
-import { modelLabel, shortPath } from '../format';
+import { modelLabel, projectName } from '../format';
 import { prettyMcp } from '../components/ToolChips';
 import { useEffect, useRef, useState } from 'react';
 import type { Limits } from '@av/shared';
@@ -10,7 +10,7 @@ import { useTick } from '../useTick';
 import { TaskCost, type ByTask } from '../components/TaskCost';
 import { MODEL_FAMILIES, type ModelFamily } from '@av/shared';
 import { FAMILY_COLOR } from './analysis/ModelMix';
-import { dayName } from './analysis/kit';
+import { dayName, useTips } from './analysis/kit';
 
 /** one model's work on one day (requests, new tokens, API-equivalent $, last request) */
 export interface DayModel { requests: number; tokens: number; costUsd: number; last: number }
@@ -148,13 +148,15 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
     return [head, ...lines].join('\n');
   };
   const today = days[days.length - 1];
+  // one tab stop for the chart; the arrows move from day to day and the tooltip follows the focus (like Analysis)
+  const { box, mark, onKeyDown, layer } = useTips();
   return (
     <>
       <div className="ud-h">{title}<div className="seg ubyseg" role="group" aria-label="Colour the bars">
         <button className={by === 'model' ? 'on' : ''} aria-pressed={by === 'model'} onClick={() => setBy('model')}>Models</button>
         <button className={by === 'type' ? 'on' : ''} aria-pressed={by === 'type'} onClick={() => setBy('type')}>Token types</button>
       </div></div>
-      <div ref={ref} style={{ width: '100%' }}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: 'block' }} role="img" aria-label={share ? 'Usage by day' : 'Cost by day'} className="uchart">
+      <div ref={ref} style={{ width: '100%' }}><div ref={box} className="tipbox" onKeyDown={onKeyDown}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} style={{ display: 'block' }} role="group" aria-label={share ? 'Usage by day' : 'Cost by day'} className="uchart">
         {ticks.map(t => { const y = base - (t / mx) * ih; return <g key={t}><line x1={pad} x2={W} y1={y} y2={y} stroke="var(--line2)" /><text x={pad - 6} y={y + 4} textAnchor="end">{share ? `${t}%` : tickLabel(t, ticks[1] - ticks[0])}</text></g>; })}
         {today && <rect className="todaybg" x={pad + (days.length - 1) * bw + 1} y={top} width={Math.max(1, bw - 2)} height={base - top} rx={3} />}
         {days.map((d, i) => {
@@ -170,15 +172,16 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
             : TYPES.map(k => seg(k, d.costByType[k], COL[k]));
           const last = i === days.length - 1;
           // the last label ends at the edge instead of being cut by it
-          return <g key={d.day}>{parts}{((days.length - 1 - i) % every === 0) && <text className="dlab" x={last ? W - 2 : pad + i * bw + bw / 2} y={H - 3} textAnchor={last ? 'end' : 'middle'}>{d.day.slice(5)}</text>}</g>;
+          return <g key={d.day}>{parts}{((days.length - 1 - i) % every === 0) && <text className="dlab" x={last ? W - 2 : pad + i * bw + bw / 2} y={H - 3} textAnchor={last ? 'end' : 'middle'}>{dayName(d.day, false)}</text>}</g>;
         })}
-        {today && newTokens(today) > 0 && (() => {
-          // above the grid, right-aligned over today's column: never on top of another day's bar
-          return <text className="todaylab" x={W - 2} y={10} textAnchor="end">Today · {ktok(newTokens(today))}</text>;
+        {today && (newTokens(today) > 0 || today.costUsd > 0) && (() => {
+          // above the grid, right-aligned over today's column, in the chart's own unit (share or $); tokens are in the hover
+          return <text className="todaylab" x={W - 2} y={10} textAnchor="end">Today · {share ? pctOf(today.costUsd) : usd(today.costUsd)}</text>;
         })()}
         {/* on top: one hover area per day, the full height, so a tiny bar still has its numbers */}
-        {days.map((d, i) => <rect key={'h' + d.day} className="dayhit" x={pad + i * bw} y={0} width={bw} height={base} fill="transparent"><title>{tip(d)}</title></rect>)}
-      </svg></div>
+        {days.map((d, i) => <rect key={'h' + d.day} className="dayhit" x={pad + i * bw} y={0} width={bw} height={base} fill="transparent"
+          {...mark({ value: share ? `${pctOf(d.costUsd)} of the period's usage` : usd(d.costUsd), label: d.day === todayKey ? 'Today' : dayName(d.day), extra: [`${ktok(newTokens(d))} tokens`, ...tip(d).split('\n').slice(1)] })} />)}
+      </svg>{layer}</div></div>
       <div className="legend">{by === 'model'
         ? legendModels.map(m => <span key={m.name}><i style={{ background: FAMILY_COLOR[m.family] }} />{m.name}</span>)
         : LEGEND_TYPES.map(k => <span key={k}><i style={{ background: COL[k] }} />{typeName(k)}</span>)}</div>
@@ -188,7 +191,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
 
 /** "Top projects": the full folder with ~ for home (two folders with the same name stay apart), the full path in the tooltip. */
 export const projectRow = ([key, v]: [string, number]): Row => key.startsWith('/')
-  ? [shortPath(key), v, undefined, key]
+  ? [projectName(key), v, undefined, key]
   : key === 'Temporary folders' ? [key, v, undefined, "The dashboard's own throwaway chat tests (~/.agents-view/…) and OS temp folders (/tmp, /private/tmp, /var/folders)"] : [key, v];
 /** "Most used tools": MCP servers by the names the cards use, the raw id in the tooltip. */
 export const toolRow = ([key, v]: [string, number]): Row => key.startsWith('mcp:') ? [`MCP ${prettyMcp(key.slice(4))}`, v, undefined, key] : [key, v];
@@ -223,7 +226,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Usage</h2><div className="psub">{span === 1 ? 'today' : `last ${span} days`}{span < 30 ? ` (history is kept ${span === 1 ? '1 day' : `${span} days`} — change in ⚙ Settings)` : ''}{showCost ? <> · $ = {label}, priced per model from Claude Code's own price table (incl. 1-hour cache writes)</> : <> · % = share of usage: each part of the work weighted by API prices</>}</div>
           <div className="psub usage-note">{!showCost
-            ? <>What you use is your plan's limits{limits?.fiveHour || limits?.sevenDay ? '' : <> ({onSettings ? <button className="linkbtn" onClick={onSettings}>enable them</button> : 'enable them in Settings'})</>}; lists show shares of usage; for dollars at API prices, turn on <i>Show API-equivalent cost</i> in ⚙ Settings.</>
+            ? <>What you use is your plan's limits; lists show shares of usage; for dollars at API prices, turn on <i>Show API-equivalent cost</i> in ⚙ Settings.</>
             : perToken
             ? <>With an API key these dollars are charged. The exact bill is in the Anthropic Console (Usage / Cost); Claude Code's <code>/cost</code> runs about 5–15% higher than here, because background calls (titles, summaries, auto-mode checks) are not written to transcripts.</>
             : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown in Analysis.' : <>{onSettings ? <button className="linkbtn" onClick={onSettings}>enable limits</button> : 'enable limits in Settings'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
@@ -234,7 +237,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             ? <><div className="big mono">{usd(t.costUsd)}</div><div className="sub tokline" title="New tokens: input + output + cache writes. Cache reads are the conversation re-read on every turn — usually most of the cost."><span className="qn">{ktok(t.tokens)}</span> new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>
             : <><div className="big mono" title="New tokens: input + output + cache writes">{ktok(t.tokens)}</div><div className="sub tokline" title="Cache reads are the conversation re-read on every turn — usually most of the usage.">new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>}</div>)}
           {!showCost && limits?.sevenDay ? <div title="Your plan's weekly limit, from Claude Code — Analysis has every limit and the forecast"><h4>Weekly limit</h4><div className="big mono">{pctShown(limits.sevenDay.usedPct)}% used</div><div className="sub">{resetLabel(limits.sevenDay.resetsAt, true)}</div></div>
-          : !showCost ? <div title="Cache reads: the conversation re-read on every turn. Cheap per token, but most of the volume."><h4>Cache reads</h4><div className="big mono">{((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}%</div><div className="sub">of all tokens ({span === 1 ? 'today' : `${span} days`})</div></div>
+          : !showCost ? <div title="Cache reads: the conversation re-read on every turn. Cheap per token, but most of the volume."><h4>Cache reads</h4><div className="big mono">{((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}%</div><div className="sub">of token volume ({span === 1 ? 'today' : `${span} days`})</div></div>
           : <div title={`What the cache reads would have cost as fresh input at API prices, minus the extra paid to write the cache.${perToken ? ' With an API key this is money you did not pay.' : ' Not money you saved on a plan.'}`}><h4>Caching avoided</h4>{r.cacheSavedUsd > 0
             ? <><div className="big mono" style={{ color: 'var(--ok-ink)' }}>{usd(r.cacheSavedUsd)}</div><div className="sub">at API prices · {((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}% of all tokens were cache reads</div></>
             : <><div className="big mono">{r.cacheSavedUsd < 0 ? `−${usd(-r.cacheSavedUsd)}` : usd(0)}</div><div className="sub">caching cost more than it saved at API prices</div></>}</div>}
@@ -258,9 +261,16 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h4>Most used tools <small>calls</small></h4><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
-        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Token mix ({span}d)</h4>
-          <HBars rows={[['output', r.tokenMix.output], ['cache write', r.tokenMix.cacheWrite], ['cache read', r.tokenMix.cacheRead], ['input', r.tokenMix.input]]} fmt={ktok} colors={{ output: COL.output, 'cache write': COL.cacheWrite, 'cache read': COL.cacheRead, input: COL.input }} />
-          <div className="sub" style={{ marginTop: 8 }}>{(() => { const c = r.costByType; if (!c) return null; const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1; const pc = (v: number) => Math.round((v / t) * 100);
+        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Token mix ({span}d) <small>{showCost ? '$' : 'share of usage'} · tokens in the tooltip</small></h4>
+          {(() => {
+            // the bars use the text's measure: each type's share of usage (weighted by API prices; $ when shown); tokens in the tooltip
+            const c = r.costByType, mix = r.tokenMix, keys = [['output', 'output'], ['cache write', 'cacheWrite'], ['cache read', 'cacheRead'], ['input', 'input']] as const;
+            const colors = { output: COL.output, 'cache write': COL.cacheWrite, 'cache read': COL.cacheRead, input: COL.input };
+            if (!c) return <HBars rows={keys.map(([n, k]) => [n, mix[k]] as Row)} fmt={ktok} colors={colors} />;
+            const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1;
+            return <HBars rows={keys.map(([n, k]) => [n, showCost ? c[k] : (c[k] / t) * 100, undefined, `${n} · ${ktok(mix[k])} tokens`] as Row)} fmt={showCost ? usd : pct1} full={showCost ? t : 100} colors={colors} />;
+          })()}
+          <div className="sub" style={{ marginTop: 8 }}>{(() => { const c = r.costByType; if (!c) return null; const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1; const pc = (v: number) => pct1((v / t) * 100).replace('%', '');
               if (!showCost) return `Cache reads are ${pc(c.cacheRead)}% of usage (weighted by API prices), cache writes ${pc(c.cacheWrite)}%, output ${pc(c.output)}%, input ${pc(c.input)}%. A cache read is cheap per token, but every turn re-reads the whole conversation.`;
               return `Cache reads are ${pc(c.cacheRead)}% of the cost (${usd(c.cacheRead)}), cache writes ${pc(c.cacheWrite)}%, output ${pc(c.output)}%, input ${pc(c.input)}%. A cache read is cheap per token, but every turn re-reads the whole conversation.`; })()}</div></div>
       </div>

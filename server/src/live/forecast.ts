@@ -19,7 +19,7 @@ function average(cur: { usedPct: number; resetsAt: number }, now: number, w: Lim
   return result(cur.usedPct / elapsed, cur, now);
 }
 
-const sameWindow = (a: { resetsAt: number }, b: { resetsAt: number }) => Math.abs(a.resetsAt - b.resetsAt) < SAME_RESET_MS;
+export const sameWindow = (a: { resetsAt: number }, b: { resetsAt: number }) => Math.abs(a.resetsAt - b.resetsAt) < SAME_RESET_MS;
 
 /**
  * Within one window the used % only grows. Every Claude Code session writes limits.json from its own last API reply,
@@ -28,6 +28,28 @@ const sameWindow = (a: { resetsAt: number }, b: { resetsAt: number }) => Math.ab
 export function rising(samples: LimitSample[]): LimitSample[] {
   const sorted = [...samples].sort((a, b) => a.ts - b.ts);
   return sorted.filter((p, i) => !sorted.slice(0, i).some(q => sameWindow(q, p) && q.usedPct > p.usedPct));
+}
+
+/**
+ * A window reset before its time (it happens: Anthropic resets limits early now and then). Inside one window the %
+ * only grows, so a drop from ≥ 20 % to ≤ 5 % is a reset — once a second reading confirms it (one low reading alone can
+ * be an idle session of the previous window). Old values reported after it by idle sessions are no new peak.
+ */
+export function earlyReset(samples: LimitSample[], cur: { resetsAt: number }): { at: number; fromPct: number } | null {
+  const pts = samples.filter(x => sameWindow(x, cur)).sort((a, b) => a.ts - b.ts);
+  let peak = 0, found: { at: number; fromPct: number } | null = null;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i]!;
+    if (found && p.usedPct >= found.fromPct - 5) continue; // an idle session's value from before the reset
+    if (p.usedPct <= 5 && peak >= 20 && pts.slice(i + 1).some(q => q.usedPct <= Math.min(40, peak - 15))) { found = { at: p.ts, fromPct: peak }; peak = p.usedPct; continue; }
+    peak = Math.max(peak, p.usedPct);
+  }
+  return found;
+}
+
+/** The readings that still count after an early reset: the other windows, and this one's since the reset (without old values). */
+export function sinceReset(samples: LimitSample[], cur: { resetsAt: number }, r: { at: number; fromPct: number } | null): LimitSample[] {
+  return r ? samples.filter(x => !sameWindow(x, cur) || (x.ts >= r.at && x.usedPct < r.fromPct - 5)) : samples;
 }
 
 /** The reading to show: the latest window that has not reset yet, at the highest % known for it (stale readings of other sessions lose). */

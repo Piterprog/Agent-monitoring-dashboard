@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { fmtWhen, ktok, shortPath, usd } from '../format';
 import { csvCell, download } from '../download';
+import { sharePct } from '../screens/Usage';
 
 export type TaskKind = 'ticket' | 'branch' | 'main' | 'project';
 export interface TaskSession { id: string; name: string; startedAt?: number; branch?: string; project: string; costUsd: number; tokens: number; lastActive: number }
@@ -38,7 +39,8 @@ export function TaskCost({ byTask, span, onOpenSession, showCost = true }: { byT
   const rows = byTask[win] ?? [];
   const shown = all ? rows : rows.slice(0, TOP);
   const total = rows.reduce((a, t) => a + t.costUsd, 0) || 1;
-  const pct = (c: number) => `${Math.round((c / total) * 100)}%`;
+  // a real but small share says <1%, never 0% (as everywhere in Usage)
+  const pct = (c: number) => sharePct(c, total);
   const money = (c: number) => (showCost ? usd(c) : pct(c));
   const toggle = (k: string) => setOpen(o => { const n = new Set(o); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   return (

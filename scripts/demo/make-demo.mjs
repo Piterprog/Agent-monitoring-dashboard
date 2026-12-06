@@ -31,7 +31,7 @@ class Tx {
   constructor({ sid, cwd, branch, model, agentId }) { Object.assign(this, { sid, cwd, branch, model, agentId }); this.lines = []; this.last = null; this.n = 0; }
   base(type, t, extra) {
     const u = uuid();
-    const d = { parentUuid: this.last, isSidechain: !!this.agentId, userType: 'external', cwd: this.cwd, sessionId: this.sid, version: '2.9.0', gitBranch: this.branch, entrypoint: 'cli', type, uuid: u, timestamp: iso(t), ...(this.agentId ? { agentId: this.agentId } : {}), ...extra };
+    const d = { parentUuid: this.last, isSidechain: !!this.agentId, userType: 'external', cwd: this.cwd, sessionId: this.sid, version: '2.1.330', gitBranch: this.branch, entrypoint: 'cli', type, uuid: u, timestamp: iso(t), ...(this.agentId ? { agentId: this.agentId } : {}), ...extra };
     this.last = u; this.lines.push(d); return d;
   }
   meta(d) { this.lines.push({ ...d, sessionId: this.sid }); }
@@ -40,9 +40,9 @@ class Tx {
     const cw = Math.round((800 + rnd() * 4000) * scale), out = Math.round((60 + rnd() * 900) * scale);
     return { input_tokens: Math.round(4 + rnd() * 40), output_tokens: out, cache_read_input_tokens: Math.round((20_000 + rnd() * 90_000) * scale), cache_creation_input_tokens: cw, cache_creation: { ephemeral_5m_input_tokens: cw, ephemeral_1h_input_tokens: 0 }, service_tier: 'standard' };
   }
-  reply(t, content, { stop = 'tool_use', scale = 1, model = this.model } = {}) {
+  reply(t, content, { stop = 'tool_use', scale = 1, model = this.model, ctx } = {}) {
     const id = `msg_${uuid().replace(/-/g, '').slice(0, 20)}`;
-    this.base('assistant', t, { requestId: `req_${id.slice(4)}`, message: { id, type: 'message', role: 'assistant', model, content, stop_reason: stop, usage: this.usage(scale) } });
+    this.base('assistant', t, { requestId: `req_${id.slice(4)}`, message: { id, type: 'message', role: 'assistant', model, content, stop_reason: stop, usage: ctx ? { ...this.usage(scale), cache_read_input_tokens: ctx } : this.usage(scale) } });
   }
   tool(t, name, input, result = 'ok', opts) {
     const id = `toolu_${uuid().replace(/-/g, '').slice(0, 22)}`;
@@ -59,6 +59,10 @@ class Tx {
   /** A run of a scheduled job: Claude Code sends the job's prompt by itself. */
   fire(t, jobId, text) { this.base('user', t, { isMeta: true, wakeupSource: 'schedule_wakeup', scheduledTaskId: jobId, message: { role: 'user', content: text } }); }
   say(t, text, opts) { this.reply(t, [{ type: 'text', text }], { stop: 'end_turn', ...opts }); }
+  /** a slash command you typed (Claude Code writes its name and arguments as a user line) */
+  command(t, name, args = '') { this.base('user', t, { message: { role: 'user', content: `<command-message>${name.slice(1)}</command-message>\n<command-name>${name}</command-name>\n<command-args>${args}</command-args>` } }); }
+  /** Claude Code compacted the context (auto = on its own, mid-task) */
+  compact(t, trigger, pre, post) { this.base('system', t, { subtype: 'compact_boundary', content: 'Conversation compacted', compactMetadata: { trigger, preTokens: pre, postTokens: post } }); }
   turnDone(t, ms) { this.base('system', t, { subtype: 'turn_duration', durationMs: ms, messageCount: 12, isMeta: false }); }
 }
 
@@ -154,14 +158,32 @@ function finish(tx, title, mode) {
   for (let i = 0; i < 8; i++) {
     tx.tool(t0 + 60_000 + i * 90_000, pick(['Read', 'Edit', 'Bash', 'Grep']), { file_path: `${cwd}/src/sync/queue.ts`, command: 'npm test', pattern: 'navigator.onLine' });
     if (i === 3) tx.fire(NOW - 42 * MIN, 'c1m0b5ya', CI);
+    // the context filled up twice mid-task and Claude Code compacted on its own (Tips → Next for you: compact by hand)
+    if (i === 1) tx.command(t0 + 140_000, '/context');
+    if (i === 2 || i === 6) tx.compact(t0 + 100_000 + i * 90_000, 'auto', 955_000, 48_000);
   }
   tx.tool(NOW - 27 * MIN, 'mcp__github__create_pull_request', { title: 'Offline sync queue' });
   tx.say(NOW - 25 * MIN, 'Offline edits now queue locally and sync on reconnect. PR #318 is open; all 142 tests pass.');
   tx.turnDone(NOW - 25 * MIN, 23 * MIN);
   tx.fire(NOW - 12 * MIN, 'c1m0b5ya', CI);
-  tx.say(NOW - 11 * MIN, 'CI on main is green: 3 runs since the last check, no new failures.', { scale: 0.4 });
+  tx.say(NOW - 11 * MIN, 'CI on main is green: 3 runs since the last check, no new failures.', { scale: 0.4, ctx: 885_000 });
   finish(tx, 'Offline sync queue', 'acceptEdits');
   register(sid, cwd, 'idle', t0, NOW - 25 * MIN);
+  // the context is nearly full and the turn is done: the smart tip "Compact at this breakpoint" pops up
+  fs.writeFileSync(path.join(av, 'status', `${sid}.json`), JSON.stringify({ ts: NOW, contextLeftPct: 8 }));
+}
+{ // 5. search-service: completed; its searches ran on Opus (Explore takes the main model): a smart tip suggests a Haiku searcher
+  const sid = uuid(), cwd = `${HOME}/projects/search-service`, t0 = NOW - 35 * MIN;
+  const tx = new Tx({ sid, cwd, branch: 'feat/typo-tolerance', model: MODELS.opus });
+  tx.prompt(t0, 'Add typo tolerance to product search');
+  for (const [i, desc] of ['Find the query parser', 'Find the ranking code', 'Find the search tests'].entries())
+    subagent(tx, { t0: t0 + (i + 1) * 60_000, type: 'Explore', desc, task: desc, model: MODELS.opus, steps: [['Grep', { pattern: 'query' }], ['Read', { file_path: `${cwd}/src/search/query.ts` }]], finished: true });
+  tx.tool(t0 + 5 * MIN, 'Edit', { file_path: `${cwd}/src/search/query.ts`, old_string: 'a', new_string: 'b' });
+  tx.say(NOW - 18 * MIN, 'Typo tolerance is in: one edit allowed for words of 5+ letters. Tests pass.');
+  tx.turnDone(NOW - 18 * MIN, 17 * MIN);
+  finish(tx, 'Typo tolerance in search', 'acceptEdits');
+  register(sid, cwd, 'idle', t0, NOW - 18 * MIN);
+  fs.writeFileSync(path.join(av, 'status', `${sid}.json`), JSON.stringify({ ts: NOW, contextLeftPct: 64 }));
 }
 
 // ── 30 days of history ───────────────────────────────────────────────────────
@@ -180,13 +202,24 @@ for (let d = 29; d >= 1; d--) {
     let t = start + 3000;
     for (let i = 0; i < steps; i++) {
       if (i === 3 && rnd() < 0.5) { subagent(tx, { t0: t, type: pick(['Explore', 'general-purpose']), desc: 'Look around the codebase', task: 'Find the relevant files', model: MODELS.haiku, steps: [['Grep', { pattern: 'TODO' }], ['Read', { file_path: `${cwd}/README.md` }]], finished: true }); t += 40_000; continue; }
-      tx.tool(t, pick(['Read', 'Read', 'Edit', 'Bash', 'Grep', 'Write']), { file_path: `${cwd}/src/index.ts`, command: 'npm test', pattern: 'x', content: 'x' }, 'ok', { scale: 1 + rnd() * 2 });
+      tx.tool(t, pick(['Read', 'Read', 'Edit', 'Bash', 'Grep', 'Write']), { file_path: `${cwd}/src/${pick(['index.ts', 'App.tsx', 'components/Cart.tsx', 'styles/app.css', 'api/client.ts'])}`, command: pick(['npm test', 'npm test', 'git commit -am wip', 'git push']), pattern: 'x', content: 'x' }, 'ok', { scale: 1 + rnd() * 2 });
       t += 20_000 + rnd() * 120_000;
     }
     tx.say(t, 'Done.');
     tx.turnDone(t, t - start);
     finish(tx, pick(TASKS));
   }
+}
+
+// ── the official plugin marketplace, as Claude Code keeps a local copy of it (smart tips recommend from it) ──
+{ const P = [['typescript-lsp', 'TypeScript/JavaScript language server for enhanced code intelligence', 'development'], ['frontend-design', 'Create distinctive, production-grade frontend interfaces with high design quality', 'development'],
+    ['commit-commands', 'Commands for git commit workflows including commit, push, and PR creation', 'productivity'], ['code-review', 'Automated code review for pull requests using multiple specialized agents', 'productivity'],
+    ['pyright-lsp', 'Python language server (Pyright) for type checking and code intelligence', 'development'], ['skill-creator', 'Create new skills, improve existing skills, and measure skill performance', 'development'],
+    ['claude-code-setup', 'Analyze codebases and recommend tailored Claude Code automations', 'productivity']];
+  const f = path.join(claude, 'plugins', 'marketplaces', 'claude-plugins-official', '.claude-plugin', 'marketplace.json');
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, JSON.stringify({ name: 'claude-plugins-official', plugins: P.map(([name, description, category]) => ({ name, description, category, author: { name: 'Anthropic' } })) }));
+  fs.writeFileSync(path.join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'superpowers@claude-plugins-official': [{ scope: 'user', version: '7.0.2', installedAt: iso(NOW - 40 * DAY) }] } }));
 }
 
 // ── account, limits, stats ───────────────────────────────────────────────────

@@ -91,7 +91,8 @@ export function PaceCard({ r, now, onSettings }: { r: LimitPaceReport | null; no
   return (
     <ChartCard id="pace" question="Will I run out before the reset?" how={<>% of each plan limit used over its window (from Claude Code via the statusline helper), against an even pace from 0% at the start to 100% at the reset; the dashed tail is the dashboard's forecast. Not affected by the period.</>}>
       {!r ? <Empty>Loading…</Empty> : !r.since ? (
-        <Empty>No limit readings yet. They come from Claude Code through the statusline helper — {onSettings ? <button type="button" className="linkbtn" onClick={onSettings}>enable limits</button> : 'enable limits in Settings'}; history starts when it is installed.</Empty>
+        // one call to action on the screen: the Plan & limits card above has the install command
+        <Empty>No limit readings yet — set them up in Plan &amp; limits above; the forecast starts with the first reading.</Empty>
       ) : (
         <>
           {has ? <div className="panes">{r.current.fiveHour && <WindowChart w={r.current.fiveHour} now={now} />}{r.current.sevenDay && <WindowChart w={r.current.sevenDay} now={now} />}</div>

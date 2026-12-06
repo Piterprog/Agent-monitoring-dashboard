@@ -18,6 +18,16 @@ for a in "$@"; do
 done
 mkdir -p "$DIR"
 
+# native Linux Docker: the container reaches the host only on the Docker bridge address (host.docker.internal → docker0),
+# never on 127.0.0.1. Listen there by itself — still host-only, still token-protected. WSL / macOS keep 127.0.0.1.
+if [ -z "${AV_BRIDGE_HOST:-}" ] && [ "$(uname -s 2>/dev/null)" = Linux ] && ! grep -qi microsoft /proc/version 2>/dev/null; then
+  d0=$(ip -4 -o addr show docker0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -n 1)
+  if [ -n "$d0" ]; then
+    AV_BRIDGE_HOST="$d0"; export AV_BRIDGE_HOST
+    [ "$ACTION" = start ] && echo "chat bridge: Linux — listening on the Docker bridge address $d0 so the dashboard container can reach it"
+  fi
+fi
+
 # the pid in the file is ours only if that process still runs bridge.mjs (pids get reused)
 pid=""
 if [ -f "$PIDF" ]; then
@@ -63,6 +73,9 @@ if ! kill -0 "$pid" 2>/dev/null; then
   rm -f "$PIDF"
   echo "chat bridge did not start:"
   tail -n 3 "$LOG" 2>/dev/null | sed 's/^/  /'
+  if tail -n 3 "$LOG" 2>/dev/null | grep -q 'already in use'; then
+    echo "  Which program holds it: lsof -nP -iTCP:$PORT -sTCP:LISTEN"
+  fi
   exit 1
 fi
 echo "chat bridge running (${AV_BRIDGE_HOST:-127.0.0.1}:$PORT, log: $LOG)"

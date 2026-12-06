@@ -159,8 +159,8 @@ describe('Toolkit', () => {
   });
   it('"updated … ago" in the subtitle never breaks inside', async () => {
     const { container } = render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} />);
-    await screen.findByText(/updated .* ago/);
-    const meta = [...container.querySelectorAll('.psub span')].find(e => /^updated .* ago$/.test(e.textContent!))!;
+    await screen.findByText(/updated (just now|.* ago)/);
+    const meta = [...container.querySelectorAll('.psub span')].find(e => /^updated (just now|.* ago)$/.test(e.textContent!))!;
     expect(meta.classList.contains('nowrap')).toBe(true);
   });
   it('QA3: skills used counts only skills in the list; speed chips say speed; a failed refresh is visible', async () => {
@@ -328,6 +328,14 @@ describe('Toolkit QA round 4', () => {
     expect(screen.queryByRole('button', { name: /Open session/ })).toBeNull();
   });
 
+  it('the same start-up error in several sessions is shown once', async () => {
+    const failures = ['s1', 's2', 's3'].map((id, i) => ({ sessionId: id, project: 'repo-a', at: Date.now() - (i + 1) * 3600_000, error: 'AUTH_HEADER_REJECTED: bad token' }));
+    const { container } = show({ mcp: [row('acme-logs', 'connected', { failures, tools: [{ name: 'lb_overview', calls: 1 }] })] });
+    fireEvent.click(await screen.findByRole('button', { name: /acme-logs/ }));
+    expect(container.querySelectorAll('.tk-err').length).toBe(1);
+    expect(screen.getAllByText('same error as above').length).toBe(2);
+  });
+
   // design review: a row of status pills beside the filter looked like a second set of filters that did nothing
   it('what each status means: on each filter button and each row pill (no look-alike legend row)', async () => {
     const { container } = show({});
@@ -394,3 +402,75 @@ describe('Toolkit QA round 4', () => {
   });
 });
 
+
+describe('Extensions → Recommended for your work', () => {
+  const t = (key: string, o: object) => ({ key, level: 'tip', topic: 'plugins', subject: key, why: 'w', docUrl: 'https://code.claude.com/docs/en/x', firedAt: 1, ...o });
+  const plug = (n: string) => t(`plugin-match:${n}:0`, { rule: 'plugin-match', title: 'A plugin that fits your work', why: `Claude edited 140 files for ${n}`, action: { kind: 'command', text: `/plugin install ${n}@claude-plugins-official` }, plugin: { name: n, description: `${n} does things` } });
+  const h = { act: vi.fn(), mute: vi.fn(), ask: vi.fn(), askDisabled: () => undefined, claim: vi.fn() };
+  it('at most 3 plugin cards with their install command; unused ones under Getting more', async () => {
+    const tips = [plug('typescript-lsp'), plug('frontend-design'), plug('commit-commands'), plug('playwright'),
+      t('skill-adopt:superpowers:0', { rule: 'skill-adopt', level: 'idea', title: 'Try the plugin you installed', action: { kind: 'command', text: '/plugin' } })];
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
+    await screen.findAllByText(/MCP/);
+    const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
+    expect(within(rec).getAllByRole('article')).toHaveLength(3);
+    expect(within(rec).getByText((_, el) => el?.tagName === 'CODE' && el.textContent === '/plugin install typescript-lsp@claude-plugins-official')).toBeInTheDocument();
+    const more = screen.getByRole('region', { name: 'Getting more from what you have' });
+    expect(within(more).getByText('Try the plugin you installed')).toBeInTheDocument();
+  });
+  it('both blocks share one row on a wide screen: each is as wide as its cards', async () => {
+    const tips = [plug('typescript-lsp'), plug('playwright'), t('skill-adopt:superpowers:0', { rule: 'skill-adopt', level: 'idea', title: 'Try the plugin you installed', action: { kind: 'command', text: '/plugin' } })];
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
+    const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
+    expect(rec.style.getPropertyValue('--n')).toBe('2');
+    expect(screen.getByRole('region', { name: 'Getting more from what you have' }).style.getPropertyValue('--n')).toBe('1');
+  });
+  it('each plugin card is titled by its plugin (not the same "A plugin that fits your work" three times)', async () => {
+    const tips = [plug('feature-dev'), plug('playwright')];
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
+    const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
+    expect(within(rec).getAllByRole('heading', { level: 4 }).map(e => e.textContent)).toEqual(['Plugin: feature-dev', 'Plugin: playwright']);
+    expect(within(rec).queryByText('A plugin that fits your work')).toBeNull();
+    expect(within(rec).getByText('feature-dev does things')).toBeInTheDocument();
+  });
+  it('no recommendations: no block', async () => {
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={[]} tipHandlers={h} />);
+    await screen.findAllByText(/MCP/);
+    expect(screen.queryByRole('region', { name: 'Recommended for your work' })).toBeNull();
+  });
+});
+
+describe('All available skills', () => {
+  it('no scroll inside the page: the used ones and the first 40, then "Show all N"', async () => {
+    forgetToolkitScan();
+    const names = Array.from({ length: 70 }, (_, i) => `skill-${String(i).padStart(2, '0')}`);
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue({ ...tk, skillsAvailable: names, skillsUsed: [{ name: 'skill-65', n: 1, sessions: 1, last: 1 }] })} loadAccount={vi.fn().mockResolvedValue(acct)} />);
+    const more = await screen.findByRole('button', { name: 'Show all 70' });
+    const cloud = more.closest('.card')!.querySelector('.skillcloud')!;
+    expect(cloud.querySelectorAll('.chip')).toHaveLength(40);
+    expect(within(cloud as HTMLElement).getByText(/skill-65/)).toBeInTheDocument();
+    fireEvent.click(more);
+    expect(cloud.querySelectorAll('.chip')).toHaveLength(70);
+  });
+});
+
+describe('Extensions times', () => {
+  it('say minutes, not seconds (the page does not redraw every second)', async () => {
+    forgetToolkitScan();
+    const t0 = Date.now() - (42 * 60 + 47) * 1000;
+    const row = { ...tk.mcp[0], name: 'jenkins', status: 'connected', calls: 3, lastUsed: t0, statusAt: t0 };
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue({ ...tk, mcp: [row] })} loadAccount={vi.fn().mockResolvedValue(acct)} />);
+    const cell = (await screen.findAllByText('42m ago'))[0];
+    expect(cell).toBeInTheDocument();
+    expect(screen.queryByText(/42m 47s/)).toBeNull();
+  });
+});
+
+describe('Extensions reads well', () => {
+  it('the subtitle starts with a capital; the hours chart has one name screen readers can read', async () => {
+    const { container } = render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue({ ...acct, hourCounts: { 9: 3, 14: 5 } })} />);
+    await screen.findByText(/MCP connected/);
+    expect(container.querySelector('.hf .psub')!.textContent).toMatch(/^Plan, models/);
+    expect(screen.getByRole('img', { name: /Sessions started by hour.*busiest 14:00 \(5\)/ })).toBeInTheDocument();
+  });
+});

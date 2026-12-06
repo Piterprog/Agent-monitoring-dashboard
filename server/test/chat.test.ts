@@ -12,6 +12,7 @@ import { Repo } from '../src/db/repo.js';
 import { LiveState } from '../src/live/liveState.js';
 import { Hub } from '../src/api/ws.js';
 import { loadConfig } from '../src/config.js';
+import { helperOutdated } from '../src/api/chat.js';
 
 const SID = '11111111-2222-3333-4444-555555555555';
 const NOW = Date.now();
@@ -25,14 +26,29 @@ beforeEach(async () => {
   const bin = path.join(dir, 'fake-claude');
   fs.writeFileSync(bin, `#!/usr/bin/env node
 import readline from 'node:readline';
+import fs from 'node:fs';
+import path from 'node:path';
+if (process.argv[2] === 'stop') process.exit(0);
+if (process.argv.includes('--bg')) { // Claude Code's background session: registered at once, prints its short id, no stdin
+  const a = process.argv.slice(2), r = a.indexOf('--resume');
+  const id = r >= 0 ? (fs.existsSync('.copy') ? '44444444-2222-3333-4444-555555555555' : a[r + 1]) : '66666666-2222-3333-4444-555555555555';
+  fs.mkdirSync(process.env.FAKE_REG, { recursive: true });
+  fs.writeFileSync(path.join(process.env.FAKE_REG, '424242.json'), JSON.stringify({ pid: 424242, sessionId: id, cwd: process.cwd(), kind: 'bg', status: 'busy' }));
+  fs.writeFileSync('.bgargs', JSON.stringify(a));
+  process.stdout.write('Started in the background. claude attach ' + id.slice(0, 8) + '\\n');
+  process.exit(0);
+}
 readline.createInterface({ input: process.stdin }).once('line', l => {
   const m = JSON.parse(l);
+  if (process.argv.includes('--session-id')) fs.writeFileSync('.args', process.argv.slice(2).join(' '));
   const fork = process.argv.includes('--fork-session');
-  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[process.argv.indexOf('--resume') + 1] }) + '\\n');
+  process.stdout.write(JSON.stringify({ type: 'system', subtype: 'init', slash_commands: ['compact', 'review', 'superpowers:brainstorming', 'bad name <x>', 'doctor', '__remote-workflow'], terminal_slash_commands: ['doctor'], session_id: fork ? '33333333-2222-3333-4444-555555555555' : process.argv[Math.max(process.argv.indexOf('--resume'), process.argv.indexOf('--session-id')) + 1] }) + '\\n');
   process.stdout.write(JSON.stringify({ type: 'result', result: 'echo: ' + m.message.content, args: process.argv.slice(2).join(' ') }) + '\\n');
 });
 `, { mode: 0o755 });
-  bridge = createBridge({ token: 'TT', claudeDir, bin });
+  fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(cwd)]: { hasTrustDialogAccepted: true } } })); // Claude Code's trust dialog was accepted in proj
+  process.env.FAKE_REG = path.join(claudeDir, 'sessions');
+  bridge = createBridge({ token: 'TT', claudeDir, bin, home: dir, stateDir: path.join(dir, 'state') });
   await new Promise<void>(r => bridge.listen(0, '127.0.0.1', r));
   fs.mkdirSync(path.join(dir, 'av')); fs.writeFileSync(path.join(dir, 'av', 'bridge.token'), 'TT\n');
   const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(bridge.address() as AddressInfo).port}` });
@@ -50,7 +66,21 @@ describe('chat API', () => {
   it('status reports the bridge is up', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
   });
+  it('a chat helper from another version (or one too old to say) is flagged: restart it', () => {
+    expect(helperOutdated('0.9.0', { version: '0.9.0' })).toBe(false);
+    expect(helperOutdated('0.9.0', { version: '0.8.1' })).toBe(true);
+    expect(helperOutdated('0.9.0', {})).toBe(true);
+  });
+  it('health gives the full chat helper commands (start and stop) next to the install command', async () => {
+    const h = (await app.inject({ method: 'GET', url: '/api/health' })).json();
+    expect(h.bridgeCmd).toMatch(/^sh .*helper\/bridge\.sh$/);
+  });
 
+  it('the slash commands Claude Code reports at the start of a chat are kept for the message box (names only; odd, internal and terminal-only ones dropped)', async () => {
+    expect((await app.inject({ method: 'GET', url: '/api/chat/commands' })).json()).toEqual({ names: [] });
+    await chat({ sessionId: SID, message: 'hi', model: 'claude-haiku-5-5', mode: 'ask' });
+    expect((await app.inject({ method: 'GET', url: '/api/chat/commands' })).json()).toEqual({ names: ['compact', 'review', 'superpowers:brainstorming'] });
+  });
   it('sends to the session in its own folder and streams the reply', async () => {
     const r = await chat({ sessionId: SID, message: 'hi', model: 'claude-haiku-5-5', mode: 'ask' });
     expect(r.statusCode).toBe(200);
@@ -59,6 +89,18 @@ describe('chat API', () => {
     expect(line.args).toContain('--permission-mode manual');
     // this session is in the registry (open in a terminal) → the message goes to a copy
     expect(line.args).toContain('--fork-session');
+  });
+
+  it('effort goes through to claude as --effort; a level Claude Code does not know is refused here', async () => {
+    const r = await chat({ sessionId: SID, message: 'hi', mode: 'ask', effort: 'xhigh' });
+    expect(JSON.parse(r.body.trim().split('\n').pop()!).args).toContain('--effort xhigh');
+    expect((await chat({ sessionId: SID, message: 'hi', mode: 'ask', effort: 'turbo' })).statusCode).toBe(400);
+  });
+
+  it('pictures go through to the helper; a bad one is refused here', async () => {
+    const r = await chat({ sessionId: SID, message: 'look', mode: 'ask', images: [{ mediaType: 'image/png', data: 'A'.repeat(2_000_000) }] });
+    expect(r.statusCode).toBe(200);
+    expect((await chat({ sessionId: SID, message: 'look', mode: 'ask', images: [{ mediaType: 'text/html', data: 'AAAA' }] })).statusCode).toBe(400);
   });
 
   it('a copy made by the chat is a branch of its original: one card, never a card of its own', async () => {
@@ -117,6 +159,8 @@ process.stdin.resume();
     live.applyRegistry([]);
     const r = await chat({ sessionId: SID, message: 'hi', mode: 'ask' });
     expect(JSON.parse(r.body.trim().split('\n').pop()!).args).not.toContain('--fork-session');
+    // the slash commands are read on a direct continuation too (no copy to look for)
+    expect((await app.inject({ method: 'GET', url: '/api/chat/commands' })).json().names).toContain('compact');
   });
 
   it('an old closed session that is only in History can be chatted too (continued directly)', async () => {
@@ -174,6 +218,34 @@ readline.createInterface({ input: process.stdin }).on('line', l => {
     } finally { await app3.close(); b3.close(); }
   });
 
+  it('the server keeps following a run after the browser leaves: a question asked later still makes the card Approval needed', async () => {
+    const bin4 = path.join(dir, 'late-asking-claude');
+    fs.writeFileSync(bin4, `#!/usr/bin/env node
+import readline from 'node:readline';
+const out = o => process.stdout.write(JSON.stringify(o) + '\\n');
+readline.createInterface({ input: process.stdin }).once('line', () => {
+  out({ type: 'system', subtype: 'init', session_id: process.argv[process.argv.indexOf('--resume') + 1] });
+  setTimeout(() => out({ type: 'control_request', request_id: 'R9', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } }), 400);
+});
+`, { mode: 0o755 });
+    const b4 = createBridge({ token: 'TT', claudeDir: path.join(dir, 'claude'), bin: bin4 });
+    await new Promise<void>(r => b4.listen(0, '127.0.0.1', r));
+    live.applyRegistry([]);
+    const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(b4.address() as AddressInfo).port}` });
+    const app4 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live, hub: new Hub(), now: () => Date.now() });
+    await app4.listen({ port: 0, host: '127.0.0.1' });
+    const card = () => live.snapshot(Date.now()).sessions.find(x => x.id === SID)!;
+    try {
+      const ac = new AbortController();
+      const r = await fetch(`http://127.0.0.1:${(app4.server.address() as AddressInfo).port}/api/chat`, { method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost:7420' }, body: JSON.stringify({ sessionId: SID, message: 'hi', mode: 'ask' }), signal: ac.signal });
+      expect(r.status).toBe(200);
+      ac.abort(); // the tab is closed before Claude asks
+      for (let i = 0; i < 100 && card().status !== 'waiting'; i++) await new Promise(res => setTimeout(res, 20));
+      expect(card()).toMatchObject({ status: 'waiting', waitingFor: 'permission prompt' });
+      await fetch(`http://127.0.0.1:${(b4.address() as AddressInfo).port}/stop`, { method: 'POST', headers: { authorization: 'Bearer TT' }, body: JSON.stringify({ sessionId: SID }) });
+    } finally { app4.server.closeAllConnections(); await app4.close(); b4.close(); }
+  });
+
   it('attach to a run that is not there → 404; status lists running sessions', async () => {
     expect((await app.inject({ method: 'GET', url: `/api/chat/attach/${SID}` })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
@@ -205,5 +277,313 @@ readline.createInterface({ input: process.stdin }).on('line', l => {
     bridge.close(); await new Promise(r => setTimeout(r, 20));
     const s = (await app.inject({ method: 'GET', url: '/api/chat/status' })).json();
     expect(s).toMatchObject({ available: false, reason: 'not-running' });
+  });
+});
+
+const start = (b: object) => app.inject({ method: 'POST', url: '/api/sessions/new', payload: b, headers: { origin: 'http://localhost:7420' } });
+const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+describe('new session API', () => {
+  it('makes a fresh id, starts claude there with --session-id and answers the id at once', async () => {
+    const r = await start({ cwd, message: 'hi', model: 'claude-haiku-5-5', mode: 'edits' });
+    expect(r.statusCode).toBe(200);
+    const { sessionId } = r.json() as { sessionId: string };
+    expect(sessionId).toMatch(UUID4);
+    for (let i = 0; i < 50 && !fs.existsSync(path.join(cwd, '.args')); i++) await new Promise(res => setTimeout(res, 20));
+    const args = fs.readFileSync(path.join(cwd, '.args'), 'utf8');
+    expect(args).toContain(`--session-id ${sessionId}`);
+    expect(args).toContain('--permission-mode acceptEdits');
+    expect(args).toContain('--model claude-haiku-5-5');
+  });
+  it('a new session can be named (claude --name); a bad name is refused', async () => {
+    const r = await start({ cwd, message: 'hi', mode: 'ask', name: 'Fix login' });
+    expect(r.statusCode).toBe(200);
+    for (let i = 0; i < 50 && !fs.existsSync(path.join(cwd, '.args')); i++) await new Promise(res => setTimeout(res, 20));
+    expect(fs.readFileSync(path.join(cwd, '.args'), 'utf8')).toContain('--name Fix login');
+    expect((await start({ cwd, message: 'hi', mode: 'ask', name: 'a\nb' })).statusCode).toBe(400);
+  });
+  it('the run is a dashboard chat: Working while it runs', async () => {
+    const r = await start({ cwd, message: 'hi', mode: 'ask' });
+    const { sessionId } = r.json() as { sessionId: string };
+    live.applySession({ id: sessionId, name: 'new', cwd, branch: 'm', source: 'cli', startedAt: NOW, lastEventAt: NOW });
+    expect(live.snapshot(NOW).sessions.find(x => x.id === sessionId)?.status).toBe('running');
+  });
+  it('refuses bad input without calling the bridge: bypassPermissions, an empty message, a relative folder', async () => {
+    expect((await start({ cwd, message: 'hi', mode: 'bypassPermissions' })).statusCode).toBe(400);
+    expect((await start({ cwd, message: '  ', mode: 'ask' })).statusCode).toBe(400);
+    expect((await start({ cwd: 'proj', message: 'hi', mode: 'ask' })).statusCode).toBe(400);
+  });
+  it('a folder Claude Code was not trusted in: refused with the reason, started once you say you trust it', async () => {
+    const fresh = path.join(dir, 'cloned'); fs.mkdirSync(fresh);
+    const no = await start({ cwd: fresh, message: 'hi', mode: 'ask' });
+    expect(no.statusCode).toBe(400);
+    expect(no.json()).toEqual({ error: 'folder not trusted' });
+    expect((await start({ cwd: fresh, message: 'hi', mode: 'ask', trust: 'yes' })).statusCode).toBe(400);
+    expect((await start({ cwd: fresh, message: 'hi', mode: 'ask', trust: true })).statusCode).toBe(200);
+  });
+  it("passes the bridge's reason on: a folder outside your home", async () => {
+    const out = fs.mkdtempSync(path.join(os.tmpdir(), 'av-out-'));
+    const r = await start({ cwd: out, message: 'hi', mode: 'ask' });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'folder outside your home' });
+    fs.rmSync(out, { recursive: true, force: true });
+  });
+  it('bridge down → 503', async () => {
+    bridge.close();
+    await new Promise(res => setTimeout(res, 50));
+    const r = await start({ cwd, message: 'hi', mode: 'ask' });
+    expect(r.statusCode).toBe(503);
+  });
+  it('folders: the folders of your sessions, newest use first, with counts', async () => {
+    const s = (id: string, c: string, t: number) => repo.upsertSession({ id, name: 'x', cwd: c, branch: 'm', source: 'cli', startedAt: t, lastEventAt: t });
+    const app_ = path.join(dir, 'app'), site = path.join(dir, 'site'); fs.mkdirSync(app_); fs.mkdirSync(site);
+    s('a', app_, NOW - 3000); s('b', app_, NOW - 1000); s('c', site, NOW - 2000);
+    // Claude Code's and the dashboard's own folders are never offered (the bridge refuses them)
+    s('d', '/Users/u/.agents-view/qa-chat', NOW); s('e', '/Users/u/.claude/plugins/x', NOW); s('f', '/Users/u/.claude', NOW);
+    // a folder deleted since: picking it could only fail, so it is not offered (the chat helper checks the disk)
+    s('g', path.join(dir, 'deleted-since'), NOW - 500);
+    const r = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] };
+    expect(r.folders).toEqual([
+      { cwd: app_, name: 'app', lastUsed: NOW - 1000, sessions: 2 },
+      { cwd: site, name: 'site', lastUsed: NOW - 2000, sessions: 1 },
+    ]);
+    // chat helper not running: nothing can be checked, the list is shown as it is
+    bridge.close(); await new Promise(res => setTimeout(res, 20));
+    const r2 = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string }[] };
+    expect(r2.folders.map(f => f.cwd)).toContain(path.join(dir, 'deleted-since'));
+  });
+});
+
+describe('folder browser API', () => {
+  it('lists the folders of a folder through the bridge, with how many sessions each had', async () => {
+    fs.mkdirSync(path.join(cwd, 'sub'));
+    const real = fs.realpathSync(cwd);
+    repo.upsertSession({ id: 'z', name: 'x', cwd: path.join(real, 'sub'), branch: 'm', source: 'cli', startedAt: NOW, lastEventAt: NOW });
+    const r = await app.inject({ method: 'GET', url: `/api/folders?path=${encodeURIComponent(cwd)}` });
+    expect(r.statusCode).toBe(200);
+    const j = r.json() as { path: string; parent: string; dirs: { name: string; sessions: number; git: boolean }[] };
+    expect(j.path).toBe(real);
+    expect(j.dirs).toEqual([{ name: 'sub', path: path.join(real, 'sub'), git: false, sessions: 1 }]);
+  });
+  it("the bridge's refusal comes back as it is; bridge down → 503", async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/folders?path=%2Fetc' });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'folder outside your home' });
+    bridge.close(); await new Promise(res => setTimeout(res, 50));
+    expect((await app.inject({ method: 'GET', url: '/api/folders' })).statusCode).toBe(503);
+  });
+});
+
+describe('git changes API (side panel → Changes)', () => {
+  const git = (...a: string[]) => require('node:child_process').execFileSync('git', a, { cwd, stdio: 'pipe', env: { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' } });
+  it('asks the bridge for git in the session’s own folder; secrets in the diff are masked', async () => {
+    git('init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(cwd, 'k.env'), 'x=1\n'); git('add', '.'); git('commit', '-qm', 'i');
+    fs.writeFileSync(path.join(cwd, 'k.env'), 'x=1\nTOKEN=ghp_' + 'a'.repeat(36) + '\n');
+    const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/git`, headers: { origin: 'http://localhost:7420' } });
+    expect(r.statusCode).toBe(200);
+    const j = r.json() as { branch: string; files: { path: string; status: string; added: number }[]; diff: string };
+    expect(j.branch).toBe('main');
+    expect(j.files).toEqual([expect.objectContaining({ path: 'k.env', status: 'M', added: 1 })]);
+    expect(j.diff).toContain('+TOKEN=');
+    expect(j.diff).not.toContain('ghp_aaaa');
+  });
+  it('a plain GET (a link) never runs git', async () => {
+    expect((await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` })).statusCode).toBe(404);
+  });
+  it('unknown session 404, bad id 400, not a repo comes back from the bridge, bridge down 503', async () => {
+    expect((await app.inject({ method: 'POST', url: '/api/sessions/nope/git', headers: { origin: 'http://localhost:7420' } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/sessions/a%20b/git', headers: { origin: 'http://localhost:7420' } })).statusCode).toBe(400);
+    const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/git`, headers: { origin: 'http://localhost:7420' } });
+    expect(r.json()).toEqual({ error: 'not a git repository' });
+    bridge.close(); await new Promise(res => setTimeout(res, 50));
+    expect((await app.inject({ method: 'POST', url: `/api/sessions/${SID}/git`, headers: { origin: 'http://localhost:7420' } })).statusCode).toBe(503);
+  });
+});
+
+describe('Allow / Deny a terminal prompt from the dashboard', () => {
+  it('the switch: off by default; on → the status says so; off again → back to normal', async () => {
+    const set = (on: unknown) => app.inject({ method: 'POST', url: '/api/chat/approvals', payload: { on }, headers: { origin: 'http://localhost:7420' } });
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
+    expect((await set(true)).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true, approvals: true });
+    expect((await set(false)).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
+    expect((await set('x')).statusCode).toBe(400);
+  });
+  const ID = 'd'.repeat(32);
+  const perm = (sid: string, b: object, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/permission`, payload: b, headers: { origin } });
+  it('passes the one answer to the bridge for the prompt the hook holds', async () => {
+    fs.mkdirSync(path.join(dir, 'state', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'state', 'hooks', `${SID}.json`), JSON.stringify({ ask: { tool: 'Bash', ts: NOW, id: ID, until: Date.now() + 60_000 } }));
+    const r = await perm(SID, { id: ID, allow: false });
+    expect(r.statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'decisions', `${SID}.json`), 'utf8'))).toEqual({ id: ID, behavior: 'deny' });
+    // the picks for a question go with it
+    expect((await perm(SID, { id: ID, allow: true, answers: ['Blue'] })).statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'decisions', `${SID}.json`), 'utf8'))).toEqual({ id: ID, behavior: 'allow', answers: ['Blue'] });
+    expect((await perm(SID, { id: ID, allow: true, answers: 'Blue' })).statusCode).toBe(400);
+  });
+  it('a chat copy of the card is answered by its own id (the card carries it in permissionAsk.sessionId)', async () => {
+    const COPY = '77777777-2222-3333-4444-555555555555';
+    live.setForkOf(COPY, SID); live.applySession({ id: COPY, name: 'n', cwd, branch: 'm', source: 'cli', startedAt: NOW - 1e4, lastEventAt: NOW - 100 });
+    fs.mkdirSync(path.join(dir, 'state', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'state', 'hooks', `${COPY}.json`), JSON.stringify({ ask: { tool: 'Bash', ts: NOW, id: ID, until: Date.now() + 60_000 } }));
+    expect((await perm(COPY, { id: ID, allow: true })).statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'decisions', `${COPY}.json`), 'utf8'))).toEqual({ id: ID, behavior: 'allow' });
+  });
+  it('a prompt no longer waiting → 409 from the bridge; bad input 400; unknown session 404; another site 403', async () => {
+    expect((await perm(SID, { id: ID, allow: true })).statusCode).toBe(409);
+    expect((await perm(SID, { id: 'x', allow: true })).statusCode).toBe(400);
+    expect((await perm(SID, { id: ID })).statusCode).toBe(400);
+    expect((await perm('99999999-2222-3333-4444-555555555555', { id: ID, allow: true })).statusCode).toBe(404);
+    expect((await perm(SID, { id: ID, allow: true }, 'http://evil.example')).statusCode).toBe(403);
+  });
+});
+
+describe('Stop session (a terminal / background session, Ctrl+C through the chat helper)', () => {
+  const stop = (sid: string, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/stop`, headers: { origin } });
+  it('stops the process the registry lists for that session', async () => {
+    const { spawn, spawnSync } = await import('node:child_process');
+    // a program named claude (node under that name), with the start time Claude Code writes (procStart, UTC)
+    const bin = path.join(dir, 'bin'); fs.mkdirSync(bin, { recursive: true }); fs.symlinkSync(process.execPath, path.join(bin, 'claude'));
+    const p = spawn(path.join(bin, 'claude'), ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+    const gone = new Promise<string | null>(r => p.on('exit', (_c, sig) => r(sig)));
+    await new Promise(r => setTimeout(r, 300));
+    const procStart = spawnSync('ps', ['-p', String(p.pid), '-o', 'lstart='], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' } }).stdout.trim();
+    fs.mkdirSync(path.join(dir, 'claude', 'sessions'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'claude', 'sessions', `${p.pid}.json`), JSON.stringify({ pid: p.pid, sessionId: SID, kind: 'interactive', procStart }));
+    const r = await stop(SID);
+    expect(r.statusCode).toBe(200);
+    expect(await gone).toBe('SIGINT');
+  });
+  it('not open in a terminal → 404 with the reason; unknown session 404; bad id 400; another site 403', async () => {
+    const r = await stop(SID);
+    expect(r.statusCode).toBe(404);
+    expect(r.json().error).toMatch(/not open in a terminal/);
+    expect((await stop('99999999-2222-3333-4444-555555555555')).statusCode).toBe(404);
+    expect((await stop('x')).statusCode).toBe(400);
+    expect((await stop(SID, 'http://evil.example')).statusCode).toBe(403);
+  });
+});
+
+describe('a tip\'s Add rule (one allow rule into ~/.claude/settings.json via the chat helper)', () => {
+  const add = (rule: unknown, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: '/api/settings/allow-rule', payload: { rule }, headers: { origin } });
+  it('passes the rule on; the helper writes it; refusals keep their reason', async () => {
+    const r = await add('Bash(npm test *)');
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ ok: true, added: true });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', 'settings.json'), 'utf8')).permissions.allow).toEqual(['Bash(npm test *)']);
+    const bad = await add('Bash(rm -rf / *)');
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().error).toMatch(/permissions/);
+    expect((await add(5)).statusCode).toBe(400);
+    expect((await add('Bash(npm test *)', 'http://evil.example')).statusCode).toBe(403);
+  });
+});
+
+describe('Rename (a custom-title line through the chat helper)', () => {
+  const ren = (sid: string, name: unknown, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/rename`, payload: { name }, headers: { origin } });
+  it('renames a session that is not open anywhere; the reason when it cannot', async () => {
+    expect((await ren(SID, 'Better name')).statusCode).toBe(200);
+    const t = fs.readFileSync(path.join(dir, 'claude', 'projects', encodeCwd(cwd), `${SID}.jsonl`), 'utf8');
+    expect(t).toContain('"customTitle":"Better name"');
+    expect((await ren(SID, '')).statusCode).toBe(400);
+    expect((await ren('99999999-2222-3333-4444-555555555555', 'x')).statusCode).toBe(404);
+    expect((await ren(SID, 'x', 'http://evil.example')).statusCode).toBe(403);
+  });
+});
+
+describe('background sessions: what the dashboard starts or continues is a real Claude Code session (claude --bg)', () => {
+  const bgArgs = () => JSON.parse(fs.readFileSync(path.join(cwd, '.bgargs'), 'utf8')) as string[];
+  // a background session asks only through the hook: the dashboard can answer it only with answering on and a current hook
+  const answerable = () => {
+    fs.mkdirSync(path.join(dir, 'state'), { recursive: true }); fs.writeFileSync(path.join(dir, 'state', 'approvals.on'), '');
+    fs.mkdirSync(path.join(dir, 'av', 'modes'), { recursive: true }); fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 3 }));
+  };
+  beforeEach(answerable);
+  it('the dashboard cannot answer its prompts (answering off, or an old hook): the chat way, where Allow / Deny shows in the chat', async () => {
+    fs.rmSync(path.join(dir, 'state', 'approvals.on'));
+    live.applyRegistry([]);
+    let r = await chat({ sessionId: SID, message: 'next', mode: 'ask', background: true });
+    expect(r.body).not.toContain('bridge_bg');
+    expect((await start({ cwd, message: 'fix it', mode: 'ask', background: true })).json()).not.toHaveProperty('background');
+    answerable(); fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 2 }));
+    r = await chat({ sessionId: SID, message: 'next', mode: 'ask', background: true });
+    expect(r.body).not.toContain('bridge_bg');
+  });
+  it('the status says when a run would be a background session (answering on and a current hook), not only that answering is on', async () => {
+    const st = async () => (await app.inject({ method: 'GET', url: '/api/chat/status' })).json();
+    expect(await st()).toEqual({ available: true, approvals: true, background: true });
+    fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 2 }));
+    expect(await st()).toEqual({ available: true, approvals: true });
+  });
+  it('Stop a scheduled task: needs a hook that knows stops; the bridge keeps it for the hook, the job says "stopping"', async () => {
+    const MIN = 60_000;
+    live.applyEvents([
+      { id: 'c1', ts: NOW - 30 * MIN, sessionId: SID, agentId: 'main', kind: 'schedule', sched: { via: 'cron', cron: '*/10 * * * *', recurring: true }, callId: 'tc1', snippet: 'Check the deploy [REDACTED] and report' },
+      { id: 'c2', ts: NOW - 30 * MIN + 500, sessionId: SID, agentId: 'main', kind: 'schedule', sched: { via: 'cron', id: 'ffbf9ede', human: 'Every 10 minutes', recurring: true, nextAt: NOW + MIN }, callId: 'tc1' },
+    ]);
+    const stop = (id: string, sid = SID) => app.inject({ method: 'POST', url: `/api/sessions/${sid}/schedules/${id}/stop`, headers: { origin: 'http://localhost:7420' } });
+    // hv 3: the installed hook would not read it
+    let r = await stop('ffbf9ede');
+    expect(r.statusCode).toBe(409); expect(r.json().error).toMatch(/install command/);
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).not.toHaveProperty('stops');
+    fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 4 }));
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toMatchObject({ stops: true });
+    expect((await stop('nope')).statusCode).toBe(404);
+    r = await stop('ffbf9ede');
+    expect(r.statusCode).toBe(200);
+    const f = JSON.parse(fs.readFileSync(path.join(dir, 'state', 'stops', `${SID}.json`), 'utf8'));
+    // only the start the dashboard knows for sure: cut before a redacted secret
+    expect(f.tasks).toEqual([expect.objectContaining({ id: 'ffbf9ede', via: 'cron', prompt: 'Check the deploy' })]);
+    expect(live.snapshot(NOW).sessions.find(x => x.id === SID)!.schedules![0].stopAsked).toBeGreaterThan(0);
+    expect((await app.inject({ method: 'POST', url: `/api/sessions/${SID}/schedules/ffbf9ede/stop`, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+  });
+  it('New session with background: claude --bg in the folder; the answer is the id Claude Code gave it', async () => {
+    const r = await start({ cwd, message: 'fix it', model: 'claude-haiku-5-5', mode: 'edits', name: 'Fix login', background: true });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ sessionId: '66666666-2222-3333-4444-555555555555', background: true });
+    expect(bgArgs()).toEqual(['--bg', '--name', 'Fix login', '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--', 'fix it']);
+  });
+  it('a folder Claude Code itself never trusted: refused with that reason (a background session cannot ask)', async () => {
+    const fresh = path.join(dir, 'cloned'); fs.mkdirSync(fresh);
+    const r = await start({ cwd: fresh, message: 'hi', mode: 'ask', background: true });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'folder not trusted by Claude Code' });
+  });
+  it('pictures still go the chat way (claude --bg takes no pictures)', async () => {
+    const r = await start({ cwd, message: 'look', mode: 'ask', background: true, images: [{ mediaType: 'image/png', data: 'AAAA' }] });
+    expect(r.json()).not.toHaveProperty('background');
+  });
+  it('a message with background continues the session as Claude Code (claude --resume <id> --bg) and answers one line', async () => {
+    live.applyRegistry([]); // closed
+    const r = await chat({ sessionId: SID, message: 'next step', mode: 'auto', background: true });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toMatch(/ndjson/);
+    expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: SID, copy: false });
+    expect(bgArgs()).toEqual(['--resume', SID, '--bg', '--permission-mode', 'auto', '--', 'next step']);
+  });
+  it('continued in a copy (it was open in a terminal): the copy is a branch of the card', async () => {
+    fs.writeFileSync(path.join(cwd, '.copy'), '');
+    const COPY = '44444444-2222-3333-4444-555555555555';
+    const r = await chat({ sessionId: SID, message: 'next', mode: 'auto', background: true });
+    expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: COPY, copy: true });
+    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID }]);
+  });
+  it('a background session that only asked in its reply ("Needs you", its process idle): the next message answers it; a real wait is refused', async () => {
+    live.applyJobs([{ sessionId: SID, name: 'n', cwd, state: 'blocked', needs: 'How can I help?', createdAt: NOW - 1e5, updatedAt: NOW - 1000 } as never]);
+    expect(live.snapshot(NOW).sessions.find(x => x.id === SID)?.status).toBe('waiting');
+    const ok = await chat({ sessionId: SID, message: 'fix the test', mode: 'auto', background: true });
+    expect(ok.statusCode).toBe(200);
+    expect(JSON.parse(ok.body.trim()).type).toBe('bridge_bg');
+    // the chat way cannot answer it (it would land in a copy): still refused
+    expect((await chat({ sessionId: SID, message: 'x', mode: 'auto' })).statusCode).toBe(409);
+    live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'waiting', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 }]); // a permission prompt
+    expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true })).statusCode).toBe(409);
+  });
+  it('busy is still refused', async () => {
+    live.setChat(SID, true, NOW);
+    expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true })).statusCode).toBe(409);
   });
 });

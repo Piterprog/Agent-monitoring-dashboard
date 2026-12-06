@@ -49,6 +49,14 @@ describe('redact — review findings', () => {
     expect(redact('psql postgres://admin:s3cret@db/app')).toContain('db/app');
     expect(redact('mysql -phunter2 -u root')).toContain('-u root');
   });
+  it('a quoted -p password is masked too (mysql -p\'S3cret!\' / -p"hunter2")', () => {
+    expect(redact("mysql -u root -p'S3cret!' db")).toBe('mysql -u root -p[REDACTED] db');
+    expect(redact('mysql -p"hunter2" -u root')).toBe('mysql -p[REDACTED] -u root');
+  });
+  it('a quoted `claude -p` is a flag, not a password (prose and markdown keep it)', () => {
+    expect(redact('can `claude -p` switch it?')).toBe('can `claude -p` switch it?');
+    expect(redact('run "claude -p", then (git -p)')).toBe('run "claude -p", then (git -p)');
+  });
 });
 
 describe('redact keeps paths readable', () => {
@@ -85,5 +93,57 @@ describe('truncate', () => {
     expect(redact('token aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9')).toContain('[REDACTED]');
     expect(redact('x 4f9a1c0e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d')).toContain('[REDACTED]');
     expect(redact('k=Zq8_vR2-xT6_mN4-pL9_wK3-yH7_bJ5-cF1_dG8_eA2')).toContain('[REDACTED]');
+  });
+});
+
+describe('redact: key files pasted into a command (heredocs are kept whole now)', () => {
+  it('a PEM private key block is masked whole, the command around it stays', () => {
+    const cmd = "cat > key.pem <<'EOF'\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEA1x/abc+def/ghi\nQ2xvdWQgaXMgbm90IGEgc2VjcmV0/xyz==\n-----END RSA PRIVATE KEY-----\nEOF\nchmod 600 key.pem";
+    const r = redact(cmd);
+    expect(r).not.toContain('MIIEowIBAAKCAQEA');
+    expect(r).not.toContain('Q2xvdWQ');
+    expect(r).toContain('cat > key.pem');
+    expect(r).toContain('chmod 600 key.pem');
+  });
+  it('a service-account JSON: private_key and client_secret values are masked', () => {
+    const r = redact('{"type":"service_account","private_key_id":"abc123def456","private_key":"-----BEGIN PRIVATE KEY-----\\nMIIEvQ/xyz\\n-----END PRIVATE KEY-----\\n","client_secret":"s3cr3t-value","client_email":"x"}');
+    expect(r).not.toContain('MIIEvQ');
+    expect(r).not.toContain('abc123def456');
+    expect(r).not.toContain('s3cr3t-value');
+    expect(r).toContain('"type":"service_account"');
+  });
+});
+
+describe('redact: secrets the review found getting through', () => {
+  it('a PGP private key block in a heredoc', () => {
+    const r = redact("cat > key.asc <<'EOF'\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGXabc/def+ghi\n=Ab1c\n-----END PGP PRIVATE KEY BLOCK-----\nEOF");
+    expect(r).not.toContain('lQOYBGXabc');
+    expect(r).toContain('cat > key.asc');
+  });
+  it('a JWT', () => {
+    expect(redact('curl -H x: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c')).not.toContain('eyJzdWIi');
+  });
+  it('--password VALUE and a *_PAT variable; PATH stays', () => {
+    expect(redact('mysql -u root --password hunter2 db')).toBe('mysql -u root --password [REDACTED] db');
+    expect(redact('export GITHUB_PAT=abc123def456')).toBe('export GITHUB_PAT=[REDACTED]');
+    expect(redact('export PATH=/usr/bin:$PATH')).toBe('export PATH=/usr/bin:$PATH');
+  });
+});
+
+describe('secrets in URL queries', () => {
+  it('masks signatures, codes and keys passed in a query string, keeps the rest of the URL', () => {
+    const sas = 'https://acct.blob.core.windows.net/c/f?sv=2022-11-02&se=2026-12-31&sig=Ab%2Bcd%3D12xy';
+    expect(redact(sas)).toBe('https://acct.blob.core.windows.net/c/f?sv=2022-11-02&se=2026-12-31&sig=[REDACTED]');
+    expect(redact('https://x.example/cb?code=4/0AbC12&state=xyz')).toBe('https://x.example/cb?code=[REDACTED]&state=xyz');
+    expect(redact('https://maps.example/api?key=AIzaSyA1234567890abcdefghijklmnopqrstuv&q=x')).toBe('https://maps.example/api?key=[REDACTED]&q=x');
+    expect(redact('https://s3.example/o?X-Amz-Signature=abcd1234&X-Amz-Date=1')).toBe('https://s3.example/o?X-Amz-Signature=[REDACTED]&X-Amz-Date=1');
+    expect(redact('https://x.example/?access_token=abc&client_secret=def')).toBe('https://x.example/?access_token=[REDACTED]&client_secret=[REDACTED]');
+  });
+  it('a Google API key alone is masked', () => {
+    expect(redact('export MAPS=AIzaSyA1234567890abcdefghijklmnopqrstuv')).toContain('[REDACTED]');
+    expect(redact('use AIzaSyA1234567890abcdefghijklmnopqrstuv here')).toBe('use [REDACTED] here');
+  });
+  it('plain query parameters stay readable', () => {
+    expect(redact('http://localhost:18085/?tab=traces&project=demo')).toBe('http://localhost:18085/?tab=traces&project=demo');
   });
 });

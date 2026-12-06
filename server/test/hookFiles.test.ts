@@ -35,6 +35,39 @@ describe('live: hook signals on the session', () => {
     l.applyRegistry([{ pid: 1, sessionId: SID, cwd: '/w', status: 'busy', startedAt: NOW - 3_600_000, updatedAt: NOW - 500 }]);
     expect(l.snapshot(NOW).sessions[0].permissionAsk).toBeUndefined();
   });
+  it('a prompt the hook holds for the dashboard carries its id while it can still be answered there', () => {
+    const l = mk();
+    l.applyRegistry([{ pid: 1, sessionId: SID, cwd: '/w', status: 'waiting', startedAt: NOW - 3_600_000, updatedAt: NOW - 2000 }]);
+    const id = 'c'.repeat(32);
+    l.setHookState(SID, cleanHookState({ ask: { tool: 'Bash', target: 'rm x', ts: NOW - 2500, id, until: NOW + 60_000 } })!);
+    expect(l.snapshot(NOW).sessions[0].permissionAsk).toEqual({ tool: 'Bash', target: 'rm x', id, until: NOW + 60_000 });
+    expect(l.snapshot(NOW + 61_000).sessions[0].permissionAsk).toEqual({ tool: 'Bash', target: 'rm x' }); // too late: the terminal only
+    expect(cleanHookState({ ask: { tool: 'Bash', ts: 1, id: '../x', until: 5 } })!.ask).toEqual({ tool: 'Bash', target: null, ts: 1 });
+    // offered only when the dashboard shows exactly what is approved: no target, a masked secret or a cut one → the terminal only
+    expect(cleanHookState({ ask: { tool: 'Bash', ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
+    expect(cleanHookState({ ask: { tool: 'Bash', target: 'curl -H "Authorization: Bearer sk-ant-abcdefghijk12345" x', ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
+    expect(cleanHookState({ ask: { tool: 'Bash', target: 'x'.repeat(201), ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
+  });
+  it('a question (AskUserQuestion) carries its questions; answerable while nothing in it had to be masked', () => {
+    const id = 'd'.repeat(32);
+    const qs = [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Blue', description: 'calm' }, { label: 'Red', description: '' }] },
+      { question: 'Sizes?', header: 'Size', multiSelect: true, options: [{ label: 'S', description: '' }, { label: 'L', description: '' }] }];
+    const a = cleanHookState({ ask: { tool: 'AskUserQuestion', target: 'Which color?', ts: 1, id, until: 5, questions: qs } })!.ask!;
+    expect(a).toEqual({ tool: 'AskUserQuestion', target: 'Which color?', ts: 1, id, until: 5, questions: qs });
+    // a secret in an option → shown masked, answered only in the terminal
+    const bad = [{ ...qs[0], options: [{ label: 'token sk-ant-abcdefghijk12345', description: '' }] }];
+    const b = cleanHookState({ ask: { tool: 'AskUserQuestion', target: 'Which color?', ts: 1, id, until: 5, questions: bad } })!.ask!;
+    expect(b.id).toBeUndefined();
+    expect(JSON.stringify(b)).not.toContain('sk-ant');
+    // malformed questions are dropped (shown as a plain prompt, not answerable here)
+    const c = cleanHookState({ ask: { tool: 'AskUserQuestion', target: 'x', ts: 1, id, until: 5, questions: [{ question: 'q', options: 'no' }] } })!.ask!;
+    expect(c.questions).toBeUndefined();
+    expect(c.id).toBeUndefined();
+    const l = mk();
+    l.applyRegistry([{ pid: 1, sessionId: SID, cwd: '/w', status: 'waiting', startedAt: NOW - 3_600_000, updatedAt: NOW - 2000 }]);
+    l.setHookState(SID, cleanHookState({ ask: { tool: 'AskUserQuestion', target: 'Which color?', ts: NOW - 2500, id, until: NOW + 60_000, questions: qs } })!);
+    expect(l.snapshot(NOW).sessions[0].permissionAsk).toEqual({ tool: 'AskUserQuestion', target: 'Which color?', id, until: NOW + 60_000, questions: qs });
+  });
   it('a failed turn shows until the session works again; a compaction in progress shows as compacting', () => {
     const l = mk();
     l.setHookState(SID, { failure: { error: 'rate_limit', ts: NOW - 500 }, compact: { trigger: 'auto', ts: NOW - 200 } });

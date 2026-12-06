@@ -1,7 +1,8 @@
+import { NEW_SESSION_EVENT } from '../components/NewSession';
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { LiveAgent, LiveSession } from '@av/shared';
 import { GraphView, statusLine } from './GraphView';
 
@@ -133,7 +134,16 @@ describe('GraphView closed card statusline', () => {
 describe('GraphView folder label', () => {
   it('shows the folder with ~ for the home folder', () => {
     const { container } = render(<GraphView sessions={[{ ...s, cwd: '/Users/alex/work/platform-ops/web-app' }]} selected={null} onSelect={() => {}} events={[]} />);
-    expect(container.querySelector('.sesslabel')!.textContent).toBe('~/work/platform-ops/web-app');
+    expect(container.querySelector('.sesslabel bdi')!.textContent).toBe('~/work/platform-ops/web-app');
+  });
+  it('+ starts a new session in that folder', () => {
+    const got: string[] = [];
+    const h = (e: Event) => got.push((e as CustomEvent<{ cwd: string }>).detail.cwd);
+    window.addEventListener(NEW_SESSION_EVENT, h);
+    render(<GraphView sessions={[{ ...s, cwd: '/Users/alex/work/web-app' }]} selected={null} onSelect={() => {}} events={[]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'New session in ~/work/web-app' }));
+    window.removeEventListener(NEW_SESSION_EVENT, h);
+    expect(got).toEqual(['/Users/alex/work/web-app']);
   });
 });
 
@@ -543,6 +553,13 @@ describe('GraphView approval card', () => {
     expect(container.querySelector('.node.root .spill')!.getAttribute('title')).toMatch(/^Approval needed · approve Bash · /);
     expect(container.querySelector('.node.root .rnow.ask .lastact')!.textContent).toBe('Bash: git push');
   });
+  it('Claude asking you something (AskUserQuestion) reads as a question, not a permission', () => {
+    const ask: LiveSession = { ...s, status: 'waiting', permissionAsk: { tool: 'AskUserQuestion', target: 'Which color?' }, agents: [ag('main', { type: 'main', status: 'waiting' })] };
+    const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .spill .lbl')!.textContent).toBe('Needs you');
+    expect(container.querySelector('.node.root .rnow.ask .lastact')!.textContent).toBe('Asks: Which color?');
+    expect(container.querySelector('.node.root .rnow.ask')!.getAttribute('title')).toBe('Claude asks you: Which color?');
+  });
   it('a permission prompt without a target asks in words', () => {
     const ask: LiveSession = { ...s, status: 'waiting', permissionAsk: { tool: 'WebFetch' }, agents: [ag('main', { type: 'main', status: 'waiting' })] };
     const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
@@ -665,5 +682,22 @@ describe('more sessions below the fold', () => {
       fireEvent.scroll(container.querySelector('.canvas')!);
       expect(container.querySelector('button.gmore')).toBeNull();
     } finally { restore(); }
+  });
+});
+
+describe('GraphView tip line', () => {
+  const tip = { key: 'ctx-high:S:0', rule: 'ctx-high', level: 'tip' as const, topic: 'context' as const, sessionId: 'S', subject: 'S', title: 'Compact at this breakpoint', why: 'Context 82% full', action: { kind: 'command' as const, text: '/compact' }, docUrl: 'https://code.claude.com/docs/en/context-window', firedAt: NOW };
+  it('a session card shows its tip in one line, the reason in its tooltip; a click opens the tip', () => {
+    const onTip = vi.fn();
+    const { container } = render(<GraphView sessions={[{ ...s, status: 'idle' }]} selected={null} onSelect={() => {}} events={[]} tips={[tip]} onTip={onTip} />);
+    const line = container.querySelector('.node.root .tipline')!;
+    expect(line.textContent).toContain('Compact at this breakpoint');
+    expect(line.getAttribute('title')).toContain('Context 82% full');
+    fireEvent.click(line);
+    expect(onTip).toHaveBeenCalledWith(tip);
+  });
+  it('no tip line while the session needs you', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, status: 'waiting' }]} selected={null} onSelect={() => {}} events={[]} tips={[tip]} onTip={() => {}} />);
+    expect(container.querySelector('.tipline')).toBeNull();
   });
 });

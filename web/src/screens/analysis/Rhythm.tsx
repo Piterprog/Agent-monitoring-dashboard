@@ -75,11 +75,11 @@ function Calendar({ days }: { days: RhythmReport['days'] }) {
 }
 
 function HourGrid({ r }: { r: RhythmReport }) {
-  const [ref, W0] = useWidth(300, 1000);
+  const [ref, W0] = useWidth(300, 1400);
   const { box, mark, onKeyDown, layer } = useTips(24);
   const b = bucketer(r.prompts.flat());
   const hot = new Set(r.hot.map(([d, h]) => `${d},${h}`));
-  const L = 30, G = 2, C = Math.max(9, Math.min(34, Math.floor((W0 - L) / 24) - G));
+  const L = 30, G = 2, C = Math.max(9, Math.min(44, Math.floor((W0 - L) / 24) - G));
   const W = L + 24 * (C + G), HH = 7 * (C + G) + 16;
   return (
     <section className="hmap grow ablock rh-hours" aria-label="Prompts by hour">

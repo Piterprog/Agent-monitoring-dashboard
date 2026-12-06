@@ -1,7 +1,11 @@
 import type { AvEvent, EventKind, LimitSample, LimitWarning, LimitWindow, LiveAgent, Profile, SessionSummary, Settings, Source, UsageRec } from '@av/shared';
 import type { Db } from './db.js';
 import type { FileChange, FileChangesResponse, FileSummary } from '@av/shared';
+import type { ChatFolder, ChatFolderColor, ChatFolders } from '@av/shared';
 import type { FileCall, FileResult } from '../ingest/fileChanges.js';
+
+export interface TipStateRow { rule: string; state: 'dismissed' | 'snoozed' | 'acted' | 'shown'; until: number | null; firstAt: number; shownAt: number | null; actedAt: number | null }
+export interface TipRestRow { rule: string; subject: string; until: number | null; reason: 'acted' | 'adopted' | 'muted' }
 
 export const DEFAULT_SETTINGS: Settings = {
   retentionDays: 14,
@@ -12,7 +16,8 @@ export const DEFAULT_SETTINGS: Settings = {
   planConfirmed: false,
   notifyLimits: true,
   showCost: false,
-  checkUpdates: false,
+  checkUpdates: true,
+  tips: 'on',
   sessionFilter: 'all',
   dailyBudgetUsd: null,
   notifyApproval: true,
@@ -42,7 +47,7 @@ export interface AgentUpsert {
 export interface EventQuery { sessionId?: string; agentId?: string; kind?: EventKind; kinds?: EventKind[]; text?: string; before?: number; beforeId?: string; limit: number }
 export interface SessionQuery { from?: number; to?: number; cwd?: string; branch?: string; limit: number }
 
-const EXTRA_KEYS = ['ok', 'exitCode', 'durationMs', 'interrupted', 'timedOut', 'added', 'removed', 'snippet', 'callId', 'sched'] as const;
+const EXTRA_KEYS = ['ok', 'exitCode', 'durationMs', 'interrupted', 'timedOut', 'added', 'removed', 'snippet', 'output', 'callId', 'sched'] as const;
 
 type Row = Record<string, any>;
 
@@ -196,6 +201,14 @@ export class Repo {
   }
 
   /** The stored folder and branch of a session (hidden ones too), or null. */
+  /** the folders of your sessions, the most recently used first (a new session starts in one of them) */
+  recentFolders(limit = 30): { cwd: string; name: string; lastUsed: number; sessions: number }[] {
+    const rows = this.db.prepare(`SELECT cwd, MAX(COALESCE(last_event_at, started_at)) AS last, COUNT(*) AS n FROM sessions
+      WHERE cwd IS NOT NULL AND cwd <> '' GROUP BY cwd ORDER BY last DESC`).all() as { cwd: string; last: number; n: number }[];
+    // Claude Code's and the dashboard's own folders: the bridge never starts a session there
+    return rows.filter(r => !/\/\.(claude|agents-view)(\/|$)/.test(r.cwd)).slice(0, limit).map(r => ({ cwd: r.cwd, name: r.cwd.split(/[\\/]/).filter(Boolean).pop() ?? r.cwd, lastUsed: Number(r.last), sessions: Number(r.n) }));
+  }
+
   sessionPlace(id: string): { cwd: string; branch: string } | null {
     return (this.db.prepare('SELECT cwd, branch FROM sessions WHERE id = ?').get(id) as { cwd: string; branch: string } | undefined) ?? null;
   }
@@ -219,10 +232,12 @@ export class Repo {
     // the newest activity of any part, and the sums run over all its parts (usage is keyed by message id:requestId,
     // so the history a copy repeats is stored once — the sums never count it twice)
     const g = fold ? GROUPS : 'SELECT id, id AS root FROM sessions';
-    const members = 'SELECT g.id FROM g WHERE g.root = s.id';
+    // an archived branch is out of the conversation's totals (the live card leaves it out too); its cost stays in Usage
+    const members = 'SELECT gv.id FROM gv WHERE gv.root = s.id';
     // hidden sessions stay hidden until their transcript shows activity after the hide
     const conds = ['NOT EXISTS (SELECT 1 FROM hidden_sessions h WHERE h.id = s.id AND s.last_event_at <= h.hidden_at)', ...where];
     const sql = `WITH g AS (${g}),
+      gv AS MATERIALIZED (SELECT g.id, g.root FROM g JOIN sessions m ON m.id = g.id WHERE g.id = g.root OR NOT EXISTS (SELECT 1 FROM hidden_sessions h WHERE h.id = g.id AND m.last_event_at <= h.hidden_at)),
       conv AS (SELECT r.id, r.name, r.cwd, r.branch, r.source, r.started_at, r.permission_mode, r.continues_from, r.started_provisional,
         (SELECT MAX(m.last_event_at) FROM g JOIN sessions m ON m.id = g.id WHERE g.root = r.id) AS last_event_at,
         (SELECT m.ended_at FROM g JOIN sessions m ON m.id = g.id WHERE g.root = r.id ORDER BY m.last_event_at DESC, (m.id = g.root) DESC LIMIT 1) AS ended_at,
@@ -361,6 +376,84 @@ export class Repo {
     this.db.prepare('INSERT INTO file_offsets (path, offset, size) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET offset = excluded.offset, size = excluded.size').run(path, offset, size);
   }
 
+  // ---------- smart tips ----------
+  tipStates(): Map<string, TipStateRow> {
+    const m = new Map<string, TipStateRow>();
+    for (const r of this.db.prepare('SELECT * FROM tip_state').all() as Row[]) m.set(String(r.key), { rule: String(r.rule), state: r.state as TipStateRow['state'], until: r.until == null ? null : Number(r.until), firstAt: Number(r.first_at), shownAt: r.shown_at == null ? null : Number(r.shown_at), actedAt: r.acted_at == null ? null : Number(r.acted_at) });
+    return m;
+  }
+  /** upsert one tip's state; 'shown' only stamps shown_at (it never replaces a dismiss or snooze) */
+  setTipState(key: string, rule: string, state: TipStateRow['state'], now: number, until: number | null = null): void {
+    if (state === 'shown') {
+      this.db.prepare(`INSERT INTO tip_state (key, rule, state, first_at, shown_at) VALUES (?, ?, 'shown', ?, ?)
+        ON CONFLICT(key) DO UPDATE SET shown_at = COALESCE(shown_at, excluded.shown_at)`).run(key, rule, now, now);
+      return;
+    }
+    this.db.prepare(`INSERT INTO tip_state (key, rule, state, until, first_at, acted_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET state = excluded.state, until = excluded.until, acted_at = COALESCE(excluded.acted_at, acted_at)`)
+      .run(key, rule, state, until, now, state === 'acted' ? now : null);
+  }
+  /** today's Claude Code level (one row a day; a later sample the same day replaces it); keeps a year */
+  recordSkill(day: string, score: number, doing: number, total: number): void {
+    this.db.prepare('INSERT INTO skill_samples (day, score, doing, total) VALUES (?, ?, ?, ?) ON CONFLICT(day) DO UPDATE SET score = excluded.score, doing = excluded.doing, total = excluded.total').run(day, score, doing, total);
+    this.db.prepare('DELETE FROM skill_samples WHERE day NOT IN (SELECT day FROM skill_samples ORDER BY day DESC LIMIT 366)').run();
+  }
+
+  skillHistory(fromDay: string): { day: string; score: number }[] {
+    return (this.db.prepare('SELECT day, score FROM skill_samples WHERE day >= ? ORDER BY day').all(fromDay) as Row[]).map(r => ({ day: String(r.day), score: Number(r.score) }));
+  }
+
+  // Chats screen folders: the user's own, not transcript data (the retention purge leaves them alone)
+  chatFolders(): ChatFolders {
+    const folders = (this.db.prepare('SELECT id, name, color FROM chat_folders ORDER BY created_at, rowid').all() as Row[])
+      .map(r => ({ id: String(r.id), name: String(r.name), color: String(r.color) as ChatFolderColor }));
+    const items: Record<string, string> = {};
+    for (const r of this.db.prepare('SELECT session_id, folder_id FROM chat_folder_items').all() as Row[]) items[String(r.session_id)] = String(r.folder_id);
+    const projects: Record<string, ChatFolderColor> = {};
+    for (const r of this.db.prepare('SELECT cwd, color FROM project_colors').all() as Row[]) projects[String(r.cwd)] = String(r.color) as ChatFolderColor;
+    return { folders, items, ...(Object.keys(projects).length ? { projects } : {}) };
+  }
+  /** a project's color in the Chats list (null: none) */
+  setProjectColor(cwd: string, color: ChatFolderColor | null): void {
+    if (color === null) this.db.prepare('DELETE FROM project_colors WHERE cwd = ?').run(cwd);
+    else this.db.prepare('INSERT INTO project_colors (cwd, color) VALUES (?, ?) ON CONFLICT(cwd) DO UPDATE SET color = excluded.color').run(cwd, color);
+  }
+  chatFolder(id: string): ChatFolder | null { return this.chatFolders().folders.find(f => f.id === id) ?? null; }
+  addChatFolder(f: ChatFolder, at: number): void {
+    this.db.prepare('INSERT INTO chat_folders (id, name, color, created_at) VALUES (?, ?, ?, ?)').run(f.id, f.name, f.color, at);
+  }
+  updateChatFolder(id: string, p: Partial<Pick<ChatFolder, 'name' | 'color'>>): void {
+    if (p.name !== undefined) this.db.prepare('UPDATE chat_folders SET name = ? WHERE id = ?').run(p.name, id);
+    if (p.color !== undefined) this.db.prepare('UPDATE chat_folders SET color = ? WHERE id = ?').run(p.color, id);
+  }
+  deleteChatFolder(id: string): void {
+    this.db.prepare('DELETE FROM chat_folder_items WHERE folder_id = ?').run(id);
+    this.db.prepare('DELETE FROM chat_folders WHERE id = ?').run(id);
+  }
+  /** put a session in a folder (null: back to its project) */
+  setChatFolder(sessionId: string, folderId: string | null): void {
+    if (folderId === null) this.db.prepare('DELETE FROM chat_folder_items WHERE session_id = ?').run(sessionId);
+    else this.db.prepare('INSERT INTO chat_folder_items (session_id, folder_id) VALUES (?, ?) ON CONFLICT(session_id) DO UPDATE SET folder_id = excluded.folder_id').run(sessionId, folderId);
+  }
+
+  tipRests(): TipRestRow[] {
+    return (this.db.prepare('SELECT rule, subject, until, reason FROM tip_rest ORDER BY rule, subject').all() as Row[])
+      .map(r => ({ rule: String(r.rule), subject: String(r.subject), until: r.until == null ? null : Number(r.until), reason: r.reason as TipRestRow['reason'] }));
+  }
+  setTipRest(rule: string, subject: string, until: number | null, reason: TipRestRow['reason']): void {
+    this.db.prepare('INSERT INTO tip_rest (rule, subject, until, reason) VALUES (?, ?, ?, ?) ON CONFLICT(rule, subject) DO UPDATE SET until = excluded.until, reason = excluded.reason').run(rule, subject, until, reason);
+  }
+  clearTipRest(rule: string, subject: string): void { this.db.prepare('DELETE FROM tip_rest WHERE rule = ? AND subject = ?').run(rule, subject); }
+  /** finished rows older than 90 days go; mutes (no until) and rows still in force stay */
+  /** drops finished tip rows after 90 days; `keep` = keys of tips still firing (their "shown" must stay, or they pop up again) */
+  pruneTipState(now: number, keep: readonly string[] = []): void {
+    const old = now - 90 * 86_400_000;
+    const live = new Set(keep);
+    const del = this.db.prepare('DELETE FROM tip_state WHERE key = ?');
+    for (const r of this.db.prepare('SELECT key FROM tip_state WHERE first_at < ? AND (until IS NULL OR until < ?)').all(old, now) as { key: string }[]) if (!live.has(r.key)) del.run(r.key);
+    this.db.prepare('DELETE FROM tip_rest WHERE until IS NOT NULL AND until < ?').run(old);
+  }
+
   purgeBefore(ts: number): { events: number; usage: number; sessions: number } {
     let res = { events: 0, usage: 0, sessions: 0 };
     this.tx(() => {
@@ -433,13 +526,41 @@ export class Repo {
     return { files: [...by.values()].sort((x, y) => y.lastTs - x.lastTs || x.path.localeCompare(y.path)), total: rows.length };
   }
 
+  /** For the chat's side panel, from the whole conversation (the journal loads only the newest 500): the latest task
+   *  list, every TaskCreate (and the failed ones' results), the newest 2000 TaskUpdates, the last 5 plans and the newest
+   *  300 events with a link in them. */
+  sideEvents(sessionIds: string[], agentId = 'main'): AvEvent[] {
+    if (!sessionIds.length) return [];
+    const inS = `session_id IN (${sessionIds.map(() => '?').join(',')}) AND agent_id = ?`, a = [...sessionIds, agentId];
+    const q = (where: string, limit: number) => (this.db.prepare(`SELECT * FROM events WHERE ${inS} AND ${where} ORDER BY ts DESC, id DESC LIMIT ${limit}`).all(...a) as Row[]).map(rowToEvent);
+    return [
+      ...q("tool = 'TodoWrite'", 1),
+      // tasks are numbered by their order of creation: every TaskCreate is needed, and the failed ones (they take no number)
+      ...q("tool = 'TaskCreate'", 5000),
+      ...q("tool = 'TaskUpdate'", 2000),
+      ...(this.db.prepare(`SELECT * FROM events WHERE ${inS} AND kind = 'tool_result' AND json_extract(extra, '$.ok') = 0
+        AND json_extract(extra, '$.callId') IN (SELECT json_extract(extra, '$.callId') FROM events WHERE ${inS} AND tool = 'TaskCreate')`).all(...a, ...a) as Row[]).map(rowToEvent),
+      ...q("tool = 'ExitPlanMode'", 5),
+      ...q("((kind IN ('narration','command_output','prompt') AND (json_extract(extra, '$.snippet') LIKE '%http%' OR target LIKE '%http%')) OR tool = 'WebFetch')", 300),
+    ];
+  }
+
   /** Every change to one file in a conversation, oldest first, with its diff. */
   fileChanges(sessionIds: string[], filePath: string, agentId?: string): FileChange[] {
+    return this.changesWhere(sessionIds, `c.path = ?${agentId ? ' AND c.agent_id = ?' : ''}`, [filePath, ...(agentId ? [agentId] : [])]);
+  }
+
+  /** the one change a tool call made (by its tool_use id), or null */
+  fileChangeByCall(sessionIds: string[], callId: string): FileChange | null {
+    return this.changesWhere(sessionIds, 'c.call_id = ?', [callId])[0] ?? null;
+  }
+
+  private changesWhere(sessionIds: string[], where: string, args: string[]): FileChange[] {
     if (!sessionIds.length) return [];
     const ph = sessionIds.map(() => '?').join(',');
     const rows = this.db.prepare(`SELECT c.*, ${Repo.AGENT_LABEL} AS label FROM file_changes c
       LEFT JOIN agents a ON a.session_id = c.session_id AND a.agent_id = c.agent_id
-      WHERE c.session_id IN (${ph}) AND c.path = ?${agentId ? ' AND c.agent_id = ?' : ''} ORDER BY c.ts, c.call_id`).all(...sessionIds, filePath, ...(agentId ? [agentId] : [])) as Row[];
+      WHERE c.session_id IN (${ph}) AND ${where} ORDER BY c.ts, c.call_id`).all(...sessionIds, ...args) as Row[];
     return rows.map(r => ({
       callId: r.call_id, sessionId: r.session_id, agentId: r.agent_id, agentLabel: r.label, ts: r.ts, path: r.path, tool: r.tool, kind: r.kind, status: r.status,
       ...(r.reason ? { reason: r.reason } : {}), added: Number(r.added), removed: Number(r.removed), diff: r.diff, ...(r.truncated ? { truncated: true } : {}),

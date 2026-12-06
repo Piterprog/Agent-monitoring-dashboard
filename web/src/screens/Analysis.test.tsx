@@ -59,6 +59,11 @@ describe('rangeLabel', () => {
 });
 
 describe('Analysis tab', () => {
+  it('the subtitle says what the whole page covers (not only limits)', async () => {
+    const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Estimated split of the 42% used/);
+    expect(container.querySelector('.hf .psub')!.textContent).toBe('How your Claude Code work goes: limits, models, rhythm, delegation and outcomes.');
+  });
   it('six charts in order, each titled by its question with a line on how it is computed', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await screen.findByText(/Estimated split of the 42% used/);
@@ -169,8 +174,11 @@ describe('Analysis tab', () => {
   });
 
   it('honest empty states, and still no $', async () => {
-    const { container } = render(<Analysis load={loader(EMPTY)} retentionDays={30} />);
+    const { container } = render(<Analysis load={loader(EMPTY)} retentionDays={30} onSettings={() => {}} />);
     await screen.findByText(/No limit readings yet/);
+    // one call to action (the Plan & limits card): the pace card points to it, and an empty burn chart is not drawn
+    expect(screen.queryByRole('button', { name: /enable limits/i })).toBeNull();
+    expect(container.querySelector('[data-chart=models] [aria-label="Weekly limit burned per day"]')).toBeNull();
     expect(screen.getByText(/No weekly limit reading: the last 7 days/)).toBeInTheDocument();
     expect(screen.getByText('No usage in this period.')).toBeInTheDocument();
     expect(screen.getByText('No activity in this period.')).toBeInTheDocument();
@@ -282,7 +290,7 @@ describe('Analysis tab', () => {
     const m = { ...(FULL.models as object), beforeHistory: { pct: 18, since: Date.parse('2026-11-30T15:37') } };
     const { container } = render(<Analysis load={loader({ ...FULL, models: m } as never)} retentionDays={30} />);
     await screen.findByText(/Estimated split/);
-    expect(container.querySelector('[data-chart=models] .burnnote')!.textContent).toMatch(/^\+18% of this week was used before limit history began \(Mon 30 Nov, 15:37\)/);
+    expect(container.querySelector('[data-chart=models] .burnnote')!.textContent).toMatch(/^\+18% of that week's limit was used before limit history began \(Mon 30 Nov, 15:37\)/);
   });
   it('where sessions got to (shipped / edited / explored / abandoned) and where time goes to problems', async () => {
     const data = { ...FULL,

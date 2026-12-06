@@ -75,3 +75,13 @@ describe('taskCsv', () => {
     expect(lines[2]).toBe(`"a, ""b""",project,/w/p1,99.0000,1000,1,${new Date(NOW - 60_000).toISOString()}`);
   });
 });
+
+describe('TaskCost shares', () => {
+  it('a task with real but small usage says <1%, never 0%', () => {
+    const big: TaskRow = { ...ds, key: 'ticket:DS-1', label: 'DS-1', costUsd: 1000 };
+    const tiny: TaskRow = { ...ds, key: 'ticket:DS-2', label: 'DS-2', costUsd: 0.5 };
+    render(<TaskCost byTask={{ today: [big, tiny], d7: [big, tiny], d30: [big, tiny] }} span={30} showCost={false} />);
+    const r = screen.getByText('DS-2').closest('.tk-row') as HTMLElement;
+    expect(r.textContent).toContain('<1%');
+  });
+});

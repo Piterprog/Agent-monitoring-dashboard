@@ -1,16 +1,16 @@
 /* Chat windows: one per session, docked bottom-right like a messenger (newest rightmost).
    Not modal. They sit at the bottom right, left of the side panel, and never reach the header. */
-.chatdock{--dockb:16px;position:fixed;right:16px;bottom:var(--dockb);z-index:20;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:10px;pointer-events:none;max-width:calc(100vw - 32px)}
-body.docked .chatdock{right:calc(var(--drawerw,480px) + 16px);max-width:calc(100vw - var(--drawerw,480px) - 32px)}
+.chatdock{--dockb:16px;position:fixed;right:16px;bottom:var(--dockb);z-index:20;display:flex;flex-direction:row-reverse;align-items:flex-end;gap:10px;pointer-events:none;max-width:calc(calc(100 * var(--vw)) - 32px)}
+body.docked .chatdock{right:calc(var(--drawerw,480px) + 16px);max-width:calc(calc(100 * var(--vw)) - var(--drawerw,480px) - 32px)}
 .chatdock>*{pointer-events:auto}
 
-.chatwin{flex:none;display:flex;flex-direction:column;width:min(360px,calc(100vw - 32px));height:min(560px,calc(100vh - 56px - var(--dockb) - 12px));
+.chatwin{flex:none;display:flex;flex-direction:column;width:min(360px,calc(calc(100 * var(--vw)) - 32px));height:min(560px,calc(calc(100 * var(--vh)) - 56px - var(--dockb) - 12px));
   background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden;transform-origin:bottom right;
   box-shadow:0 1px 2px var(--shadow),0 22px 48px -20px var(--shadow);animation:cwin .22s cubic-bezier(.2,.8,.2,1)}
-body.docked .chatwin{width:min(360px,calc(100vw - var(--drawerw,480px) - 32px))}
+body.docked .chatwin{width:min(360px,calc(calc(100 * var(--vw)) - var(--drawerw,480px) - 32px))}
 .chatwin:focus{outline:none}
 .chatwin:focus-within{border-color:color-mix(in srgb,var(--brand) 40%,var(--line))}
-.chatwin.min,body.docked .chatwin.min{width:min(240px,calc(100vw - 32px));height:auto;animation:cwmin .18s ease-out}
+.chatwin.min,body.docked .chatwin.min{width:min(240px,calc(calc(100 * var(--vw)) - 32px));height:auto;animation:cwmin .18s ease-out}
 @keyframes cwin{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
 @keyframes cwmin{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:none}}
 
@@ -71,26 +71,37 @@ body.docked .chatwin{width:min(360px,calc(100vw - var(--drawerw,480px) - 32px))}
 .chat-compose{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--panel);transition:border-color .15s,box-shadow .15s}
 .cw-body .chat-compose{margin-top:auto}
 .chat-compose:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 14%,transparent)}
-.chat .chat-compose textarea{border:0;background:none;padding:2px 4px;min-height:44px;max-height:160px;resize:none;box-shadow:none}
+.chat .chat-compose textarea{border:0;background:none;padding:4px 4px 2px;min-height:26px;max-height:240px;resize:none;box-shadow:none;overflow-y:auto}
 .chat .chat-compose textarea:focus-visible{box-shadow:none;border:0}
+.chat .chat-compose textarea::placeholder{color:var(--dim);opacity:1} /* the app's grey, AA on both themes (not the browser's #757575) */
 .chat-compose.locked{flex-direction:row;align-items:center;gap:10px;padding:12px 14px;border-style:dashed;background:color-mix(in srgb,var(--panel2) 60%,var(--panel));cursor:default;user-select:none}
 .chat-compose.locked:focus-within{border-color:var(--line);box-shadow:none}
 .chat-wait{color:var(--mut);font-size:var(--fs-sm);line-height:var(--lh-ui)}
+/* a background job waits on its question: how to answer it, instead of a box whose message could never arrive */
+.chat-compose.answer{gap:8px;padding:12px 14px;border-color:color-mix(in srgb,var(--wait) 55%,var(--line));background:color-mix(in srgb,var(--wait) 7%,var(--panel))}
+.chat-compose.answer:focus-within{box-shadow:none}
+.chat-compose.answer .chat-wait{color:var(--txt)}
+.ca-row{display:flex;align-items:center;gap:10px;min-width:0}
+.ca-row code{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm)}
+.ca-sug{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-sm)}
+.ca-sug i{font-style:normal;color:var(--mut);margin-right:4px}
 .chat-compose .chat-bar{gap:6px;flex-wrap:wrap}
 .chat-sel{position:relative;display:inline-flex;min-width:0}
 .chat-sel::after{content:"";position:absolute;right:9px;top:50%;width:5px;height:5px;margin-top:-4px;border-right:1.5px solid var(--mut);border-bottom:1.5px solid var(--mut);transform:rotate(45deg);pointer-events:none}
-.chat .chat-bar .chat-sel select{appearance:none;-webkit-appearance:none;border:1px solid transparent;background:var(--panel2);border-radius:7px;padding:4px 24px 4px 9px;font:500 var(--fs-xs)/var(--lh-tight) var(--sans);color:var(--txt);cursor:pointer;max-width:150px;text-overflow:ellipsis}
+.chat .chat-bar .chat-sel select{appearance:none;-webkit-appearance:none;border:1px solid transparent;background:var(--panel2);border-radius:7px;height:30px;box-sizing:border-box;padding:0 24px 0 9px;font:500 var(--fs-xs)/var(--lh-tight) var(--sans);color:var(--txt);cursor:pointer;max-width:150px;text-overflow:ellipsis}
 .chat .chat-bar .chat-sel select:hover{border-color:var(--line)}
 .chat .chat-bar .chat-sel select:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
 .chat .chat-bar .chat-sel select:disabled{opacity:.6;cursor:default}
-.chat-send{display:inline-flex;align-items:center;gap:7px;border-radius:8px}
+.chat-send{display:inline-flex;align-items:center;gap:7px;border-radius:8px;height:30px;box-sizing:border-box}
+/* one height for the whole bar: selects, attach and Send */
+.chat-bar .chat-attach{width:30px;height:30px}
 .chat-send kbd{font:500 var(--fs-2xs)/1 var(--sans);padding:2px 4px;border-radius:4px;background:color-mix(in srgb,currentColor 18%,transparent);opacity:.85}
 
 /* "+N chats": windows that do not fit */
 .cw-more{position:relative;flex:none}
 .cw-chip{height:34px;padding:0 12px;border-radius:17px;border:1px solid var(--line);background:var(--panel);color:var(--txt);font:600 var(--fs-xs)/1 var(--sans);cursor:pointer;box-shadow:0 8px 20px -10px var(--shadow)}
 .cw-chip:hover{border-color:var(--brand)}
-.cw-menu{position:absolute;right:0;bottom:calc(100% + 6px);width:240px;max-height:50vh;overflow:auto;display:flex;flex-direction:column;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 18px 40px -16px var(--shadow)}
+.cw-menu{position:absolute;right:0;bottom:calc(100% + 6px);width:240px;max-height:calc(50 * var(--vh));overflow:auto;display:flex;flex-direction:column;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 18px 40px -16px var(--shadow)}
 .cw-menu button{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:6px 8px;border:0;border-radius:6px;background:none;color:var(--txt);text-align:left;cursor:pointer;font:inherit}
 .cw-menu button:hover,.cw-menu button:focus-visible{background:var(--panel2);outline:none}
 .cw-menu .cw-mn{font-size:var(--fs-sm);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -111,6 +122,38 @@ body.docked .chatwin{width:min(360px,calc(100vw - var(--drawerw,480px) - 32px))}
 .cp-none,.cp-empty{color:var(--mut);font-size:var(--fs-sm)}
 .cp-empty{margin:auto;padding:24px;text-align:center;line-height:var(--lh-text)}
 .chatpage>.chat{flex:none;border-top:1px solid var(--line);background:var(--panel)}
-.chatpage .chat-log{max-height:40vh}
+.chatpage .chat-log{max-height:calc(40 * var(--vh))}
 
 @media (prefers-reduced-motion:reduce){.chatwin,.chatwin.min{animation:none}.chat-compose,.cw-b{transition:none}}
+/* / in the message box: Claude Code's commands and your skills, in a list just above the box */
+.chat-compose{position:relative}
+.chat-cmds{position:absolute;left:0;width:min(560px,100%);bottom:calc(100% + 6px);z-index:20;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 12px 32px -8px var(--shadow);overflow:hidden;animation:ccin .12s ease-out}
+@keyframes ccin{from{opacity:0;transform:translateY(4px)}}
+@media (prefers-reduced-motion:reduce){.chat-cmds{animation:none}}
+.chat-cmds ul{max-height:min(300px, calc(40 * var(--vh)));overflow:auto;margin:0;padding:4px;list-style:none}
+.chat-cmds .cc-h{padding:8px 10px 4px;font:600 10px/1 var(--sans);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.chat-cmds [role=option]{display:grid;grid-template-columns:minmax(0,max-content) minmax(0,1fr);align-items:baseline;column-gap:14px;padding:6px 10px;border-radius:8px;cursor:pointer}
+.chat-cmds [role=option][aria-selected=true]{background:color-mix(in srgb,var(--brand) 14%,transparent);box-shadow:inset 2px 0 0 var(--brand)}
+.chat-cmds .cc-n{max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:400 var(--fs-sm)/1.35 var(--mono);color:var(--soft)}
+.chat-cmds .cc-n b{font-weight:600;color:var(--txt)}
+.chat-cmds .cc-p{color:var(--mut)}
+.chat-cmds .cc-d{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-xs);color:var(--mut)}
+.chat-cmds [role=option][aria-selected=true] .cc-d{color:var(--soft)}
+.chat-cmds .cc-foot{display:flex;align-items:center;gap:4px;padding:6px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--mut)}
+.chat-cmds .cc-foot kbd{min-width:16px;padding:0 4px;border:1px solid var(--line);border-radius:4px;font:500 10px/15px var(--sans);text-align:center;color:var(--soft)}
+/* a message handed to Claude Code as a background session: where its reply comes */
+.chat-bgnote{font-size:var(--fs-2xs);color:var(--mut);line-height:var(--lh-ui)}
+.chat-bgnote code{font-size:inherit}
+/* Claude Code's suggested reply to a job question: one click puts it in the box */
+.chat-sug{align-self:flex-start;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border:1px dashed var(--line);background:transparent;color:var(--mut);border-radius:999px;padding:2px 10px;font:inherit;font-size:var(--fs-2xs);cursor:pointer}
+.chat-sug:hover{color:var(--fg);border-color:var(--acc)}
+/* a file edit in the chat, as Claude Code's terminal prints it: ⏺ Update(path) ⎿ Added 5 lines, removed 3 lines, then the diff */
+.cedit{margin:6px 0 8px;font-size:var(--fs-sm,13px);line-height:1.45;min-width:0}
+.cedit-h{color:var(--fg);overflow-wrap:anywhere}
+.cedit-h b{font-weight:600}
+.cedit-dot{color:var(--ok-ink);margin-right:6px}
+.cedit.bad .cedit-dot{color:var(--err-ink)}
+.cedit-s{color:var(--mut);padding-left:18px}
+.cedit.bad .cedit-s{color:var(--err-ink)}
+.cedit .cedit-d.fchanges{padding:4px 0 0 18px;border-bottom:0}
+.cedit .cedit-d .fd{max-height:320px}

@@ -61,3 +61,11 @@ describe('writing from the Chat tab', () => {
     expect(css).toMatch(/\.dchat \.turn \.bot\{[^}]*align-self:flex-start/);
   });
 });
+
+describe('the folded steps list does not style the token-mix labels (both use .cs-l)', () => {
+  it('the list rule is scoped to the ul, and a token label stays on one line', () => {
+    const chats = fs.readFileSync(path.join(__dirname, 'styles', 'chats.css'), 'utf8');
+    expect(chats).not.toMatch(/(^|[},\s])\.cs-l\{/m);
+    expect(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8')).toMatch(/\.cs-row \.cs-l\{[^}]*white-space:nowrap/);
+  });
+});

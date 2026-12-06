@@ -3,6 +3,11 @@ import type { LiveAgent, LiveSession } from '@av/shared';
 import { bashGist, shortAction, mainNow, nowAgent } from './cardText';
 
 describe('shortAction — a card says what kind of work, never a full path or command', () => {
+  it('a slash inside a word is no path: a cron step and "and/or" stay as they are; a real path still shrinks', () => {
+    expect(shortAction({ tool: 'CronCreate', target: '*/10 * * * *' })).toBe('CronCreate · */10 * * * *');
+    expect(shortAction({ tool: 'Note', target: 'this and/or that' })).toBe('Note · this and/or that');
+    expect(shortAction({ tool: 'Note', target: 'see /Users/me/proj/file.ts' })).toBe('Note · see file.ts');
+  });
   it('a cut line never ends in half an emoji', () => {
     const t = shortAction({ tool: 'WebSearch', target: 'x'.repeat(28) + '😀😀 more words here' });
     expect(/[\uD800-\uDBFF]…$/.test(t)).toBe(false);
