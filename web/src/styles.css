@@ -1248,7 +1248,10 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .dsched .sj{border:1px solid var(--line2);border-radius:8px;padding:8px 12px;margin-bottom:6px;background:var(--panel)}
 .dsched .sj-h{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}.dsched .sj-w{font-weight:600;color:var(--txt)}
 .dsched .sj-n{color:var(--soft);font-variant-numeric:tabular-nums}.dsched .sj-r{color:var(--mut);font-size:var(--fs-2xs);margin-left:auto}
-.dsched .sj-p{margin-top:4px;color:var(--soft);font-size:var(--fs-xs);white-space:pre-wrap;overflow-wrap:anywhere;max-height:6.5em;overflow:hidden}
+.dsched .sj-p{margin-top:4px;color:var(--soft);font-size:var(--fs-xs);white-space:pre-wrap;overflow-wrap:anywhere}
+.dsched .sj-p.long{max-height:6.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 60%,transparent);mask-image:linear-gradient(#000 60%,transparent)}
+.dsched .sj-p.long.open{max-height:360px;overflow-y:auto;overscroll-behavior:contain;-webkit-mask-image:none;mask-image:none}
+.dsched .sj-more{margin-top:4px;font-size:var(--fs-xs)}
 .dsched .sj-y{margin-top:2px;color:var(--mut);font-size:var(--fs-2xs)}
 /* a run of a scheduled job: on your side (it is a prompt), but drawn as sent by the schedule, not typed */
 .cg.me.auto .cb-b{background:var(--bubble);border:1px dashed var(--line2);color:var(--soft)}

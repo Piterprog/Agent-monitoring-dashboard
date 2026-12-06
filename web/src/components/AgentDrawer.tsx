@@ -353,9 +353,19 @@ function Schedules({ list, now }: { list: ScheduleInfo[]; now: number }) {
       <div className="sj-h"><span className="sj-w">{scheduleWhat(j)}</span>{next !== undefined && <span className="sj-n">next {nextText(next, now)}</span>}
         <span className="sj-r">{j.fires ? `ran ${j.fires}×${j.lastFireAt ? ` · last ${agoShort(now - j.lastFireAt)}` : ''}` : 'not run yet'}</span></div>
       {j.reason && <div className="sj-y">Why: {j.reason}</div>}
-      {j.prompt && <div className="sj-p">{j.prompt}</div>}
+      {j.prompt && <SchedPrompt text={j.prompt} />}
     </div>)}
   </div>;
+}
+
+/** The prompt each run sends: folded to a few lines when long, opened whole on a click (very long ones scroll inside). */
+function SchedPrompt({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const long = text.length > 220 || text.split('\n').length > 4;
+  return <>
+    <div className={`sj-p${long ? ' long' : ''}${open ? ' open' : ''}`}>{text}</div>
+    {long && <button type="button" className="linkbtn sj-more" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show full prompt'}</button>}
+  </>;
 }
 
 /** A sub-agent's brief: formatted (lists, code), folded when long, one click to copy. */

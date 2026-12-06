@@ -406,6 +406,22 @@ describe('AgentDrawer resize grip', () => {
     expect(jobs[1].querySelector('.sj-r')!.textContent).toMatch(/^ran 12× · last 2m ago$/);
     expect(jobs[1].querySelector('.sj-p')!.textContent).toBe('Check the collectors in monitoring');
     expect(jobs[1].getAttribute('title')).toMatch(/Ends when this session closes/);
+    expect(jobs[1].querySelector('.sj-more')).toBeNull(); // a short prompt has nothing to unfold
+  });
+
+  it('a long scheduled prompt is folded with a way to read it whole (it scrolls when very long)', () => {
+    const main: LiveAgent = { ...agent, id: 'main', parentId: null, type: 'main', status: 'idle' };
+    const long = '[cron: watch] Do this quietly.\n' + Array.from({ length: 12 }, (_, i) => `${i + 1}. Run step ${i + 1} and report what changed`).join('\n');
+    const sched = { ...session, status: 'idle' as const, agents: [main], schedules: [{ id: 'j1', via: 'cron' as const, human: 'Every 10 minutes', recurring: true, createdAt: Date.now() - 1000, fires: 0, prompt: long }] };
+    const { container } = render(<AgentDrawer session={sched} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    const p = container.querySelector('.dsched .sj-p')!;
+    expect(p.classList.contains('open')).toBe(false);
+    const more = container.querySelector('.dsched .sj-more') as HTMLButtonElement;
+    expect(more.textContent).toBe('Show full prompt');
+    fireEvent.click(more);
+    expect(p.classList.contains('open')).toBe(true);
+    expect(p.textContent).toBe(long);
+    expect(more.textContent).toBe('Show less');
   });
 });
 
