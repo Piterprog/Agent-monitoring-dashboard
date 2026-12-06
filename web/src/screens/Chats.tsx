@@ -281,7 +281,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                 {f && g.sessions.length === 0 && <li className="ch-empty">Drag chats here</li>}
                 {shown.map(s => {
                   const st = sessionState(s, now), cur = s.id === open?.id, inF = fold.items[s.id] && fold.folders.some(x => x.id === fold.items[s.id]) ? fold.items[s.id] : null;
-                  const flag = st.key === 'approval' ? (s.job?.state === 'blocked' ? 'Needs you' : 'Approval') : null;
+                  const flag = st.key === 'approval' ? (s.job?.state === 'blocked' || s.permissionAsk?.tool === 'AskUserQuestion' ? 'Needs you' : 'Approval') : null;
                   const mOpen = menu?.kind === 'row' && menu.id === s.id;
                   return <li key={s.id} className={`ch-li${mOpen ? ' menu' : ''}${cur ? ' cur' : ''}`}>
                     <button type="button" className={`ch-row ${st.key}`} aria-current={cur ? 'true' : undefined} draggable={!!folders}
