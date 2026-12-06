@@ -169,6 +169,15 @@ describe('weekSplit', () => {
     expect(r.windows[0]!.start).toBe(at);
     expect(r.bySession.map(x => x.key).sort()).toEqual(['S1', 'S3']); // S2's use (2 days ago) was before the reset
   });
+  it('with no live reading, an early reset is found in the readings: the window and the % are those since it', () => {
+    const { repo, sample } = fixture();
+    const reset = NOW + 4 * DAY;
+    sample('sevenDay', NOW - 3 * DAY, 40, reset); sample('sevenDay', NOW - 2 * DAY, 99, reset);
+    sample('sevenDay', NOW - 1.5 * DAY, 2, reset); sample('sevenDay', NOW - DAY, 9, reset);
+    const r = weekSplit(repo, { now: NOW, limits: null, retentionDays: 30 });
+    expect(r.usedPct).toBe(9);
+    expect(r.from).toBe(NOW - 1.5 * DAY);
+  });
   it('a previous window picked by its reset; the last 7 days without any limit reading', () => {
     const { repo, sample } = fixture();
     const prev = NOW - 3 * DAY;

@@ -166,7 +166,13 @@ export function weekSplit(repo: Repo, o: { now: number; limits: Limits | null | 
   const live = o.limits?.sevenDay && o.limits.sevenDay.resetsAt > o.now ? o.limits.sevenDay : undefined;
   const top = (g: { points: LimitSample[] }) => Math.max(...g.points.map(p => p.usedPct));
   let cur: { resetsAt: number; usedPct: number } | undefined = live;
-  if (!cur) { const g = groups.filter(x => x.resetsAt > o.now && x.points.length).pop(); if (g) cur = { resetsAt: g.resetsAt, usedPct: top(g) }; }
+  if (!cur) {
+    const g = groups.filter(x => x.resetsAt > o.now && x.points.length).pop();
+    if (g) { // no live reading yet: the highest since an early reset, if there was one
+      const r0 = earlyReset(raw7, g), since = r0 ? sinceReset(raw7, g, r0).filter(s => near(s.resetsAt, g.resetsAt)) : g.points;
+      cur = { resetsAt: g.resetsAt, usedPct: since.length ? Math.max(...since.map(p => p.usedPct)) : top(g) };
+    }
+  }
   const kept = o.now - o.retentionDays * DAY;
   const list: WeekSplitReport['windows'] = [];
   const er = cur ? o.limits?.earlyReset?.sevenDay ?? earlyReset(raw7, cur) : null;
