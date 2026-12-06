@@ -107,6 +107,7 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 
 .permbox{margin:12px 18px;padding:12px;border:1px solid var(--wait);border-radius:8px;background:var(--waitbg);font-size:var(--fs-sm);line-height:var(--lh-ui)}
 .permbox b{color:var(--wait-ink)}
+.permbox .permwhy{display:block;margin-top:8px;color:var(--mut);font-size:var(--fs-xs)}
 .permbox button{margin-top:10px;margin-right:6px;padding:6px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel2);color:var(--txt);cursor:pointer;font:inherit;font-size:var(--fs-xs)}
 /* ===== E: LANES ===== */
 #vE{padding:18px;overflow:auto}

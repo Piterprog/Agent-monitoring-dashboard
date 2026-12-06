@@ -141,6 +141,20 @@ describe('LiveState', () => {
     expect(l.snapshot(NOW).sessions.map(s => s.id)).toContain('OLD');
   });
 
+  it('hooked: an open session whose process the hook has reported since it started (Claude Code loads hooks at start-up)', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('H')); l.applySession(sess('X')); l.applySession(sess('Z'));
+    l.applyRegistry([reg('H', 'waiting'), reg('X', 'waiting')]);
+    l.setHookMode('H', 'default', NOW - 5000);
+    l.setHookMode('X', 'default', NOW - 2e6); // from before this process started: an older run had the hook, this one not
+    const by = (id: string) => l.snapshot(NOW).sessions.find(s => s.id === id)!;
+    expect(by('H').hooked).toBe(true);
+    expect(by('X').hooked).toBe(false);
+    expect(by('Z').hooked).toBeUndefined(); // closed: no process to ask about
+    l.setHookState('X', { ask: { tool: 'Bash', target: 'ls', ts: NOW - 100 } });
+    expect(by('X').hooked).toBe(true);
+  });
+
   it('a live mode from the hook wins over the transcript until the transcript reports a newer change', () => {
     const l = new LiveState(600_000);
     l.applySession({ ...sess('M'), permissionMode: 'auto' }, NOW - 60_000);

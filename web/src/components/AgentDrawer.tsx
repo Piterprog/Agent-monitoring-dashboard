@@ -234,7 +234,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           const here = !!ask?.id && (ask.until ?? 0) > now;
           const formQ = isQ && here && !!ask?.questions;
           return <div className="permbox">{formQ ? null : <><b>{isQ ? 'Claude asks you' : ask ? `Claude needs your permission to use ${ask.tool}` : 'Waiting for your permission'}</b>{ask?.target ? isQ ? <span className="jq">{ask.target}</span> : <code className="askt">{ask.target}</code> : null}</>}
-            {here ? null : <><br />{attach ? <>{isQ ? 'Answer' : 'Approve or deny'} with <code>{attach}</code>.</> : isQ ? 'Switch to the terminal to answer.' : 'Switch to the terminal to approve or deny.'}</>}{agent.id === 'main' && <PromptAnswer session={session} now={now} />}</div>; })())}
+            {here ? null : <><br />{attach ? <>{isQ ? 'Answer' : 'Approve or deny'} with <code>{attach}</code>.</> : isQ ? 'Switch to the terminal to answer.' : 'Switch to the terminal to approve or deny.'}</>}
+            {here || agent.id !== 'main' || session.hooked !== false ? null : <small className="permwhy">It cannot be answered here: this session started before the dashboard's hook was installed (or without it), and Claude Code loads hooks only when a session starts. After this prompt, restart it so the next ones show here: <code>claude --resume {session.id}</code></small>}{agent.id === 'main' && <PromptAnswer session={session} now={now} />}</div>; })())}
       {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
       {/* Ask Claude: a prompt that cannot go into the chat here is never dropped silently */}
       {draft && agent.id === 'main' && (inWindow || (loaded && !hasChat)) && <div className="ddraft" role="status">

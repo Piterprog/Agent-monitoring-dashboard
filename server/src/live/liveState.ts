@@ -68,6 +68,8 @@ interface SessState {
   scheds?: Map<string, ScheduleInfo>;
   schedCalls?: Map<string, { cron?: string; recurring?: boolean; prompt?: string; reason?: string }>;
   inRegistry: boolean;
+  /** when the running process started (registry): hooks load then */
+  procStart?: number;
   /** the registry carries a name the user picked */
   regUserName?: boolean;
   /** the start time is only from housekeeping lines so far */
@@ -165,6 +167,11 @@ export class LiveState {
   private hookStates = new Map<string, HookState>();
   /** the local hook's latest signals for this session */
   setHookState(id: string, st: HookState): void { this.hookStates.set(id, st); }
+  /** the hook reported this session at or after `since` (its mode at start-up or any action, a prompt, a compaction…) */
+  private hookedSince(id: string, since: number): boolean {
+    const h = this.hookStates.get(id), m = this.hookModes.get(id);
+    return [m?.ts, h?.ask?.ts, h?.failure?.ts, h?.compact?.ts, h?.ended?.ts].some(t => t !== undefined && t >= since);
+  }
   /** the statusline helper's latest extract for this session */
   setStatusline(id: string, st: SessionStatusline): void { this.statuslines.set(id, st); }
   private modeOf(s: SessState): string | undefined {
@@ -221,7 +228,7 @@ export class LiveState {
         s.hasMeta = true;
         const main = s.agents.get(MAIN); if (main) main.startedAt = s.meta.startedAt;
       }
-      s.waitingFor = e.waitingFor; s.kind = e.kind ?? (this.jobs.has(e.sessionId) ? 'bg' : undefined); s.pid = e.pid;
+      s.procStart = e.startedAt || undefined; s.waitingFor = e.waitingFor; s.kind = e.kind ?? (this.jobs.has(e.sessionId) ? 'bg' : undefined); s.pid = e.pid;
       if (s.status !== e.status || s.statusSince === undefined) s.statusSince = e.updatedAt || Date.now();
       s.status = e.status;
       s.inRegistry = true;
@@ -486,6 +493,7 @@ export class LiveState {
       ...(s.lastPrompt ? { lastPrompt: s.lastPrompt } : {}),
       ...(s.lastTurn ? { lastTurn: s.lastTurn } : {}),
       ...(this.statuslines.has(s.meta.id) ? { statusline: this.statuslines.get(s.meta.id)! } : {}),
+      ...(s.inRegistry ? { hooked: this.hookedSince(s.meta.id, (s.procStart ?? 0) - 5000) } : {}),
       ...(() => { // the local hook: what a permission prompt asks (while it waits), a failed turn and a compaction (until it works again)
         const h = this.hookStates.get(s.meta.id); if (!h) return {};
         const status = this.effective(s, now), after = (ts: number) => (s.activityAt ?? 0) <= ts + 300;

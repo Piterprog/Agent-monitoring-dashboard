@@ -251,6 +251,16 @@ describe('AgentDrawer — sub-agent list heading', () => {
     expect(onOpenAgent).toHaveBeenCalledWith('main');
     expect(onClose).not.toHaveBeenCalled();
   });
+  it('a session the hook never reached (started before it was installed) says why it cannot be answered here, and how to fix it', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const };
+    const w = { ...session, id: 'd2b6e734-0000-4000-8000-000000000000', status: 'waiting' as const, hooked: false, agents: [main] };
+    const { unmount } = render(<AgentDrawer session={w as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText(/started before the dashboard's hook was installed/)).toBeInTheDocument();
+    expect(screen.getByText('claude --resume d2b6e734-0000-4000-8000-000000000000')).toBeInTheDocument();
+    unmount();
+    render(<AgentDrawer session={{ ...w, hooked: true } as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.queryByText(/started before the dashboard's hook was installed/)).toBeNull();
+  });
   it('a permission prompt says what it asks; a failed turn says why', () => {
     const main = { ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const };
     const w = { ...session, status: 'waiting' as const, permissionAsk: { tool: 'Bash', target: 'git push' }, agents: [main] };
