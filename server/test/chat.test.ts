@@ -515,6 +515,17 @@ describe('background sessions: what the dashboard starts or continues is a real 
     expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: COPY, copy: true });
     expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID }]);
   });
+  it('a background session that only asked in its reply ("Needs you", its process idle): the next message answers it; a real wait is refused', async () => {
+    live.applyJobs([{ sessionId: SID, name: 'n', cwd, state: 'blocked', needs: 'How can I help?', createdAt: NOW - 1e5, updatedAt: NOW - 1000 } as never]);
+    expect(live.snapshot(NOW).sessions.find(x => x.id === SID)?.status).toBe('waiting');
+    const ok = await chat({ sessionId: SID, message: 'fix the test', mode: 'auto', background: true });
+    expect(ok.statusCode).toBe(200);
+    expect(JSON.parse(ok.body.trim()).type).toBe('bridge_bg');
+    // the chat way cannot answer it (it would land in a copy): still refused
+    expect((await chat({ sessionId: SID, message: 'x', mode: 'auto' })).statusCode).toBe(409);
+    live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'waiting', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 }]); // a permission prompt
+    expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true })).statusCode).toBe(409);
+  });
   it('busy is still refused', async () => {
     live.setChat(SID, true, NOW);
     expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true })).statusCode).toBe(409);

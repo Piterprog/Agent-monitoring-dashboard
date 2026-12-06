@@ -124,7 +124,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const card = live.snapshot(now()).sessions.find(x => x.id === t?.root);
     const cwd = card?.cwd ?? ht?.cwd;
     if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
-    if (card && (card.status === 'running' || card.status === 'waiting')) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
+    if (card && (card.status === 'running' || card.status === 'waiting') && !(b.background === true && !b.images && card.status === 'waiting' && live.answersJob(card.id))) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
     // as Claude Code's own background session (listed in claude agents and /resume); pictures still go the chat way.
     // A helper too old to know it answers "not found": the chat way, as before.
     if (b.background === true && !b.images && !active.has(t.root)) {

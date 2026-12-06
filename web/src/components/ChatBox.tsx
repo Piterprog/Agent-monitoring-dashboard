@@ -130,7 +130,10 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   // the server sends each message to the newest part of this conversation (the original or a dashboard chat branch);
   // the browser always talks to the card's id — runs, answers and reconnects are keyed by it
   const branch = [...turns].reverse().find(t => t.reply.sessionId && t.reply.sessionId !== session.id)?.reply.sessionId;
-  const busy = session.status === 'running' || session.status === 'waiting';
+  // a background job that asked in its reply ("Needs you"; not a permission prompt): your next message answers it, as
+  // Claude Code's own background session (a helper too old for that cannot reach it — it is answered in the job)
+  const jobQ = session.job?.state === 'blocked' && session.status === 'waiting' && !session.permissionAsk && !!status?.available && !status.outdated;
+  const busy = session.status === 'running' || (session.status === 'waiting' && !jobQ);
   const locked = busy || running || !status?.available || session.hasConversation === false;
   const update = (fn: (t: Turn) => Turn) => setTurns(ts => ts.map((t, i) => (i === ts.length - 1 ? fn(t) : t)));
 
@@ -185,13 +188,14 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const blocked = (status ? !status.available : false) || session.hasConversation === false;
   // a background job waiting on its question only goes on once it is answered in the job itself:
   // a queued message would wait forever (and then land in a chat branch, after the fact)
-  const jobAsks = session.job?.state === 'blocked' && session.status === 'waiting' && !running; // a closed job is continued directly
+  const jobAsks = session.job?.state === 'blocked' && session.status === 'waiting' && !running && !jobQ; // a closed job is continued directly
   // the box goes away (a question, or no helper): what you queued comes back into it, it never goes later unseen
   useEffect(() => {
-    if (!(jobAsks || blocked) || !queue.length) return;
+    // (a question: what you queued is not its answer — it comes back for you to look at)
+    if (!(jobAsks || blocked || jobQ) || !queue.length) return;
     const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics);
     setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS));
-  }, [jobAsks, blocked]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [jobAsks, blocked, jobQ]); // eslint-disable-line react-hooks/exhaustive-deps
   const queueing = !blocked && (busy || running);
   const submit = () => {
     // a picture alone still needs words for Claude: ask what it shows
@@ -206,7 +210,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const wasQueueing = useRef(queueing);
   useEffect(() => {
     const was = wasQueueing.current; wasQueueing.current = queueing;
-    if (queueing || locked || !queue.length) return;
+    if (queueing || locked || jobQ || !queue.length) return;
     const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics).slice(0, MAX_PICS);
     setQueue([]);
     // back on a chat that is free by now: the queue waits in the box for you (it never goes long after you wrote it)
@@ -283,6 +287,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         </div>
       ) : (
       <div className="chat-compose" onDragOver={e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); }} onDrop={e => { const f = [...e.dataTransfer.files]; if (f.length) { e.preventDefault(); addFiles(f); } }}>
+        {jobQ && !running && session.job?.suggestedReply && !text && <button type="button" className="chat-sug" aria-label={`Use suggested reply: ${session.job.suggestedReply}`} title="Claude Code's suggested reply — it goes into the box, you send it" onClick={() => { setText(session.job!.suggestedReply!); box.current?.focus(); }}>↪ {session.job.suggestedReply}</button>}
         {queue.length > 0 && <>
           <ul className="chat-queue" aria-label="Queued messages">
             {queue.map((q, i) => <li key={i}><span className="cq-l">Queued</span><span className="cq-t" title={q.text}>{q.pics.length > 0 && `🖼 ${q.pics.length} · `}{q.text}</span>
@@ -308,7 +313,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           </ul>
           <div className="cc-foot" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> navigate · <kbd>↵</kbd> select · <kbd>esc</kbd> close</div>
         </div>}
-        <textarea ref={box} aria-label="Message to this session" placeholder={queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : session.pid ? 'Write to this session…' : 'Continue this conversation…'} value={text} rows={1}
+        <textarea ref={box} aria-label="Message to this session" placeholder={jobQ && !running ? 'Answer Claude — your message continues the session' : queueing ? (session.status === 'waiting' && !running ? 'Waiting for an approval — write now, it goes when Claude finishes' : 'Claude is working — write now, it goes when Claude finishes') : session.pid ? 'Write to this session…' : 'Continue this conversation…'} value={text} rows={1}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const f = [...(e.clipboardData?.files ?? [])]; if (f.some(x => x.type.startsWith('image/'))) { e.preventDefault(); addFiles(f); } }}
           data-esc-own role="combobox" aria-autocomplete="list" aria-expanded={cmdOpen} aria-controls={cmdOpen ? 'chat-cmds' : undefined} aria-activedescendant={cmdOpen ? `chat-cmd-${cmdSel}` : undefined}

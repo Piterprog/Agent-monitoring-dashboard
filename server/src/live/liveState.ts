@@ -141,6 +141,12 @@ export class LiveState {
     const { needs: _n, suggestedReply: _r, ...rest } = j;
     return { ...rest, state: s.status === 'running' ? 'working' : 'done' }; // the process says what it does now
   }
+  /** a background job that only asked in its reply ("Needs you") while its process is idle: the next message answers it
+   *  (as Claude Code's own background session — a dashboard chat would land in a copy) */
+  answersJob(id: string): boolean {
+    const s = this.sessions.get(id);
+    return !!s && s.inRegistry && this.jobOf(s)?.state === 'blocked' && s.status !== 'running' && s.status !== 'waiting' && !this.chatWaits(s);
+  }
   private jobStatus(s: SessState): { status: SessionStatus; since: number } | null {
     const j = this.jobOf(s);
     // the job file keeps its last state after the process is gone: only a running session is "needs input" / "working"

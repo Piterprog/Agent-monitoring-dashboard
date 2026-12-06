@@ -199,9 +199,21 @@ describe('ChatBox', () => {
     render(<ChatBox session={sess({ resumeId: 'BR-98765432', branches: [{ id: 'BR-98765432', startedAt: 0, lastEventAt: 1, tokens: 0, costUsd: 0 }] })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.getByText(/continues the chat branch \(BR-98765\)/)).toBeInTheDocument();
   });
-  it('a background job waiting on a question: no box to queue into (it would never arrive) — how to answer it, with copy buttons', () => {
-    const send = vi.fn();
+  it('a background job that asked in its reply ("Needs you"): the box answers it — the message continues that session; Claude Code\'s suggested reply is one click', async () => {
+    const send = vi.fn().mockResolvedValue(streamOf([{ type: 'bridge_bg', sessionId: 'S', copy: false }]));
     render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' } })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    const box = screen.getByLabelText('Message to this session') as HTMLTextAreaElement;
+    expect(box.placeholder).toMatch(/Answer Claude/);
+    expect(screen.queryByRole('button', { name: /Queue/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Use suggested reply: yes, go ahead' }));
+    expect(box.value).toBe('yes, go ahead');
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+    expect(send.mock.calls[0][0]).toMatchObject({ sessionId: 'S', message: 'yes, go ahead' });
+  });
+  it('the same question with a chat helper too old for background sessions: no box to queue into (it would never arrive) — how to answer it, with copy buttons', () => {
+    const send = vi.fn();
+    render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' } })} status={{ available: true, outdated: true }} models={models} send={send} stop={vi.fn()} />);
     expect(screen.queryByLabelText('Message to this session')).toBeNull();
     expect(screen.queryByRole('button', { name: /Queue/ })).toBeNull();
     expect(screen.getByText(/answer it in the background session/i)).toBeInTheDocument();
@@ -220,7 +232,7 @@ describe('ChatBox', () => {
     expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
   });
   it('a blocked job with no suggested reply offers only the command', () => {
-    render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?' } })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    render(<ChatBox session={sess({ kind: 'bg', status: 'waiting', pid: 9, job: { state: 'blocked', needs: 'Proceed?' } })} status={{ available: true, outdated: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Copy command' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copy suggested reply' })).toBeNull();
   });
