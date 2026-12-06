@@ -53,6 +53,26 @@ describe('command reports (/usage and the like) in the chat', () => {
     expect(screen.getByText('claude-in-chrome')).toBeInTheDocument();
   });
 
+  it('/context: the tokens line becomes a meter, and a table whose percentages add up to the whole gets one stacked bar with a legend', () => {
+    const ctx = '## Context Usage\n\n**Model:** claude-opus-5-5  \n**Tokens:** 505.8k / 1m (51%)\n\n### Estimated usage by category\n\n| Category | Tokens | Percentage |\n|---|---|---|\n| System prompt | 4.3k | 0.4% |\n| Messages | 481.7k | 48.2% |\n| Free space | 461.2k | 46.1% |\n| Autocompact buffer | 33k | 3.3% |';
+    const { container } = render(<Md text={ctx} />);
+    const m = screen.getByRole('meter', { name: 'Context used' });
+    expect(m).toHaveAttribute('aria-valuenow', '51');
+    const stack = container.querySelector('.mdstack')!;
+    expect(stack.querySelectorAll('.mdseg')).toHaveLength(4);
+    expect(within(stack.parentElement as HTMLElement).getByText('Messages')).toBeInTheDocument(); // in the legend
+    // a table of percentages that are not parts of one whole: no stacked bar
+    const { container: c2 } = render(<Md text={'| Tool | Errors |\n|---|---|\n| Bash | 12% |\n| Edit | 3% |'} />);
+    expect(c2.querySelector('.mdstack')).toBeNull();
+  });
+
+  it('table headers never break inside a word; long cells (paths) may', () => {
+    const { container } = render(<Md text={'| Type | Path | Tokens |\n|---|---|---|\n| AutoMem | /Users/me/.claude/projects/some-very-long-project-name/memory/MEMORY.md | 4.1k |'} />);
+    const tds = container.querySelectorAll('td');
+    expect(tds[1]).toHaveClass('mdlong');
+    expect(tds[0]).not.toHaveClass('mdlong');
+  });
+
   it('a table with a percentage column (/context) gets a bar in each of those cells', () => {
     const { container } = render(<Md text={'| Category | Tokens | Percentage |\n|---|---|---|\n| System prompt | 3.4k | 0.3% |\n| Messages | 120k | 12% |'} />);
     const bars = container.querySelectorAll('td .mdbar i');

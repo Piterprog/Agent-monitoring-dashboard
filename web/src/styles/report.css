@@ -26,3 +26,19 @@
 /* a percentage cell in a table (/context) */
 .md td .mdbar{display:block;height:4px;margin-top:3px;min-width:60px;border-radius:999px;background:color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden}
 .md td .mdbar i{display:block;height:100%;background:var(--run);border-radius:inherit}
+/* tables in answers: headers never break inside a word; only long cells (paths) may */
+.md th{white-space:nowrap}
+.md th,.md td{overflow-wrap:normal}
+.md td.mdlong{overflow-wrap:anywhere;min-width:180px}
+/* /context: the context meter and the stacked bar of what fills it */
+.md .mdctx{max-width:420px;margin:2px 0 10px}
+.md .mdctx.warn i{background:var(--wait)}
+.mdtw{display:flex;flex-direction:column;gap:8px;margin:4px 0 8px}
+.mdtw table{margin:0}
+.mdstackw{display:flex;flex-direction:column;gap:6px;max-width:560px}
+.mdstack{display:flex;height:12px;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:color-mix(in srgb,var(--line) 35%,transparent)}
+.mdseg{display:block;height:100%;min-width:2px}
+.mdseg+.mdseg{box-shadow:inset 1px 0 0 var(--panel)}
+.mdleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-xs);color:var(--dim)}
+.mdleg span{display:inline-flex;align-items:center;gap:5px}
+.mdleg i{width:9px;height:9px;border-radius:2px;border:1px solid var(--line)}

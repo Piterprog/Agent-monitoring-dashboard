@@ -22,7 +22,11 @@ function block(para: string, key: string): ReactNode {
   if (lines.length >= 2 && lines.every(l => l.trim().startsWith('|'))) {
     const rows = lines.filter(l => !/^\s*\|?\s*:?-{2,}/.test(l.trim().replace(/^\|/, ''))).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
     const [head, ...body] = rows;
-    if (head) return <table key={key}><thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead><tbody>{body.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}>{inline(c)}{pctCell(c)}</td>)}</tr>)}</tbody></table>;
+    if (head) {
+      const table = <table key={key}><thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead><tbody>{body.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m} className={c.length > 40 ? 'mdlong' : undefined}>{inline(c)}{pctCell(c)}</td>)}</tr>)}</tbody></table>;
+      const stack = stackOf(body);
+      return stack ? <div key={key} className="mdtw">{stack}{table}</div> : table;
+    }
     // lines that only look like a table (e.g. a file tree "|-- src"): plain text
   }
   const item = (l: string) => /^\s*([-*]|\d+\.) /.test(l);
@@ -30,7 +34,27 @@ function block(para: string, key: string): ReactNode {
   if (lines.length >= 2 && !item(lines[0]) && lines.slice(1).every(item)) return [block(lines[0], `${key}a`), block(lines.slice(1).join('\n'), `${key}b`)];
   if (lines.every(item)) return <ul key={key}>{lines.map((l, n) => <li key={n}>{inline(l.replace(/^\s*([-*]|\d+\.) /, ''))}</li>)}</ul>;
   if (/^#{1,4}\s/.test(lines[0]) && lines.length === 1) return <p key={key} className="h">{inline(lines[0].replace(/^#+\s*/, ''))}</p>;
-  return <p key={key}>{lines.map((l, n) => <span key={n}>{n > 0 && <br />}{inline(l.replace(/^#+\s*/, ''))}</span>)}</p>;
+  const p = <p key={key}>{lines.map((l, n) => <span key={n}>{n > 0 && <br />}{inline(l.replace(/^#+\s*/, ''))}</span>)}</p>;
+  // /context: "**Tokens:** 505.8k / 1m (51%)" → a meter under it
+  const tk = lines.map(l => l.trim().match(/^\*\*Tokens:\*\*\s*.+\((\d{1,3}(?:\.\d+)?)%\)$/)).find(Boolean);
+  if (!tk) return p;
+  const pct = Number(tk[1]);
+  return [p, <div key={`${key}m`} className={`rp-bar mdctx${pct >= 80 ? ' warn' : ''}`} role="meter" aria-label="Context used" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><i style={{ width: `${Math.min(100, pct)}%` }} /></div>];
+}
+
+/** a table whose one percentage column adds up to the whole (/context's categories): one stacked bar with a legend */
+const SEG = ['var(--run)', 'var(--brand)', 'var(--ok)', 'var(--wait)', 'color-mix(in srgb,var(--run) 45%,var(--brand))', 'color-mix(in srgb,var(--ok) 50%,var(--run))', 'var(--err)', 'var(--dim)'];
+function stackOf(body: string[][]): ReactNode {
+  if (body.length < 2 || body.length > 12) return null;
+  const col = body[0]!.findIndex((_, i) => body.every(r => /^\d{1,3}(?:\.\d+)?%$/.test(r[i] ?? '')));
+  if (col < 0) return null;
+  const parts = body.map(r => ({ name: r[0] ?? '', pct: Number((r[col] ?? '').replace('%', '')) }));
+  const sum = parts.reduce((a, b) => a + b.pct, 0);
+  if (sum < 95 || sum > 105) return null;
+  return <div className="mdstackw">
+    <div className="mdstack" role="img" aria-label={parts.map(x => `${x.name} ${x.pct}%`).join(', ')}>{parts.map((x, i) => <i key={i} className="mdseg" title={`${x.name} · ${x.pct}%`} style={{ width: `${x.pct}%`, background: /free/i.test(x.name) ? 'transparent' : SEG[i % SEG.length] }} />)}</div>
+    <div className="mdleg" aria-hidden="true">{parts.map((x, i) => <span key={i}><i style={{ background: /free/i.test(x.name) ? 'transparent' : SEG[i % SEG.length] }} />{x.name}</span>)}</div>
+  </div>;
 }
 
 /** a cell that is just a percentage (e.g. /context's table) gets a small bar under it */
