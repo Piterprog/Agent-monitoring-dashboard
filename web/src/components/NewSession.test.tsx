@@ -88,6 +88,18 @@ describe('NewSession', () => {
     expect(go).toBeDisabled();
   });
 
+  it('Enter starts, as in the chat (Shift+Enter is a new line); the effort picked goes along', async () => {
+    const p = setup();
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    const box = screen.getByLabelText('What should Claude do?');
+    fireEvent.change(box, { target: { value: 'Plan the migration' } });
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
+    expect(p.start).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'high' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(p.start).toHaveBeenCalledWith({ cwd: '/Users/u/work/app', message: 'Plan the migration', model: 'claude-haiku-5-5', mode: 'ask', effort: 'high' }));
+  });
+
   it('Start (or Ctrl+Enter) sends folder, message, model and mode, then hands the new id on', async () => {
     const p = setup();
     await waitFor(() => expect(folderValue()).not.toBe(''));

@@ -1,10 +1,10 @@
 import { helpFor } from '../chatStream';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import type { LiveSession, SessionSummary } from '@av/shared';
+import type { ChatEffort, LiveSession, SessionSummary } from '@av/shared';
 import { sessionState } from '../sessionStatus';
 import { agoShort } from '../format';
 import { useEscape } from '../escStack';
-import type { ChatMode, ChatRequest, ChatStatus } from './ChatBox';
+import { EFFORTS, type ChatMode, type ChatRequest, type ChatStatus } from './ChatBox';
 
 /** + on a project (or anything else) asks App to open New session; detail: { cwd?: string } */
 export const NEW_SESSION_EVENT = 'av:new-session';
@@ -22,7 +22,7 @@ export interface NewSessionProps {
   /** list a folder's sub-folders (undefined = home) */
   browse?: (path?: string) => Promise<FolderList>;
   /** `trust`: you said in this dialog that you trust the folder (Claude Code's own trust dialog was never accepted there) */
-  start: (b: { cwd: string; message: string; model: string; mode: ChatMode; trust?: boolean }) => Promise<{ sessionId: string }>;
+  start: (b: { cwd: string; message: string; model: string; mode: ChatMode; effort?: ChatEffort; trust?: boolean }) => Promise<{ sessionId: string }>;
   /** the live sessions: the dialog waits until the new one is among them */
   sessions: LiveSession[];
   attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
@@ -51,7 +51,7 @@ const MODE_HELP: Record<ChatMode, string> = {
 
 /** what the dialog remembers for next time, in this browser only */
 const KEY = 'av.newSession';
-interface Saved { cwd?: string; model?: string; mode?: ChatMode; draft?: string }
+interface Saved { cwd?: string; model?: string; mode?: ChatMode; effort?: ChatEffort | ''; draft?: string }
 const load = (): Saved => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved; } catch { return {}; } };
 const save = (s: Saved) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } };
 
@@ -93,6 +93,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [text, setText] = useState(saved.draft ?? '');
   const [model, setModel] = useState(saved.model ?? defaultModel ?? models[0]?.id ?? '');
   const [mode, setMode] = useState<ChatMode>(saved.mode && MODE_HELP[saved.mode] ? saved.mode : 'ask');
+  const [effort, setEffort] = useState<ChatEffort | ''>(EFFORTS.some(([v]) => v === saved.effort) ? saved.effort ?? '' : '');
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -140,7 +141,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   }, [folders, recipes]);
   useEffect(() => { if (!model || (models.length && !models.some(m => m.id === model))) { const m = defaultModel ?? models[0]?.id; if (m) setModel(m); } }, [models, defaultModel, model]);
   // remember the choices and an unsent task
-  useEffect(() => { if (!run) save({ cwd, model, mode, draft: text }); }, [cwd, model, mode, text, run]);
+  useEffect(() => { if (!run) save({ cwd, model, mode, effort, draft: text }); }, [cwd, model, mode, effort, text, run]);
   // focus moves in on open and back to the opener on close
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -197,13 +198,13 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
       const folder = cwd.trim().replace(/\/+$/, '') || '/';
       if (cont) {
         // the next message of an existing session; the stream is read here until the run ends (nobody else follows it yet)
-        const stream = await send({ sessionId: cont.id, message: text, model, mode }, new AbortController().signal);
-        save({ cwd: folder, model, mode, draft: '' });
+        const stream = await send({ sessionId: cont.id, message: text, model, mode, ...(effort ? { effort } : {}) }, new AbortController().signal);
+        save({ cwd: folder, model, mode, effort, draft: '' });
         setRun({ id: cont.id, cwd: folder, name: cont.name, stream });
         return;
       }
-      const r = await start({ cwd: folder, message: text, model, mode, ...(trust ? { trust: true } : {}) });
-      save({ cwd: folder, model, mode, draft: '' }); // the task is on its way: not a draft any more
+      const r = await start({ cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(trust ? { trust: true } : {}) });
+      save({ cwd: folder, model, mode, effort, draft: '' }); // the task is on its way: not a draft any more
       setRun({ id: r.sessionId, cwd: folder });
     } catch (e) { const m = e instanceof Error ? e.message : String(e); if (m === 'folder not trusted') setUntrusted(true); else setErr(WHY[m] ?? m); setBusy(false); }
   };
@@ -231,8 +232,8 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
           <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
         <div className="ns-box">
           <label className="ns-vh" htmlFor={`${id}-msg`}>What should Claude do?</label>
-          <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Ctrl+Enter sends.` : 'What should Claude do? Describe the task — Ctrl+Enter starts.'} readOnly={!!run}
-            onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void go(); } }} />
+          <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Enter sends · Shift+Enter new line` : 'What should Claude do? Describe the task — Enter starts · Shift+Enter new line'} readOnly={!!run}
+            onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void go(); } }} />
           <div className="ns-bar">
             <button type="button" className="ns-chip ns-fold" aria-expanded={pickerOpen} aria-label={folderNow ? `Folder: ${folderNow}. Change` : 'Pick a folder'} title={folderNow || 'Pick the folder Claude works in'} disabled={!!run}
               onClick={() => { setPicking(v => !v); setBr(null); }}>
@@ -240,6 +241,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             <select className="ns-chip" aria-label="Model" title="Model" value={model} disabled={!!run} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
             <select className="ns-chip" aria-label="Permissions" title="Permissions: what Claude may do without asking" value={mode} disabled={!!run} onChange={e => setMode(e.target.value as ChatMode)}>
               <option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="auto">Auto mode</option><option value="plan">Plan only</option>
+            </select>
+            <select className="ns-chip" aria-label="Effort" title="How hard Claude thinks before it answers (claude --effort); higher thinks longer and uses more of your limits" value={effort} disabled={!!run} onChange={e => setEffort(e.target.value as ChatEffort | '')}>
+              {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </div>
         </div>
@@ -310,7 +314,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             ? <><span className="ns-starting" role="status"><span className="ns-spin" aria-hidden="true" />{run.name ? `Continuing ${run.name}…` : `Starting Claude in ${lastPart(run.cwd)}…`}</span>
               <button type="button" className="btn" onClick={() => onBackground(run.id, run.cwd)}>Hide</button></>
             : <><button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? (cont ? 'Sending…' : 'Starting…') : cont ? 'Send' : 'Start'} <kbd>Ctrl ↩</kbd></button></>}
+              <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? (cont ? 'Sending…' : 'Starting…') : cont ? 'Send' : 'Start'} <kbd>↩</kbd></button></>}
         </div>
       </div>
     </div>

@@ -21,7 +21,7 @@ const PIC_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 const MAX_PICS = 5, MAX_PIC_BYTES = 5 * 1024 * 1024;
 /** a queued message: its text and the pictures that go with it */
 interface QItem { text: string; pics: Pic[] }
-const EFFORTS: [ChatEffort | '', string][] = [['', 'Default effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort'], ['xhigh', 'Extra high effort'], ['max', 'Max effort']];
+export const EFFORTS: [ChatEffort | '', string][] = [['', 'Default effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort'], ['xhigh', 'Extra high effort'], ['max', 'Max effort']];
 /** messages written while Claude works, per conversation: they outlive this box when you switch chats */
 const queues = new Map<string, QItem[]>();
 const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
@@ -255,8 +255,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   // docked in the panel: the same hint in one short line (the whole explanation is its tooltip)
   const where = session.kind === 'bg' ? 'background session' : 'terminal';
   const shortHint = !hint ? null
-    : branch ? `⑂ Continues in a chat branch (${branch.slice(0, 8)}); the ${where} is left as it is`
-    : session.resumeId && hint.startsWith('Your message continues') ? `Continues the chat branch (${session.resumeId.slice(0, 8)})`
+    : branch ? `⑂ Goes to this chat’s own copy — the ${where} is left as it is`
+    : session.resumeId && hint.startsWith('Your message continues') ? '⑂ Goes to this chat’s own copy of the session, with the whole history'
     : session.pid && session.hasConversation !== false ? `${session.kind === 'bg' ? 'In the background' : 'Open in a terminal'} — this goes to a chat branch; the ${where} won’t see it`
     : hint;
   const off = status && !status.available ? <HelperOff reason={status.reason} cmd={helperCmds.bridge} /> : null;
