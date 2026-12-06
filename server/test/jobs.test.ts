@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { JobsReader } from '../src/ingest/jobs.js';
+import { JobsReader, bgJobsSince } from '../src/ingest/jobs.js';
 
 const SID = '14236d49-1111-2222-3333-444444444444';
 const job = (dir: string, id: string, state: object) => { fs.mkdirSync(path.join(dir, id), { recursive: true }); fs.writeFileSync(path.join(dir, id, 'state.json'), JSON.stringify(state)); };
@@ -30,5 +30,14 @@ describe('JobsReader (Claude Code background jobs: ~/.claude/jobs/<id>/state.jso
     job(dir, 'a2', { state: 'working', sessionId: SID.replace('1111', '9999'), name: 'n', cwd: '/w', inFlight: { tasks: 0, queued: 0 }, createdAt: '2026-10-30T10:00:00Z', updatedAt: '2026-10-30T11:00:00Z' });
     const js = new JobsReader(dir).poll();
     expect(js.find(x => x.sessionId.includes('9999'))!.inFlight).toBeUndefined();
+  });
+
+  it('bgJobsSince counts the background sessions created since a time (createdAt only; no folder → 0)', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-jobs-'));
+    job(dir, 'a1111111', { state: 'done', sessionId: SID, createdAt: '2026-12-01T10:00:00Z' });
+    job(dir, 'b2222222', { state: 'working', sessionId: SID, createdAt: '2026-11-01T10:00:00Z' });
+    job(dir, 'c3333333', { state: 'odd', sessionId: SID, createdAt: '2026-12-01T10:00:00Z' });
+    expect(bgJobsSince(dir, Date.parse('2026-11-20T00:00:00Z'))).toBe(1);
+    expect(bgJobsSince(path.join(dir, 'none'), 0)).toBe(0);
   });
 });

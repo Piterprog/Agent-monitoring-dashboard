@@ -190,7 +190,7 @@ export const LIBRARY: LibraryEntry[] = [
   g('background', 'power', 'workflow', 'Work in the background',
     'Long work does not need your terminal. Send it to the background and keep going; the Agents tab here shows it live.',
     ['Ctrl+B sends a running command or agent to the background.', 'claude --bg "<task>" starts a background session; /bg moves the current one.', 'claude agents lists them; claude attach <id> brings one back.'],
-    'agent-view', { action: { kind: 'command', text: 'claude --bg "<task>"' } }),
+    'agent-view', { action: { kind: 'command', text: 'claude --bg "<task>"' }, habit: 'background' }),
   g('schedules', 'power', 'workflow', 'Repeat on a schedule',
     '/loop runs a prompt on an interval while the session is open; "remind me at 3pm to …" makes a one-off. The Scheduled tasks screen here shows each with its next run.',
     ['/loop 10m <prompt> for a fixed interval; /loop <prompt> lets Claude pace itself.', 'Stop a loop by asking Claude to cancel it (Esc stops a self-paced one).', 'Recurring tasks end after 30 days; /schedule makes cloud tasks that run without your computer.'],

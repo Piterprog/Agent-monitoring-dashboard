@@ -25,7 +25,7 @@ export function ownSkills(tk: ToolkitReport | null): { own: number; ownUnused: n
  * Every habit the Library can name, as the user's own data shows it over the retention window. Habits that need the
  * toolkit scan are absent until one exists (never guessed). Read-only, indexed queries; run off the snapshot path.
  */
-export function habits(repo: Repo, now: number, retentionDays: number, tk: ToolkitReport | null): Record<string, HabitState> {
+export function habits(repo: Repo, now: number, retentionDays: number, tk: ToolkitReport | null, bgSessions = 0): Record<string, HabitState> {
   const db = repo.raw, from = now - retentionDays * DAY, span = `in the last ${plural(retentionDays, 'day')}`;
   const none = `Not seen ${span}`;
   const tool = (names: string[]) => n((db.prepare(`SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'tool_call' AND tool IN (${names.map(() => '?').join(',')})`).get(from, ...names) as Row).c);
@@ -70,6 +70,8 @@ export function habits(repo: Repo, now: number, retentionDays: number, tk: Toolk
   set('claude-md', cmds(['/init', '/memory']) + mdEdits, c => `CLAUDE.md came up ${plural(c, 'time')} ${span}`);
   const modeSessions = n((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND permission_mode IN ('acceptEdits', 'plan', 'auto')").get(from) as Row).c);
   set('modes', modeSessions, c => `${plural(c, 'session')} ran in a mode other than ask ${span}`);
+  const bgCmds = cmds(['/bg']);
+  set('background', bgSessions + bgCmds, c => bgSessions ? `${plural(bgSessions, 'background session')} ${span}` : `You ran /bg ${plural(c, 'time')} ${span}`);
   set('git', bash(/\bgit\s+commit\b/), c => `Claude made ${plural(c, 'commit')} ${span}`);
   set('worktrees', tool(['EnterWorktree']) + bash(/\bgit\s+worktree\s+add\b/) + n((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND cwd LIKE '%/worktrees/%'").get(from) as Row).c), c => `Worktrees came up ${plural(c, 'time')} ${span}`);
   if (tk) {

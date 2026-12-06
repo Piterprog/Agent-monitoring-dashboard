@@ -31,7 +31,7 @@ export function historyRules(c: TipContext): TipHit[] {
   // model-mix: almost only Opus, with many short sessions that rarely need it
   if (h.opusShare7d >= 0.9 && h.shortSessions7d >= scaled(5, 7, Math.min(7, h.windowDays))) {
     out.push({ rule: 'model-mix', subject: '*', episode: day(c.now),
-      why: `Opus did ${Math.round(h.opusShare7d * 100)}% of the work this week, including ${h.shortSessions7d} short sessions. Sonnet handles everyday coding; keep Opus for the hard parts` });
+      why: `Opus took ${Math.round(h.opusShare7d * 100)}% of your usage this week (weighted by cost), including ${h.shortSessions7d} short sessions. Sonnet handles everyday coding; keep Opus for the hard parts` });
   }
   return out;
 }

@@ -60,6 +60,7 @@ describe('live rules', () => {
     const limits = { ts: NOW, stale: false, fiveHour: { usedPct: 70, resetsAt: NOW + 7200_000 }, forecast: { fiveHour: { ratePctPerHour: 30, runsOutAt: NOW + 3600_000, beforeReset: true } } } as Limits;
     const h = liveRules(ctx({ limits, history: facts({ opusShare7d: 0.8 }) }));
     expect(h).toEqual([expect.objectContaining({ rule: 'model-limit-pressure', subject: '*', urgent: true })]);
+    expect(h[0]!.why).toMatch(/Opus takes 80% of your usage\./);
     expect(liveRules(ctx({ limits, history: facts({ opusShare7d: 0.2 }) }))).toEqual([]);
     const fine = { ...limits, forecast: { fiveHour: { ratePctPerHour: 5, runsOutAt: null, beforeReset: false } } } as Limits;
     expect(liveRules(ctx({ limits: fine, history: facts({ opusShare7d: 0.9 }) }))).toEqual([]);
@@ -90,6 +91,8 @@ describe('history rules', () => {
   });
   it('model-mix: a week of almost only Opus with many short sessions', () => {
     expect(rules(historyRules(ctx({ history: facts({ opusShare7d: 0.95, shortSessions7d: 8 }) })))).toEqual(['model-mix']);
+    // cost-weighted, so it says usage — never "work", which reads like the request count Next for you shows
+    expect(historyRules(ctx({ history: facts({ opusShare7d: 0.95, shortSessions7d: 8 }) }))[0]!.why).toMatch(/^Opus took 95% of your usage this week \(weighted by cost\)/);
     expect(historyRules(ctx({ history: facts({ opusShare7d: 0.6, shortSessions7d: 8 }) }))).toEqual([]);
   });
   it('allow-rule: a command asked 5 times; the rule uses the space form', () => {

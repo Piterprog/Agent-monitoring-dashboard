@@ -419,4 +419,9 @@ describe('PendingStart', () => {
     render(<PendingStart id="S1" cwd="/w/app" sessions={[]} attach={vi.fn(async () => stream([{ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }]))} onReady={() => {}} onDismiss={() => {}} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/run `claude` in a terminal and \/login/);
   });
+  it('a prompt handed in (Tips → Ask Claude → New session) fills the task box instead of the saved draft', () => {
+    localStorage.setItem('av.newSession', JSON.stringify({ draft: 'old draft' }));
+    setup({ initialText: 'Write the plan to PROGRESS.md' });
+    expect(document.querySelector('textarea.ns-msg')).toHaveValue('Write the plan to PROGRESS.md');
+  });
 });

@@ -35,6 +35,8 @@ export interface NewSessionProps {
   onOpen: (sessionId: string) => void;
   /** a folder to start in (+ on a project), over the remembered / recent one */
   initialCwd?: string;
+  /** a prompt handed in (Tips → Ask Claude → New session): fills the task box instead of the saved draft */
+  initialText?: string;
   /** the new session exists: open it */
   onStarted: (sessionId: string, cwd: string) => void;
   /** Hide while it starts: it goes on, shown as a small notice */
@@ -86,7 +88,7 @@ function crumbs(p: string, home: string): { name: string; path: string }[] {
 const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
 /** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat. */
-export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, sessions, attach, history, send, onOpen, initialCwd, onStarted, onBackground, onClose }: NewSessionProps) {
+export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, sessions, attach, history, send, onOpen, initialCwd, initialText, onStarted, onBackground, onClose }: NewSessionProps) {
   const saved = useRef(load()).current;
   const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
   useEscape(onClose);
@@ -95,7 +97,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const ref = useRef<HTMLDivElement>(null);
   const [known, setKnown] = useState<Folder[]>([]);
   const [cwd, setCwd] = useState(initialCwd ?? saved.cwd ?? '');
-  const [text, setText] = useState(saved.draft ?? '');
+  const [text, setText] = useState(initialText ?? saved.draft ?? '');
   const [name, setName] = useState('');
   const [model, setModel] = useState(saved.model ?? defaultModel ?? models[0]?.id ?? '');
   const [mode, setMode] = useState<ChatMode>(saved.mode && MODE_HELP[saved.mode] ? saved.mode : 'ask');

@@ -34,7 +34,7 @@
 .spick .modal-f{display:flex;justify-content:flex-end}
 @media (prefers-reduced-motion:reduce){.tiptoast{animation:none}}
 /* the Tips tab */
-.tipsview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px;align-items:start;padding:4px 0 32px;max-width:1280px}
+.tipsview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px;align-items:start;padding:4px 0 32px}
 .tipsview h3{margin:0 0 12px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
 .tips-now,.tips-lib{min-width:0}
 .tips-group{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}

@@ -39,4 +39,10 @@ describe('SessionPicker', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
     expect(document.activeElement).toBe(cancel);
   });
+  it('offers a new session too (with no open session as well): the prompt goes into New session', () => {
+    const onNew = vi.fn();
+    render(<SessionPicker sessions={[]} title="t" onPick={() => {}} onNew={onNew} onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: /New session with this prompt/ }));
+    expect(onNew).toHaveBeenCalled();
+  });
 });

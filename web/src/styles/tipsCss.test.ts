@@ -22,4 +22,8 @@ describe('tips.css', () => {
     for (const f of files) for (const c of classes(fs.readFileSync(f, 'utf8'))) others.add(c);
     expect([...roots(fs.readFileSync(path.join(dir, 'tips.css'), 'utf8'))].filter(c => others.has(c)).sort()).toEqual([]);
   });
+  it('the Tips page uses the whole width like Usage (no max-width leaving an empty strip on the right)', () => {
+    const css = strip(fs.readFileSync(path.join(dir, 'tips.css'), 'utf8'));
+    expect(/\.tipsview\{[^}]*max-width/.test(css)).toBe(false);
+  });
 });

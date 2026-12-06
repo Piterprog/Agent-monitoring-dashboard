@@ -72,6 +72,15 @@ describe('habits', () => {
     expect(h['clear']!.evidence).toMatch(/\/clear 2 times/);
   });
 
+  it('background: a Claude Code background session (claude --bg, also the ones the dashboard starts) or /bg', () => {
+    const { repo, ev } = db();
+    expect(habits(repo, NOW, 14, null)['background']).toEqual({ doing: false, evidence: expect.any(String) });
+    expect(habits(repo, NOW, 14, null, 3)['background']).toEqual({ doing: true, evidence: '3 background sessions in the last 14 days' });
+    repo.insertEvents([ev({ kind: 'command', target: '/bg' })]);
+    expect(habits(repo, NOW, 14, null)['background']!.doing).toBe(true);
+    expect(LIBRARY.find(e => e.id === 'background')!.habit).toBe('background');
+  });
+
   it('the basics not seen yet', () => {
     const h = habits(new Repo(openDb(':memory:')), NOW, 14, null);
     for (const id of ['clear', 'context', 'rewind', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, false]);

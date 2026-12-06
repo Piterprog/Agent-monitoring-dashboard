@@ -4,7 +4,7 @@ import { useEscape } from '../escStack';
 import { ago, shortPath } from '../format';
 
 /** Ask Claude on a tip that belongs to no session: pick the session whose chat gets the prompt (open ones, newest first). */
-export function SessionPicker({ sessions, title, onPick, onClose, now = Date.now() }: { sessions: LiveSession[]; title: string; onPick: (sessionId: string) => void; onClose: () => void; now?: number }) {
+export function SessionPicker({ sessions, title, onPick, onNew, onClose, now = Date.now() }: { sessions: LiveSession[]; title: string; onPick: (sessionId: string) => void; /** start a new session with the prompt instead */ onNew?: () => void; onClose: () => void; now?: number }) {
   useEscape(onClose);
   // focus moves in on open (the first session, or the dialog) and back to the opener on close; Tab stays inside
   const ref = useRef<HTMLDivElement>(null);
@@ -30,8 +30,8 @@ export function SessionPicker({ sessions, title, onPick, onClose, now = Date.now
         {open.length ? <ul className="spick-l">
           {open.map(s => <li key={s.id}><button type="button" className="spick-b" onClick={() => onPick(s.id)}>
             <span className="spick-n">{s.name}</span><span className="spick-m mono">{shortPath(s.cwd)}{s.lastEventAt ? ` · ${ago(now - s.lastEventAt)} ago` : ''}</span></button></li>)}
-        </ul> : <p className="sub">No open session. Start Claude Code in your project, then come back.</p>}
-        <div className="modal-f"><button type="button" className="btn" onClick={onClose}>Cancel</button></div>
+        </ul> : <p className="sub">No open session{onNew ? ' yet.' : '. Start Claude Code in your project, then come back.'}</p>}
+        <div className="modal-f">{onNew && <button type="button" className="btn primary" onClick={onNew}>New session with this prompt…</button>}<button type="button" className="btn" onClick={onClose}>Cancel</button></div>
       </div>
     </div>
   );

@@ -2,6 +2,8 @@ import { TIP_LEVEL_RANK, type HabitState, type LibraryReport, type Limits, type 
 import type { Repo, TipRestRow, TipStateRow } from '../db/repo.js';
 import type { ToolkitReport } from '../ingest/toolkit.js';
 import { readPluginCatalog, type CatalogPlugin } from '../ingest/pluginCatalog.js';
+import { bgJobsSince } from '../ingest/jobs.js';
+import path from 'node:path';
 import { LIBRARY, RULES } from './catalog.js';
 import { habits, nextForYou, nextSignals, ownSkills } from './habits.js';
 import { historyFacts, isOpen, type HistoryFacts, type TipContext, type TipHit } from './context.js';
@@ -78,7 +80,7 @@ export class TipEngine {
     const c = this.ctx([], null, now);
     this.slow = [...toolkitRules(c), ...pluginRules(c), ...claudeCodeRules(c)];
     try {
-      this.habitState = habits(this.o.repo, now, retention, c.toolkit);
+      this.habitState = habits(this.o.repo, now, retention, c.toolkit, bgJobsSince(path.join(this.o.claudeDir, 'jobs'), now - retention * DAY));
       this.next = nextForYou(LIBRARY, this.habitState, nextSignals(this.o.repo, now, retention));
       // your level: today's sample (one a day, the latest wins) and the last 30 days
       const { doing, total, ...lvl } = skillScore(LIBRARY, this.habitState, this.next.map(n => n.id));

@@ -32,7 +32,7 @@ export function liveRules(c: TipContext): TipHit[] {
   if (tight && share >= 0.5) {
     const win = c.limits![tight]!;
     out.push({ rule: 'model-limit-pressure', subject: '*', episode: `${tight}:${win.resetsAt}`, urgent: true,
-      why: `Your ${tight === 'fiveHour' ? 'session (5-hour)' : 'weekly'} limit is on pace to run out before it resets, and Opus does ${Math.round(share * 100)}% of the work. Opus plans, Sonnet executes: the limit lasts longer` });
+      why: `Your ${tight === 'fiveHour' ? 'session (5-hour)' : 'weekly'} limit is on pace to run out before it resets, and Opus takes ${Math.round(share * 100)}% of your usage. Opus plans, Sonnet executes: the limit lasts longer` });
   }
   return out;
 }
