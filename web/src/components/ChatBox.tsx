@@ -1,8 +1,8 @@
-import { useHelperCmds, FIREWALL_CMD } from '../installCmd';
+import { useHelperCmds, useHost, firewallFix } from '../installCmd';
 import { Fragment, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
-import type { ChatEffort, LiveSession } from '@av/shared';
+import type { ChatEffort, HostInfo, LiveSession } from '@av/shared';
 import { answerAsk, answerFailed, sendWhy, chatReduce, initialChat, type AskQuestion, type ChatState } from '../chatStream';
 import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
@@ -449,9 +449,16 @@ export function QuestionAsk({ questions, state, onAnswer, wait = false }: { ques
   </div>;
 }
 
-/** Why the chat cannot reach the chat helper, and the one thing to do about it. */
-export function HelperOff({ reason, cmd }: { reason: string; cmd: string }) {
-  if (reason === 'no-answer') return <div className="chat-off"><b>The chat helper does not answer.</b> On Linux a firewall on this computer usually drops the connection from Docker to the helper (ufw on Ubuntu). Allow it once: <span className="cmdrow"><code className="cmd">{FIREWALL_CMD}</code><CopyButton text={FIREWALL_CMD} label="Copy firewall command" /></span>Not started yet? Start it: <span className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy start command" /></span><small>More in Settings → Connections and README → Linux.</small></div>;
+/** Why the chat cannot reach the chat helper, and the one thing to do about it — in the words of the system it runs on. */
+export function HelperOff({ reason, cmd, host: given }: { reason: string; cmd: string; host?: HostInfo | null }) {
+  const fetched = useHost();
+  const host = given !== undefined ? given : fetched;
+  if (reason === 'no-answer') {
+    const fix = firewallFix(host);
+    // Docker on Linux: a host firewall drops the container → helper connection; macOS / Docker Desktop: the helper hangs
+    if (fix) return <div className="chat-off"><b>The chat helper does not answer.</b> The dashboard runs in Docker and reaches the helper at <code>{host?.bridgeAddr ?? '172.17.0.1'}:{host?.bridgePort ?? 7421}</code>; {host?.firewall ? <>the firewall on this computer ({host.firewall}) drops that.</> : <>a firewall on this computer (ufw on Ubuntu, firewalld on Fedora) usually drops that.</>} Allow it once, then reload this page: <span className="cmdrow"><code className="cmd">{fix}</code><CopyButton text={fix} label="Copy firewall command" /></span>Not started yet? Start it: <span className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy start command" /></span><small>More in Settings → Connections.</small></div>;
+    return <div className="chat-off"><b>The chat helper does not answer.</b> Restart it on this computer: <span className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy restart command" /></span><small>More in Settings → Connections.</small></div>;
+  }
   if (reason === 'server') return <div className="chat-off"><b>The dashboard server is not answering.</b> It may be restarting (an update, or Docker starting) — the chat comes back by itself. If it stays like this: <code className="cmd">docker compose ps</code></div>;
   if (reason === 'bad-token') return <div className="chat-off"><b>The chat helper does not accept the dashboard's key.</b> Restart the helper on this computer — it reads its key again: <span className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy restart command" /></span></div>;
   return <div className="chat-off"><b>Chat helper is not running.</b> It runs your own <code>claude</code> for the dashboard (only on this computer). Start it once in a terminal — and again after a restart of the computer: <span className="cmdrow"><code className="cmd">{cmd}</code><CopyButton text={cmd} label="Copy start command" /></span><small>More in Settings → Connections.</small></div>;

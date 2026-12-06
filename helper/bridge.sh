@@ -80,24 +80,47 @@ if ! kill -0 "$pid" 2>/dev/null; then
 fi
 echo "chat bridge running (${AV_BRIDGE_HOST:-127.0.0.1}:$PORT, log: $LOG)"
 
-# native Linux: can the dashboard container reach it? A host firewall (ufw, firewalld) drops Docker → host by default,
-# and the chat then only says "does not answer". Ask from inside the container (any HTTP answer, even 401, means reachable).
-if [ -n "${d0:-}" ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker ps -q --filter 'name=^agents-view$' 2>/dev/null)" ]; then
-  seen=$(docker exec agents-view node -e '
+# Where this runs, for the dashboard's hints (~/.agents-view/host.json, read-only in the container): the OS, Docker Desktop
+# or Docker on Linux itself, an active firewall and the exact rule that lets the container reach this helper.
+case "$(uname -s 2>/dev/null)" in
+  Darwin) HOST_OS=mac; HOST_DOCKER=desktop ;;
+  Linux)
+    if grep -qi microsoft /proc/version 2>/dev/null; then HOST_OS=wsl; HOST_DOCKER=desktop
+    else
+      HOST_OS=linux; HOST_DOCKER=native
+      case "$(docker context show 2>/dev/null)" in desktop-linux) HOST_DOCKER=desktop ;; esac
+    fi ;;
+  *) HOST_OS=""; HOST_DOCKER="" ;;
+esac
+FW=""; FW_CMD=""; SEEN=""
+if [ "$HOST_OS" = linux ] && [ "$HOST_DOCKER" = native ]; then
+  if command -v ufw >/dev/null 2>&1 && systemctl is-active --quiet ufw 2>/dev/null && grep -q '^ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then FW=ufw
+  elif command -v firewall-cmd >/dev/null 2>&1 && systemctl is-active --quiet firewalld 2>/dev/null; then FW=firewalld; fi
+fi
+# native Linux only (macOS / Docker Desktop reach 127.0.0.1 and are left exactly as they were): can the dashboard container
+# reach it? Ask from inside the container (any HTTP answer, even 401, means reachable)
+if [ "$HOST_OS" = linux ] && [ "$HOST_DOCKER" = native ] && command -v docker >/dev/null 2>&1 && [ -n "$(docker ps -q --filter 'name=^agents-view$' 2>/dev/null)" ]; then
+  SEEN=$(docker exec agents-view node -e '
     fetch(`http://host.docker.internal:${process.argv[1]}/health`, { signal: AbortSignal.timeout(3000) })
       .then(() => console.log("ok")).catch(e => console.log(e.name === "TimeoutError" ? "timeout" : "refused"))' "$PORT" 2>/dev/null || echo unknown)
-  case "$seen" in
-    ok) echo "  the dashboard container reaches it ✓" ;;
-    timeout)
-      net=$(docker inspect agents-view -f '{{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}}' 2>/dev/null | awk '{print $1}')
-      sub=$(docker network inspect "$net" -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null | awk '{print $1}')
-      echo "  ✗ the dashboard container cannot reach it: a firewall on this computer drops the connection from Docker."
-      if command -v ufw >/dev/null 2>&1; then
-        echo "    Allow it once (ufw):       sudo ufw allow from ${sub:-172.16.0.0/12} to $d0 port $PORT proto tcp"
-      fi
-      if command -v firewall-cmd >/dev/null 2>&1; then
-        echo "    Allow it once (firewalld): sudo firewall-cmd --permanent --zone=trusted --add-source=${sub:-172.16.0.0/12} && sudo firewall-cmd --reload"
-      fi
-      echo "    Then reload the dashboard page. More: README → Linux." ;;
-  esac
+  net=$(docker inspect agents-view -f '{{range .NetworkSettings.Networks}}{{.NetworkID}} {{end}}' 2>/dev/null | awk '{print $1}')
+  SUB=$(docker network inspect "$net" -f '{{range .IPAM.Config}}{{.Subnet}} {{end}}' 2>/dev/null | awk '{print $1}')
+fi
+case "${SUB:-}" in *[!0-9./]*|'') SUB=172.16.0.0/12 ;; esac
+case "$FW" in
+  ufw) FW_CMD="sudo ufw allow from $SUB to ${d0:-172.17.0.1} port $PORT proto tcp" ;;
+  firewalld) FW_CMD="sudo firewall-cmd --permanent --zone=trusted --add-source=$SUB && sudo firewall-cmd --reload" ;;
+esac
+case "$SEEN" in
+  ok) echo "  the dashboard container reaches it ✓" ;;
+  timeout)
+    echo "  ✗ the dashboard container cannot reach it: something on this computer drops the connection from Docker."
+    if [ -n "$FW_CMD" ]; then echo "    $FW is on. Allow it once:  $FW_CMD"
+    else echo "    A firewall? ufw: sudo ufw allow from $SUB to ${d0:-172.17.0.1} port $PORT proto tcp"; fi
+    echo "    Then reload the dashboard page. More: README → Linux." ;;
+esac
+if [ -n "$HOST_OS" ]; then
+  reach=""; case "$SEEN" in ok) reach=',"reachable":true' ;; timeout|refused) reach=',"reachable":false' ;; esac
+  fw=""; [ -n "$FW" ] && fw=",\"firewall\":\"$FW\",\"firewallCmd\":\"$FW_CMD\""
+  printf '{"os":"%s","docker":"%s","bridgeAddr":"%s","bridgePort":%s%s%s,"at":%s000}\n' "$HOST_OS" "$HOST_DOCKER" "${AV_BRIDGE_HOST:-127.0.0.1}" "$PORT" "$fw" "$reach" "$(date +%s)" > "$DIR/host.json.tmp" && mv "$DIR/host.json.tmp" "$DIR/host.json"
 fi

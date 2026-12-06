@@ -1,6 +1,6 @@
 import { useChatStatus } from '../components/SessionChat';
 import { CopyButton } from '../components/CopyButton';
-import { useInstallCmd, useHelperCmds, FIREWALL_CMD } from '../installCmd';
+import { useInstallCmd, useHelperCmds, useHost, firewallFix } from '../installCmd';
 import { PlanPicker } from '../components/PlanPicker';
 import { costVisible, effectivePlan, type DetectedSeat } from '../plan';
 import { perTokenPlan, planWarnsOnLimits, type PlanId } from '@av/shared';
@@ -403,7 +403,10 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
 function ChatHelper() {
   const status = useChatStatus(true);
   const { bridge } = useHelperCmds();
-  const state = !status ? 'checking…' : status.available ? (status.outdated ? 'running · from an older version' : 'running') : status.reason === 'server' ? 'unknown — the dashboard server does not answer' : status.reason === 'bad-token' ? 'running, but it does not accept the dashboard\'s key' : status.reason === 'no-answer' ? 'no answer — a firewall may block it, or it is not running' : 'not running';
+  // the system it runs on: Docker on Linux needs a firewall rule, macOS / Docker Desktop never do
+  const host = useHost();
+  const fix = firewallFix(host);
+  const state = !status ? 'checking…' : status.available ? (status.outdated ? 'running · from an older version' : 'running') : status.reason === 'server' ? 'unknown — the dashboard server does not answer' : status.reason === 'bad-token' ? 'running, but it does not accept the dashboard\'s key' : status.reason === 'no-answer' ? (fix ? 'no answer — a firewall may block it, or it is not running' : 'no answer — restart it') : 'not running';
   const good = !!status?.available && !status.outdated;
   // answering terminal prompts here: off unless you turned it on (the helper keeps the choice); a change shows at once
   const [approvals, setApprovals] = useState<boolean | null>(null);
@@ -425,12 +428,14 @@ function ChatHelper() {
         <small id="ap-why">On by default (turn it off here; it stays off). A session open in a terminal that asks for permission then gets Allow / Deny in its panel and in Needs input too, with the whole command shown — one answer for that one prompt, never "always allow". The terminal asks as usual; whichever answers first counts. Only short, one-line actions (a command, a URL, a file to read) are offered; anything else stays in the terminal. When Claude asks you to pick (its questions with choices), you can pick here too. Anyone who can use this dashboard can then answer, so keep it on this computer only. Needs the helper in 2 (its hook holds the prompt for up to about 10 minutes). Claude Code loads hooks when a session starts: a session that was already open when you installed the helper keeps asking only in its terminal until you restart it (<code>claude --resume</code>).</small>
         {approvalsOn && hookOld && <small className="warnc">The installed hook is from an older version — run the install command in 2 again (the new one keeps prompts it cannot show whole, like a search in another folder, in the terminal).</small>}
         {apErr && <small className="warnc" role="alert">{apErr}</small>}</>}
-      {status && !status.available && status.reason === 'no-answer' && <><small>Linux: the dashboard runs in Docker and reaches the helper on the Docker bridge address; a firewall (ufw on Ubuntu) drops that until you allow it once:</small>
-        <div className="cmdrow"><code className="cmd">{FIREWALL_CMD}</code><CopyButton text={FIREWALL_CMD} label="Copy firewall command" /></div></>}
+      {status && !status.available && status.reason === 'no-answer' && fix && <><small>{host?.firewall ? `${host.firewall} is on and drops` : 'A firewall (ufw on Ubuntu, firewalld on Fedora) usually drops'} the connection from the dashboard's Docker container to the helper at <code>{host?.bridgeAddr ?? '172.17.0.1'}:{host?.bridgePort ?? 7421}</code>. Allow it once, then reload this page:</small>
+        <div className="cmdrow"><code className="cmd">{fix}</code><CopyButton text={fix} label="Copy firewall command" /></div></>}
       {!good && <><div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>
         <small>Run it in a terminal on this computer. It keeps running in the background — start it again after a restart of the computer (<code>sh start.sh</code> does it too).</small></>}
       <details className="setmore"><summary>Stop, log, details</summary>
         {good && <div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>}
-        <small>Stop it: <code>{bridge} stop</code> · its log: <code>~/.agents-view/bridge.log</code> · needs Node.js 18+ and the <code>claude</code> CLI. Linux: it listens on the Docker bridge address by itself; a firewall may need to allow port 7421 from Docker.</small></details></div>
+        <small>Stop it: <code>{bridge} stop</code> · its log: <code>~/.agents-view/bridge.log</code> · needs Node.js 18+ and the <code>claude</code> CLI.{host?.docker === 'native'
+          ? <> Linux: it listens on the Docker bridge address{host.bridgeAddr ? <> (<code>{host.bridgeAddr}</code>)</> : ''} by itself, so the container can reach it; a firewall must allow port {host.bridgePort ?? 7421} from Docker.</>
+          : host?.docker === 'desktop' ? <> It listens on <code>127.0.0.1</code> only; Docker Desktop reaches it as <code>host.docker.internal</code>.</> : ''}</small></details></div>
   );
 }

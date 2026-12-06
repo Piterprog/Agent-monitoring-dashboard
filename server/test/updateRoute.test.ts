@@ -101,6 +101,30 @@ describe('update routes', () => {
     expect(updateCommand('')).toBe('git pull && sh start.sh');
   });
 
+  it('POST /api/update/run: a bridge that does not answer (Linux firewall) says so, with the exact rule for this machine', async () => {
+    const net = await import('node:net'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-updfw-'));
+    fs.writeFileSync(path.join(dir, 'bridge.token'), 'tok\n');
+    const rule = 'sudo ufw allow from 172.18.0.0/16 to 172.17.0.1 port 7421 proto tcp';
+    fs.writeFileSync(path.join(dir, 'host.json'), JSON.stringify({ os: 'linux', docker: 'native', firewall: 'ufw', firewallCmd: rule }));
+    const silent = net.createServer(() => { /* never answers, like dropped packets */ });
+    await new Promise<void>(r => silent.listen(0, '127.0.0.1', r));
+    const cfg = { ...loadConfig({ HOME: '/nowhere' }), bridgeUrl: `http://127.0.0.1:${(silent.address() as { port: number }).port}`, bridgeTokenFile: path.join(dir, 'bridge.token'), limitsFile: path.join(dir, 'limits.json') };
+    const app = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
+    try {
+      const t0 = Date.now();
+      const r = await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN });
+      expect(r.statusCode).toBe(503);
+      expect(r.json()).toMatchObject({ reason: 'no-answer', fix: rule });
+      expect(r.json().error).toMatch(/does not answer/);
+      expect(Date.now() - t0).toBeLessThan(5000); // a quick health check first, not the 10 s update call
+      // where it runs, for the hints (no CORS: only the dashboard's own page reads it)
+      const h = await app.inject({ method: 'GET', url: '/api/host', headers: ORIGIN });
+      expect(h.json()).toMatchObject({ os: 'linux', docker: 'native', from: 'helper', firewall: 'ufw', firewallCmd: rule });
+      expect(h.headers['access-control-allow-origin']).toBeUndefined();
+    } finally { await app.close(); silent.close(); }
+  });
+
   it('POST /api/update/run asks the bridge (with its token), passes on its refusal, and says when there is no bridge', async () => {
     const http = await import('node:http'), fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-updrun-'));
@@ -116,7 +140,7 @@ describe('update routes', () => {
       const ok = await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN });
       expect(ok.statusCode).toBe(202);
       expect(ok.json()).toEqual({ started: true });
-      expect(seen).toEqual(['POST /update Bearer tok']);
+      expect(seen).toEqual(['GET /health Bearer tok', 'POST /update Bearer tok']); // a quick health check first
       answer = [409, { error: 'you have local changes - commit or stash them first' }];
       const no = await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN });
       expect(no.statusCode).toBe(409);
@@ -138,7 +162,8 @@ describe('update routes', () => {
     const app2 = await buildHttp(cfg2, { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
     const none = await app2.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN });
     expect(none.statusCode).toBe(503);
-    expect(none.json().error).toMatch(/bridge/i);
+    expect(none.json()).toMatchObject({ reason: 'not-running', fix: expect.stringMatching(/helper\/bridge\.sh$/) });
+    expect(none.json().error).toMatch(/chat helper is not running/i);
   });
   it('the update routes are rate-limited (run: 10 a minute; status and console: 300 a minute)', async () => {
     const { app } = await setup();

@@ -373,6 +373,10 @@ The dashboard works the same. Differences:
   rule for your machine, for example:
   `sudo ufw allow from 172.18.0.0/16 to 172.17.0.1 port 7421 proto tcp`
   (or for any Docker network: `sudo ufw allow from 172.16.0.0/12 to any port 7421 proto tcp`).
+- The dashboard knows where it runs: `sh helper/bridge.sh` writes `~/.agents-view/host.json` (OS, Docker Desktop or
+  Docker on Linux, an active firewall and its exact rule; no personal data), so the chat, Settings → Connections and
+  **Update now** show the command for your machine. **Update now** needs the chat helper too: with the firewall closed
+  it says so and shows the rule instead of "not running".
 - **Stop session** works the same: on Linux Claude Code records a process's start as clock ticks since boot
   (`/proc/<pid>/stat`) instead of a date; the chat helper compares it that way.
 - **Development:** use Node 24 (`.nvmrc`). Older Node 22 builds (e.g. 22.14) have `node:sqlite` without FTS5 and the

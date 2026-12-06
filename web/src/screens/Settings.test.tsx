@@ -199,8 +199,8 @@ describe('Settings: deferred fixes', () => {
     expect(screen.getByText(/Limits · last report 3m ago/)).toBeInTheDocument();
     expect(screen.getByText(/Permission modes · nothing yet/)).toBeInTheDocument();
   });
-  const withConn = async (chat: object, health: object = {}) => {
-    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u: RequestInfo | URL) => ({ ok: true, json: async () => (String(u).includes('/api/chat/status') ? chat : { helpers: {}, installCmd: 'sh /r/helper/install.sh', bridgeCmd: 'sh /r/helper/bridge.sh', ...health }) }) as Response);
+  const withConn = async (chat: object, health: object = {}, host: object = { os: 'unknown', docker: 'unknown', from: 'guess' }) => {
+    const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u: RequestInfo | URL) => ({ ok: true, json: async () => (String(u).includes('/api/chat/status') ? chat : String(u).includes('/api/host') ? host : { helpers: {}, installCmd: 'sh /r/helper/install.sh', bridgeCmd: 'sh /r/helper/bridge.sh', ...health }) }) as Response);
     render(<Settings api={api} profile={P} settings={base} focus="connections" onChange={() => {}} onClose={() => {}} />);
     await act(async () => {});
     return f;
@@ -251,11 +251,20 @@ describe('Settings: deferred fixes', () => {
     expect(screen.getByText(/after a restart of the computer/i)).toBeInTheDocument();
     f.mockRestore();
   });
-  it('Connections: the helper does not answer at all (Linux: a firewall drops Docker → host) — says so, with the firewall rule', async () => {
-    const f = await withConn({ available: false, reason: 'no-answer' });
+  it('Connections, Linux: the helper does not answer (ufw drops Docker → host) — the exact rule for this machine', async () => {
+    const rule = 'sudo ufw allow from 172.18.0.0/16 to 172.17.0.1 port 7421 proto tcp';
+    const f = await withConn({ available: false, reason: 'no-answer' }, {}, { os: 'linux', docker: 'native', from: 'helper', firewall: 'ufw', firewallCmd: rule, bridgeAddr: '172.17.0.1' });
     expect(screen.getByText(/Chat helper · no answer/)).toBeInTheDocument();
-    expect(screen.getAllByText(/sudo ufw allow from 172\.16\.0\.0\/12 to any port 7421 proto tcp/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText('sh /r/helper/bridge.sh').length).toBeGreaterThan(0); // it may also just not run
+    expect(screen.getAllByText(rule).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/ufw is on/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/172\.17\.0\.1/).length).toBeGreaterThan(0); // where it listens
+    f.mockRestore();
+  });
+  it('Connections, macOS: no answer → restart the helper; no Linux firewall talk at all', async () => {
+    const f = await withConn({ available: false, reason: 'no-answer' }, {}, { os: 'mac', docker: 'desktop', from: 'helper', bridgeAddr: '127.0.0.1' });
+    expect(screen.getByText(/Chat helper · no answer/)).toBeInTheDocument();
+    expect(screen.queryByText(/ufw|firewall|Linux/i)).toBeNull();
+    expect(screen.getAllByText('sh /r/helper/bridge.sh').length).toBeGreaterThan(0);
     f.mockRestore();
   });
   it('Connections: a chat helper from an older version asks for a restart', async () => {
