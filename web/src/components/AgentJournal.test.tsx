@@ -407,6 +407,15 @@ describe('the chat reads like Claude Code: thinking, step output, compaction', (
     expect(screen.getAllByRole('button', { name: 'Copy message' })).toHaveLength(2); // your prompt and "Real."
     const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles/chats.css'), 'utf8');
     expect(css).toMatch(/\.cb-acts\{[^}]*white-space:nowrap/);
+    expect(css).toMatch(/\.cb-acts\{[^}]*width:max-content/); // beside a short bubble it is never squeezed to its width
+  });
+
+  it('a slash command you typed (/exit) has Copy but no "Use again"; your bubbles show their hover bar beside them, never over the "You" line', () => {
+    render(<AgentJournal view="chat" events={[{ ...m, id: 'x1', ts: 1000, kind: 'command', target: '/exit' }, { ...m, id: 'p2', ts: 2000, kind: 'prompt', target: 'fix it' }]} onReuse={() => {}} />);
+    expect(screen.getAllByRole('button', { name: 'Copy message' })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'Use again' })).toHaveLength(1);
+    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles/chats.css'), 'utf8');
+    expect(css).toMatch(/\.cg\.me \.cb-acts\{[^}]*right:100%/);
   });
 
   it('while it thinks, the live line says so with the newest line of its thinking', () => {

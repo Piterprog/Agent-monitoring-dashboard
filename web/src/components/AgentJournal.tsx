@@ -253,7 +253,7 @@ function ChatLog({ rows: all, working, turnTokens, onReuse, getChange }: { rows:
         : r.type === 'edit' ? <ChatEdit key={r.id} row={r.row} getChange={getChange ?? fetchChange} />
         : r.type === 'compact' || r.type === 'recap' ? null
         : r.type === 'narration' && r.error ? <div key={r.id} data-row={r.id} className="cfail" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{r.text}</span></div>
-        : <div key={r.id} data-row={r.id} className="cb"><Bubble text={r.text} me={me} at={r.ts} whole={r.type === 'narration' && r.cmd} onReuse={me && w === 'me' ? onReuse : undefined} /></div>)}
+        : <div key={r.id} data-row={r.id} className="cb"><Bubble text={r.text} me={me} at={r.ts} whole={r.type === 'narration' && r.cmd} onReuse={me && w === 'me' && !/^\/[\w:-]+$/.test(r.text.trim()) ? onReuse : undefined} /></div>)}
     </div>);
   }
   return (
