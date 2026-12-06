@@ -49,9 +49,11 @@ export function nextRun(j: ScheduleInfo, now: number): number | undefined {
   if (j.via === 'loop' || !j.recurring) return j.nextAt;
   // the first run not done yet: the time Claude Code announced
   if (!j.fires && j.firstAt && j.firstAt > now) return j.firstAt;
-  // after two runs: the rhythm Claude Code really keeps (it runs a little early each time, so the cron drifts); a missed run moves on a step
+  // after two runs: the rhythm Claude Code really keeps (it runs a little early each time, so the cron drifts); a late run is due for one gap, then a missed run moves on a step
   if (j.lastFireAt && j.gapMs && j.gapMs >= 30_000) {
     let t = j.lastFireAt + j.gapMs;
+    // late, not missed: Claude Code runs it once the session is free — "due" until a whole gap has passed
+    if (t <= now && now - t < j.gapMs) return t;
     if (t <= now) t += Math.ceil((now - t) / j.gapMs) * j.gapMs;
     if (t <= now) t += j.gapMs;
     return t;

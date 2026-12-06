@@ -28,5 +28,7 @@ export function tipsByRule(tips: Tip[]): { tip: Tip; sessionIds: string[] }[] {
     const g = by.get(k) ?? by.set(k, { tip: t, sessionIds: [] }).get(k)!;
     if (t.sessionId && !g.sessionIds.includes(t.sessionId)) g.sessionIds.push(t.sessionId);
   }
-  return [...by.values()];
+  // one card for several sessions: its numbers are the first one's (the strongest), so "this session" names that one
+  const many = (why: string) => why.replace(/^This session\b/, 'The first session listed').replace(/\bin this session\b/g, 'in the first session listed');
+  return [...by.values()].map(g => (g.sessionIds.length > 1 && g.tip.why ? { ...g, tip: { ...g.tip, why: many(g.tip.why) } } : g));
 }

@@ -200,7 +200,7 @@ describe('left rail: project link', () => {
     expect([...container.querySelectorAll('nav.rail button')].map(b => b.getAttribute('data-label'))).toEqual(['Agents', 'Chats', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions']);
     const b = container.querySelector('button[data-label="Scheduled tasks"]')!;
     expect(b.querySelector('.tabbadge')!.textContent).toBe('2');
-    expect(b.getAttribute('title')).toBe('Scheduled tasks — 2 running on a schedule · key 3');
+    expect(b.getAttribute('title')).toBe('Scheduled tasks — 2 scheduled · key 3');
     fireEvent.click(b);
     expect(onTab).toHaveBeenCalledWith('scheduled');
     rerender(<Header {...props} snap={snap(0) as never} />);

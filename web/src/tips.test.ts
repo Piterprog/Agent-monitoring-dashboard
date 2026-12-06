@@ -35,4 +35,9 @@ describe('tipsByRule', () => {
     const g = tipsByRule(tips);
     expect(g.map(x => [x.tip.rule, x.sessionIds])).toEqual([['save', ['S1']], ['retry', ['S2', 'S1']], ['plugin', []]]);
   });
+  it('a card for several sessions does not say "this session": its numbers are the first one\'s', () => {
+    const g = tipsByRule([tip({ key: 'a', rule: 'ctx', sessionId: 'S1', firedAt: 5, why: 'This session was compacted 8 times. Bash failed 3 times in this session' }), tip({ key: 'b', rule: 'ctx', sessionId: 'S2', firedAt: 3, why: 'This session was compacted 2 times' })]);
+    expect(g[0]!.tip.why).toBe('The first session listed was compacted 8 times. Bash failed 3 times in the first session listed');
+    expect(tipsByRule([tip({ key: 'a', rule: 'ctx', sessionId: 'S1', why: 'This session was compacted 8 times' })])[0]!.tip.why).toBe('This session was compacted 8 times');
+  });
 });

@@ -113,6 +113,8 @@ describe('Scheduled tasks screen', () => {
     expect(taskTitle(job({ prompt: 'Check the log collectors (prod: cluster a, ns monitoring). Watch only.' }))).toBe('Check the log collectors');
     expect(taskTitle(job({ via: 'loop', prompt: '/loop Watch the deploy: check every run' }))).toBe('Watch the deploy');
     expect(taskTitle(job({ prompt: 'x'.repeat(200) }))).toMatch(/^x{69}…$/);
+    // a leading [tag] is the prompt's label, not its task
+    expect(taskTitle(job({ prompt: '[cron: api-gateway + ABC-101 watch, ABC-102] Do this check of the pods. Then report.' }))).toBe('Do this check of the pods.');
     // a long one is cut at a word, not inside it
     expect(taskTitle(job({ prompt: 'Check the public GitHub repo Piterprog/Agent-monitoring-dashboard for anything new since the last check: issues' }))).toBe('Check the public GitHub repo Piterprog/Agent-monitoring-dashboard for…');
     expect(taskTitle(job({ human: 'Every hour' }))).toBe('Every hour');

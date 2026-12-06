@@ -109,7 +109,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - search (`/`);
   - sessions below the visible part: a pill at the bottom, "↓ N more below · N working · N needs you" (`belowFold`), scrolls to the next card with its folder label;
   - groups with divider lines.
-  - a session with scheduled jobs (CronCreate, /loop) shows `⏱ <next run>` on its card (every job, its prompt and runs in the tooltip); the side panel lists them under **Scheduled tasks**, the **Scheduled tasks** screen (`#/scheduled`, third in the rail with a count badge, key 3; `screens/Scheduled.tsx`) shows every task of every open session as a card with a countdown clock to its next run, soonest first, and opens its session; each run shows in the chat as a `⏱ Scheduled` message.
+  - a session with scheduled jobs (CronCreate, /loop) shows `⏱ <next run>` on its card (every job, its prompt and runs in the tooltip); the side panel lists them under **Scheduled tasks**, the **Scheduled tasks** screen (`#/scheduled`, third in the rail with a count badge, key 3; `screens/Scheduled.tsx`) shows every task of every open session as a card with a countdown clock to its next run ("due now" while a late run waits for the session, for one gap), oldest first (a steady order), and opens its session; each run shows in the chat as a `⏱ Scheduled` message.
 - **Side panel:**
   - opens at about 42% of the window (520–760 px), resizable by dragging its edge (double-click resets); the Agents graph re-flows into the width left of it (never under it), and the selected card scrolls into view;
   - Open in terminal: `claude --resume`, or `claude attach <id>` for background sessions;

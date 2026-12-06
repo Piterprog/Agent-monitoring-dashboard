@@ -54,7 +54,7 @@ function Clock({ job, next, now, running }: { job: ScheduleInfo; next?: number; 
 
 /** What a task does, as a title: the first sentence (or line) of its prompt, at most 90 characters; a /loop without its command. */
 export function taskTitle(j: ScheduleInfo): string {
-  const p = (j.prompt ?? '').replace(/^\/loop\s+/, '').trim();
+  const p = (j.prompt ?? '').replace(/^\/loop\s+/, '').trim().replace(/^\[[^\]\n]{1,160}\]\s*(?=\S)/, ''); // a leading [tag] is a label
   if (!p) return scheduleWhat(j);
   let t = p.split('\n')[0].trim();
   const m = /^(.+?[.!?])(\s|$)/.exec(t);

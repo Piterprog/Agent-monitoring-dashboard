@@ -135,7 +135,13 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
     window.addEventListener('hashchange', fromHash);
     return () => window.removeEventListener('hashchange', fromHash);
   }, [report, show]);
-  useEffect(() => { if (current) cards.current.get(current)?.scrollIntoView?.({ block: 'center', behavior: 'smooth' }); }, [current, kind]);
+  // the entry opened by "Show me how" or a link gets the focus too (its first control), so a keyboard user lands on it
+  useEffect(() => {
+    if (!current) return;
+    const el = cards.current.get(current);
+    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    (el?.querySelector<HTMLElement>('button, a[href], [tabindex="0"]') ?? el)?.focus?.({ preventScroll: true });
+  }, [current, kind]);
 
   const shown = useMemo(() => filterLibrary(entries, { kind, q, onlyNew, habits }), [entries, kind, q, onlyNew, habits]);
   /** the tabs pattern: one Tab stop; arrows (wrapping), Home and End move the focus and select */
@@ -205,7 +211,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           <div className="tips-cards">{(allNow ? g : g.slice(0, NOW_FIRST)).map(({ tip: t, sessionIds }) => <div key={t.key} className="tips-one">
             {card(t)}
             {sessionIds.length > 0 && <div className="tips-in"><span className="sub">In</span>{sessionIds.map(id => { const s = byId.get(id);
-              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open this session${s ? ` · ${shortPath(s.cwd)}` : ''}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>}
+              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open ${s ? `${s.name} · ${shortPath(s.cwd)}` : 'this session'}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>}
           </div>)}</div>
           {!allNow && g.length > NOW_FIRST && <button type="button" className="linkbtn tips-more" onClick={() => setAllNow(true)}>Show {g.length - NOW_FIRST} more</button>}
           {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h4>Habits picked up</h4>
