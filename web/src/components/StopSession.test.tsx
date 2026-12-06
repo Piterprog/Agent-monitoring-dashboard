@@ -18,6 +18,14 @@ describe('StopSession (Ctrl+C for a session open in a terminal, from its panel)'
     rerender(<StopSession session={s({ kind: 'bg' })} />);
     expect(screen.getByRole('button', { name: 'Stop session' })).toBeTruthy();
   });
+  it('the original open in a terminal, its background copy at work: Stop names and stops the copy', async () => {
+    const stop = vi.fn().mockResolvedValue(undefined);
+    render(<StopSession session={s({ kind: 'interactive', stopId: 'COPY1', stopKind: 'bg' })} stop={stop} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop session' }));
+    expect(screen.getByRole('alertdialog').textContent).toMatch(/background process/);
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: /^Stop/ }).at(-1)!); });
+    expect(stop).toHaveBeenCalledWith('COPY1');
+  });
   it('stops the background copy the card says (stopId) when the original is closed', async () => {
     const stop = vi.fn().mockResolvedValue(undefined);
     render(<StopSession session={s({ kind: 'bg', stopId: 'COPY1' })} stop={stop} />);

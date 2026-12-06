@@ -148,8 +148,9 @@ export class LiveState {
   /** a background job that only asked in its reply ("Needs you") while its process is idle: the next message answers it
    *  (as Claude Code's own background session — a dashboard chat would land in a copy) */
   answersJob(id: string): boolean {
-    const s = this.sessions.get(id);
-    return !!s && s.inRegistry && this.jobOf(s)?.state === 'blocked' && s.status !== 'running' && s.status !== 'waiting' && !this.chatWaits(s);
+    const own = (x: string) => { const s = this.sessions.get(x); return !!s && s.inRegistry && this.jobOf(s)?.state === 'blocked' && s.status !== 'running' && s.status !== 'waiting' && !this.chatWaits(s); };
+    // the card's own question, or one a chat copy folded into it asks
+    return own(id) || [...this.forks].some(([b, of]) => of === id && own(b));
   }
   private jobStatus(s: SessState): { status: SessionStatus; since: number } | null {
     const j = this.jobOf(s);
@@ -573,7 +574,9 @@ export class LiveState {
       ...(lead.s !== root ? {
         ...(lead.e.permissionAsk ? { permissionAsk: { ...lead.e.permissionAsk, sessionId: lead.s.meta.id } } : {}),
         ...(lead.e.hooked !== undefined ? { hooked: lead.e.hooked } : {}),
-        ...(!own.pid && lead.e.pid ? { pid: lead.e.pid, ...(lead.e.kind ? { kind: lead.e.kind } : {}), stopId: lead.s.meta.id } : {}),
+        ...(lead.e.job ? { job: { ...lead.e.job, sessionId: lead.s.meta.id } } : {}),
+        // Stop session stops the part that is at work or asks (never the terminal in place of its copy)
+        ...(lead.e.pid ? { stopId: lead.s.meta.id, ...(lead.e.kind ? { stopKind: lead.e.kind } : {}), ...(!own.pid ? { pid: lead.e.pid, ...(lead.e.kind ? { kind: lead.e.kind } : {}) } : {}) } : {}),
       } : {}),
     };
   }

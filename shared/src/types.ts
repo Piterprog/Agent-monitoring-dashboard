@@ -165,7 +165,7 @@ export interface LiveAgent {
 export interface LiveSession {
   id: string;
   /** Claude Code background job ("claude agents"): its state and the one-line status Claude shows */
-  job?: { state: string; detail?: string; needs?: string; /** the reply Claude Code suggests */ suggestedReply?: string; /** background work still running inside it */ inFlight?: { tasks: number; queued: number } };
+  job?: { /** the chat copy whose question it is, when not the card itself (answered / attached there) */ sessionId?: string; state: string; detail?: string; needs?: string; /** the reply Claude Code suggests */ suggestedReply?: string; /** background work still running inside it */ inFlight?: { tasks: number; queued: number } };
   /** this session continues an older one under a new id (e.g. moved to the background) */
   continuesFrom?: string;
   /** Claude Code permission mode: default | acceptEdits | plan | auto | bypassPermissions | dontAsk */
@@ -222,6 +222,8 @@ export interface LiveSession {
   hooked?: boolean;
   /** Stop session targets this copy (the original is closed, a background copy of it runs) */
   stopId?: string;
+  /** that copy's kind (bg / interactive) */
+  stopKind?: string;
   permissionAsk?: { /** the chat copy that asks, when it is not the card itself (answer it there) */ sessionId?: string; tool: string; target?: string; id?: string; until?: number; questions?: { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] }[] };
   /** the last turn failed (Claude Code's StopFailure: rate_limit, overloaded, …) and nothing ran since */
   failure?: { error: string; details?: string; ts: number };

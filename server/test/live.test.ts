@@ -111,7 +111,20 @@ describe('LiveState', () => {
     const card = l.snapshot(NOW).sessions.find(s => s.id === 'O')!;
     expect(card.status).toBe('waiting');
     expect(card.permissionAsk).toMatchObject({ tool: 'Bash', target: 'npm test', id: 'a'.repeat(32), sessionId: 'K' });
-    expect(card).toMatchObject({ pid: 77, kind: 'bg', stopId: 'K', hooked: true });
+    expect(card).toMatchObject({ pid: 77, kind: 'bg', stopId: 'K', stopKind: 'bg', hooked: true });
+  });
+
+  it('a background copy with a question while the original is open in a terminal: the card carries the copy question (its id) and Stop reaches the copy, not the terminal', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('O', NOW - 60_000));
+    l.setForkOf('K', 'O'); l.applySession(sess('K', NOW - 100));
+    l.applyRegistry([{ ...reg('O', 'idle'), pid: 11, kind: 'interactive', updatedAt: NOW - 60_000 }, { ...reg('K', 'idle'), pid: 77, kind: 'bg', updatedAt: NOW - 2000 }]);
+    l.applyJobs([{ sessionId: 'K', name: 'k', cwd: '/w', state: 'blocked', needs: 'push the commit?', createdAt: NOW - 1e5, updatedAt: NOW - 1000 } as never]);
+    const card = l.snapshot(NOW).sessions.find(s => s.id === 'O')!;
+    expect(card.status).toBe('waiting');
+    expect(card.job).toMatchObject({ state: 'blocked', needs: 'push the commit?', sessionId: 'K' });
+    expect(card).toMatchObject({ pid: 11, kind: 'interactive', stopId: 'K', stopKind: 'bg' });
+    expect(l.answersJob('O')).toBe(true); // a reply from the chat goes on (to the copy)
   });
 
   it('a removed background session without a conversation stays removed when only its registry heartbeat moves', () => {

@@ -16,7 +16,8 @@ export function StopSession({ session, stop = api.stopSession }: { session: Live
   useEscape(() => { setAsk(false); btn.current?.focus(); }, ask);
   useEffect(() => { if (ask) go.current?.focus(); }, [ask]);
   useEffect(() => { setAsk(false); setSt({}); }, [session.id]);
-  if (session.status === 'ended' || !session.pid || !['interactive', 'bg'].includes(session.kind ?? '')) return null;
+  const kind = session.stopId ? session.stopKind ?? session.kind : session.kind; // a copy at work is what Stop stops
+  if (session.status === 'ended' || !session.pid || !['interactive', 'bg'].includes(kind ?? '')) return null;
   const send = () => {
     setSt({ busy: true });
     let p: Promise<unknown>; try { p = Promise.resolve(stop(session.stopId ?? session.id)); } catch (e) { p = Promise.reject(e); }
@@ -27,7 +28,7 @@ export function StopSession({ session, stop = api.stopSession }: { session: Live
     <button ref={btn} type="button" className="btn dstop" aria-expanded={ask} title="Stop this session (like Ctrl+C in its terminal)" onClick={() => setAsk(a => !a)}><i aria-hidden="true" />Stop session</button>
     {ask && <div className="stopconf" role="alertdialog" aria-label={`Stop ${session.name}?`}>
       <b>Stop {session.name}?</b>
-      <p>Closes this Claude Code session, like Ctrl+C in its {session.kind === 'bg' ? 'background process' : 'terminal'}. Use it when Claude went the wrong way, is using up your limits, or the session was left open. The conversation is kept: continue it later from Chats.</p>
+      <p>Closes this Claude Code session, like Ctrl+C in its {kind === 'bg' ? 'background process' : 'terminal'}. Use it when Claude went the wrong way, is using up your limits, or the session was left open. The conversation is kept: continue it later from Chats.</p>
       <div className="stopbtns"><button ref={go} type="button" className="btn pri danger" disabled={st.busy} onClick={send}>Stop it</button>
         <button type="button" className="btn" onClick={() => { setAsk(false); btn.current?.focus(); }}>Cancel</button></div>
       {st.error && <small className="warnc" role="alert">{st.error}</small>}
