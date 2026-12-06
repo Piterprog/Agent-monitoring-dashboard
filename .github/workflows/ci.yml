@@ -173,7 +173,7 @@ jobs:
           cat >> notes.md <<NOTES
 
           ---
-          **Run this version:** in \`docker-compose.yml\` use \`image: $image\` instead of \`build: .\`, then \`docker compose up -d\`
+          **Run this version:** in \`docker-compose.yml\` replace the two lines \`build: .\` and \`image: agents-view:local\` with \`image: $image\`, then \`docker compose up -d\`
           — or \`git checkout $TAG && sh start.sh\`.
           NOTES
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Agent Monitor $TAG" --notes-file notes.md
