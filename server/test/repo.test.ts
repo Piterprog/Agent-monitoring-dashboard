@@ -58,6 +58,14 @@ describe('Repo', () => {
     expect(ids).toEqual(['c1', 'n1', 'p1', 't2', 'u1', 'w1']);
   });
 
+  it('sideEvents: every TaskCreate of the conversation (numbering needs them all) and the failed ones’ results', () => {
+    repo.insertEvents(Array.from({ length: 700 }, (_, i) => ev(`c${i}`, i + 1, { tool: 'TaskCreate', target: `T${i}`, callId: `k${i}` })));
+    repo.insertEvents([ev('bad', 900, { kind: 'tool_result', tool: undefined, target: undefined, callId: 'k3', ok: false }), ev('good', 901, { kind: 'tool_result', tool: undefined, target: undefined, callId: 'k4', ok: true })]);
+    const got = repo.sideEvents(['S1'], 'main');
+    expect(got.filter(e => e.tool === 'TaskCreate')).toHaveLength(700);
+    expect(got.filter(e => e.kind === 'tool_result').map(e => e.id)).toEqual(['bad']);
+  });
+
   it('listEvents text filter matches tool/target, newest first', () => {
     repo.insertEvents([ev('a', 1, { target: 'edit nginx.conf' }), ev('b', 2, { target: 'ls' }), ev('c', 3, { tool: 'nginx-tool' })]);
     expect(repo.listEvents({ text: 'nginx', limit: 10 }).map(e => e.id)).toEqual(['c', 'a']);

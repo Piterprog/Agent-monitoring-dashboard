@@ -326,6 +326,14 @@ describe('plans and task lists, for the chat side panel', () => {
     expect(e.snippet).not.toContain('AAAAAAAAAAAAAAAA');
     expect(e.snippet!.split('\n')[2]).toBe('[ ] Ship it');
   });
+  it('an emptied TodoWrite list is kept as empty (it replaces the old list)', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tw0', name: 'TodoWrite', input: { todos: [] } }]), ctx);
+    expect(r.events[0]).toMatchObject({ target: '0/0 done', snippet: '' });
+  });
+  it('TaskUpdate keeps a short task id', () => {
+    const r = parseLine(asst([{ type: 'tool_use', id: 'tu3', name: 'TaskUpdate', input: { taskId: 'x'.repeat(500), status: 'completed' } }]), ctx);
+    expect(r.events[0].target!.length).toBeLessThanOrEqual(41);
+  });
   it('TaskUpdate keeps the new status next to the task id', () => {
     const r = parseLine(asst([{ type: 'tool_use', id: 'tu2', name: 'TaskUpdate', input: { taskId: '3', status: 'completed' } }]), ctx);
     expect(r.events[0]).toMatchObject({ target: '3', snippet: 'completed' });

@@ -28,6 +28,10 @@ const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, MASK],
   [/\bxox[abpr]-[A-Za-z0-9-]+/g, MASK],
   [/\bAKIA[0-9A-Z]{16}\b/g, MASK],
+  // a Google API key
+  [/\bAIza[0-9A-Za-z_-]{35}(?![\w-])/g, MASK],
+  // secrets carried in a URL query: signatures (Azure SAS, S3 / GCS signed URLs), OAuth codes and tokens, API keys
+  [/([?&](?:sig|signature|x-amz-signature|x-goog-signature|key|code|access_token|id_token|refresh_token|client_secret)=)[^&\s"'#<>)]+/gi, `$1${MASK}`],
   [/\b([A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|(?<![A-Z])PAT(?![A-Z]))[A-Z0-9_]*)=("[^"]*"|'[^']*'|\S+)/g, `$1=${MASK}`],
   [/\b([a-z0-9_-]*(?:password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|auth))(["']?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s&"']+)/gi, `$1$2${MASK}`],
   // long opaque tokens: no '/', must mix letters and digits (so paths and kebab-case names survive)

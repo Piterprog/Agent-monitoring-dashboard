@@ -70,7 +70,7 @@ export function targetOf(name: string, input: J | undefined): string | undefined
     case 'Agent': case 'Task': return typeof input.description === 'string' ? truncate(redact(input.description), 200) : undefined;
     case 'Skill': return typeof input.skill === 'string' ? input.skill : undefined;
     case 'TodoWrite': { const t = todosOf(input); return t ? `${t.done}/${t.n} done` : undefined; }
-    case 'TaskUpdate': return str(input.taskId);
+    case 'TaskUpdate': return typeof input.taskId === 'string' ? truncate(redact(input.taskId), 40) : undefined;
     case 'ExitPlanMode': return typeof input.plan === 'string' ? 'Plan' : undefined;
   }
   for (const v of Object.values(input)) if (typeof v === 'string' && v) return truncate(redact(v), 120);
@@ -81,8 +81,8 @@ const TODO_MARK: Record<string, string> = { completed: '[x]', in_progress: '[>]'
 /** A TodoWrite list as lines: "[x] done", "[>] in progress", "[ ] pending" (at most 50, each redacted and capped). */
 function todosOf(input: J): { lines: string; done: number; n: number } | undefined {
   if (!Array.isArray(input.todos)) return undefined;
+  // an emptied list is kept too: it replaces the one before
   const items = (input.todos as J[]).filter(t => t && typeof t.content === 'string').slice(0, 50);
-  if (!items.length) return undefined;
   const lines = items.map(t => `${TODO_MARK[String(t.status)] ?? '[ ]'} ${truncate(redact(String(t.content).replace(/\s+/g, ' ').trim()), 300)}`).join('\n');
   return { lines, done: items.filter(t => t.status === 'completed').length, n: items.length };
 }
@@ -277,7 +277,7 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       const t = targetOf(c.name, c.input);
       if (t !== undefined) ev.target = t;
       const ps = planSnippetOf(c.name, c.input);
-      if (ps) ev.snippet = ps;
+      if (ps !== undefined) ev.snippet = ps;
       if (typeof c.id === 'string') {
         ev.callId = c.id; out.toolUseIds.push(c.id);
         const fc = fileCallOf(c.name, c.input, { sessionId: ctx.sessionId, agentId: ctx.agentId, ts: base.ts, callId: c.id });

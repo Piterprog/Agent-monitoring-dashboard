@@ -194,5 +194,6 @@ describe('GET /api/sessions/:id/side', () => {
     expect(r.json().map((e: { id: string }) => e.id).sort()).toEqual(['l', 'p']);
     expect((await app.inject({ method: 'GET', url: '/api/sessions/..%2Fx/side' })).statusCode).toBe(400);
     expect((await app.inject({ method: 'GET', url: '/api/sessions/NOPE/side' })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'GET', url: '/api/sessions/S1/side?agent=..%2Fx' })).statusCode).toBe(400);
   });
 });

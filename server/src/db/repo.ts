@@ -518,14 +518,19 @@ export class Repo {
   }
 
   /** For the chat's side panel, from the whole conversation (the journal loads only the newest 500): the latest task
-   *  list, every TaskCreate / TaskUpdate (up to 500), the last 5 plans and the newest 300 events with a link in them. */
+   *  list, every TaskCreate (and the failed ones' results), the newest 2000 TaskUpdates, the last 5 plans and the newest
+   *  300 events with a link in them. */
   sideEvents(sessionIds: string[], agentId = 'main'): AvEvent[] {
     if (!sessionIds.length) return [];
     const inS = `session_id IN (${sessionIds.map(() => '?').join(',')}) AND agent_id = ?`, a = [...sessionIds, agentId];
     const q = (where: string, limit: number) => (this.db.prepare(`SELECT * FROM events WHERE ${inS} AND ${where} ORDER BY ts DESC, id DESC LIMIT ${limit}`).all(...a) as Row[]).map(rowToEvent);
     return [
       ...q("tool = 'TodoWrite'", 1),
-      ...q("tool IN ('TaskCreate','TaskUpdate')", 500),
+      // tasks are numbered by their order of creation: every TaskCreate is needed, and the failed ones (they take no number)
+      ...q("tool = 'TaskCreate'", 5000),
+      ...q("tool = 'TaskUpdate'", 2000),
+      ...(this.db.prepare(`SELECT * FROM events WHERE ${inS} AND kind = 'tool_result' AND json_extract(extra, '$.ok') = 0
+        AND json_extract(extra, '$.callId') IN (SELECT json_extract(extra, '$.callId') FROM events WHERE ${inS} AND tool = 'TaskCreate')`).all(...a, ...a) as Row[]).map(rowToEvent),
       ...q("tool = 'ExitPlanMode'", 5),
       ...q("((kind IN ('narration','command_output','prompt') AND (json_extract(extra, '$.snippet') LIKE '%http%' OR target LIKE '%http%')) OR tool = 'WebFetch')", 300),
     ];
