@@ -1,3 +1,4 @@
+import { helpFor } from '../chatStream';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { LiveSession, SessionSummary } from '@av/shared';
 import { sessionState } from '../sessionStatus';
@@ -309,7 +310,10 @@ export function PendingStart({ id, cwd, sessions, attach, onReady, onDismiss }: 
   onReady: (id: string) => void; onDismiss: () => void;
 }) {
   const [err, setErr] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
   const here = sessions.some(s => s.id === id);
+  // a card normally shows up within seconds; after 45 s say where else to look
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 45_000); return () => clearTimeout(t); }, [id]);
   useEffect(() => { if (here) onReady(id); }, [here, id, onReady]);
   // follow the run: a bridge error (bad model, claude missing…) before the transcript exists is the only way to learn why
   useEffect(() => {
@@ -328,7 +332,7 @@ export function PendingStart({ id, cwd, sessions, attach, onReady, onDismiss }: 
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           let o: { type?: string; stderr?: string; code?: number } | null = null;
           try { o = JSON.parse(line); } catch { /* not JSON */ }
-          if (o?.type === 'bridge_error' && live) setErr((o.stderr ?? '').trim().split('\n').slice(-3).join('\n') || `claude exited with code ${o.code}`);
+          if (o?.type === 'bridge_error' && live) setErr(helpFor((o.stderr ?? '').trim().split('\n').filter(Boolean).pop() || `claude exited with code ${o.code}`));
         }
       }
     })();
@@ -337,5 +341,7 @@ export function PendingStart({ id, cwd, sessions, attach, onReady, onDismiss }: 
   if (here) return null;
   return err
     ? <div className="banner err ns-pend" role="alert"><span>Claude stopped before it started in {lastPart(cwd)}: <code>{err}</code></span><button className="btn" onClick={onDismiss}>Dismiss</button></div>
-    : <div className="banner ns-pend" role="status"><span className="ns-spin" aria-hidden="true" />Starting Claude in {lastPart(cwd)}…</div>;
+    : <div className="banner ns-pend"><span role="status"><span className="ns-spin" aria-hidden="true" />{slow
+        ? <>Claude in {lastPart(cwd)} has not shown up yet. It may still be starting; if not, look for it in Sessions, or in the chat helper’s log (Settings → Connections).</>
+        : <>Starting Claude in {lastPart(cwd)}…</>}</span><button className="btn" onClick={onDismiss}>Dismiss</button></div>;
 }

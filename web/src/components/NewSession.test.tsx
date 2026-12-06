@@ -328,4 +328,23 @@ describe('PendingStart', () => {
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Dismiss' })); });
     expect(onDismiss).toHaveBeenCalled();
   });
+
+  it('no card after a while: says where to look and can be dismissed (never "Starting…" for ever)', async () => {
+    vi.useFakeTimers();
+    try {
+      const onDismiss = vi.fn();
+      render(<PendingStart id="S1" cwd="/w/app" sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={onDismiss} />);
+      expect(screen.getByRole('status')).toHaveTextContent('Starting Claude in app…');
+      expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument(); // you can always let go of it
+      await act(async () => { vi.advanceTimersByTime(46_000); });
+      expect(screen.getByRole('status')).toHaveTextContent(/not shown up yet.*Sessions/i);
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(onDismiss).toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a known failure gets the fix next to it', async () => {
+    render(<PendingStart id="S1" cwd="/w/app" sessions={[]} attach={vi.fn(async () => stream([{ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }]))} onReady={() => {}} onDismiss={() => {}} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/run `claude` in a terminal and \/login/);
+  });
 });
