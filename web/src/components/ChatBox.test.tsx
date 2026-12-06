@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { LiveSession } from '@av/shared';
-import { ChatBox } from './ChatBox';
+import { ChatBox, HelperOff } from './ChatBox';
 import { CostVisibleContext } from '../plan';
 
 const sess = (p: Partial<LiveSession> = {}): LiveSession => ({ id: 'S', name: 'n', cwd: '/w', branch: '', source: 'cli', status: 'idle', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0, agents: [], model: 'claude-opus-5-5', ...p });
@@ -752,5 +752,29 @@ describe('ChatBox: / shows the commands and skills, like Claude Code', () => {
     fireEvent.keyDown(box, { key: 'Escape' });
     expect(screen.queryByRole('listbox')).toBeNull();
     expect(box.value).toBe('/co');
+  });
+});
+
+describe('HelperOff', () => {
+  it('Linux with ufw: names it and gives the exact rule; keeps the start command', () => {
+    const rule = 'sudo ufw allow from 172.18.0.0/16 to 172.17.0.1 port 7421 proto tcp';
+    render(<HelperOff reason="no-answer" cmd="sh /r/helper/bridge.sh" host={{ os: 'linux', docker: 'native', from: 'helper', firewall: 'ufw', firewallCmd: rule }} />);
+    expect(screen.getByText(/does not answer/)).toBeInTheDocument();
+    expect(screen.getByText(/\(ufw\)/)).toBeInTheDocument();
+    expect(screen.getByText(rule)).toBeInTheDocument();
+    expect(screen.getByText('sh /r/helper/bridge.sh')).toBeInTheDocument();
+  });
+  it('Linux before the helper said more: the rule for any Docker network', () => {
+    render(<HelperOff reason="no-answer" cmd="sh x" host={{ os: 'linux', docker: 'native', from: 'guess' }} />);
+    expect(screen.getByText('sudo ufw allow from 172.16.0.0/12 to any port 7421 proto tcp')).toBeInTheDocument();
+  });
+  it('macOS / Docker Desktop: just restart the helper — no firewall, no Linux', () => {
+    const { container } = render(<HelperOff reason="no-answer" cmd="sh /r/helper/bridge.sh" host={{ os: 'mac', docker: 'desktop', from: 'helper' }} />);
+    expect(container.textContent).not.toMatch(/ufw|firewall|Linux/i);
+    expect(screen.getByText('sh /r/helper/bridge.sh')).toBeInTheDocument();
+  });
+  it('not running reads as before on every system', () => {
+    const { container } = render(<HelperOff reason="not-running" cmd="sh /r/helper/bridge.sh" host={{ os: 'mac', docker: 'desktop', from: 'helper' }} />);
+    expect(container.textContent).toMatch(/Chat helper is not running/);
   });
 });

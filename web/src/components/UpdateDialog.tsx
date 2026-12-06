@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { UpdateError } from '../api';
 import type { UpdateStatus } from '@av/shared';
 import { useEscape } from '../escStack';
 import { CopyButton } from './CopyButton';
@@ -29,7 +30,7 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
 }) {
   useEscape(onClose);
   // at: when this page started the run (ms) — an older run's result in update.json is not this one
-  const [start, setStart] = useState<{ state: 'idle' | 'starting' | 'error'; at?: number; error?: string }>({ state: 'idle' });
+  const [start, setStart] = useState<{ state: 'idle' | 'starting' | 'error'; at?: number; error?: string; fix?: string }>({ state: 'idle' });
   // focus moves into the dialog on open (Update now when offered) and back to where it was (the header button) on close
   const dialogRef = useRef<HTMLDivElement>(null);
   const updateNowRef = useRef<HTMLButtonElement>(null);
@@ -44,7 +45,7 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
   const updateNow = async () => {
     if (!onUpdateNow) return;
     setStart({ state: 'starting', at: Date.now() });
-    try { await onUpdateNow(); } catch (e) { setStart({ state: 'error', error: e instanceof Error ? e.message : String(e) }); }
+    try { await onUpdateNow(); } catch (e) { setStart({ state: 'error', error: e instanceof Error ? e.message : String(e), fix: e instanceof UpdateError ? e.fix : undefined }); }
   };
   const run = progress?.lastRun ?? null;
   // update.json stamps whole seconds: a run started here is at most a second "older" than the click
@@ -64,6 +65,7 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
           : onUpdateNow && <div className="updnow">
             <button className="btn primary" ref={updateNowRef} onClick={() => void updateNow()}>Update now</button>
             {start.state === 'error' && <span className="upd-err" role="alert">{start.error}</span>}
+            {start.state === 'error' && start.fix && <div className="row2 updfix"><code>{start.fix}</code><CopyButton text={start.fix} label="Copy the fix" /></div>}
           </div>}
         <div className="updcmd">
           <span className="sub">{onUpdateNow ? 'Or run it yourself in a terminal:' : 'Run in a terminal on this computer:'}</span>

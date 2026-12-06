@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule, renameSession, bgStart, bgMessage, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -576,6 +576,17 @@ describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill: (p: number, sig: string) => kill.push([p, sig]) })).toEqual({ code: 200 });
     expect(kill).toEqual([[4242, 'SIGINT']]);
   });
+  it('Linux: procStart is the start time in clock ticks since boot (/proc/<pid>/stat field 22), compared as such', () => {
+    reg(4242, { procStart: '169489' });
+    const killed: number[] = [];
+    const kill = (p: number) => { killed.push(p); };
+    const linux = (ticks: string | undefined) => (pid: number) => (pid === 4242 ? { args: 'claude', start: 'Sun Dec  6 20:24:17 2026', ...(ticks ? { ticks } : {}) } : null);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: linux('169490'), kill }).code).toBe(409); // a reused pid
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: linux(undefined), kill }).code).toBe(409); // no ticks to compare
+    expect(killed).toEqual([]);
+    expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: linux('169489'), kill }).code).toBe(200);
+    expect(killed).toEqual([4242]);
+  });
   it('refuses anything else: no entry, odd kind, pid 1, a reused pid (other start or not claude), bad id', () => {
     const killed: number[] = [];
     const kill = (p: number) => { killed.push(p); }; // a throwing kill would hide a signal sent (stopTerminal reports it as 409)
@@ -598,6 +609,19 @@ describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill }).code).toBe(404);
     expect(stopTerminal({ sessionId: '../x' }, { claudeDir: cd, ps: ps(), kill }).code).toBe(400);
     expect(killed).toEqual([]);
+  });
+});
+
+describe('procTicks (Linux: a process start time from /proc/<pid>/stat)', () => {
+  it('reads field 22, also when the command name holds spaces and parentheses', () => {
+    const rest = 'S 13497 19897 13497 34816 19897 4194560 1 2 3 4 5 6 7 8 20 0 12 0 169489 1000 200';
+    expect(procTicks(19897, () => `19897 (claude) ${rest}`)).toBe('169489');
+    expect(procTicks(19897, () => `19897 (my (odd) name) ${rest}`)).toBe('169489');
+    expect(procTicks(19897, () => { throw new Error('ENOENT'); })).toBeUndefined(); // macOS, or gone
+    expect(procTicks(19897, () => '19897 (x) S 1')).toBeUndefined();
+  });
+  it.runIf(process.platform === 'linux')('matches this very process on Linux', () => {
+    expect(procTicks(process.pid)).toMatch(/^\d+$/);
   });
 });
 

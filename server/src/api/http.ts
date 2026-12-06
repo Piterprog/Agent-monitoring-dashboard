@@ -1,4 +1,5 @@
 import type { ClaudeCodeNews, UpdateStatus } from '@av/shared';
+import { hostInfo, FIREWALL_RULE } from '../host.js';
 import { HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import { readCcStats, parsePeriod } from './ccStats.js';
 import { registerChat } from './chat.js';
@@ -231,8 +232,18 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   app.post('/api/update/run', perMinute(10), async (_req, reply) => {
     let token = '';
     try { token = fs.readFileSync(cfg.bridgeTokenFile, 'utf8').trim(); } catch { /* no bridge set up */ }
-    const noBridge = 'The chat bridge is not running — start it with sh helper/bridge.sh, or run the command below in a terminal';
-    if (!token) return reply.code(503).send({ error: noBridge });
+    const repoDir = trimSlashes(cfg.hostRepo);
+    const bridgeCmd = `sh ${shellQuotePath(repoDir ? `${repoDir}/helper/bridge.sh` : 'helper/bridge.sh')}`;
+    const noBridge = 'The chat helper is not running — start it, or run the command below in a terminal';
+    if (!token) return reply.code(503).send({ error: noBridge, reason: 'not-running', fix: bridgeCmd });
+    // a quick health check first: a helper that does not answer at all (a firewall on Linux) is told apart from one that is not running
+    try { await fetch(cfg.bridgeUrl + '/health', { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2500) }); } catch (e) {
+      if ((e as Error)?.name !== 'TimeoutError') return reply.code(503).send({ error: noBridge, reason: 'not-running', fix: bridgeCmd });
+      const host = hostInfo(path.join(path.dirname(cfg.limitsFile), 'host.json'));
+      return reply.code(503).send(host.docker === 'native' || host.firewallCmd
+        ? { error: `The dashboard cannot reach the chat helper: it does not answer. A firewall on this computer${host.firewall ? ` (${host.firewall})` : ''} drops the connection from Docker — allow it once, then try again`, reason: 'no-answer', fix: host.firewallCmd ?? FIREWALL_RULE }
+        : { error: 'The chat helper does not answer — restart it, then try again', reason: 'no-answer', fix: bridgeCmd });
+    }
     try {
       const r = await fetch(cfg.bridgeUrl + '/update', { method: 'POST', headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
       const body = await r.json().catch(() => ({})) as { error?: string; started?: boolean };
@@ -240,6 +251,9 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
       return reply.code(r.status).send(r.ok ? { started: true } : { error: body.error ?? `bridge answered ${r.status}` });
     } catch { return reply.code(503).send({ error: noBridge }); }
   });
+  // where the dashboard runs (from the helper's host.json, else the container's kernel), so the UI names the right commands.
+  // No CORS header: only the dashboard's own page reads it
+  app.get('/api/host', perMinute(120), async () => hostInfo(path.join(path.dirname(cfg.limitsFile), 'host.json')));
   // what is new in Claude Code: the installed version against the official changelog (only while checkUpdates is on)
   app.get('/api/update/claude-code', perMinute(120), async () => {
     const off: ClaudeCodeNews = { enabled: false, installed: null, latest: null, releases: [], behind: 0, checkedAt: null, error: null };
