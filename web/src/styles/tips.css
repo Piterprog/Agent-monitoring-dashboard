@@ -224,3 +224,5 @@
 .tipcard .tc-code:not(.prompt){overflow-wrap:normal}
 .tipcard .tc-btns{flex-direction:row}
 .tipcard .tc-nw{white-space:nowrap}
+/* both groups line up: same header height, cards stretch to the row's height */
+.tk-tips>section{display:flex;flex-direction:column}.tk-tips .sub{min-height:1.4em}.tk-tips-g{flex:1;align-items:stretch}

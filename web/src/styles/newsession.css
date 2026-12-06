@@ -104,3 +104,5 @@ select.ns-chip{padding-right:6px}
 .ns-modehelp b{color:var(--txt);font-weight:600}
 .ns-pick .ns-recs{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
 .ns-pick .ns-rec{max-width:none}.ns-pick .ns-rec b,.ns-pick .ns-rec span{max-width:100%}
+.ns-bar{flex-wrap:nowrap}.ns-bar .ns-fold{flex:0 1 auto;min-width:72px}.ns-bar select.ns-chip{flex:0 0 auto}.ns-fold{overflow:hidden}.ns-fold>:not(.ns-fic):not(.ns-caret){overflow:hidden;text-overflow:ellipsis}
+.ns-fname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

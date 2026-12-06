@@ -237,7 +237,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
           <div className="ns-bar">
             <button type="button" className="ns-chip ns-fold" aria-expanded={pickerOpen} aria-label={folderNow ? `Folder: ${folderNow}. Change` : 'Pick a folder'} title={folderNow || 'Pick the folder Claude works in'} disabled={!!run}
               onClick={() => { setPicking(v => !v); setBr(null); }}>
-              <span className="ns-fic" aria-hidden="true" />{folderNow ? lastPart(folderNow) : 'Pick a folder'}<span className="ns-caret" aria-hidden="true" /></button>
+              <span className="ns-fic" aria-hidden="true" /><span className="ns-fname">{folderNow ? lastPart(folderNow) : 'Pick a folder'}</span><span className="ns-caret" aria-hidden="true" /></button>
             <select className="ns-chip" aria-label="Model" title="Model" value={model} disabled={!!run} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
             <select className="ns-chip" aria-label="Permissions" title="Permissions: what Claude may do without asking" value={mode} disabled={!!run} onChange={e => setMode(e.target.value as ChatMode)}>
               <option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="auto">Auto mode</option><option value="plan">Plan only</option>

@@ -228,6 +228,6 @@ function ToolkitTips({ tips, h }: { tips?: Tip[]; h: TipHandlers }) {
   const card = (t: Tip) => <TipCard key={t.key} tip={t} onAct={h.act} onMute={h.mute} onAsk={h.ask} askDisabled={h.askDisabled(t)} />;
   return <div className="tk-tips">
     {!!rec.length && <section aria-labelledby="tk-rec-h" style={{ '--n': rec.length } as React.CSSProperties}><h3 id="tk-rec-h">Recommended for your work</h3><p className="sub">From the official marketplace, matched to what Claude did in your sessions lately.</p><div className="tk-tips-g">{rec.map(card)}</div></section>}
-    {!!more.length && <section aria-labelledby="tk-more-h" style={{ '--n': more.length } as React.CSSProperties}><h3 id="tk-more-h">Getting more from what you have</h3><div className="tk-tips-g">{more.map(card)}</div></section>}
+    {!!more.length && <section aria-labelledby="tk-more-h" style={{ '--n': more.length } as React.CSSProperties}><h3 id="tk-more-h">Getting more from what you have</h3><p className="sub">From your own setup: what you already have, used better.</p><div className="tk-tips-g">{more.map(card)}</div></section>}
   </div>;
 }
