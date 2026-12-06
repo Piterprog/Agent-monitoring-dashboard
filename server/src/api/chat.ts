@@ -181,11 +181,13 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
    *  whichever answers first wins). One answer for one prompt: the bridge checks it is still the waiting one. */
   app.post('/api/sessions/:id/permission', async (req, reply) => {
     const id = (req.params as { id: string }).id;
-    const b = (req.body ?? {}) as { id?: unknown; allow?: unknown };
+    const b = (req.body ?? {}) as { id?: unknown; allow?: unknown; answers?: unknown };
     if (!/^[0-9A-Za-z-]{8,64}$/.test(id) || typeof b.id !== 'string' || !/^[0-9a-f]{32}$/.test(b.id) || typeof b.allow !== 'boolean') return reply.code(400).send({ error: 'bad request' });
+    // the picks for a question (AskUserQuestion), in question order
+    if (b.answers !== undefined && (!Array.isArray(b.answers) || b.answers.length > 4 || b.answers.some(a => typeof a !== 'string' || a.length > 1000))) return reply.code(400).send({ error: 'bad answers' });
     if (!live.snapshot(now()).sessions.some(x => x.id === id)) return reply.code(404).send({ error: 'session not found' });
     let r: Response;
-    try { r = await call('/permission', { method: 'POST', body: JSON.stringify({ sessionId: id, id: b.id, allow: b.allow }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    try { r = await call('/permission', { method: 'POST', body: JSON.stringify({ sessionId: id, id: b.id, allow: b.allow, ...(b.answers ? { answers: b.answers } : {}) }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     const j = await r.json().catch(() => ({ error: 'bridge error' }));
     if (!r.ok) return reply.code(r.status === 401 ? 503 : r.status === 404 ? 503 : r.status).send(r.status === 404 ? { error: 'restart the chat helper to answer from the dashboard' } : j);
     return { ok: true };

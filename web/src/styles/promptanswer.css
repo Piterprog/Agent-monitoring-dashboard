@@ -9,3 +9,7 @@
 .pa.compact{margin:0;gap:4px}
 .attn .pa.compact{padding:0 14px 8px 38px}
 .pa-what{flex-basis:100%;white-space:pre-wrap;word-break:break-all;font-size:var(--fs-2xs);padding:4px 6px;border-radius:6px;background:color-mix(in srgb,var(--fg) 6%,transparent)}
+/* a question (AskUserQuestion): the chat form, full width, the hint under it */
+.pa.pa-q{display:block}
+.pa.pa-q .ask-card{margin:0}
+.pa.pa-q .pa-hint,.pa.pa-q .pa-err{display:block;margin-top:4px}

@@ -213,7 +213,7 @@ describe('Settings: deferred fixes', () => {
   });
   it('Connections: answering terminal permission prompts here is a switch, OFF until you turn it on, saved through the chat helper', async () => {
     const f = await withConn({ available: true });
-    const sw = screen.getByRole('checkbox', { name: /Answer terminal permission prompts here/ });
+    const sw = screen.getByRole('checkbox', { name: /Answer terminal prompts and questions here/ });
     expect(sw).not.toBeChecked();
     expect(sw).toHaveAccessibleDescription(/one answer for that one prompt/);
     await act(async () => { fireEvent.click(sw); });
@@ -224,12 +224,12 @@ describe('Settings: deferred fixes', () => {
   });
   it('Connections: the switch shows on only when the helper says so', async () => {
     const f = await withConn({ available: true, approvals: true });
-    expect(screen.getByRole('checkbox', { name: /Answer terminal permission prompts here/ })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: /Answer terminal prompts and questions here/ })).toBeChecked();
     f.mockRestore();
   });
   it('Connections: a chat helper from an older version cannot do it — no switch, a restart note', async () => {
     const f = await withConn({ available: true, outdated: true });
-    expect(screen.queryByRole('checkbox', { name: /Answer terminal permission prompts here/ })).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Answer terminal prompts and questions here/ })).toBeNull();
     f.mockRestore();
   });
   it('Connections: a hook installed from an older version says to run the install command again', async () => {

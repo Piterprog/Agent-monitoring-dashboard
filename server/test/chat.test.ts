@@ -400,6 +400,10 @@ describe('Allow / Deny a terminal prompt from the dashboard', () => {
     const r = await perm(SID, { id: ID, allow: false });
     expect(r.statusCode).toBe(200);
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'decisions', `${SID}.json`), 'utf8'))).toEqual({ id: ID, behavior: 'deny' });
+    // the picks for a question go with it
+    expect((await perm(SID, { id: ID, allow: true, answers: ['Blue'] })).statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'state', 'decisions', `${SID}.json`), 'utf8'))).toEqual({ id: ID, behavior: 'allow', answers: ['Blue'] });
+    expect((await perm(SID, { id: ID, allow: true, answers: 'Blue' })).statusCode).toBe(400);
   });
   it('a prompt no longer waiting → 409 from the bridge; bad input 400; unknown session 404; another site 403', async () => {
     expect((await perm(SID, { id: ID, allow: true })).statusCode).toBe(409);

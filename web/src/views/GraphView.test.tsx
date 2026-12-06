@@ -553,6 +553,13 @@ describe('GraphView approval card', () => {
     expect(container.querySelector('.node.root .spill')!.getAttribute('title')).toMatch(/^Approval needed · approve Bash · /);
     expect(container.querySelector('.node.root .rnow.ask .lastact')!.textContent).toBe('Bash: git push');
   });
+  it('Claude asking you something (AskUserQuestion) reads as a question, not a permission', () => {
+    const ask: LiveSession = { ...s, status: 'waiting', permissionAsk: { tool: 'AskUserQuestion', target: 'Which color?' }, agents: [ag('main', { type: 'main', status: 'waiting' })] };
+    const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .spill .lbl')!.textContent).toBe('Needs you');
+    expect(container.querySelector('.node.root .rnow.ask .lastact')!.textContent).toBe('Asks: Which color?');
+    expect(container.querySelector('.node.root .rnow.ask')!.getAttribute('title')).toBe('Claude asks you: Which color?');
+  });
   it('a permission prompt without a target asks in words', () => {
     const ask: LiveSession = { ...s, status: 'waiting', permissionAsk: { tool: 'WebFetch' }, agents: [ag('main', { type: 'main', status: 'waiting' })] };
     const { container } = render(<GraphView sessions={[ask]} selected={null} onSelect={() => {}} events={[]} />);

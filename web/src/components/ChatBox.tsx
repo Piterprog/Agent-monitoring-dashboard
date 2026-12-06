@@ -401,7 +401,7 @@ function PlanAsk({ plan, state, onAnswer }: { plan: string; state: 'pending' | '
 }
 
 /** AskUserQuestion: each question with its choices (one, or several when it says so) or your own words; Answer sends them all */
-function QuestionAsk({ questions, state, onAnswer }: { questions: AskQuestion[]; state: 'pending' | 'allowed' | 'denied'; onAnswer: (answers: Record<string, string> | null) => void }) {
+export function QuestionAsk({ questions, state, onAnswer, wait = false }: { questions: AskQuestion[]; state: 'pending' | 'allowed' | 'denied'; onAnswer: (answers: Record<string, string> | null) => void; wait?: boolean }) {
   const [picked, setPicked] = useState<Record<number, string[]>>({});
   const [other, setOther] = useState<Record<number, string>>({});
   const OTHER = '\u0000other';
@@ -425,8 +425,8 @@ function QuestionAsk({ questions, state, onAnswer }: { questions: AskQuestion[];
     </fieldset>)}
     <div className="ak-f">{done
       ? <small className="ask-r">{state === 'allowed' ? '✓ Answered' : '✗ Skipped'}</small>
-      : <><button className="btn pri" disabled={!ready} onClick={() => onAnswer(Object.fromEntries(questions.map((q, i) => [q.question, value(i)])))}>Answer</button>
-        <button className="btn" onClick={() => onAnswer(null)} title="Claude goes on without your answer">Skip</button></>}</div>
+      : <><button className="btn pri" disabled={!ready || wait} onClick={() => onAnswer(Object.fromEntries(questions.map((q, i) => [q.question, value(i)])))}>Answer</button>
+        <button className="btn" disabled={wait} onClick={() => onAnswer(null)} title="Claude goes on without your answer">Skip</button></>}</div>
   </div>;
 }
 

@@ -538,4 +538,11 @@ describe('POST /permission (Allow / Deny for a terminal prompt, via the hook)', 
     expect((await send({ sessionId: S2, id: ID, allow: 'yes' })).status).toBe(400);
     expect(fs.existsSync(path.join(st, 'decisions'))).toBe(false);
   });
+  it('passes the picks for a question on to the hook (by question order, plain text only)', async () => {
+    ask({ id: ID, until: Date.now() + 60_000 });
+    expect((await send({ sessionId: S2, id: ID, allow: true, answers: ['Blue', 'S, L'] })).status).toBe(200);
+    expect(decision()).toEqual({ id: ID, behavior: 'allow', answers: ['Blue', 'S, L'] });
+    for (const answers of ['Blue', [1], ['a', 'b', 'c', 'd', 'e'], ['x'.repeat(1001)]]) expect((await send({ sessionId: S2, id: ID, allow: true, answers })).status).toBe(400);
+    expect((await send({ sessionId: S2, id: ID, allow: false, answers: ['Blue'] })).status).toBe(400); // a skip carries no picks
+  });
 });

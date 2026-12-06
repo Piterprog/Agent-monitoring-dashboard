@@ -56,8 +56,8 @@ export const api = {
   },
   folders: () => j<{ folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] }>('/api/sessions/folders').then(r => r.folders),
   /** Allow / Deny a terminal session's permission prompt (the hook holds it for the dashboard); rejects with the reason */
-  answerPrompt: async (sessionId: string, id: string, allow: boolean): Promise<void> => {
-    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/permission`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, allow }) });
+  answerPrompt: async (sessionId: string, id: string, allow: boolean, answers?: string[]): Promise<void> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/permission`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, allow, ...(answers ? { answers } : {}) }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
   },
   /** what git shows as uncommitted in a session's folder (the chat helper runs git); rejects with "<status> <body>" */

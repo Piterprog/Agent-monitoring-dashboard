@@ -71,6 +71,24 @@ def whole(name,inp):
     k=SHOWN.get(name)
     v=inp.get(k) if k and isinstance(inp,dict) else None
     return isinstance(v,str) and 0<len(v.strip())<=200 and not re.search(r"[\x00-\x1f\x7f]",v.strip())
+def qs_of(inp):
+    # a question the dashboard can show whole: 1-4 questions, each with its options (labels and short notes)
+    q=inp.get("questions") if isinstance(inp,dict) else None
+    if not isinstance(q,list) or not 1<=len(q)<=4: return None
+    out=[]
+    for x in q:
+        if not isinstance(x,dict): return None
+        t=x.get("question"); o=x.get("options"); h=x.get("header")
+        if not isinstance(t,str) or not 0<len(t.strip())<=500 or re.search(r"[\x00-\x09\x0b-\x1f\x7f]",t): return None
+        if not isinstance(o,list) or not 1<=len(o)<=8: return None
+        opts=[]
+        for y in o:
+            if not isinstance(y,dict): return None
+            l=y.get("label"); ds=y.get("description") or ""
+            if not isinstance(l,str) or not 0<len(l.strip())<=120 or not isinstance(ds,str): return None
+            opts.append({"label":l,"description":ds[:300]})
+        out.append({"question":t,"header":h[:40] if isinstance(h,str) else "","multiSelect":x.get("multiSelect") is True,"options":opts})
+    return out
 try: W=max(1,min(590,int(os.environ.get("AV_APPROVE_WAIT_S") or 570)))
 except Exception: W=570
 aid=None
@@ -80,10 +98,14 @@ def target(name,inp):
         v=inp.get(k)
         if isinstance(v,str) and v.strip(): return v.strip().split("\n")[0][:2000]
     return None
-upd=None
+upd=None; qs=None; ti=d.get("tool_input")
 if ev=="PermissionRequest" and isinstance(d.get("tool_name"),str):
-    upd={"ask":{"tool":d["tool_name"][:80],"target":target(d["tool_name"],d.get("tool_input")),"ts":now}}
-    if os.path.exists(os.path.join(base,"approvals.on")) and whole(d["tool_name"],d.get("tool_input")) and kind() in ("interactive","bg"):
+    tn=d["tool_name"]
+    upd={"ask":{"tool":tn[:80],"target":target(tn,ti),"ts":now}}
+    if tn=="AskUserQuestion":
+        qs=qs_of(ti)
+        if qs: upd["ask"]["questions"]=qs; upd["ask"]["target"]=qs[0]["question"].split("\n")[0][:2000]
+    if os.path.exists(os.path.join(base,"approvals.on")) and (qs is not None if tn=="AskUserQuestion" else whole(tn,ti)) and kind() in ("interactive","bg"):
         aid=os.urandom(16).hex(); upd["ask"]["id"]=aid; upd["ask"]["until"]=now+W*1000
 elif ev=="StopFailure":
     upd={"failure":{"error":s(d.get("error"),40) or "unknown","details":s(d.get("error_details"),2000) if isinstance(d.get("error_details"),str) else None,"ts":now}}
@@ -108,14 +130,14 @@ if aid:
     if isinstance(tp,str):
         try: pos=os.path.getsize(tp)
         except Exception: pos=None
-    dec=os.path.join(base,"decisions",sid+".json"); end=time.time()+W; out=None
+    dec=os.path.join(base,"decisions",sid+".json"); end=time.time()+W; out=None; ans=None
     while time.time()<end:
         try:
             st=os.lstat(dec)
             if stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid():
                 with open(dec) as f: x=json.load(f)
                 if isinstance(x,dict) and x.get("id")==aid and x.get("behavior") in ("allow","deny"):
-                    os.remove(dec); out=x["behavior"]; break
+                    os.remove(dec); out=x["behavior"]; ans=x.get("answers"); break
         except Exception: pass
         if pos is not None:
             try:
@@ -137,8 +159,15 @@ if aid:
     except Exception: pass
     if out:
         dd={"behavior":out}
-        if out=="deny": dd["message"]="Denied in Agent Monitor (the dashboard)."
-        sys.stdout.write(json.dumps({"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":dd}}))
+        if out=="deny": dd["message"]="Not answered: the user skipped it in Agent Monitor (the dashboard)." if qs else "Denied in Agent Monitor (the dashboard)."
+        if out=="allow" and qs is not None:
+            # the answers, by question index, keyed by each question as Claude asked it; none at all = nothing passed on
+            a=ans if isinstance(ans,list) else []; m={}
+            for i,q in enumerate(ti["questions"]):
+                v=a[i] if i<len(a) else None
+                if isinstance(v,str) and v.strip(): m[q["question"]]=re.sub(r"[\x00-\x1f\x7f]+"," ",v).strip()[:1000]
+            dd=dict(dd,updatedInput=dict(ti,answers=m)) if m else None
+        if dd: sys.stdout.write(json.dumps({"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":dd}}))
 '
 node_js='
 let s="";process.stdin.on("data",c=>s+=c).on("end",()=>{try{
@@ -154,10 +183,17 @@ const ancestors=()=>{const out=new Set();let q=process.ppid;for(let i=0;i<16&&q>
 const kind=()=>{const sd=p.join(process.env.CLAUDE_CONFIG_DIR||p.join(os.homedir(),".claude"),"sessions");let names=[],up=null;try{names=fs.readdirSync(sd)}catch{return null}for(const n of names){if(!/^[0-9]{1,10}\.json$/.test(n))continue;try{const r=JSON.parse(fs.readFileSync(p.join(sd,n),"utf8"));if(!r||r.sessionId!==sid||!Number.isInteger(r.pid)||r.pid<=1)continue;if(!up)up=ancestors();if(up.has(r.pid))return r.kind}catch{}}return null};
 const SHOWN={Bash:"command",WebFetch:"url",WebSearch:"query",Read:"file_path",Glob:"pattern",Grep:"pattern"};
 const whole=(name,i)=>{const k=SHOWN[name],v=k&&i&&typeof i==="object"?i[k]:null;return typeof v==="string"&&v.trim().length>0&&v.trim().length<=200&&!/[\x00-\x1f\x7f]/.test(v.trim())};
+const qsOf=i=>{const q=i&&typeof i==="object"?i.questions:null;if(!Array.isArray(q)||q.length<1||q.length>4)return null;const out=[];
+  for(const x of q){if(!x||typeof x!=="object")return null;const t=x.question,o=x.options,h=x.header;
+    if(typeof t!=="string"||!t.trim().length||t.length>500||/[\x00-\x09\x0b-\x1f\x7f]/.test(t))return null;
+    if(!Array.isArray(o)||o.length<1||o.length>8)return null;const opts=[];
+    for(const y of o){if(!y||typeof y!=="object")return null;const l=y.label,ds=y.description??"";if(typeof l!=="string"||!l.trim().length||l.length>120||typeof ds!=="string")return null;opts.push({label:l,description:ds.slice(0,300)})}
+    out.push({question:t,header:typeof h==="string"?h.slice(0,40):"",multiSelect:x.multiSelect===true,options:opts})}return out};
 const W=Math.max(1,Math.min(590,parseInt(process.env.AV_APPROVE_WAIT_S||"570",10)||570));
-let aid=null,u=null;
-if(ev==="PermissionRequest"&&typeof d.tool_name==="string"){u={ask:{tool:d.tool_name.slice(0,80),target:target(d.tool_input),ts:now}};
-  if(fs.existsSync(p.join(base,"approvals.on"))&&whole(d.tool_name,d.tool_input)&&["interactive","bg"].includes(kind())){aid=crypto.randomBytes(16).toString("hex");u.ask.id=aid;u.ask.until=now+W*1000}}
+let aid=null,u=null,qs=null;const ti=d.tool_input;
+if(ev==="PermissionRequest"&&typeof d.tool_name==="string"){const tn=d.tool_name;u={ask:{tool:tn.slice(0,80),target:target(ti),ts:now}};
+  if(tn==="AskUserQuestion"){qs=qsOf(ti);if(qs){u.ask.questions=qs;u.ask.target=qs[0].question.split("\n")[0].slice(0,2000)}}
+  if(fs.existsSync(p.join(base,"approvals.on"))&&(tn==="AskUserQuestion"?qs!==null:whole(tn,ti))&&["interactive","bg"].includes(kind())){aid=crypto.randomBytes(16).toString("hex");u.ask.id=aid;u.ask.until=now+W*1000}}
 else if(ev==="StopFailure")u={failure:{error:str(d.error,40)||"unknown",details:str(d.error_details,2000),ts:now}};
 else if(ev==="PreCompact")u={compact:{trigger:str(d.trigger,10),ts:now}};
 else if(ev==="PostCompact")u={compact:{trigger:str(d.trigger,10),ts:now,done:now}};
@@ -167,13 +203,15 @@ const load=()=>{try{const c=JSON.parse(fs.readFileSync(hf,"utf8"));return c&&typ
 if(u){const cur=load();if(u.compact&&!("done" in u.compact))delete cur.compact;Object.assign(cur,u);write("hooks",cur)}
 if(!aid)return;
 const tp=d.transcript_path;let pos=null;if(typeof tp==="string")try{pos=fs.statSync(tp).size}catch{}
-const dec=p.join(base,"decisions",sid+".json"),end=Date.now()+W*1000,nap=new Int32Array(new SharedArrayBuffer(4));let out=null;
+const dec=p.join(base,"decisions",sid+".json"),end=Date.now()+W*1000,nap=new Int32Array(new SharedArrayBuffer(4));let out=null,ans=null;
 while(Date.now()<end){
-  try{const st=fs.lstatSync(dec);if(st.isFile()&&st.uid===process.getuid()){const x=JSON.parse(fs.readFileSync(dec,"utf8"));if(x&&x.id===aid&&(x.behavior==="allow"||x.behavior==="deny")){fs.unlinkSync(dec);out=x.behavior;break}}}catch{}
+  try{const st=fs.lstatSync(dec);if(st.isFile()&&st.uid===process.getuid()){const x=JSON.parse(fs.readFileSync(dec,"utf8"));if(x&&x.id===aid&&(x.behavior==="allow"||x.behavior==="deny")){fs.unlinkSync(dec);out=x.behavior;ans=x.answers;break}}}catch{}
   if(pos!==null){let sz=-1;try{sz=fs.statSync(tp).size}catch{}if(sz<pos)break;if(sz>pos){let hit=false;try{const n=Math.min(sz-pos,4000000),b=Buffer.alloc(n),fd=fs.openSync(tp,"r");fs.readSync(fd,b,0,n,pos);fs.closeSync(fd);pos+=n;hit=b.includes("\"tool_result\"")}catch{hit=true}if(hit)break}}
   Atomics.wait(nap,0,0,250)}
 const cur=load();if(cur.ask&&cur.ask.id===aid){delete cur.ask.until;delete cur.ask.id;write("hooks",cur)}
-if(out){const dd={behavior:out};if(out==="deny")dd.message="Denied in Agent Monitor (the dashboard).";process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:"PermissionRequest",decision:dd}}))}
+if(out){let dd={behavior:out};if(out==="deny")dd.message=qs?"Not answered: the user skipped it in Agent Monitor (the dashboard).":"Denied in Agent Monitor (the dashboard).";
+  if(out==="allow"&&qs!==null){const a=Array.isArray(ans)?ans:[],m={};ti.questions.forEach((q,i)=>{const v=a[i];if(typeof v==="string"&&v.trim())m[q.question]=v.replace(/[\x00-\x1f\x7f]+/g," ").trim().slice(0,1000)});dd=Object.keys(m).length?{...dd,updatedInput:{...ti,answers:m}}:null}
+  if(dd)process.stdout.write(JSON.stringify({hookSpecificOutput:{hookEventName:"PermissionRequest",decision:dd}}))}
 }catch{}})'
 # python3 first, node as the fallback (also when python3 is only a stub that is not installed)
 # (only a decision for a prompt is ever printed: Claude Code reads it as the answer). node only when python3 cannot run at all

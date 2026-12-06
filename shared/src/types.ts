@@ -217,7 +217,8 @@ export interface LiveSession {
   conflicts?: { file: string; with: string[] }[];
   /** what the waiting permission prompt asks (from the local hook) */
   /** id + until: it can be answered from the dashboard until then (the hook holds it; the terminal prompt shows too) */
-  permissionAsk?: { tool: string; target?: string; id?: string; until?: number };
+  /** questions: Claude asks you to pick (AskUserQuestion); answered by place in the list */
+  permissionAsk?: { tool: string; target?: string; id?: string; until?: number; questions?: { question: string; header: string; multiSelect: boolean; options: { label: string; description: string }[] }[] };
   /** the last turn failed (Claude Code's StopFailure: rate_limit, overloaded, …) and nothing ran since */
   failure?: { error: string; details?: string; ts: number };
   /** Claude Code is compacting the conversation right now */

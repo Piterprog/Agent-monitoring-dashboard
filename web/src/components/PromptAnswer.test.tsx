@@ -52,6 +52,35 @@ describe('PromptAnswer (Allow / Deny a terminal prompt from the dashboard)', () 
     await act(async () => {});
     expect(screen.getByRole('alert')).toHaveTextContent(/no longer waiting/);
   });
+  it('a question (AskUserQuestion): pick per question, Answer sends the picks in order; Skip sends none', async () => {
+    const answer = vi.fn().mockResolvedValue(undefined);
+    const questions = [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Blue', description: '' }, { label: 'Red', description: '' }] },
+      { question: 'Sizes?', header: '', multiSelect: true, options: [{ label: 'S', description: '' }, { label: 'L', description: '' }] }];
+    const { unmount } = render(<PromptAnswer ready session={s({ tool: 'AskUserQuestion', target: 'Which color?', id: ID, until: NOW + 60_000, questions })} now={NOW} answer={answer} />);
+    arm();
+    expect(screen.queryByRole('button', { name: 'Allow' })).toBeNull();
+    const send = screen.getByRole('button', { name: 'Answer' });
+    expect(send).toBeDisabled();
+    fireEvent.click(screen.getByLabelText(/Blue/));
+    fireEvent.click(screen.getByLabelText(/^S$/));
+    fireEvent.click(screen.getByLabelText(/^L$/));
+    fireEvent.click(send);
+    expect(answer).toHaveBeenCalledWith('S1', ID, true, ['Blue', 'S, L']);
+    await act(async () => {});
+    expect(screen.getByText(/Answered/)).toBeTruthy();
+    unmount();
+    const skip = vi.fn().mockResolvedValue(undefined);
+    render(<PromptAnswer ready session={s({ tool: 'AskUserQuestion', target: 'Which color?', id: ID, until: NOW + 60_000, questions })} now={NOW} answer={skip} />);
+    arm();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(skip).toHaveBeenCalledWith('S1', ID, false);
+  });
+  it('a question in the compact list (attention panel) points to the session instead of a form', () => {
+    const questions = [{ question: 'Which color?', header: '', multiSelect: false, options: [{ label: 'Blue', description: '' }] }];
+    render(<PromptAnswer ready compact session={s({ tool: 'AskUserQuestion', target: 'Which color?', id: ID, until: NOW + 60_000, questions })} now={NOW} />);
+    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull();
+    expect(screen.getByText(/open it to answer/i)).toBeTruthy();
+  });
   it('a click does not reach the row under it', () => {
     const outer = vi.fn();
     render(<div onClick={outer}><PromptAnswer ready session={s({ tool: 'Bash', target: 'ls', id: ID, until: NOW + 60_000 })} now={NOW} answer={vi.fn().mockResolvedValue(undefined)} /></div>);

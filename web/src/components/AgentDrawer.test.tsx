@@ -258,6 +258,12 @@ describe('AgentDrawer — sub-agent list heading', () => {
     expect(screen.getByText('Claude needs your permission to use Bash')).toBeInTheDocument();
     expect(screen.getByText('git push')).toBeInTheDocument();
     unmount();
+    const q = { ...w, permissionAsk: { tool: 'AskUserQuestion', target: 'Which color?' } };
+    const r2 = render(<AgentDrawer session={q as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getByText('Claude asks you')).toBeInTheDocument();
+    expect(screen.getByText('Which color?')).toBeInTheDocument();
+    expect(screen.getByText(/Switch to the terminal to answer/)).toBeInTheDocument();
+    r2.unmount();
     const f = { ...session, status: 'idle' as const, failure: { error: 'rate_limit', details: 'You hit your limit', ts: 1 }, agents: [{ ...main, status: 'idle' as const }] };
     render(<AgentDrawer session={f as never} agent={f.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
     expect(screen.getByText('Rate limit')).toBeInTheDocument();

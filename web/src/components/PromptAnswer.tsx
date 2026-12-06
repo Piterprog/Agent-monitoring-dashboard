@@ -2,9 +2,10 @@ import { useEffect, useState, type MouseEvent } from 'react';
 import type { LiveSession } from '@av/shared';
 import { api } from '../api';
 import { useChatStatus } from './SessionChat';
+import { QuestionAsk } from './ChatBox';
 import '../styles/promptanswer.css';
 
-type Answer = (sessionId: string, id: string, allow: boolean) => Promise<unknown>;
+type Answer = (sessionId: string, id: string, allow: boolean, answers?: string[]) => Promise<unknown>;
 
 /** a new prompt's buttons wake up after this long: a click meant for the row that was there cannot answer the one that took its place */
 export const ARM_MS = 700;
@@ -31,17 +32,28 @@ export function PromptAnswer({ session, now, answer = api.answerPrompt, compact 
   if (!ok || !ask?.id || !ask.until) return null;
   const mine = state?.id === ask.id ? state : null;
   if (!mine?.sent && ask.until <= now) return null;
-  const go = (allow: boolean) => (e: MouseEvent) => {
-    e.stopPropagation();
+  const send = (allow: boolean, picks?: string[]) => {
     const id = ask.id!;
     setState({ id, busy: true });
-    let p: Promise<unknown>; try { p = Promise.resolve(answer(session.id, id, allow)); } catch (err) { p = Promise.reject(err); }
+    let p: Promise<unknown>; try { p = Promise.resolve(picks ? answer(session.id, id, allow, picks) : answer(session.id, id, allow)); } catch (err) { p = Promise.reject(err); }
     void p
       .then(() => setState({ id, sent: allow ? 'allow' : 'deny' }), (err: unknown) => setState({ id, error: err instanceof Error ? err.message : 'could not send the answer' }));
   };
+  const go = (allow: boolean) => (e: MouseEvent) => { e.stopPropagation(); send(allow); };
+  const off = mine?.busy || armed !== ask.id;
+  // Claude asks you something (AskUserQuestion): the same form as in a chat; the picks go back in question order
+  if (ask.questions) {
+    const qs = ask.questions;
+    if (compact) return mine?.sent ? null : <div className="pa compact" onClick={e => e.stopPropagation()}><span className="sub">Claude asks you — open it to answer</span></div>;
+    return <div className="pa pa-q" onClick={e => e.stopPropagation()}>
+      <QuestionAsk questions={qs} state={mine?.sent === 'allow' ? 'allowed' : mine?.sent === 'deny' ? 'denied' : 'pending'} wait={off}
+        onAnswer={a => send(!!a, a ? qs.map(q => a[q.question] ?? '') : undefined)} />
+      {!mine?.sent && <small className="pa-hint">or in the terminal — the first answer counts</small>}
+      {mine?.error && <small className="pa-err" role="alert">{mine.error}</small>}
+    </div>;
+  }
   const what = `${ask.tool}${ask.target ? `: ${ask.target}` : ''}`;
   if (mine?.sent) return <div className={`pa${compact ? ' compact' : ''}`} role="status" onClick={e => e.stopPropagation()}>{mine.sent === 'allow' ? '✓ Allowed — Claude goes on' : '✕ Denied — Claude is told'}</div>;
-  const off = mine?.busy || armed !== ask.id;
   return (
     <div className={`pa${compact ? ' compact' : ''}`} role="group" aria-label="Answer the permission prompt" onClick={e => e.stopPropagation()}>
       <code className="pa-what" title={what}>{what}</code>

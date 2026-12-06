@@ -10,7 +10,7 @@ export function sessionState(s: LiveSession, now: number): SessionState {
   const since = s.statusSince ?? s.lastEventAt;
   switch (s.status) {
     case 'running': return { key: 'working', label: 'Working', icon: '●', dot: 'running', since };
-    case 'waiting': return { key: 'approval', label: s.job?.state === 'blocked' ? `Needs you${s.waitingFor ? ` · ${s.waitingFor}` : ''}` : s.waitingFor ? `Approval needed · ${s.waitingFor}` : 'Approval needed', icon: '◆', dot: 'waiting', since };
+    case 'waiting': return { key: 'approval', label: s.job?.state === 'blocked' ? `Needs you${s.waitingFor ? ` · ${s.waitingFor}` : ''}` : s.permissionAsk?.tool === 'AskUserQuestion' ? 'Needs you · a question' : s.waitingFor ? `Approval needed · ${s.waitingFor}` : 'Approval needed', icon: '◆', dot: 'waiting', since };
     case 'stale': return { key: 'noresponse', label: 'No response', icon: '?', dot: 'stale', since };
     case 'ended': return { key: 'closed', label: 'Closed', icon: '■', dot: 'ended', since };
     default: return now - since < TURN_WINDOW

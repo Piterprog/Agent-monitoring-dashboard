@@ -152,13 +152,15 @@ export function permissionAnswer(b, stateDir = DIR, now = Date.now()) {
   if (!b || typeof b.sessionId !== 'string' || !/^[0-9A-Za-z-]{8,64}$/.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
   if (typeof b.id !== 'string' || !/^[0-9a-f]{32}$/.test(b.id)) return { code: 400, error: 'bad id' };
   if (typeof b.allow !== 'boolean') return { code: 400, error: 'bad answer' };
+  // picks for a question (AskUserQuestion), in question order: plain text only, and only with an answer (a skip carries none)
+  if (b.answers !== undefined && (!b.allow || !Array.isArray(b.answers) || b.answers.length > 4 || b.answers.some(a => typeof a !== 'string' || a.length > 1000))) return { code: 400, error: 'bad answers' };
   let ask;
   try { ask = JSON.parse(fs.readFileSync(path.join(stateDir, 'hooks', `${b.sessionId}.json`), 'utf8'))?.ask; } catch { /* none */ }
   if (!ask || ask.id !== b.id || !(Number(ask.until) > now)) return { code: 409, error: 'that prompt is no longer waiting - answer it in the terminal' };
   const dir = path.join(stateDir, 'decisions');
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const tmp = path.join(dir, `.${b.sessionId}.${process.pid}`);
-  fs.writeFileSync(tmp, JSON.stringify({ id: b.id, behavior: b.allow ? 'allow' : 'deny' }), { mode: 0o600 });
+  fs.writeFileSync(tmp, JSON.stringify({ id: b.id, behavior: b.allow ? 'allow' : 'deny', ...(b.answers ? { answers: b.answers } : {}) }), { mode: 0o600 });
   fs.renameSync(tmp, path.join(dir, `${b.sessionId}.json`));
   return { code: 200 };
 }

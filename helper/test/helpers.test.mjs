@@ -254,6 +254,36 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     await r.done;
   });
 
+  const QS = [{ question: 'Which color do you like?', header: 'Color', multiSelect: false, options: [{ label: 'Red', description: 'Pick Red' }, { label: 'Blue', description: 'Pick Blue' }] },
+    { question: 'Which sizes?', header: 'Size', multiSelect: true, options: [{ label: 'S', description: '' }, { label: 'M', description: '' }, { label: 'L', description: '' }] }];
+  test(`a terminal session's question (AskUserQuestion) is held too, and answered by index with the dashboard's choices — ${label}`, opt, async () => {
+    const { h } = home(); interactive(h); optIn(h);
+    const r = waitHook(h, { tool_name: 'AskUserQuestion', tool_input: { questions: QS } });
+    const ask = await until(() => askOf(h)?.id && askOf(h));
+    assert.equal(ask.tool, 'AskUserQuestion');
+    assert.deepEqual(ask.questions.map(q => [q.question, q.multiSelect, q.options.map(o => o.label)]), [['Which color do you like?', false, ['Red', 'Blue']], ['Which sizes?', true, ['S', 'M', 'L']]]);
+    decide(h, { id: ask.id, behavior: 'allow', answers: ['Blue', 'S, L'] });
+    const { out } = await r.done;
+    const d = JSON.parse(out).hookSpecificOutput.decision;
+    assert.equal(d.behavior, 'allow');
+    assert.deepEqual(d.updatedInput, { questions: QS, answers: { 'Which color do you like?': 'Blue', 'Which sizes?': 'S, L' } });
+  });
+  test(`a question allowed without answers is not passed on; Skip denies it; a malformed question is not held — ${label}`, opt, async () => {
+    let { h } = home(); interactive(h); optIn(h);
+    let r = waitHook(h, { tool_name: 'AskUserQuestion', tool_input: { questions: QS } }, { AV_APPROVE_WAIT_S: '2' });
+    let ask = await until(() => askOf(h)?.id && askOf(h));
+    decide(h, { id: ask.id, behavior: 'allow' });
+    assert.equal((await r.done).out, '');
+    ({ h } = home()); interactive(h); optIn(h);
+    r = waitHook(h, { tool_name: 'AskUserQuestion', tool_input: { questions: QS } });
+    ask = await until(() => askOf(h)?.id && askOf(h));
+    decide(h, { id: ask.id, behavior: 'deny' });
+    assert.equal(JSON.parse((await r.done).out).hookSpecificOutput.decision.behavior, 'deny');
+    ({ h } = home()); interactive(h); optIn(h);
+    const { out, ms } = await waitHook(h, { tool_name: 'AskUserQuestion', tool_input: { questions: [{ question: 'x', options: 'nope' }] } }).done;
+    assert.equal(out, ''); assert.ok(ms < 3000); assert.equal(askOf(h).id, undefined);
+  });
+
   test(`statusline saves limits and prints a line — ${label}`, opt, () => {
     const { h } = home();
     const input = JSON.stringify({ session_id: SID, rate_limits: { five_hour: { used_percentage: 41.6, resets_at: 1764500000 }, seven_day: { used_percentage: 12 } } });
