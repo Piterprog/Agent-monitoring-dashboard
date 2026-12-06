@@ -374,7 +374,7 @@ describe('App: a new session', () => {
     await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
     fireEvent.keyDown(window, { key: 'n' });
     const dlg = screen.getByRole('dialog', { name: 'New session' });
-    await waitFor(() => expect((within(dlg).getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/app'));
+    await waitFor(() => expect(within(dlg).getByRole('button', { name: /^Folder: / })).toHaveAttribute('title', '/Users/u/app')); // the folder chip under the task
     fireEvent.change(within(dlg).getByLabelText('What should Claude do?'), { target: { value: 'Say hi' } });
     await waitFor(() => expect(within(dlg).getByRole('button', { name: /Start/ })).toBeEnabled());
     fireEvent.click(within(dlg).getByRole('button', { name: /Start/ }));
@@ -396,6 +396,6 @@ describe('App: a new session', () => {
     await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
     act(() => { window.dispatchEvent(new CustomEvent('av:new-session', { detail: { cwd: '/Users/u/other' } })); });
     const dlg = screen.getByRole('dialog', { name: 'New session' });
-    await waitFor(() => expect((within(dlg).getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/other'));
+    await waitFor(() => expect(within(dlg).getByRole('button', { name: /^Folder: / })).toHaveAttribute('title', '/Users/u/other')); // the folder chip under the task
   });
 });

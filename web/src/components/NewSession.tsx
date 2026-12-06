@@ -85,7 +85,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const saved = useRef(load()).current;
   const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
   useEscape(onClose);
-  useEscape(() => setBr(null), !!br); // the browser first, then the dialog
+  useEscape(() => setBr(null), !!br); // the browser first, then the folder picker, then the dialog
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [known, setKnown] = useState<Folder[]>([]);
@@ -104,6 +104,11 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   /** Continue: the task goes to this session instead of a new one */
   const [cont, setCont] = useState<{ id: string; name: string } | null>(null);
   const [past, setPast] = useState<SessionSummary[]>([]);
+  /** the folder picker (recent folders, a path, Browse) opens from the folder chip under the task */
+  const [picking, setPicking] = useState(false);
+  /** the folder's earlier sessions stay folded into one line until asked for */
+  const [showSess, setShowSess] = useState(false);
+  useEscape(() => setPicking(false), picking && !br);
   const folderNow = cwd.trim().replace(/\/+$/, '');
   // reloaded only when the folder changes (the parent hands a new function on every render)
   const historyRef = useRef(history);
@@ -211,81 +216,90 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   ].slice(0, 5);
   const addIdea = (t: string) => { setText(cur => (cur.trim() ? `${cur.replace(/\s+$/, '')}\n\n${t}` : t)); ref.current?.querySelector('textarea')?.focus(); };
   const shown = br?.list ? br.list.dirs.filter(d => d.name.toLowerCase().includes(br.q.trim().toLowerCase())) : [];
-  const pick = (p: string) => { setCwd(p); setCont(null); setBr(null); };
+  const pick = (p: string) => { setCwd(p); setCont(null); setBr(null); setPicking(false); setShowSess(false); ref.current?.querySelector('textarea')?.focus(); };
+  // no folder yet (first use, nothing recent): the picker is open from the start
+  const pickerOpen = picking || (!folderNow && !run);
+  const working = rows.filter(r => r.working).length;
 
   return (
     <div className="modal-bg" onClick={() => (run ? onBackground(run.id, run.cwd) : onClose())}>
       <div className="modal ns" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
         <h3 id={`${id}-h`}>New session</h3>
-        <p className="sub">Claude Code starts on this computer in the folder you pick. You follow it here, in its Chat.</p>
         {off && <div className="ns-off" role="note"><b>Start the chat helper first.</b> It runs Claude Code and sees your folders on this computer (localhost only):
           <code className="mono">sh helper/bridge.sh</code></div>}
-        <div className="ns-f"><label htmlFor={`${id}-in`}>Folder</label>
+        {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>
+          <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
+        <div className="ns-box">
+          <label className="ns-vh" htmlFor={`${id}-msg`}>What should Claude do?</label>
+          <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Ctrl+Enter sends.` : 'What should Claude do? Describe the task — Ctrl+Enter starts.'} readOnly={!!run}
+            onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void go(); } }} />
+          <div className="ns-bar">
+            <button type="button" className="ns-chip ns-fold" aria-expanded={pickerOpen} aria-label={folderNow ? `Folder: ${folderNow}. Change` : 'Pick a folder'} title={folderNow || 'Pick the folder Claude works in'} disabled={!!run}
+              onClick={() => { setPicking(v => !v); setBr(null); }}>
+              <span className="ns-fic" aria-hidden="true" />{folderNow ? lastPart(folderNow) : 'Pick a folder'}<span className="ns-caret" aria-hidden="true" /></button>
+            <select className="ns-chip" aria-label="Model" title="Model" value={model} disabled={!!run} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+            <select className="ns-chip" aria-label="Permissions" title="Permissions: what Claude may do without asking" value={mode} disabled={!!run} onChange={e => setMode(e.target.value as ChatMode)}>
+              <option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="auto">Auto mode</option><option value="plan">Plan only</option>
+            </select>
+          </div>
+        </div>
+        {pickerOpen && <div className="ns-pick">
           {known.length > 0 && <div className="ns-recs" role="group" aria-label="Recent projects">
-            {known.slice(0, 5).map(f => <button type="button" key={f.cwd} className="ns-rec" aria-pressed={cwd === f.cwd} title={f.cwd} onClick={() => pick(f.cwd)}>
+            {known.slice(0, 6).map(f => <button type="button" key={f.cwd} className="ns-rec" aria-pressed={cwd === f.cwd} title={f.cwd} onClick={() => pick(f.cwd)}>
               <b>{f.name}</b><span className="mono">{homeish(f.cwd)}</span></button>)}
           </div>}
           <div className="ns-frow">
-            <input id={`${id}-in`} className="ns-in mono" value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project" onChange={e => { setCwd(e.target.value); setCont(null); }} />
+            <label className="ns-vh" htmlFor={`${id}-in`}>Folder</label>
+            <input id={`${id}-in`} className="ns-in mono" value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project — or Browse" onChange={e => { setCwd(e.target.value); setCont(null); }}
+              onKeyDown={e => { if (e.key === 'Enter' && folderNow.startsWith('/')) { e.preventDefault(); pick(folderNow); } }} />
             {browse && <button type="button" className="btn ns-brbtn" aria-expanded={!!br} disabled={off} title={off ? 'Needs the chat helper: it alone sees the folders of this computer' : 'Pick a folder of your home'} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
           </div>
-        </div>
-        {br && <div className="ns-br">
-          <div className="ns-brh">
-            <button type="button" className="btn ns-up" disabled={!br.list?.parent} onClick={() => br.list?.parent && void openAt(br.list.parent)} aria-label={br.list?.parent ? `Up to ${tilde(br.list.parent, br.list.home)}` : 'Up'}>↑ Up</button>
-            <nav className="ns-crumbs" aria-label="Path">{br.list ? crumbs(br.list.path, br.list.home).map((c, i, a) => <span key={c.path} className="ns-cr">
-              {i > 0 && <span className="ns-sep" aria-hidden="true">›</span>}
-              {i === a.length - 1 ? <b aria-current="location">{c.name}</b> : <button type="button" className="ns-crb" onClick={() => void openAt(c.path)}>{c.name}</button>}
-            </span>) : '…'}</nav>
-            <button type="button" className="btn pri ns-use" disabled={!br.list} onClick={() => br.list && pick(br.list.path)}>Use this folder</button>
-          </div>
-          <input ref={filterRef} className="ns-filt" aria-label="Filter folders" placeholder="Type to filter · Enter opens · ⌫ goes up" value={br.q} spellCheck={false}
-            onChange={e => setBr(b => (b ? { ...b, q: e.target.value } : b))}
-            onKeyDown={e => {
-              if (e.key === 'Enter' && shown[0]) { e.preventDefault(); void openAt(shown[0].path); }
-              else if (e.key === 'Backspace' && !br.q && br.list?.parent) { e.preventDefault(); void openAt(br.list.parent); }
-            }} />
-          {br.err && <p className="ns-err" role="alert">{br.err}</p>}
-          {br.list && <div className="ns-brl" role="group" aria-label={`Folders in ${tilde(br.list.path, br.list.home)}`}>
-            {shown.length === 0 && <p className="ns-bre">{br.q ? 'No folder matches.' : 'No folders here. Use this folder, or go up.'}</p>}
-            {shown.map(d => <button type="button" key={d.path} className="ns-dir" onClick={() => void openAt(d.path)} onDoubleClick={() => pick(d.path)}>
-              <span className="ns-dn">{d.name}</span>
-              {d.git && <span className="ns-tag">git</span>}
-              {d.sessions > 0 && <span className="ns-tag ses">{d.sessions} session{d.sessions === 1 ? '' : 's'}</span>}
-              <span className="ns-chev" aria-hidden="true">›</span>
-            </button>)}
-            {br.list.more && <p className="ns-bre">Showing the first 500 folders.</p>}
+          {br && <div className="ns-br">
+            <div className="ns-brh">
+              <button type="button" className="btn ns-up" disabled={!br.list?.parent} onClick={() => br.list?.parent && void openAt(br.list.parent)} aria-label={br.list?.parent ? `Up to ${tilde(br.list.parent, br.list.home)}` : 'Up'}>↑ Up</button>
+              <nav className="ns-crumbs" aria-label="Path">{br.list ? crumbs(br.list.path, br.list.home).map((c, i, a) => <span key={c.path} className="ns-cr">
+                {i > 0 && <span className="ns-sep" aria-hidden="true">›</span>}
+                {i === a.length - 1 ? <b aria-current="location">{c.name}</b> : <button type="button" className="ns-crb" onClick={() => void openAt(c.path)}>{c.name}</button>}
+              </span>) : '…'}</nav>
+              <button type="button" className="btn pri ns-use" disabled={!br.list} onClick={() => br.list && pick(br.list.path)}>Use this folder</button>
+            </div>
+            <input ref={filterRef} className="ns-filt" aria-label="Filter folders" placeholder="Type to filter · Enter opens · ⌫ goes up" value={br.q} spellCheck={false}
+              onChange={e => setBr(b => (b ? { ...b, q: e.target.value } : b))}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && shown[0]) { e.preventDefault(); void openAt(shown[0].path); }
+                else if (e.key === 'Backspace' && !br.q && br.list?.parent) { e.preventDefault(); void openAt(br.list.parent); }
+              }} />
+            {br.err && <p className="ns-err" role="alert">{br.err}</p>}
+            {br.list && <div className="ns-brl" role="group" aria-label={`Folders in ${tilde(br.list.path, br.list.home)}`}>
+              {shown.length === 0 && <p className="ns-bre">{br.q ? 'No folder matches.' : 'No folders here. Use this folder, or go up.'}</p>}
+              {shown.map(d => <button type="button" key={d.path} className="ns-dir" onClick={() => void openAt(d.path)} onDoubleClick={() => pick(d.path)}>
+                <span className="ns-dn">{d.name}</span>
+                {d.git && <span className="ns-tag">git</span>}
+                {d.sessions > 0 && <span className="ns-tag ses">{d.sessions} session{d.sessions === 1 ? '' : 's'}</span>}
+                <span className="ns-chev" aria-hidden="true">›</span>
+              </button>)}
+              {br.list.more && <p className="ns-bre">Showing the first 500 folders.</p>}
+            </div>}
           </div>}
         </div>}
-        {rows.length > 0 && !run && <ul className="ns-sess" aria-label={`Sessions in ${lastPart(folderNow)}`}>
-          {rows.map(r => <li key={r.id} className={cont?.id === r.id ? 'on' : ''}>
-            <span className={`ns-dot${r.working ? ' run' : r.live ? ' live' : ''}`} aria-hidden="true" />
-            <b title={r.name}>{r.name}</b><span className="ns-when">{r.when}</span>
-            {r.live
-              ? <button type="button" className="btn ns-go" aria-label={`Open ${r.name}`} onClick={() => onOpen(r.id)}>Open</button>
-              : <button type="button" className="btn ns-go" aria-label={`Continue ${r.name}`} aria-pressed={cont?.id === r.id} onClick={() => { setCont({ id: r.id, name: r.name }); ref.current?.querySelector('textarea')?.focus(); }}>Continue</button>}
-          </li>)}
-        </ul>}
-        {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>
-          <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
-        <label className="ns-f"><span>What should Claude do?</span>
-          <textarea className="ns-msg" rows={5} value={text} placeholder={cont ? `Your next message to ${cont.name}. Ctrl+Enter sends.` : 'Describe the task. Ctrl+Enter starts.'} readOnly={!!run}
-            onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void go(); } }} />
-        </label>
-        {ideas.length > 0 && !run && !cont && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
+        {rows.length > 0 && !run && !pickerOpen && <div className="ns-past">
+          <button type="button" className="ns-more" aria-expanded={showSess} onClick={() => setShowSess(v => !v)}>
+            <span className={`ns-caret${showSess ? ' open' : ' side'}`} aria-hidden="true" />
+            {rows.length === 5 ? '5+' : rows.length} session{rows.length === 1 ? '' : 's'} already in {lastPart(folderNow)}{working ? ` · ${working} working` : ''} — open or continue one instead</button>
+          {showSess && <ul className="ns-sess" aria-label={`Sessions in ${lastPart(folderNow)}`}>
+            {rows.map(r => <li key={r.id} className={cont?.id === r.id ? 'on' : ''}>
+              <span className={`ns-dot${r.working ? ' run' : r.live ? ' live' : ''}`} aria-hidden="true" />
+              <b title={r.name}>{r.name}</b><span className="ns-when">{r.when}</span>
+              {r.live
+                ? <button type="button" className="btn ns-go" aria-label={`Open ${r.name}`} onClick={() => onOpen(r.id)}>Open</button>
+                : <button type="button" className="btn ns-go" aria-label={`Continue ${r.name}`} aria-pressed={cont?.id === r.id} onClick={() => { setCont({ id: r.id, name: r.name }); setShowSess(false); ref.current?.querySelector('textarea')?.focus(); }}>Continue</button>}
+            </li>)}
+          </ul>}
+        </div>}
+        {ideas.length > 0 && !run && !cont && !pickerOpen && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
           {ideas.map(r => <button type="button" key={r.title} className="ns-idea" title={r.text} onClick={() => addIdea(r.text)}>{r.title}</button>)}
         </div>}
-        <div className="ns-row">
-          <label className="ns-f ns-s"><span>Model</span>
-            <select value={model} disabled={!!run} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
-          </label>
-          <label className="ns-f ns-s"><span>Permissions</span>
-            <select value={mode} disabled={!!run} onChange={e => setMode(e.target.value as ChatMode)}>
-              <option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="auto">Auto mode</option><option value="plan">Plan only</option>
-            </select>
-          </label>
-        </div>
-        <p className="ns-modehelp">{MODE_HELP[mode]}</p>
+        <p className="ns-modehelp"><b>{({ ask: 'Ask me', edits: 'Allow edits', auto: 'Auto mode', plan: 'Plan only' } as Record<string, string>)[mode]}:</b> {MODE_HELP[mode]}</p>
         {err && <p className="ns-err" role="alert">{err}</p>}
         {untrusted && !run && <div className="ns-trust" role="alert">
           <p><b>Claude Code has not been trusted in this folder yet.</b> Starting here loads the folder’s own settings: its hooks and MCP servers can run commands on your computer. Continue only if you know what is in it.</p>

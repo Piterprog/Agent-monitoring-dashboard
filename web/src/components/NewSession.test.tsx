@@ -9,6 +9,18 @@ const FOLDERS = [{ cwd: '/Users/u/work/app', name: 'app', lastUsed: 2, sessions:
 const MODELS = [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }];
 const RECIPES = [{ title: 'Plan first', text: 'Make a plan before you change anything.' }];
 
+/** the folder chip under the task (its title is the full path) */
+const chip = () => screen.getByRole('button', { name: /^Folder: |^Pick a folder/ });
+const folderValue = () => (chip().title.startsWith('/') ? chip().title : '');
+/** the folder picker opens from the chip */
+const openPicker = () => { if (chip().getAttribute('aria-expanded') !== 'true') fireEvent.click(chip()); };
+const folderInput = () => { openPicker(); return screen.getByLabelText('Folder') as HTMLInputElement; };
+const recents = () => { openPicker(); return screen.getByRole('group', { name: 'Recent projects' }); };
+const browseBtn = () => { openPicker(); return screen.getByRole('button', { name: 'Browse' }); };
+/** the folder's sessions are folded into one line until asked for */
+const listHere = async () => { await screen.findByRole('button', { name: /already in/ }); sessionsHere(); return screen.getByRole('list', { name: 'Sessions in app' }); };
+const sessionsHere = () => { const b = screen.getByRole('button', { name: /already in/ }); if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b); };
+
 function setup(p: Partial<NewSessionProps> = {}) {
   const props: NewSessionProps = {
     folders: vi.fn(async () => FOLDERS), recipes: vi.fn(async () => RECIPES), models: MODELS, defaultModel: 'claude-haiku-5-5',
@@ -33,23 +45,23 @@ describe('NewSession', () => {
 
   it('recent projects are one click away, by name and ~ path; the first is picked; a typed path works', async () => {
     setup();
-    const f = screen.getByLabelText('Folder') as HTMLInputElement;
-    await waitFor(() => expect(f.value).toBe('/Users/u/work/app'));
-    const rec = screen.getByRole('group', { name: 'Recent projects' });
+    await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));
+    const rec = recents();
     const site = within(rec).getByRole('button', { name: /site/ });
     expect(within(rec).getByRole('button', { name: /app/ })).toHaveAttribute('aria-pressed', 'true');
     expect(site).toHaveTextContent('~/site');
-    fireEvent.click(site);
-    expect(f.value).toBe('/Users/u/site');
-    expect(site).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.change(f, { target: { value: '/Users/u/new' } });
-    expect(f.value).toBe('/Users/u/new');
+    fireEvent.click(site); // picking closes the picker: the chip names the folder
+    expect(folderValue()).toBe('/Users/u/site');
+    expect(screen.queryByRole('group', { name: 'Recent projects' })).toBeNull();
+    expect(within(recents()).getByRole('button', { name: /site/ })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(folderInput(), { target: { value: '/Users/u/new' } });
+    expect(folderValue()).toBe('/Users/u/new');
   });
 
   it('a folder handed in (+ on a project) wins over the recent one', async () => {
     setup({ initialCwd: '/Users/u/site' });
-    await waitFor(() => expect(screen.getByRole('group', { name: 'Recent projects' })).toBeInTheDocument());
-    expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/site');
+    await waitFor(() => expect(recents()).toBeInTheDocument());
+    expect(folderValue()).toBe('/Users/u/site');
   });
 
   it('modes are exactly Ask me / Allow edits / Auto mode / Plan only, Ask me first; the model defaults to the one used lately', () => {
@@ -72,13 +84,13 @@ describe('NewSession', () => {
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Fix the login bug.' } });
     fireEvent.click(screen.getByRole('button', { name: 'Plan first' }));
     expect((screen.getByLabelText('What should Claude do?') as HTMLTextAreaElement).value).toBe('Fix the login bug.\n\nMake a plan before you change anything.');
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '' } });
+    fireEvent.change(folderInput(), { target: { value: '' } });
     expect(go).toBeDisabled();
   });
 
   it('Start (or Ctrl+Enter) sends folder, message, model and mode, then hands the new id on', async () => {
     const p = setup();
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    await waitFor(() => expect(folderValue()).not.toBe(''));
     const box = screen.getByLabelText('What should Claude do?');
     fireEvent.change(box, { target: { value: 'Fix the flaky test' } });
     fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'edits' } });
@@ -94,7 +106,7 @@ describe('NewSession', () => {
   it('a folder Claude Code was not trusted in: says what trusting means, and starts only after "Trust this folder and start"', async () => {
     const start = vi.fn(async (b: { trust?: boolean }) => { if (!b.trust) throw new Error('folder not trusted'); return { sessionId: 'S1' }; });
     setup({ start: start as never });
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    await waitFor(() => expect(folderValue()).not.toBe(''));
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
     fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     const warn = await screen.findByRole('alert');
@@ -109,16 +121,16 @@ describe('NewSession', () => {
   });
   it('the trust question belongs to one folder: picking another one takes it away', async () => {
     setup({ start: vi.fn(async () => { throw new Error('folder not trusted'); }) });
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    await waitFor(() => expect(folderValue()).not.toBe(''));
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
     fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
     await screen.findByRole('button', { name: 'Trust this folder and start' });
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/Users/u/other' } });
+    fireEvent.change(folderInput(), { target: { value: '/Users/u/other' } });
     expect(screen.queryByRole('button', { name: 'Trust this folder and start' })).toBeNull();
   });
   it('an error is shown and the message stays', async () => {
     setup({ start: vi.fn(async () => { throw new Error('folder outside your home'); }) });
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    await waitFor(() => expect(folderValue()).not.toBe(''));
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
     fireEvent.click(screen.getByRole('button', { name: /Start/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That folder is outside your home folder. Pick a project inside it.');
@@ -129,7 +141,7 @@ describe('NewSession', () => {
     const enc = (o: object) => new TextEncoder().encode(JSON.stringify(o) + '\n');
     const attach = vi.fn(async () => new ReadableStream<Uint8Array>({ start(c) { c.enqueue(enc({ type: 'bridge_error', code: 1, stderr: 'Error: model not found' })); c.close(); } }));
     setup({ attach });
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    await waitFor(() => expect(folderValue()).not.toBe(''));
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
     fireEvent.click(screen.getByRole('button', { name: /Start/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('model not found');
@@ -138,7 +150,7 @@ describe('NewSession', () => {
 
   it('while it starts, Hide keeps it going in the background', async () => {
     const p = setup();
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    await waitFor(() => expect(folderValue()).not.toBe(''));
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
     fireEvent.click(screen.getByRole('button', { name: /Start/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Hide' }));
@@ -147,15 +159,15 @@ describe('NewSession', () => {
 
   it('remembers folder, model, permissions and an unsent task for next time; a started task is not kept', async () => {
     setup();
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
-    fireEvent.click(within(screen.getByRole('group', { name: 'Recent projects' })).getByRole('button', { name: /site/ }));
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    fireEvent.click(within(recents()).getByRole('button', { name: /site/ }));
     fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'claude-opus-5-5' } });
     fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'plan' } });
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Half-written idea' } });
     cleanup();
     const p = setup();
-    await waitFor(() => expect(screen.getByRole('group', { name: 'Recent projects' })).toBeInTheDocument());
-    expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/site');
+    await waitFor(() => expect(recents()).toBeInTheDocument());
+    expect(folderValue()).toBe('/Users/u/site');
     expect((screen.getByLabelText('Model') as HTMLSelectElement).value).toBe('claude-opus-5-5');
     expect((screen.getByLabelText('Permissions') as HTMLSelectElement).value).toBe('plan');
     expect((screen.getByLabelText('What should Claude do?') as HTMLTextAreaElement).value).toBe('Half-written idea');
@@ -169,7 +181,7 @@ describe('NewSession', () => {
   it('a remembered folder that is no longer among your folders (deleted since) gives way to the newest one', async () => {
     localStorage.setItem('av.newSession', JSON.stringify({ cwd: '/Users/u/deleted-since' }));
     setup();
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/work/app'));
+    await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));
   });
 
   it('says what the chosen permissions mean', () => {
@@ -183,10 +195,10 @@ describe('NewSession', () => {
     setup({ status: { available: false, reason: 'not-running' } });
     expect(screen.getByText('sh helper/bridge.sh')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).not.toBe(''));
+    await waitFor(() => expect(folderValue()).not.toBe(''));
     expect(screen.getByRole('button', { name: /Start/ })).toBeDisabled();
     // the helper alone sees your disk: no browsing without it
-    expect(screen.getByRole('button', { name: 'Browse' })).toBeDisabled();
+    expect(browseBtn()).toBeDisabled();
   });
 });
 
@@ -206,7 +218,7 @@ describe("NewSession: the folder's sessions", () => {
 
   it("lists the picked folder's sessions: live ones first with Open, older ones with Continue, each once", async () => {
     const p = setup(many());
-    const list = await screen.findByRole('list', { name: 'Sessions in app' });
+    const list = await listHere();
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map(r => r.querySelector('b')!.textContent)).toEqual(['Fix checkout totals', 'Add Stripe webhooks', 'Refactor cart']);
@@ -221,7 +233,7 @@ describe("NewSession: the folder's sessions", () => {
   it('a parent that re-renders (a new history function each time) keeps the list, never blanks it', async () => {
     const m = many();
     const p = setup(m);
-    const list = await screen.findByRole('list', { name: 'Sessions in app' });
+    const list = await listHere();
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3));
     p.rerender({ history: (c: string) => m.history(c) });
     expect(within(screen.getByRole('list', { name: 'Sessions in app' })).getAllByRole('listitem')).toHaveLength(3);
@@ -230,7 +242,7 @@ describe("NewSession: the folder's sessions", () => {
 
   it('Continue: the task becomes the next message of that session; Send writes to it, then opens it', async () => {
     const p = setup(many());
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue Add Stripe webhooks' }));
+    await listHere(); fireEvent.click(await screen.findByRole('button', { name: 'Continue Add Stripe webhooks' }));
     expect(screen.getByRole('note', { name: 'Continuing' })).toHaveTextContent('Add Stripe webhooks');
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Now add retries' } });
     fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
@@ -241,14 +253,28 @@ describe("NewSession: the folder's sessions", () => {
     await waitFor(() => expect(p.onStarted).toHaveBeenCalledWith('H1', APP));
   });
 
+  it('task first, short: the task box comes first; the folder is a chip under it; its sessions are one folded line', async () => {
+    setup(many());
+    const box = screen.getByLabelText('What should Claude do?');
+    expect(document.activeElement).toBe(box);
+    const more = await screen.findByRole('button', { name: /3 sessions already in app · 1 working/ });
+    expect(screen.queryByRole('list', { name: 'Sessions in app' })).toBeNull();
+    expect(screen.queryByLabelText('Folder')).toBeNull(); // the picker is closed until the chip is pressed
+    fireEvent.click(more);
+    expect(screen.getByRole('list', { name: 'Sessions in app' })).toBeInTheDocument();
+    fireEvent.click(chip());
+    expect(screen.queryByRole('list', { name: 'Sessions in app' })).toBeNull(); // one thing open at a time
+    expect(screen.getByLabelText('Folder')).toBeInTheDocument();
+  });
+
   it('✕ goes back to a new session, and so does picking another folder', async () => {
     setup(many());
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue Add Stripe webhooks' }));
+    await listHere(); fireEvent.click(await screen.findByRole('button', { name: 'Continue Add Stripe webhooks' }));
     fireEvent.click(screen.getByRole('button', { name: 'Start a new session instead' }));
     expect(screen.queryByRole('note', { name: 'Continuing' })).toBeNull();
     expect(screen.getByRole('button', { name: /^Start/ })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Continue Add Stripe webhooks' }));
-    fireEvent.click(within(screen.getByRole('group', { name: 'Recent projects' })).getByRole('button', { name: /site/ }));
+    sessionsHere(); fireEvent.click(screen.getByRole('button', { name: 'Continue Add Stripe webhooks' }));
+    fireEvent.click(within(recents()).getByRole('button', { name: /site/ }));
     expect(screen.queryByRole('note', { name: 'Continuing' })).toBeNull();
   });
 });
@@ -256,9 +282,9 @@ describe("NewSession: the folder's sessions", () => {
 describe('NewSession: browse folders', () => {
   it('Browse opens at home; a folder opens into it; Up goes back; Use this folder picks it', async () => {
     const p = setup();
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/work/app'));
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));
+    fireEvent.change(folderInput(), { target: { value: '' } });
+    fireEvent.click(browseBtn());
     const list = await screen.findByRole('group', { name: 'Folders in ~' });
     expect(p.browse).toHaveBeenCalledWith(undefined);
     expect(screen.getByRole('button', { name: /Up/ })).toBeDisabled();
@@ -277,14 +303,14 @@ describe('NewSession: browse folders', () => {
     fireEvent.click(within(screen.getByRole('group', { name: 'Folders in ~' })).getByRole('button', { name: /^work/ }));
     await screen.findByRole('group', { name: 'Folders in ~/work' });
     fireEvent.click(screen.getByRole('button', { name: 'Use this folder' }));
-    expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/work');
+    expect(folderValue()).toBe('/Users/u/work');
     expect(screen.queryByRole('group', { name: /^Folders in/ })).toBeNull();
   });
   it('type to filter the folders; Enter opens the first match; Backspace in an empty filter goes up', async () => {
     setup();
-    await waitFor(() => expect((screen.getByLabelText('Folder') as HTMLInputElement).value).toBe('/Users/u/work/app'));
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/Users/u/work' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));
+    fireEvent.change(folderInput(), { target: { value: '/Users/u/work' } });
+    fireEvent.click(browseBtn());
     await screen.findByRole('group', { name: 'Folders in ~/work' });
     const filt = screen.getByLabelText('Filter folders');
     expect(filt).toHaveFocus();
@@ -299,7 +325,7 @@ describe('NewSession: browse folders', () => {
   });
   it('Esc inside the folder browser closes only the browser', async () => {
     const p = setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    fireEvent.click(browseBtn());
     await screen.findByLabelText('Filter folders');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByLabelText('Filter folders')).toBeNull();
@@ -309,8 +335,8 @@ describe('NewSession: browse folders', () => {
   it('opens where the typed folder is, and says why when the folder cannot be listed', async () => {
     const browse = vi.fn(async (p?: string) => { if (p === '/etc') throw new Error('folder outside your home'); return { path: '/Users/u', home: '/Users/u', parent: null, dirs: [] }; });
     setup({ browse });
-    fireEvent.change(screen.getByLabelText('Folder'), { target: { value: '/etc' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    fireEvent.change(folderInput(), { target: { value: '/etc' } });
+    fireEvent.click(browseBtn());
     expect(await screen.findByText('That folder is outside your home folder. Pick a project inside it.')).toBeInTheDocument();
     expect(browse).toHaveBeenCalledWith('/etc');
   });
