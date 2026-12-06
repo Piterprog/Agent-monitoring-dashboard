@@ -194,12 +194,23 @@ export function stopSchedule(b, stateDir = DIR, now = Date.now()) {
   return { code: 200 };
 }
 
-/** start time + command line of a process, from ps (UTC, C locale: the way Claude Code writes procStart); null when it is gone */
+/** Linux: a process's start time in clock ticks since boot (/proc/<pid>/stat field 22), the way Claude Code writes procStart
+ *  there (macOS has no /proc: it writes ps's lstart). The command name in field 2 may hold spaces and ")", so count after the last ")". */
+export function procTicks(pid, read = f => fs.readFileSync(f, 'utf8')) {
+  try {
+    const s = read(`/proc/${pid}/stat`);
+    const ticks = s.slice(s.lastIndexOf(')') + 2).split(' ')[19];
+    return /^\d+$/.test(ticks ?? '') ? ticks : undefined;
+  } catch { return undefined; }
+}
+/** start time + command line of a process, from ps (UTC, C locale: the way Claude Code writes procStart on macOS), plus its
+ *  start in clock ticks on Linux; null when it is gone */
 function psInfo(pid) {
   const r = spawnSync('ps', ['-p', String(pid), '-o', 'lstart=', '-o', 'args='], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC', LC_ALL: 'C' }, timeout: 3000 });
   const out = (r.stdout || '').replace(/\n+$/, '');
   if (r.status !== 0 || !out.trim()) return null;
-  return { start: out.slice(0, 24).trim(), args: out.slice(24).trim() };
+  const ticks = procTicks(pid);
+  return { start: out.slice(0, 24).trim(), args: out.slice(24).trim(), ...(ticks ? { ticks } : {}) };
 }
 /** the program is Claude Code itself (claude, by any path) or node running its CLI — not a word in some argument (~/.claude/…) */
 const isClaude = args => {
@@ -228,8 +239,11 @@ export function stopTerminal(b, { claudeDir = CLAUDE_DIR, ps = psInfo, kill = (p
   const p = ps(e.pid);
   if (!p) return { code: 409, error: 'that session has already ended' };
   if (!isClaude(p.args)) return { code: 409, error: 'that process is not Claude Code any more' };
-  // the same process only: its start time must match the one Claude Code wrote (none to compare → never signalled)
-  if (typeof e.procStart !== 'string' || !/^[A-Z][a-z]{2} [A-Z][a-z]{2} /.test(e.procStart) || !sameStart(e.procStart, p.start)) return { code: 409, error: 'that process is not Claude Code any more' };
+  // the same process only: its start time must match the one Claude Code wrote (none to compare → never signalled).
+  // macOS: ps's lstart ("Sun Dec  6 06:04:08 2026"); Linux: clock ticks since boot ("169489", /proc/<pid>/stat)
+  const same = typeof e.procStart === 'string' && (/^\d+$/.test(e.procStart) ? !!p.ticks && e.procStart === p.ticks
+    : /^[A-Z][a-z]{2} [A-Z][a-z]{2} /.test(e.procStart) && sameStart(e.procStart, p.start));
+  if (!same) return { code: 409, error: 'that process is not Claude Code any more' };
   try { kill(e.pid, 'SIGINT'); } catch (err) { return { code: 409, error: `could not stop it: ${err.message}` }; }
   return { code: 200 };
 }
