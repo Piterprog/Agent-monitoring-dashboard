@@ -48,6 +48,18 @@ describe('schema versions', () => {
     db.close();
   });
 
+  it('the update check stays off for an install made before it was on by default (a profile, never switched); a new install or a choice keeps its value', () => {
+    const old = new Repo(openDb(file, { migrations: MIGRATIONS.slice(0, -1), ...quiet }));
+    old.setProfile('me');
+    (old as unknown as { raw: { close: () => void } }).raw.close();
+    expect(new Repo(openDb(file, quiet)).getSettings().checkUpdates).toBe(false);
+    const f2 = path.join(dir, 'b.db');
+    const chose = new Repo(openDb(f2, { migrations: MIGRATIONS.slice(0, -1), ...quiet }));
+    chose.setProfile('me'); chose.updateSettings({ checkUpdates: true });
+    (chose as unknown as { raw: { close: () => void } }).raw.close();
+    expect(new Repo(openDb(f2, quiet)).getSettings().checkUpdates).toBe(true);
+    expect(new Repo(openDb(path.join(dir, 'c.db'), quiet)).getSettings().checkUpdates).toBe(true); // a new install
+  });
   it('in-memory databases work as before', () => {
     const db = openDb(':memory:');
     expect(schemaVersion(db)).toBe(SCHEMA_VERSION);
