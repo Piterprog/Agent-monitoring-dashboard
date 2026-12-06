@@ -30,7 +30,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - 🕸 **Live agents graph** — one card per session: status in Claude Code's own words, permission mode, model, git branch, what it is doing right now, context left; its sub-agents hang off it as tiles.
 - ⏰ **Scheduled tasks** — every `CronCreate` job and `/loop` in your open sessions, with a countdown to the next run, how often it ran, its session and the model each run uses; **Stop** ends one at its next run.
 - 🔔 **Who needs you** — questions and permission prompts stand out, with a bell, browser notifications and optional desktop alerts.
-- 💬 **Chats** — every session as a chat list grouped by folder, "Needs you" first; the page is the conversation, a side panel has Details, Activity, Changes, Tasks, Plan and Links.
+- 💬 **Chats** — every session as a chat list grouped by folder, "Needs you" first; the page is the conversation, a side panel has Details, Activity, Changes, Tasks, Plan, Pull requests, Links and Terminal.
 - 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; bypass-permissions is never offered.
 - 🖥️ **Terminal sessions too** — on by default once the helpers are installed (Settings → Connections turns it off): answer a terminal session's permission prompts and Claude's questions from its panel, stop a session (like Ctrl+C), add an allow rule a tip suggests with one click, and ask Claude to commit or open a PR from Changes.
 - ➕ **Start a session from the dashboard** — **New session** in Chats (or `N`, Ctrl K → New session, or **+** next to a project on the graph or in the chat list): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It runs as a Claude Code background session, so `/resume` and `claude attach` find it too. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
@@ -91,7 +91,7 @@ tokens per minute, your plan limits) and a bell.
 | View | What it shows |
 |---|---|
 | **Agents** (`1`) | One card per session: title, status and for how long, permission mode (auto, plan, accept edits …), model, git branch, what it is doing right now, skills and MCP servers used, tokens and how much context is left. Sub-agents hang off their session — as small tiles, each with its own line from the session, when a session runs several at once. Filters **Needs input / Working / Completed / All**; `/` searches. Several busy sessions sit side by side. |
-| **Chats** (`2`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. The page is the conversation; the panel button opens a side panel with the rest: Details, Activity (every step), Changes, Tasks, Plan, Links (pull requests first) and the Terminal command. |
+| **Chats** (`2`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. The page is the conversation; the panel button opens a side panel with the rest: Details, Activity (every step), Changes, Tasks, Plan, Pull requests (GitHub PRs and GitLab MRs from the conversation), Links (the other pages) and the Terminal command. |
 | **Scheduled tasks** (`3`) | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends, and **Stop** (it ends at its next run). A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
 | **Tips** (`4`) | Tips picked from how you actually use Claude Code: your level, habits picked up, next for you, tips for the sessions open now (each names its session), a searchable Library, and what's new in Claude Code (with the version check on). |
 | **Usage** (`5`) | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
@@ -99,9 +99,10 @@ tokens per minute, your plan limits) and a bell.
 | **Extensions** (`7`) | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
 | **Sessions** (`8`) | Every session in your retention window: filters, search, CSV export, replay of a session, archive from the dashboard. |
 
-Click a card to open the **session panel** (it opens over the graph): the journal with full agent answers, each
-agent's activity, files changed, the command to reopen the session in a terminal (`claude --resume …`, or
-`claude attach …` for background sessions), and **Chat with this session**.
+Click a card to open the **session panel** (the graph makes room for it beside the panel): the conversation, each
+agent's details and activity, files changed, the command to reopen the session in a terminal (`claude --resume …`, or
+`claude attach …` for background sessions), **Stop session**, and **Open in Chats** to write to it (chatting happens
+in Chats).
 
 Statuses follow Claude Code's own words: **Working** · **Needs you** (a question from a background job) or
 **Approval needed** (a permission prompt) · **Completed** (the turn is finished, the session is open, less than 2 h
@@ -144,7 +145,8 @@ The installed Claude Code version is read locally from your newest transcript an
 **What's new in Claude Code** (your version, how many releases behind, the new features) and a tip with `claude update`
 when a newer one is out. With the switch off, nothing leaves the computer. When a newer version exists, an **Update** button in the header shows its notes and
 the command that updates this install. With the chat bridge running, **Update now** does it for you: the bridge runs
-`helper/update.sh`, which works only on a clean `main` (no local changes), fast-forwards it to the newest release tag,
+`helper/update.sh`, which needs a folder without local changes (from another branch it switches to `main` by itself),
+fast-forwards `main` to the newest release tag,
 rebuilds with `sh start.sh` and shows its progress and console in the dialog. Settings → About always shows the
 installed version.
 
@@ -180,8 +182,8 @@ sh helper/install.sh               # shows the exact change to ~/.claude/setting
 sh helper/install.sh --uninstall   # removes both; your settings.json is restored
 ```
 
-**Check it works:** do anything in Claude Code, then ⚙ Settings → Connections → *2 · Limits and live permission
-mode* shows *last report …* for both parts, and the header shows `5h · wk`.
+**Check it works:** do anything in Claude Code, then ⚙ Settings → Connections → *2 · Limits, live permission
+mode and prompts* shows *last report …* for both parts, and the header shows `5h · wk`.
 
 The installer keeps your own hooks and statusline, backs up `settings.json` first
 (`settings.json.agents-view-backup-<time>`), keeps a symlinked `settings.json` a symlink, and honours
@@ -197,7 +199,7 @@ background session (`claude --bg`), so `claude agents`, `/resume` and `claude at
 what you do in the terminal shows here. **Chat with this session** continues it with your own `claude` CLI
 (`claude --resume <session> --bg`); an idle background session is paused for a moment and continued under the same id.
 The reply shows in the panel's Chat as Claude writes it. If the session is open in a terminal, Claude Code continues it in
-a copy, shown with a "⑂ copy" badge, so the terminal is not disturbed. Questions and Allow / Deny reach the dashboard
+a copy, shown with a "⑂ fork" badge, so the terminal is not disturbed. Questions and Allow / Deny reach the dashboard
 with **Settings → Connections → Answer terminal prompts and questions here** on; otherwise answer them with `claude attach`.
 A message with pictures still goes as a dashboard chat (`claude -p`), which Claude Code's lists do not show.
 
@@ -303,8 +305,8 @@ Settings, or archive single sessions in Sessions (they are only hidden in the da
   - **python3** — for the limits / permission-mode helpers (`install.sh`); Debian/Ubuntu: `sudo apt install python3`.
   - **Node.js 18+** and the `claude` CLI in your `PATH` — for chatting with sessions from the dashboard.
 
-macOS (Docker Desktop, OrbStack, Colima) and Linux (any distribution with Docker). See [Linux](#linux) for user
-ids and SELinux.
+macOS (tested on Docker Desktop; OrbStack and Colima are not tested) and Linux (any distribution with Docker). See
+[Linux](#linux) for user ids, SELinux and the firewall.
 
 ## Install options
 
@@ -321,7 +323,7 @@ sh start.sh --notify            # also turn on native desktop notifications
 | **Just look** at your sessions, nothing installed into Claude Code | `sh start.sh --no-helpers --no-bridge` |
 | **Everything**: live limits and permission modes, chat, desktop alerts | `sh start.sh --notify` and answer *yes* to the helpers |
 | Only the **Docker** part, by hand | `mkdir -p ~/.agents-view && docker compose up -d --build` (port: `AV_PORT=7430 docker compose up -d`) |
-| A **prebuilt image** instead of building | in `docker-compose.yml` replace `build: .` with `image: ghcr.io/piterprog/agent-monitoring-dashboard:latest` (newest release) or `:edge` (newest `main`), then `docker compose up -d` |
+| A **prebuilt image** instead of building | in `docker-compose.yml` replace the two lines `build: .` and `image: agents-view:local` with `image: ghcr.io/piterprog/agent-monitoring-dashboard:latest` (newest release) or `:edge` (newest `main`), then `docker compose up -d` |
 | **Develop** on it | see [Development](#development-without-docker) |
 
 The helpers can be added or removed at any time: `sh helper/install.sh` / `sh helper/install.sh --uninstall`.
@@ -361,12 +363,15 @@ The dashboard works the same. Differences:
   home and the dashboard would see no sessions; `start.sh` refuses that.
 - The container runs as user id **1000**. If your user id is different (`id -u`) and your `~/.claude` files are not
   readable by others, the dashboard sees nothing and the chat cannot read the bridge token. Add
-  `user: "<your uid>:<your gid>"` to the service in `docker-compose.yml`.
-- SELinux (Fedora, RHEL): add `:z` to the bind mounts, or the container cannot read them.
+  `user: "<your uid>:<your gid>"` to the service in `docker-compose.yml`. Its database volume belongs to user 1000, so
+  hand it over once: `docker run --rm -v agents-view-data:/data alpine chown -R <your uid>:<your gid> /data`.
+- SELinux (Fedora, RHEL): the container cannot read the bind mounts until they are labelled: in each
+  `bind: { … }` of `docker-compose.yml` add `selinux: z` (for example `bind: { create_host_path: false, selinux: z }`).
 - **Chat:** on Linux the container cannot reach the host's `127.0.0.1`, so `sh helper/bridge.sh` listens on the
   Docker bridge address (`docker0`, usually `172.17.0.1`) by itself and says so. It is still reachable only from this
   computer and its containers and still needs the token; the helper refuses `0.0.0.0`. Another address:
-  `AV_BRIDGE_HOST=<ip> sh helper/bridge.sh`.
+  `AV_BRIDGE_HOST=<ip> sh helper/bridge.sh`. It finds that address with `ip` (iproute2); without `ip` or a `docker0`
+  interface it stays on `127.0.0.1`, which the container cannot reach: set `AV_BRIDGE_HOST` then.
 - **Firewall (ufw on Ubuntu, firewalld on Fedora):** it drops connections from Docker to the host by default, so the
   chat says *"The chat helper does not answer"*. The dashboard's container sits on its own Compose network (usually
   `172.18.0.0/16`), not on `docker0`. `sh helper/bridge.sh` checks this from inside the container and prints the exact
@@ -455,7 +460,7 @@ cd server && npx vitest run ; cd ../web && npx vitest run
 node --test helper/test/*.test.mjs   # the helper scripts and start.sh, in throw-away home folders
 ```
 
-Needs Node 22.5+ (24 recommended, see `.nvmrc`; the server uses the built-in `node:sqlite`). The Docker image brings its own Node, so this is only for development. Project notes for contributors: [CONTRIBUTING.md](CONTRIBUTING.md) and `CLAUDE.md` (the project guide Claude Code reads).
+Needs Node 24 (`.nvmrc`; the server uses the built-in `node:sqlite` with FTS5 — Node 22.5+ works only if its `node:sqlite` has FTS5, see [Linux](#linux)). The Docker image brings its own Node, so this is only for development. Project notes for contributors: [CONTRIBUTING.md](CONTRIBUTING.md) and `CLAUDE.md` (the project guide Claude Code reads).
 
 ## Contributing
 
