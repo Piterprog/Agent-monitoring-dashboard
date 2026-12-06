@@ -36,7 +36,7 @@ def write(sub,obj):
     os.replace(tmp,os.path.join(dr,sid+".json"))
 mode=d.get("permission_mode")
 if isinstance(mode,str) and re.fullmatch(r"[A-Za-z]{1,32}",mode):
-    write("modes",{"mode":mode,"ts":now,"event":ev,"hv":2})
+    write("modes",{"mode":mode,"ts":now,"event":ev,"hv":3})
 def s(v,n): return v[:n] if isinstance(v,str) else None
 def ancestors():
     out=set(); p=os.getppid()
@@ -66,10 +66,13 @@ def kind():
         if pid in up: return r.get("kind")
     return None
 SHOWN={"Bash":"command","WebFetch":"url","WebSearch":"query","Read":"file_path","Glob":"pattern","Grep":"pattern"}
+# fields the one line would not show (where a search looks, a sandbox off, a command left running): such a prompt stays in the terminal
+HIDDEN={"Bash":("dangerouslyDisableSandbox","run_in_background"),"Grep":("path","glob","type"),"Glob":("path",)}
 def whole(name,inp):
     # the dashboard shows this action whole: a known tool, its one field on one line, at most 200 characters
     k=SHOWN.get(name)
     v=inp.get(k) if k and isinstance(inp,dict) else None
+    if isinstance(inp,dict) and any(inp.get(x) for x in HIDDEN.get(name,())): return False
     return isinstance(v,str) and 0<len(v.strip())<=200 and not re.search(r"[\x00-\x1f\x7f]",v.strip())
 def qs_of(inp):
     # a question the dashboard can show whole: 1-4 questions, each with its options (labels and short notes)
@@ -176,13 +179,14 @@ const d=JSON.parse(s);if(!d||typeof d!=="object")return;
 const sid=d.session_id||"";if(typeof sid!=="string"||!/^[0-9A-Za-z-]{8,64}$/.test(sid))return;
 process.umask(0o077);const base=process.argv[1],now=Date.now(),ev=d.hook_event_name;
 const write=(sub,o)=>{const dr=p.join(base,sub);fs.mkdirSync(dr,{recursive:true});const t=p.join(dr,"."+sid+"."+process.pid);fs.writeFileSync(t,JSON.stringify(o));fs.renameSync(t,p.join(dr,sid+".json"))};
-const m=d.permission_mode;if(typeof m==="string"&&/^[A-Za-z]{1,32}$/.test(m))write("modes",{mode:m,ts:now,event:ev,hv:2});
+const m=d.permission_mode;if(typeof m==="string"&&/^[A-Za-z]{1,32}$/.test(m))write("modes",{mode:m,ts:now,event:ev,hv:3});
 const str=(v,n)=>typeof v==="string"?v.slice(0,n):null;
 const target=i=>{if(!i||typeof i!=="object")return null;for(const k of["command","file_path","notebook_path","url","pattern","path","query","description"]){const v=i[k];if(typeof v==="string"&&v.trim())return v.trim().split("\n")[0].slice(0,2000)}return null};
 const ancestors=()=>{const out=new Set();let q=process.ppid;for(let i=0;i<16&&q>1&&!out.has(q);i++){out.add(q);try{q=parseInt(require("child_process").execFileSync("ps",["-o","ppid=","-p",String(q)],{encoding:"utf8",timeout:2000}).trim()||"0",10)}catch{break}}return out};
 const kind=()=>{const sd=p.join(process.env.CLAUDE_CONFIG_DIR||p.join(os.homedir(),".claude"),"sessions");let names=[],up=null;try{names=fs.readdirSync(sd)}catch{return null}for(const n of names){if(!/^[0-9]{1,10}\.json$/.test(n))continue;try{const r=JSON.parse(fs.readFileSync(p.join(sd,n),"utf8"));if(!r||r.sessionId!==sid||!Number.isInteger(r.pid)||r.pid<=1)continue;if(!up)up=ancestors();if(up.has(r.pid))return r.kind}catch{}}return null};
 const SHOWN={Bash:"command",WebFetch:"url",WebSearch:"query",Read:"file_path",Glob:"pattern",Grep:"pattern"};
-const whole=(name,i)=>{const k=SHOWN[name],v=k&&i&&typeof i==="object"?i[k]:null;return typeof v==="string"&&v.trim().length>0&&v.trim().length<=200&&!/[\x00-\x1f\x7f]/.test(v.trim())};
+const HIDDEN={Bash:["dangerouslyDisableSandbox","run_in_background"],Grep:["path","glob","type"],Glob:["path"]};
+const whole=(name,i)=>{const k=SHOWN[name],v=k&&i&&typeof i==="object"?i[k]:null;if((HIDDEN[name]||[]).some(x=>i&&i[x]))return false;return typeof v==="string"&&v.trim().length>0&&v.trim().length<=200&&!/[\x00-\x1f\x7f]/.test(v.trim())};
 const qsOf=i=>{const q=i&&typeof i==="object"?i.questions:null;if(!Array.isArray(q)||q.length<1||q.length>4)return null;const out=[];
   for(const x of q){if(!x||typeof x!=="object")return null;const t=x.question,o=x.options,h=x.header;
     if(typeof t!=="string"||!t.trim().length||t.length>500||/[\x00-\x09\x0b-\x1f\x7f]/.test(t))return null;

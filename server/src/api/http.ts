@@ -210,7 +210,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const helpers: { limits: number | null; modes: number | null; hookAnswers?: boolean } = { limits: seen(cfg.limitsFile), modes: seen(cfg.modesDir) };
     // the newest mode file tells which hook is installed: hv ≥ 2 can hold a terminal prompt for the dashboard
     const hv = newestHookVersion(cfg.modesDir);
-    if (hv !== undefined) helpers.hookAnswers = hv >= 2;
+    if (hv !== undefined) helpers.hookAnswers = hv >= 3; // 3: prompts whose search folder, sandbox flag or background run the line would not show stay in the terminal
     // a command that works from any folder: the project's full path on the host, quoted when it has spaces
     const repo = trimSlashes(cfg.hostRepo);
     const installCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/install.sh` : 'helper/install.sh')}`;

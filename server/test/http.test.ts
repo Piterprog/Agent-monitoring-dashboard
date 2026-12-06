@@ -23,15 +23,19 @@ describe('HTTP API', () => {
     const { SCHEMA_VERSION } = await import('../src/db/db.js');
     expect((await app.inject({ method: 'GET', url: '/api/health' })).json().schemaVersion).toBe(SCHEMA_VERSION);
   });
-  it('health says whether the installed hook can hold prompts for the dashboard (its newest mode file carries hv ≥ 2)', async () => {
+  it('health says whether the installed hook can hold prompts for the dashboard (its newest mode file carries hv ≥ 3: older copies hold prompts whose search folder or sandbox flag the line does not show)', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-modes-'));
     const mk = async () => buildHttp(loadConfig({ HOME: '/nowhere', AV_MODES_DIR: dir }), { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
     let a = await mk();
     expect((await a.inject({ method: 'GET', url: '/api/health' })).json().helpers.hookAnswers).toBeUndefined();
     fs.writeFileSync(path.join(dir, 'old.json'), JSON.stringify({ mode: 'plan', ts: 1 }));
     expect((await a.inject({ method: 'GET', url: '/api/health' })).json().helpers.hookAnswers).toBe(false);
+    fs.writeFileSync(path.join(dir, 'v2.json'), JSON.stringify({ mode: 'plan', ts: 2, hv: 2 }));
+    fs.utimesSync(path.join(dir, 'v2.json'), new Date(), new Date(Date.now() + 2000));
+    await a.close(); a = await mk();
+    expect((await a.inject({ method: 'GET', url: '/api/health' })).json().helpers.hookAnswers).toBe(false);
     await a.close();
-    fs.writeFileSync(path.join(dir, 'new.json'), JSON.stringify({ mode: 'plan', ts: 2, hv: 2 }));
+    fs.writeFileSync(path.join(dir, 'new.json'), JSON.stringify({ mode: 'plan', ts: 2, hv: 3 }));
     fs.utimesSync(path.join(dir, 'new.json'), new Date(), new Date(Date.now() + 5000));
     a = await mk();
     expect((await a.inject({ method: 'GET', url: '/api/health' })).json().helpers.hookAnswers).toBe(true);

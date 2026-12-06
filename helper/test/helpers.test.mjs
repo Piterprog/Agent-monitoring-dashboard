@@ -132,7 +132,7 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     assert.equal(r.stdout, '');
     const m = JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8'));
     assert.equal(m.mode, 'plan');
-    assert.equal(m.hv, 2, 'the hook says which version it is: the dashboard tells an old copy from one that can hold prompts');
+    assert.equal(m.hv, 3, 'the hook says which version it is: the dashboard tells an old copy from one that can hold prompts');
   });
 
   test(`hook files are private (0600) and keep a long target whole for the server to redact before cutting; a new compaction drops the old one — ${label}`, opt, () => {
@@ -246,6 +246,12 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     await quick({ tool_input: { command: 'x'.repeat(201) } });
     await quick({ tool_name: 'Edit', tool_input: { file_path: '/w/a.ts', old_string: 'a', new_string: 'b' } });
     await quick({ tool_name: 'mcp__srv__do', tool_input: { anything: 1 } });
+    // what the line would not show: where a search looks, a sandbox turned off, a command left running in the background
+    await quick({ tool_name: 'Grep', tool_input: { pattern: 'password', path: '~/.ssh' } });
+    await quick({ tool_name: 'Grep', tool_input: { pattern: 'key', glob: '**/.env*' } });
+    await quick({ tool_name: 'Glob', tool_input: { pattern: '*', path: '/etc' } });
+    await quick({ tool_input: { command: 'ls', dangerouslyDisableSandbox: true } });
+    await quick({ tool_input: { command: 'npm run dev', run_in_background: true } });
     const { h } = home(); interactive(h); optIn(h);
     const r = waitHook(h, { tool_name: 'WebFetch', tool_input: { url: 'https://example.com/a', prompt: 'summarise' } });
     const ask = await until(() => askOf(h)?.id && askOf(h));
