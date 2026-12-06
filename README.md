@@ -28,11 +28,13 @@ can leave open on a second monitor. You can also answer a session from the dashb
 ## Features
 
 - 🕸 **Live agents graph** — one card per session: status in Claude Code's own words, permission mode, model, git branch, what it is doing right now, context left; its sub-agents hang off it as tiles.
-- ⏰ **Scheduled tasks** — every `CronCreate` job and `/loop` in your open sessions, with a countdown to the next run, how often it ran, its session and the model each run uses.
+- ⏰ **Scheduled tasks** — every `CronCreate` job and `/loop` in your open sessions, with a countdown to the next run, how often it ran, its session and the model each run uses; **Stop** ends one at its next run.
 - 🔔 **Who needs you** — questions and permission prompts stand out, with a bell, browser notifications and optional desktop alerts.
+- 💬 **Chats** — every session as a chat list grouped by folder, "Needs you" first; the page is the conversation, a side panel has Details, Activity, Changes, Tasks, Plan and Links.
 - 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; bypass-permissions is never offered.
-- 🖥️ **Terminal sessions too (opt-in)** — answer a terminal session's permission prompts and Claude's questions from its panel, stop a session (like Ctrl+C), add an allow rule a tip suggests with one click, and ask Claude to commit or open a PR from Changes.
-- ➕ **Start a session from the dashboard** — **New session** in Chats (or `N`, Ctrl K → New session, or **+** next to a project on the graph or in the chat list): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
+- 🖥️ **Terminal sessions too** — on by default once the helpers are installed (Settings → Connections turns it off): answer a terminal session's permission prompts and Claude's questions from its panel, stop a session (like Ctrl+C), add an allow rule a tip suggests with one click, and ask Claude to commit or open a PR from Changes.
+- ➕ **Start a session from the dashboard** — **New session** in Chats (or `N`, Ctrl K → New session, or **+** next to a project on the graph or in the chat list): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It runs as a Claude Code background session, so `/resume` and `claude attach` find it too. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
+- 💡 **Tips** — picked from how you actually use Claude Code: your level, habits it has picked up, what to try next, a searchable Library, and what's new in Claude Code.
 - ⏱ **Plan limits like `/usage`** — the 5-hour session and weekly limits straight from Claude Code, a forecast of whether you run out before the reset, warnings at 80 % and 95 %.
 - 📊 **Usage** — tokens by day, project, task, agent type and model; API-equivalent $ only when you turn it on.
 - 🧠 **Analysis** — where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, and your `/stats`.
@@ -72,10 +74,12 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 | ![Session panel](docs/screenshots/panel.png) | ![Agents in the dim theme](docs/screenshots/agents-dim.png) |
 | **Usage** — tokens by day and model, plan limits like `/usage` | **Analysis** — will you run out before the reset, where the week went |
 | ![Usage](docs/screenshots/usage.png) | ![Analysis](docs/screenshots/analysis.png) |
-| **Scheduled tasks** — `CronCreate` jobs and `/loop`, each with its next run | **Extensions** — MCP servers, models, skills and plugins |
+| **Scheduled tasks** — `CronCreate` jobs and `/loop`, each with its next run and Stop | **Extensions** — MCP servers, models, skills and plugins |
 | ![Scheduled tasks](docs/screenshots/scheduled.png) | ![Extensions](docs/screenshots/extensions.png) |
 | **Sessions** — the day in review, history, replay | **First start** |
 | ![Sessions](docs/screenshots/sessions.png) | ![Welcome](docs/screenshots/welcome.jpg) |
+| **Chats** — every session as a chat, grouped by folder | **Tips** — your level, habits and what to try next |
+| ![Chats](docs/screenshots/chats.png) | ![Tips](docs/screenshots/tips.png) |
 
 <sub>Made-up demo data (`sh scripts/demo/screenshots.sh` re-takes every picture; it never reads your own `~/.claude`).</sub>
 
@@ -88,8 +92,8 @@ tokens per minute, your plan limits) and a bell.
 |---|---|
 | **Agents** (`1`) | One card per session: title, status and for how long, permission mode (auto, plan, accept edits …), model, git branch, what it is doing right now, skills and MCP servers used, tokens and how much context is left. Sub-agents hang off their session — as small tiles, each with its own line from the session, when a session runs several at once. Filters **Needs input / Working / Completed / All**; `/` searches. Several busy sessions sit side by side. |
 | **Chats** (`2`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. The page is the conversation; the panel button opens a side panel with the rest: Details, Activity (every step), Changes, Tasks, Plan, Links (pull requests first) and the Terminal command. |
-| **Scheduled tasks** (`3`) | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends. A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
-| **Tips** (`4`) | Short tips picked from how you actually use Claude Code, and what's new in Claude Code (with the version check on). |
+| **Scheduled tasks** (`3`) | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends, and **Stop** (it ends at its next run). A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
+| **Tips** (`4`) | Tips picked from how you actually use Claude Code: your level, habits picked up, next for you, tips for the sessions open now (each names its session), a searchable Library, and what's new in Claude Code (with the version check on). |
 | **Usage** (`5`) | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
 | **Analysis** (`6`) | Will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
 | **Extensions** (`7`) | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
@@ -167,7 +171,7 @@ transcript only once per turn. Two small scripts make both visible in the dashbo
   Deny from the dashboard while the terminal asks as usual; whichever answers first counts. On by default (the chat
   helper turns it on when it starts, unless you turned it off there). It also lets you stop a scheduled task from the
   dashboard: the task's next run deletes it instead of running it.
-  After updating, run the install command again (and restart the chat helper) so the newest hook is used.
+  After updating, `start.sh` refreshes the hook script (restart the chat helper too) so the newest hook is used.
 - the statusline helper also saves a few per-session facts Claude Code gives the statusline (effort, context left,
   worktree, PR) to `~/.agents-view/status/<session>.json`.
 
@@ -183,7 +187,8 @@ The installer keeps your own hooks and statusline, backs up `settings.json` firs
 (`settings.json.agents-view-backup-<time>`), keeps a symlinked `settings.json` a symlink, and honours
 `CLAUDE_CONFIG_DIR`. If nothing else changed in `settings.json` meanwhile, `--uninstall` puts back the exact original
 file (byte for byte); otherwise it removes only the Agent Monitor entries. `start.sh` offers the install once; if you
-answer no, it does not ask again.
+answer no, it does not ask again. When an older install misses something newer (a hook event, the permission-prompt
+timeout), `start.sh` shows the change and asks again; `sh helper/install.sh --check` tells you without changing anything.
 
 ### Chat helper (the bridge)
 
