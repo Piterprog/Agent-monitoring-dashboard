@@ -211,19 +211,35 @@ describe('Settings: deferred fixes', () => {
     expect(screen.getByText(/Chat helper · running/)).toBeInTheDocument();
     f.mockRestore();
   });
-  it('Connections: answering terminal permission prompts here is a switch (on by default), saved through the chat helper', async () => {
+  it('Connections: answering terminal permission prompts here is a switch, OFF until you turn it on, saved through the chat helper', async () => {
     const f = await withConn({ available: true });
     const sw = screen.getByRole('checkbox', { name: /Answer terminal permission prompts here/ });
-    expect(sw).toBeChecked();
+    expect(sw).not.toBeChecked();
+    expect(sw).toHaveAccessibleDescription(/one answer for that one prompt/);
     await act(async () => { fireEvent.click(sw); });
     const call = f.mock.calls.find(c => String(c[0]).includes('/api/chat/approvals'));
-    expect(call && JSON.parse(String((call[1] as RequestInit).body))).toEqual({ on: false });
-    expect(sw).not.toBeChecked();
+    expect(call && JSON.parse(String((call[1] as RequestInit).body))).toEqual({ on: true });
+    expect(sw).toBeChecked();
     f.mockRestore();
   });
-  it('Connections: the switch shows off when the helper says so', async () => {
-    const f = await withConn({ available: true, approvals: false });
-    expect(screen.getByRole('checkbox', { name: /Answer terminal permission prompts here/ })).not.toBeChecked();
+  it('Connections: the switch shows on only when the helper says so', async () => {
+    const f = await withConn({ available: true, approvals: true });
+    expect(screen.getByRole('checkbox', { name: /Answer terminal permission prompts here/ })).toBeChecked();
+    f.mockRestore();
+  });
+  it('Connections: a chat helper from an older version cannot do it — no switch, a restart note', async () => {
+    const f = await withConn({ available: true, outdated: true });
+    expect(screen.queryByRole('checkbox', { name: /Answer terminal permission prompts here/ })).toBeNull();
+    f.mockRestore();
+  });
+  it('Connections: a hook installed from an older version says to run the install command again', async () => {
+    const f = await withConn({ available: true, approvals: true }, { helpers: { modes: Date.now(), limits: Date.now(), hookAnswers: false } });
+    expect(screen.getAllByText(/installed hook is from an older version/).length).toBeGreaterThan(0);
+    f.mockRestore();
+  });
+  it('Profile: the name field is named "Your name" only (the Save button is not part of its label)', async () => {
+    const f = await withConn({ available: true });
+    expect(screen.getByRole('textbox', { name: 'Your name' })).toBeInTheDocument();
     f.mockRestore();
   });
   it('Connections: the chat helper is not running — the full start command, the stop command and the restart-after-reboot note', async () => {

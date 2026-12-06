@@ -48,7 +48,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
       const r = await call('/health', { signal: AbortSignal.timeout(1500) }, t);
       if (!r.ok) return { available: false, reason: r.status === 401 ? 'bad-token' : 'not-running' };
       const h = await r.json() as { running?: string[]; version?: string; approvals?: boolean };
-      return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}), ...(h.approvals === false ? { approvals: false } : {}) };
+      return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}), ...(h.approvals === true ? { approvals: true } : {}) };
     } catch { return { available: false, reason: 'not-running' }; }
   });
 
@@ -167,7 +167,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     } catch { return { folders: all }; }
   });
 
-  /** Settings → answer terminal prompts here: on / off (the bridge keeps it as ~/.agents-view/approvals.off, which the hook reads) */
+  /** Settings → answer terminal prompts here: on / off, off by default (the bridge keeps it as ~/.agents-view/approvals.on, which the hook reads) */
   app.post('/api/chat/approvals', async (req, reply) => {
     const on = (req.body as { on?: unknown } | undefined)?.on;
     if (typeof on !== 'boolean') return reply.code(400).send({ error: 'bad value' });
@@ -192,8 +192,8 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   });
 
   /** The side panel's Changes: what git shows as changed in a session's folder, now. The bridge runs git (it alone sees your disk);
-   *  the diff is masked like everything else and passed through, never stored. */
-  app.get('/api/sessions/:id/git', async (req, reply) => {
+   *  the diff is masked like everything else and passed through, never stored. POST: it runs git on your computer, so it never runs from a plain link. */
+  app.post('/api/sessions/:id/git', async (req, reply) => {
     const id = (req.params as { id: string }).id;
     if (!/^[\w-]{1,80}$/.test(id)) return reply.code(400).send({ error: 'bad id' });
     const cwd = live.snapshot(now()).sessions.find(x => x.id === id)?.cwd ?? repo?.getSessionSummary(id)?.cwd;

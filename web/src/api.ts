@@ -60,6 +60,13 @@ export const api = {
     const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/permission`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, allow }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
   },
+  /** what git shows as uncommitted in a session's folder (the chat helper runs git); rejects with "<status> <body>" */
+  gitChanges: (sessionId: string) => j<import('@av/shared').GitChangesResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/git`, { method: 'POST' }),
+  /** turn answering terminal prompts from the dashboard on or off (a file the chat helper keeps); rejects with the reason */
+  setApprovals: async (on: boolean): Promise<void> => {
+    const r = await fetch('/api/chat/approvals', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
   chatStop: (sessionId: string) => j<{ stopped: boolean }>('/api/chat/stop', { method: 'POST', body: JSON.stringify({ sessionId }) }).catch(() => undefined),
   chatAnswer: (sessionId: string, requestId: string, allow: boolean, answers?: Record<string, string>) => j<{ ok: true }>('/api/chat/answer', { method: 'POST', body: JSON.stringify({ sessionId, requestId, allow, ...(answers ? { answers } : {}) }) }), // rejects with the reason: the chat shows it
   chatAttach: async (sessionId: string): Promise<ReadableStream<Uint8Array> | null> => {

@@ -43,6 +43,10 @@ describe('live: hook signals on the session', () => {
     expect(l.snapshot(NOW).sessions[0].permissionAsk).toEqual({ tool: 'Bash', target: 'rm x', id, until: NOW + 60_000 });
     expect(l.snapshot(NOW + 61_000).sessions[0].permissionAsk).toEqual({ tool: 'Bash', target: 'rm x' }); // too late: the terminal only
     expect(cleanHookState({ ask: { tool: 'Bash', ts: 1, id: '../x', until: 5 } })!.ask).toEqual({ tool: 'Bash', target: null, ts: 1 });
+    // offered only when the dashboard shows exactly what is approved: no target, a masked secret or a cut one → the terminal only
+    expect(cleanHookState({ ask: { tool: 'Bash', ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
+    expect(cleanHookState({ ask: { tool: 'Bash', target: 'curl -H "Authorization: Bearer sk-ant-abcdefghijk12345" x', ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
+    expect(cleanHookState({ ask: { tool: 'Bash', target: 'x'.repeat(201), ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
   });
   it('a failed turn shows until the session works again; a compaction in progress shows as compacting', () => {
     const l = mk();

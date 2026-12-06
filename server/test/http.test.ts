@@ -23,6 +23,21 @@ describe('HTTP API', () => {
     const { SCHEMA_VERSION } = await import('../src/db/db.js');
     expect((await app.inject({ method: 'GET', url: '/api/health' })).json().schemaVersion).toBe(SCHEMA_VERSION);
   });
+  it('health says whether the installed hook can hold prompts for the dashboard (its newest mode file carries hv ≥ 2)', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-modes-'));
+    const mk = async () => buildHttp(loadConfig({ HOME: '/nowhere', AV_MODES_DIR: dir }), { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
+    let a = await mk();
+    expect((await a.inject({ method: 'GET', url: '/api/health' })).json().helpers.hookAnswers).toBeUndefined();
+    fs.writeFileSync(path.join(dir, 'old.json'), JSON.stringify({ mode: 'plan', ts: 1 }));
+    expect((await a.inject({ method: 'GET', url: '/api/health' })).json().helpers.hookAnswers).toBe(false);
+    await a.close();
+    fs.writeFileSync(path.join(dir, 'new.json'), JSON.stringify({ mode: 'plan', ts: 2, hv: 2 }));
+    fs.utimesSync(path.join(dir, 'new.json'), new Date(), new Date(Date.now() + 5000));
+    a = await mk();
+    expect((await a.inject({ method: 'GET', url: '/api/health' })).json().helpers.hookAnswers).toBe(true);
+    await a.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
   it('health gives the helper install command with the full path of this project on the Mac', async () => {
     const a2 = await buildHttp(loadConfig({ HOME: '/nowhere', AV_HOST_REPO: '/Users/me/My Projects/agents-view-system' }), { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
     expect((await a2.inject({ method: 'GET', url: '/api/health' })).json().installCmd).toBe("sh '/Users/me/My Projects/agents-view-system/helper/install.sh'");

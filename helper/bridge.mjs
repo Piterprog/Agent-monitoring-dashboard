@@ -77,11 +77,11 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
 const DIFF_CAP = 400_000;
 /** git, read-only and without anything the repository itself could make it run: no fsmonitor, no external diff or textconv,
  *  no clean / process filters (their names come from the repo's own config and are emptied), no pager, no prompts, no index lock. */
-function gitRun(cwd, args, extra = []) {
+function gitRun(cwd, args, extra = [], ceiling = '') {
   return new Promise(resolve => {
-    execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'diff.external=', '-c', 'core.quotePath=false', ...extra, ...args], {
+    execFile('git', ['-c', 'core.fsmonitor=false', '-c', 'core.untrackedCache=false', '-c', 'diff.external=', '-c', 'core.quotePath=false', '-c', 'submodule.recurse=false', '-c', 'diff.ignoreSubmodules=all', '-c', 'status.submoduleSummary=false', ...extra, ...args], {
       cwd, timeout: 8000, maxBuffer: 8 * 1024 * 1024, encoding: 'utf8',
-      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '', GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1' },
+      env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: process.env.HOME ?? '', ...(ceiling ? { GIT_CEILING_DIRECTORIES: ceiling } : {}), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_PAGER: 'cat', LC_ALL: 'C', GIT_CONFIG_NOSYSTEM: '1' },
     }, (err, stdout, stderr) => resolve({ ok: !err, out: stdout ?? '', err: String(stderr ?? err?.message ?? '') }));
   });
 }
@@ -93,19 +93,25 @@ export async function gitChanges(cwd, home = HOME) {
   const bad = folderError(cwd, home);
   if (bad) return { error: bad };
   const dir = fs.realpathSync(cwd);
-  const top = await gitRun(dir, ['rev-parse', '--show-toplevel']);
+  let realHome; try { realHome = fs.realpathSync(home); } catch { realHome = home; }
+  if (dir === realHome) return { error: 'your home folder is not a project folder' };
+  // git never looks above home for a repository; one whose top is home itself (dotfiles) is refused: it would list everything
+  const git = (args, extra = []) => gitRun(dir, args, extra, realHome);
+  const top = await git(['rev-parse', '--show-toplevel']);
   if (!top.ok) return { error: 'not a git repository' };
+  let root; try { root = fs.realpathSync(top.out.trim()); } catch { return { error: 'not a git repository' }; }
+  if (root === realHome || !root.startsWith(realHome + path.sep)) return { error: 'the repository is not a project folder inside your home' };
   // a filter's command comes from the repo's config: empty every one, so diff and status only read files
-  const cfg = await gitRun(dir, ['config', '--get-regexp', '^filter\\..*\\.(clean|smudge|process|required)$']);
+  const cfg = await git(['config', '--get-regexp', '^filter\\..*\\.(clean|smudge|process|required)$']);
   const off = [...new Set(cfg.out.split('\n').map(l => l.match(/^filter\.(.+)\.(?:clean|smudge|process|required) /)?.[1]).filter(Boolean))]
     .flatMap(n => ['-c', `filter.${n}.clean=`, '-c', `filter.${n}.smudge=`, '-c', `filter.${n}.process=`, '-c', `filter.${n}.required=false`]);
-  const head = await gitRun(dir, ['rev-parse', '--verify', '--quiet', 'HEAD']);
+  const head = await git(['rev-parse', '--verify', '--quiet', 'HEAD']);
   const base = head.ok ? 'HEAD' : EMPTY_TREE;
   const [branch, status, numstat, diff] = await Promise.all([
-    gitRun(dir, ['rev-parse', '--abbrev-ref', 'HEAD']),
-    gitRun(dir, ['status', '--porcelain=v1', '-z', '--untracked-files=all'], off),
-    gitRun(dir, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', '--numstat', '-z', base, '--'], off),
-    gitRun(dir, ['diff', '--no-ext-diff', '--no-textconv', '--no-color', '-M', base, '--'], off),
+    git(['rev-parse', '--abbrev-ref', 'HEAD']),
+    git(['status', '--porcelain=v1', '-z', '--untracked-files=normal', '--ignore-submodules=all'], off),
+    git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=all', '-M', '--numstat', '-z', base, '--'], off),
+    git(['diff', '--no-ext-diff', '--no-textconv', '--no-color', '--ignore-submodules=all', '-M', base, '--'], off),
   ]);
   if (!status.ok) return { error: 'git status failed' };
   const counts = new Map();
@@ -125,16 +131,18 @@ export async function gitChanges(cwd, home = HOME) {
     if (e.length < 4) continue;
     const x = e[0], y = e[1], p = e.slice(3);
     let from;
-    if (x === 'R' || x === 'C') { from = st[i + 1]; i++; }
+    if (x === 'R' || x === 'C' || y === 'R' || y === 'C') { from = st[i + 1]; i++; }
     const code = x === '?' ? '?' : x === 'R' || y === 'R' ? 'R' : x === 'A' ? 'A' : x === 'D' || y === 'D' ? 'D' : x === 'U' || y === 'U' ? 'U' : 'M';
     const c = counts.get(p);
     files.push({ path: p, status: code, ...(from ? { from } : {}), staged: x !== ' ' && x !== '?', ...(c ? c : {}) });
     if (files.length >= 1000) break;
   }
   const text = diff.out;
+  // cut between lines: a half line would read as a wrong change
+  const cut = text.length > DIFF_CAP ? text.slice(0, text.lastIndexOf('\n', DIFF_CAP) + 1) : text;
   return {
     root: top.out.trim(), branch: branch.ok ? branch.out.trim() : null, files,
-    diff: text.length > DIFF_CAP ? text.slice(0, DIFF_CAP) : text, truncated: text.length > DIFF_CAP || files.length >= 1000,
+    diff: cut, truncated: text.length > DIFF_CAP || files.length >= 1000,
   };
 }
 
@@ -314,7 +322,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
   return http.createServer(async (req, res) => {
     if (req.headers.origin) return send(res, 403, { error: 'browsers may not call the bridge' });
     if (!authed(req)) return send(res, 401, { error: 'bad token' });
-    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()], version: VERSION, approvals: !fs.existsSync(path.join(stateDir, 'approvals.off')) });
+    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()], version: VERSION, approvals: fs.existsSync(path.join(stateDir, 'approvals.on')) });
     if (req.method === 'GET' && (req.url === '/folders' || req.url.startsWith('/folders?'))) {
       const r = listFolders(new URL(req.url, 'http://x').searchParams.get('path') || undefined, home);
       return send(res, r.error ? 400 : 200, r);
@@ -340,11 +348,11 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       const r = await gitChanges(b.cwd, home);
       return send(res, r.error ? 400 : 200, r);
     }
-    // answering terminal prompts from the dashboard: on unless ~/.agents-view/approvals.off exists (the hook checks the same file)
+    // answering terminal prompts from the dashboard: off unless you turn it on (~/.agents-view/approvals.on; the hook checks the same file)
     if (req.method === 'POST' && req.url === '/approvals') {
       if (typeof b?.on !== 'boolean') return send(res, 400, { error: 'bad value' });
-      const f = path.join(stateDir, 'approvals.off');
-      try { if (b.on) fs.rmSync(f, { force: true }); else { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(f, '', { mode: 0o600 }); } } catch (e) { return send(res, 500, { error: e.message }); }
+      const f = path.join(stateDir, 'approvals.on');
+      try { if (!b.on) fs.rmSync(f, { force: true }); else { fs.mkdirSync(stateDir, { recursive: true }); fs.writeFileSync(f, '', { mode: 0o600 }); } } catch (e) { return send(res, 500, { error: e.message }); }
       return send(res, 200, { approvals: b.on });
     }
     if (req.method === 'POST' && req.url === '/permission') {

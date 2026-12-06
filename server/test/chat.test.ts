@@ -361,7 +361,7 @@ describe('git changes API (side panel → Changes)', () => {
     git('init', '-q', '-b', 'main');
     fs.writeFileSync(path.join(cwd, 'k.env'), 'x=1\n'); git('add', '.'); git('commit', '-qm', 'i');
     fs.writeFileSync(path.join(cwd, 'k.env'), 'x=1\nTOKEN=ghp_' + 'a'.repeat(36) + '\n');
-    const r = await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` });
+    const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/git`, headers: { origin: 'http://localhost:7420' } });
     expect(r.statusCode).toBe(200);
     const j = r.json() as { branch: string; files: { path: string; status: string; added: number }[]; diff: string };
     expect(j.branch).toBe('main');
@@ -369,22 +369,26 @@ describe('git changes API (side panel → Changes)', () => {
     expect(j.diff).toContain('+TOKEN=');
     expect(j.diff).not.toContain('ghp_aaaa');
   });
+  it('a plain GET (a link) never runs git', async () => {
+    expect((await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` })).statusCode).toBe(404);
+  });
   it('unknown session 404, bad id 400, not a repo comes back from the bridge, bridge down 503', async () => {
-    expect((await app.inject({ method: 'GET', url: '/api/sessions/nope/git' })).statusCode).toBe(404);
-    expect((await app.inject({ method: 'GET', url: '/api/sessions/a%20b/git' })).statusCode).toBe(400);
-    const r = await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` });
+    expect((await app.inject({ method: 'POST', url: '/api/sessions/nope/git', headers: { origin: 'http://localhost:7420' } })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/sessions/a%20b/git', headers: { origin: 'http://localhost:7420' } })).statusCode).toBe(400);
+    const r = await app.inject({ method: 'POST', url: `/api/sessions/${SID}/git`, headers: { origin: 'http://localhost:7420' } });
     expect(r.json()).toEqual({ error: 'not a git repository' });
     bridge.close(); await new Promise(res => setTimeout(res, 50));
-    expect((await app.inject({ method: 'GET', url: `/api/sessions/${SID}/git` })).statusCode).toBe(503);
+    expect((await app.inject({ method: 'POST', url: `/api/sessions/${SID}/git`, headers: { origin: 'http://localhost:7420' } })).statusCode).toBe(503);
   });
 });
 
 describe('Allow / Deny a terminal prompt from the dashboard', () => {
-  it('the switch: off → the status says so; on again → back to normal', async () => {
+  it('the switch: off by default; on → the status says so; off again → back to normal', async () => {
     const set = (on: unknown) => app.inject({ method: 'POST', url: '/api/chat/approvals', payload: { on }, headers: { origin: 'http://localhost:7420' } });
-    expect((await set(false)).statusCode).toBe(200);
-    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true, approvals: false });
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
     expect((await set(true)).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true, approvals: true });
+    expect((await set(false)).statusCode).toBe(200);
     expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });
     expect((await set('x')).statusCode).toBe(400);
   });

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlanValue } from '../components/PlanPicker';
 import { RETENTIONS, type Limits, type Profile, type Settings as S, type TipsMode } from '@av/shared';
 import { agoShort, fmtDay } from '../format';
-import type { Api } from '../api';
+import { api, type Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
@@ -133,7 +133,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <div className={`setpane ${tab === 'set-helpers' ? 'on' : ''}`}>
           <h4 className="sethead" id="set-helpers-h">Connections</h4>
           <section className="setcard" id="set-helpers" aria-labelledby="set-helpers-h">
-        <p className="sub">Agent Monitor reads Claude Code's files by itself. Two small optional helpers run on this computer, outside Docker, for the rest — each one command, each easy to undo.</p>
+        <p className="sub">Agent Monitor reads Claude Code's files by itself. Small optional helpers run on this computer, outside Docker, for the rest — each one command, each easy to undo.</p>
         <ChatHelper />
         <ClaudeHelpers limits={limits} />
           </section>
@@ -162,8 +162,8 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <div className={`setpane ${tab === 'set-profile' ? 'on' : ''}`}>
           <h4 className="sethead" id="set-profile-h">Profile</h4>
           <section className="setcard" id="set-profile" aria-labelledby="set-profile-h">
-        <label className="fld"><span>Your name</span>
-          <span className="row2"><input value={name} maxLength={40} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void saveName(); }} /><button className="btn" aria-label="Save name" disabled={!nameChanged} onClick={() => void saveName()}>Save</button></span></label>
+        <div className="fld"><label htmlFor="set-name">Your name</label>
+          <span className="row2"><input id="set-name" value={name} maxLength={40} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void saveName(); }} /><button className="btn" aria-label="Save name" disabled={!nameChanged} onClick={() => void saveName()}>Save</button></span></div>
         <button className="linkbtn" style={{ alignSelf: 'flex-start', marginTop: 4 }} onClick={() => { onClose(); location.hash = '#/welcome'; }}>▸ Show intro again</button>
           </section>
           </div>
@@ -248,7 +248,7 @@ function NotifyPermission() {
   const [perm, setPerm] = useState(supported ? Notification.permission : 'denied');
   if (!supported) return <small>This browser does not support desktop notifications.</small>;
   if (perm === 'granted') return <small>Desktop notifications: allowed ✓</small>;
-  if (perm === 'denied') return <small>Desktop notifications are blocked for this page — allow them in the browser's site settings for localhost:7420.</small>;
+  if (perm === 'denied') return <small>Desktop notifications are blocked for this page — allow them in the browser's site settings for {location.host}.</small>;
   return <button className="btn pri" style={{ alignSelf: 'flex-start' }} onClick={() => void Notification.requestPermission().then(setPerm)}>Allow desktop notifications</button>;
 }
 
@@ -339,14 +339,22 @@ function AddressSetting({ current, onSave }: { current: string | null; onSave: (
   );
 }
 
+type Helpers = { limits: number | null; modes: number | null; hookAnswers?: boolean };
+/** whether the installed hook can hold a terminal prompt (from /api/health); undefined while unknown */
+function useHookAnswers(): boolean | undefined {
+  const [v, setV] = useState<boolean | undefined>(undefined);
+  useEffect(() => { void fetch('/api/health').then(r => r.json()).then((d: { helpers?: Helpers }) => setV(d.helpers?.hookAnswers)).catch(() => {}); }, []);
+  return v;
+}
 /** A helper that has written nothing for this long has stopped reporting. */
 const HELPER_SILENT_MS = 30 * 60_000;
 
 /** Optional Claude Code helpers: subscription limits (statusline) + live permission mode (hook). One installer for both. */
 function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
   const installCmd = useInstallCmd();
-  const [h, setH] = useState<{ limits: number | null; modes: number | null } | null>(null);
+  const [h, setH] = useState<Helpers | null>(null);
   useEffect(() => { void fetch('/api/health').then(r => r.json()).then(d => setH(d.helpers ?? null)).catch(() => {}); }, []);
+  const hookOld = h?.hookAnswers === false;
   const on = !!(h?.modes || h?.limits || limits);
   // the newest thing a helper wrote: the statusline (limits) or the hook (permission modes)
   const last = Math.max(h?.limits ?? 0, h?.modes ?? 0, limits?.ts ?? 0) || null;
@@ -355,12 +363,12 @@ function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
   const limitsAt = Math.max(h?.limits ?? 0, limits?.ts ?? 0) || null;
   const part = (name: string, at: number | null) => at ? `${name} · last report ${agoShort(Date.now() - at)}` : `${name} · nothing yet`;
   return (
-    <div className="fld setsec"><small><b>2 · Limits and live permission mode</b> — your plan limits (the same numbers as <code>/usage</code>) and each session's permission mode the moment it changes, through Claude Code's statusline and a hook.</small>
+    <div className="fld setsec"><small><b>2 · Limits, live permission mode and prompts</b> — your plan limits (the same numbers as <code>/usage</code>), each session's permission mode the moment it changes and, only if you turn it on in 1, a terminal permission prompt you can answer here, through Claude Code's statusline and a hook.</small>
       {on && !silent && <ul className="conn-parts"><li className={limitsAt ? 'ok' : undefined}>{part('Limits', limitsAt)}</li><li className={h?.modes ? 'ok' : undefined}>{part('Permission modes', h?.modes ?? null)}</li></ul>}
       <small className={on && silent ? 'warnc' : undefined}>{on
         ? silent
           ? `Stopped reporting · last report ${agoShort(Date.now() - last!)} — is Claude Code running? If it is, run the install command again.`
-          : 'Enabled. Nothing yet for a part? It reports with your next Claude Code message.'
+          : hookOld ? 'Enabled, but the installed hook is from an older version — run the install command again to get the new parts.' : 'Enabled. Nothing yet for a part? It reports with your next Claude Code message.'
         : 'Not enabled. One command on this computer adds both: your Current session / Current week limits and each session\'s permission mode (auto mode, accept edits, plan …) the moment it changes. It shows the exact settings.json change and asks first; your own statusline and hooks keep working.'}</small>
       {!on && <><div className="cmdrow"><code className="cmd">{installCmd}</code><CopyButton text={installCmd} label="Copy install command" /></div>
         <small>Run it once in a terminal on this computer. Limits then appear here within a minute of your next Claude Code message — the same numbers as <code>/usage</code>.</small></>}
@@ -397,24 +405,25 @@ function ChatHelper() {
   const { bridge } = useHelperCmds();
   const state = !status ? 'checking…' : status.available ? (status.outdated ? 'running · from an older version' : 'running') : status.reason === 'server' ? 'unknown — the dashboard server does not answer' : status.reason === 'bad-token' ? 'running, but it does not accept the dashboard\'s key' : 'not running';
   const good = !!status?.available && !status.outdated;
-  // answering terminal prompts here: on unless the helper says off; a change shows at once, the next poll confirms it
+  // answering terminal prompts here: off unless you turned it on (the helper keeps the choice); a change shows at once
   const [approvals, setApprovals] = useState<boolean | null>(null);
   const [apErr, setApErr] = useState<string | null>(null);
-  const approvalsOn = approvals ?? (status?.available ? status.approvals !== false : true);
+  const approvalsOn = approvals ?? (status?.available === true && status.approvals === true);
+  const hookOld = useHookAnswers() === false;
   const toggleApprovals = async (on: boolean) => {
     setApprovals(on); setApErr(null);
     try {
-      const r = await fetch('/api/chat/approvals', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
-      if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) as { error?: string }).error ?? `HTTP ${r.status}`);
+      await api.setApprovals(on);
     } catch (e) { setApprovals(!on); setApErr(e instanceof Error ? e.message : 'could not save'); }
   };
   return (
     <div className="fld setsec"><small><b>1 · Chat helper</b> — chat with sessions, answer Allow / Deny and start new sessions from the dashboard. It runs your own <code>claude</code>, listens only on this computer and needs a private key the browser never sees.</small>
       <small className={`conn-state ${good ? 'ok' : status ? 'warnc' : ''}`} role="status">Chat helper · {state}</small>
       {status?.available && status.outdated && <small>It was started from an older version of Agent Monitor — restart it so new features work (a running chat is not cut off: it refuses until the chat ends).</small>}
-      {status?.available && <>
-        <label className="fld chk"><input type="checkbox" className="switch" checked={approvalsOn} onChange={e => void toggleApprovals(e.target.checked)} /><span>Answer terminal permission prompts here</span></label>
-        <small>A session open in a terminal that asks for permission gets Allow / Deny on its card and in its panel too — one answer for that one prompt, never "always allow". The terminal asks as usual; whichever answers first counts. Needs the helper in 2 (its hook holds the prompt for up to about 10 minutes).</small>
+      {status?.available && !status.outdated && <>
+        <label className="fld chk"><input type="checkbox" className="switch" checked={approvalsOn} aria-describedby="ap-why" onChange={e => void toggleApprovals(e.target.checked)} /><span>Answer terminal permission prompts here</span></label>
+        <small id="ap-why">Off until you turn it on. A session open in a terminal that asks for permission then gets Allow / Deny in its panel and in Needs input too, with the whole command shown — one answer for that one prompt, never "always allow". The terminal asks as usual; whichever answers first counts. Only short, one-line actions (a command, a URL, a file to read) are offered; anything else stays in the terminal. Anyone who can use this dashboard can then answer, so keep it on this computer only. Needs the helper in 2 (its hook holds the prompt for up to about 10 minutes).</small>
+        {approvalsOn && hookOld && <small className="warnc">The installed hook is from an older version and cannot hold prompts — run the install command in 2 again.</small>}
         {apErr && <small className="warnc" role="alert">{apErr}</small>}</>}
       {!good && <><div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>
         <small>Run it in a terminal on this computer. It keeps running in the background — start it again after a restart of the computer (<code>sh start.sh</code> does it too).</small></>}

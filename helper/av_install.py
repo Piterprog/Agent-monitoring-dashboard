@@ -129,7 +129,7 @@ def install(yes):
         if old is not None:
             print(f"- {k}: {json.dumps(old)}")
         print(f"+ {k}: {json.dumps(new)}")
-    print("\nThis adds: subscription limits (statusline), and a local hook for each session's permission mode, what a permission prompt asks, failed turns, compaction and session end.")
+    print("\nThis adds: subscription limits (statusline), and a local hook for each session's permission mode, what a permission prompt asks, failed turns, compaction and session end. If you later turn on answering prompts from the dashboard (off by default), the hook holds a short terminal prompt for Allow / Deny there too.")
     print("Your own statusline and hooks keep working. A backup of settings.json is made first.")
     answer = confirm("\nApply this change?", yes)
     if not answer:

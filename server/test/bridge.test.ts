@@ -460,6 +460,29 @@ describe('git changes (read-only, for the side panel)', () => {
     const r = await gitChanges(repo, home);
     expect(r.truncated).toBe(true);
     expect(r.diff.length).toBeLessThanOrEqual(400_100);
+    expect(r.diff.endsWith('\n')).toBe(true); // cut between lines, never mid-line
+  });
+
+  it('never your home folder itself, nor a repository whose top is your home (a dotfiles repo would list everything)', async () => {
+    const { gitChanges } = await load();
+    expect((await gitChanges(home, home)).error).toBeTruthy();
+    sh(home, 'init', '-q', '-b', 'main');
+    const sub = path.join(home, 'notes'); fs.mkdirSync(sub);
+    expect((await gitChanges(sub, home)).error).toBeTruthy();
+  });
+
+  it('does not go into submodules (their config is not read, their files not listed)', async () => {
+    const { gitChanges } = await load();
+    const other = path.join(home, 'lib'); fs.mkdirSync(other);
+    sh(other, 'init', '-q', '-b', 'main'); fs.writeFileSync(path.join(other, 'l.txt'), 'l\n'); sh(other, 'add', '.'); sh(other, 'commit', '-qm', 'l');
+    sh(repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', other, 'lib'); sh(repo, 'commit', '-qm', 'sub');
+    fs.writeFileSync(path.join(repo, 'lib', 'l.txt'), 'changed\n');
+    const flag = path.join(home, 'ran');
+    sh(path.join(repo, 'lib'), 'config', 'core.fsmonitor', `touch ${flag}; false`);
+    const r = await gitChanges(repo, home);
+    expect(r.error).toBeUndefined();
+    expect(r.files.map((f: { path: string }) => f.path)).not.toContain('lib');
+    expect(fs.existsSync(flag)).toBe(false);
   });
 });
 
@@ -494,15 +517,15 @@ describe('POST /permission (Allow / Deny for a terminal prompt, via the hook)', 
     expect((await send({ sessionId: S2, id: ID, allow: false })).status).toBe(200);
     expect(decision().behavior).toBe('deny');
   });
-  it('answering terminal prompts from the dashboard can be turned off and on (approvals.off); health says which', async () => {
+  it('answering terminal prompts from the dashboard is off until turned on (approvals.on); health says which', async () => {
     const health = async () => (await (await fetch(`${b2base}/health`, { headers: { authorization: 'Bearer T0K' } })).json()).approvals;
-    expect(await health()).toBe(true);
-    const set = (on: unknown) => fetch(`${b2base}/approvals`, { method: 'POST', headers: { authorization: 'Bearer T0K', 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
-    expect((await set(false)).status).toBe(200);
-    expect(fs.existsSync(path.join(st, 'approvals.off'))).toBe(true);
     expect(await health()).toBe(false);
+    const set = (on: unknown) => fetch(`${b2base}/approvals`, { method: 'POST', headers: { authorization: 'Bearer T0K', 'content-type': 'application/json' }, body: JSON.stringify({ on }) });
     expect((await set(true)).status).toBe(200);
+    expect(fs.existsSync(path.join(st, 'approvals.on'))).toBe(true);
     expect(await health()).toBe(true);
+    expect((await set(false)).status).toBe(200);
+    expect(await health()).toBe(false);
     expect((await set('no')).status).toBe(400);
   });
   it('refuses a prompt that is not waiting (another id, expired, none) and bad input', async () => {

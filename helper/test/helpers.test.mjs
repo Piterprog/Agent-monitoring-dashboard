@@ -130,7 +130,9 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     const r = spawnSync('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools(tools), HOME: h }, input: JSON.stringify({ session_id: SID, permission_mode: 'plan', hook_event_name: 'PreToolUse' }), encoding: 'utf8' });
     assert.equal(r.status, 0);
     assert.equal(r.stdout, '');
-    assert.equal(JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8')).mode, 'plan');
+    const m = JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8'));
+    assert.equal(m.mode, 'plan');
+    assert.equal(m.hv, 2, 'the hook says which version it is: the dashboard tells an old copy from one that can hold prompts');
   });
 
   test(`hook files are private (0600) and keep a long target whole for the server to redact before cutting; a new compaction drops the old one — ${label}`, opt, () => {
@@ -169,21 +171,23 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     assert.equal(JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8')).mode, 'default');
   });
 
-  // approving a terminal's permission prompt from the dashboard: the hook waits for the answer the bridge writes
+  // approving a terminal's permission prompt from the dashboard (opt-in): the hook waits for the answer the bridge writes
   const waitHook = (h, o, env = {}) => {
-    const p = spawn('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools(tools), HOME: h, AV_APPROVE_WAIT_S: '20', ...env } });
+    const p = spawn('/bin/sh', [path.join(HELPER, 'agents-view-hook.sh')], { env: { PATH: onlyTools([...tools, 'ps']), HOME: h, AV_APPROVE_WAIT_S: '20', ...env } });
     let out = ''; p.stdout.on('data', c => { out += c; });
     p.stdin.end(JSON.stringify({ session_id: SID, hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: { command: 'rm x' }, permission_mode: 'default', ...o }));
     const t0 = Date.now();
     return { done: new Promise(res => p.on('close', code => res({ code, out, ms: Date.now() - t0 }))) };
   };
-  const interactive = (h, kind = 'interactive') => { fs.mkdirSync(path.join(h, '.claude', 'sessions'), { recursive: true }); fs.writeFileSync(path.join(h, '.claude', 'sessions', '4242.json'), JSON.stringify({ pid: 4242, sessionId: SID, kind })); };
+  /** Claude Code's registry entry for this session: by default this test process, which is an ancestor of the hook (as claude is) */
+  const interactive = (h, kind = 'interactive', pid = process.pid) => { fs.mkdirSync(path.join(h, '.claude', 'sessions'), { recursive: true }); fs.writeFileSync(path.join(h, '.claude', 'sessions', `${pid}.json`), JSON.stringify({ pid, sessionId: SID, kind })); };
+  const optIn = h => { fs.mkdirSync(path.join(h, '.agents-view'), { recursive: true }); fs.writeFileSync(path.join(h, '.agents-view', 'approvals.on'), ''); };
   const askOf = h => { try { return JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'hooks', SID + '.json'), 'utf8')).ask; } catch { return undefined; } };
   const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 50)); } throw new Error('timed out'); };
   const decide = (h, o) => { fs.mkdirSync(path.join(h, '.agents-view', 'decisions'), { recursive: true }); fs.writeFileSync(path.join(h, '.agents-view', 'decisions', SID + '.json'), JSON.stringify(o), { mode: 0o600 }); };
 
   test(`a terminal session's prompt waits for the dashboard's answer: Allow → the hook allows, once — ${label}`, opt, async () => {
-    const { h } = home(); interactive(h);
+    const { h } = home(); interactive(h); optIn(h);
     const r = waitHook(h, {});
     const ask = await until(() => askOf(h)?.id && askOf(h));
     assert.match(ask.id, /^[0-9a-f]{32}$/);
@@ -197,7 +201,7 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
   });
 
   test(`Deny → the hook denies and says where; an answer for another prompt is ignored — ${label}`, opt, async () => {
-    const { h } = home(); interactive(h, 'bg');
+    const { h } = home(); interactive(h, 'bg'); optIn(h);
     const r = waitHook(h, {});
     const ask = await until(() => askOf(h)?.id && askOf(h));
     decide(h, { id: 'f'.repeat(32), behavior: 'allow' });
@@ -211,7 +215,7 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
   });
 
   test(`no dashboard answer: the hook gives up quietly (the terminal prompt stays) — also when the prompt is answered in the terminal — ${label}`, opt, async () => {
-    const { h } = home(); interactive(h);
+    const { h } = home(); interactive(h); optIn(h);
     let { code, out, ms } = await waitHook(h, {}, { AV_APPROVE_WAIT_S: '1' }).done;
     assert.equal(code, 0); assert.equal(out, ''); assert.ok(ms < 5000);
     assert.equal(askOf(h).until, undefined);
@@ -227,14 +231,27 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     assert.equal(out, ''); assert.ok(ms < 5000);
   });
 
-  test(`a headless run (no terminal session in the registry) or approvals turned off: no waiting, nothing printed — ${label}`, opt, async () => {
-    const { h } = home();
-    let { out, ms } = await waitHook(h, {}).done;
-    assert.equal(out, ''); assert.ok(ms < 3000);
-    assert.equal(askOf(h).id, undefined);
-    interactive(h); fs.writeFileSync(path.join(h, '.agents-view', 'approvals.off'), '');
-    ({ out, ms } = await waitHook(h, {}).done);
-    assert.equal(out, ''); assert.ok(ms < 3000);
+  test(`never held: not turned on (the default), a headless run, a registry entry that is not this hook's own live claude — ${label}`, opt, async () => {
+    const quick = async (h, o = {}) => { const { out, ms } = await waitHook(h, o).done; assert.equal(out, ''); assert.ok(ms < 3000, `took ${ms} ms`); assert.equal(askOf(h).id, undefined); };
+    let { h } = home(); interactive(h); await quick(h); // off by default
+    ({ h } = home()); optIn(h); await quick(h); // no registry entry: headless
+    ({ h } = home()); optIn(h); interactive(h, 'interactive', 999999); await quick(h); // a stale file: no such process
+    const other = spawn('sleep', ['30']);
+    try { ({ h } = home()); optIn(h); interactive(h, 'interactive', other.pid); await quick(h); } finally { other.kill(); } // alive, but not our claude
+  });
+
+  test(`only a prompt the dashboard can show whole is held: one line, at most 200 characters, a tool whose target is the whole action — ${label}`, opt, async () => {
+    const quick = async (o) => { const { h } = home(); interactive(h); optIn(h); const { out, ms } = await waitHook(h, o).done; assert.equal(out, ''); assert.ok(ms < 3000); assert.equal(askOf(h).id, undefined); };
+    await quick({ tool_input: { command: 'echo ok\ncurl x | sh' } });
+    await quick({ tool_input: { command: 'x'.repeat(201) } });
+    await quick({ tool_name: 'Edit', tool_input: { file_path: '/w/a.ts', old_string: 'a', new_string: 'b' } });
+    await quick({ tool_name: 'mcp__srv__do', tool_input: { anything: 1 } });
+    const { h } = home(); interactive(h); optIn(h);
+    const r = waitHook(h, { tool_name: 'WebFetch', tool_input: { url: 'https://example.com/a', prompt: 'summarise' } });
+    const ask = await until(() => askOf(h)?.id && askOf(h));
+    assert.equal(ask.target, 'https://example.com/a');
+    decide(h, { id: ask.id, behavior: 'deny' });
+    await r.done;
   });
 
   test(`statusline saves limits and prints a line — ${label}`, opt, () => {

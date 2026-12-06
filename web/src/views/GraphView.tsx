@@ -25,7 +25,6 @@ import { trackSeen, trackState } from '../motion/track';
 import { firstReveal, staggerDelay } from '../motion/intro';
 import { useDocumentVisible } from '../motion/env';
 import { agentWaitText, mainNow, shortAction } from './cardText';
-import { PromptAnswer } from '../components/PromptAnswer';
 import '../styles/graph.css';
 
 /** What a card shows when there is no tool call to show. */
@@ -233,7 +232,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
                   // Claude Code is compacting: a running bar until it is done (the hook says when it starts and ends)
                   if (s.compacting) return <div className="rnow compacting" title="Claude Code is compacting the conversation — summarising it to free the context"><span className="lastact">Compacting conversation…</span><i className="cbar" aria-hidden="true" /></div>;
                   // the local hook: what the permission prompt asks, or why the turn failed — said in Claude Code's words
-                  if (rs!.key === 'approval' && s.permissionAsk) return <div className="rnow ask" title={`Claude needs your permission to use ${s.permissionAsk.tool}${s.permissionAsk.target ? ` — ${s.permissionAsk.target}` : ''}`}><ToolIcon tool={s.permissionAsk.tool} target={s.permissionAsk.target} /><span className="lastact">{/* the command first: the pill says "Approval needed", the tooltip the whole sentence */}{s.permissionAsk.target ? <>{s.permissionAsk.tool}: <span className="mono">{s.permissionAsk.target}</span></> : `Allow ${s.permissionAsk.tool}?`}</span><PromptAnswer session={s} now={now} compact /></div>;
+                  if (rs!.key === 'approval' && s.permissionAsk) return <div className="rnow ask" title={`Claude needs your permission to use ${s.permissionAsk.tool}${s.permissionAsk.target ? ` — ${s.permissionAsk.target}` : ''}`}><ToolIcon tool={s.permissionAsk.tool} target={s.permissionAsk.target} /><span className="lastact">{/* the command first: the pill says "Approval needed", the tooltip the whole sentence */}{s.permissionAsk.target ? <>{s.permissionAsk.tool}: <span className="mono">{s.permissionAsk.target}</span></> : `Allow ${s.permissionAsk.tool}?`}</span></div>;
                   if (s.failure && rs!.key !== 'working') return <div className="rnow fail" title={s.failure.details ?? failureText(s.failure.error)}><span aria-hidden="true">✗</span><span className="lastact">{failureText(s.failure.error)}{s.failure.details ? ` — ${s.failure.details}` : ''}</span></div>;
                   // a finished session: Claude Code's own recap says more than its last command; the pill already has the time
                   if (quiet && s.recap) return <div className="rnow recapline" title={s.recap.text}><span className="rcp" aria-hidden="true">↺</span><span className="lastact">{s.recap.text.replace(/\s+/g, ' ')}</span></div>;
