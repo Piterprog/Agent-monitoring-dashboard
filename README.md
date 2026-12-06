@@ -47,17 +47,20 @@ can leave open on a second monitor. You can also answer a session from the dashb
 
 ```sh
 git clone https://github.com/Piterprog/Agent-monitoring-dashboard.git && cd Agent-monitoring-dashboard
-sh start.sh                     # checks what it needs, builds and starts (the first build takes a few minutes)
-xdg-open http://localhost:7420  # or just open it in your browser
+sh start.sh    # checks what it needs, builds and starts (the first build takes a few minutes)
 ```
+
+Then open **http://localhost:7420**. Works on macOS and Linux (Windows: inside WSL, see below).
 
 > [!NOTE]
 > Needs **Claude Code** (run at least once) and **Docker** with Compose v2. The dashboard listens on `127.0.0.1`
 > only and never writes to your Claude Code files.
 
 `start.sh` tells you what is missing (Docker not installed or not running, no `~/.claude`, port 7420 taken …), then
-builds and starts the container, offers the optional helpers once and starts the chat bridge. The first visit asks
+builds and starts the container, offers the optional helpers once and starts the chat helper. The first visit asks
 for your name and how long to keep history (1 / 7 / 14 / 30 days); both can be changed in ⚙ Settings.
+⚙ Settings → **Connections** shows what is connected (chat helper, limits, live permission mode, desktop alerts) and
+the one command that turns on each of the rest.
 
 Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up -d`) · More: [install options](#install-options), [update](#update), [uninstall](#uninstall).
 
@@ -82,12 +85,14 @@ tokens per minute, your plan limits) and a bell.
 
 | View | What it shows |
 |---|---|
-| **Agents** | One card per session: title, status and for how long, permission mode (auto, plan, accept edits …), model, git branch, what it is doing right now, skills and MCP servers used, tokens and how much context is left. Sub-agents hang off their session — as small tiles, each with its own line from the session, when a session runs several at once. Filters **Needs input / Working / Completed / All**; `/` searches. Several busy sessions sit side by side. |
-| **Scheduled tasks** | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends. A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
-| **Usage** | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
-| **Analysis** | Will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
-| **Extensions** | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
-| **Sessions** | Every session in your retention window: filters, search, CSV export, replay of a session, archive from the dashboard. |
+| **Agents** (`1`) | One card per session: title, status and for how long, permission mode (auto, plan, accept edits …), model, git branch, what it is doing right now, skills and MCP servers used, tokens and how much context is left. Sub-agents hang off their session — as small tiles, each with its own line from the session, when a session runs several at once. Filters **Needs input / Working / Completed / All**; `/` searches. Several busy sessions sit side by side. |
+| **Chats** (`8`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. |
+| **Scheduled tasks** (`6`) | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends. A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
+| **Tips** (`7`) | Short tips picked from how you actually use Claude Code, and what's new in Claude Code (with the version check on). |
+| **Usage** (`2`) | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
+| **Analysis** (`3`) | Will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
+| **Extensions** (`4`) | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
+| **Sessions** (`5`) | Every session in your retention window: filters, search, CSV export, replay of a session, archive from the dashboard. |
 
 Click a card to open the **session panel** (it opens over the graph): the journal with full agent answers, each
 agent's activity, files changed, the command to reopen the session in a terminal (`claude --resume …`, or
@@ -99,7 +104,7 @@ ago) · **Idle** (open, 2 h or more) · **Closed** (the Claude Code process has 
 output for a while shows **No output · 12m**; one that is compacting shows **Compacting…** with a running bar.
 
 The **bell** counts what is new since you last opened it — green for finished turns, amber when someone needs you —
-and the browser can notify you. Keyboard: `1`–`6` views, `/` search, `Ctrl K` jump anywhere, `T` theme,
+and the browser can notify you. Keyboard: `1`–`8` views (as in the table), `/` search, `Ctrl K` jump anywhere, `T` theme,
 `F` kiosk mode, `Esc` close; the full list is in ⚙ Settings → Keyboard shortcuts (or press `?`).
 
 ## Privacy
@@ -164,13 +169,16 @@ sh helper/install.sh               # shows the exact change to ~/.claude/setting
 sh helper/install.sh --uninstall   # removes both; your settings.json is restored
 ```
 
+**Check it works:** do anything in Claude Code, then ⚙ Settings → Connections → *2 · Limits and live permission
+mode* shows *last report …* for both parts, and the header shows `5h · wk`.
+
 The installer keeps your own hooks and statusline, backs up `settings.json` first
 (`settings.json.agents-view-backup-<time>`), keeps a symlinked `settings.json` a symlink, and honours
 `CLAUDE_CONFIG_DIR`. If nothing else changed in `settings.json` meanwhile, `--uninstall` puts back the exact original
 file (byte for byte); otherwise it removes only the Agent Monitor entries. `start.sh` offers the install once; if you
 answer no, it does not ask again.
 
-### Chat bridge
+### Chat helper (the bridge)
 
 **Chat with this session** sends your message to an existing session with your own `claude` CLI
 (`claude -p --resume <session>`). The reply streams into the panel, and the turn is part of that session afterwards.
@@ -183,7 +191,7 @@ folders with past sessions are marked), listed by the bridge. The bridge starts 
 folder, never in `~/.claude` or `~/.agents-view`. The side panel opens on its Chat; from the second message on it is an
 ordinary dashboard chat.
 
-The container cannot start programs on your computer, so a tiny bridge does it:
+The container cannot start programs on your computer, so a tiny **chat helper** (`helper/bridge.mjs`) does it:
 
 ```sh
 sh helper/bridge.sh          # start or restart (refuses while a chat is running; --force to cut it off)
@@ -196,7 +204,12 @@ sh helper/bridge.sh stop
 - Permission modes: **Ask me** (every action that needs approval shows up as Allow / Deny in the panel),
   **Allow edits**, **Auto mode**, **Plan only**. The session's own mode is used by default. Bypass-permissions mode is
   never offered.
-- Log: `~/.agents-view/bridge.log`. The bridge does not survive a reboot; `sh start.sh` starts it again.
+- A closed tab never stops a reply: the run goes on and the dashboard follows it. Only an Allow / Deny question
+  left unanswered for 4 hours stops the run (the chat then says so).
+- Log: `~/.agents-view/bridge.log`. The helper does not survive a reboot; `sh start.sh` (or `sh helper/bridge.sh`)
+  starts it again.
+- **Check it works:** ⚙ Settings → Connections → *1 · Chat helper* says *Running*; or
+  `curl -H "Authorization: Bearer $(cat ~/.agents-view/bridge.token)" localhost:7421/health`.
 
 ## What the numbers mean
 
@@ -236,8 +249,18 @@ comparable per session. On a subscription, neither number is a bill.
 **"Reconnecting…" in the header.** The page lost its live connection to the server — usually the container is
 restarting or stopped. Check `docker compose ps` and `docker compose logs --tail=50 agents-view`.
 
-**Chat says the bridge is not running.** Run `sh helper/bridge.sh` and read its message (missing `node` or `claude`,
-port 7421 taken). Look in `~/.agents-view/bridge.log`. On Linux see below.
+**Chat says the chat helper is not running.** Run `sh helper/bridge.sh` and read its message (missing `node` or
+`claude`, port 7421 taken — it names the program holding it). Look in `~/.agents-view/bridge.log`. After a restart of
+the computer it has to be started again. The chat itself names the fix for the usual failures (not signed in, an
+old Claude Code, a folder Claude Code was never trusted in).
+
+**Chat says the helper is from another version.** You updated the dashboard but not the running helper:
+`sh helper/bridge.sh` restarts it (it waits until no chat is running).
+
+**Limits were reset early.** Anthropic sometimes resets a limit before its time. The dashboard notices the drop,
+shows *"… was reset early — now N% used"* in Analysis → Plan & limits and notifies you once. A limit cannot be
+reset from the dashboard (or from Claude Code); usage credits, when your plan or organization has them, are shown on
+the same card.
 
 **Plan, prices or MCP names look outdated.** `~/.claude.json` is mounted as a single file and Claude Code replaces
 it on save; run `docker compose restart`.
@@ -263,7 +286,8 @@ Settings, or archive single sessions in Sessions (they are only hidden in the da
   - **python3** — for the limits / permission-mode helpers (`install.sh`); Debian/Ubuntu: `sudo apt install python3`.
   - **Node.js 18+** and the `claude` CLI in your `PATH` — for chatting with sessions from the dashboard.
 
-Built for Linux: any distribution with Docker. See [Linux](#linux) for user ids, SELinux and the chat bridge address.
+macOS (Docker Desktop, OrbStack, Colima) and Linux (any distribution with Docker). See [Linux](#linux) for user
+ids and SELinux.
 
 ## Install options
 
@@ -287,11 +311,11 @@ The helpers can be added or removed at any time: `sh helper/install.sh` / `sh he
 
 ## Update
 
+The easiest: press **Update** in the header (with the version check on and the chat helper running) — it does all
+of the below and shows its progress. By hand:
+
 ```sh
-git pull
-sh start.sh                     # rebuilds the image; your history is kept in the volume
-sh helper/install.sh            # only if you use the helpers: refreshes the copies in ~/.agents-view/bin
-sh helper/bridge.sh             # restarts the bridge with the new code (waits for no running chat)
+git pull && sh start.sh         # rebuilds, refreshes the helper copies and restarts the chat helper; history is kept
 ```
 
 ## Uninstall
@@ -322,11 +346,10 @@ The dashboard works the same. Differences:
   readable by others, the dashboard sees nothing and the chat cannot read the bridge token. Add
   `user: "<your uid>:<your gid>"` to the service in `docker-compose.yml`.
 - SELinux (Fedora, RHEL): add `:z` to the bind mounts, or the container cannot read them.
-- **Chat:** on Linux the container cannot reach the host's `127.0.0.1` (`docker-compose.yml` already maps
-  `host.docker.internal` to the host). Start the bridge on the Docker bridge address instead:
-     `AV_BRIDGE_HOST=$(ip -4 -o addr show docker0 | awk '{print $4}' | cut -d/ -f1) sh helper/bridge.sh`
-     (usually `172.17.0.1`). It is still reachable only from this computer and its containers, and still needs the
-     token; the bridge refuses `0.0.0.0`. A firewall such as `ufw` may need to allow port 7421 from Docker.
+- **Chat:** on Linux the container cannot reach the host's `127.0.0.1`, so `sh helper/bridge.sh` listens on the
+  Docker bridge address (`docker0`, usually `172.17.0.1`) by itself and says so. It is still reachable only from this
+  computer and its containers and still needs the token; the helper refuses `0.0.0.0`. Another address:
+  `AV_BRIDGE_HOST=<ip> sh helper/bridge.sh`. A firewall such as `ufw` may need to allow port 7421 from Docker.
 - `CLAUDE_CONFIG_DIR`: Claude Code then keeps `.claude.json` inside that folder, but `docker-compose.yml` mounts
   `~/.claude.json`. `start.sh` explains how to link it.
 
@@ -335,7 +358,7 @@ The dashboard works the same. Differences:
 Not tested. Expected to work when Claude Code runs **inside WSL** and Docker Desktop has WSL integration turned on
 for that distro: run `sh start.sh` inside WSL. Claude Code installed natively on Windows (outside WSL) is not
 supported by the scripts. Whether the chat bridge (listening on WSL's `127.0.0.1`) is reachable from the container
-depends on Docker Desktop's networking; if the chat says the bridge is not running, try the Linux steps above.
+depends on Docker Desktop's networking; if the chat says the chat helper is not running, try `AV_BRIDGE_HOST=<the address Docker reaches> sh helper/bridge.sh`.
 
 ## More
 
@@ -346,7 +369,7 @@ depends on Docker Desktop's networking; if the chat says the bridge is not runni
 |---|---|---|---|
 | **Dashboard** (server + UI) | Docker container `agents-view`, port `127.0.0.1:7420` | a background service: `restart: unless-stopped` | starts again by itself as soon as Docker starts (turn on *Start Docker Desktop when you sign in*) |
 | **Database** | inside the container, file `/data/agents-view.db` on the Docker volume `agents-view-data` | part of the dashboard — no separate database server | kept: the volume survives restarts, updates and rebuilds |
-| **Chat bridge** (optional) | your computer, `127.0.0.1:7421` | a background process started by `start.sh` / `sh helper/bridge.sh` | not started by itself — run `sh start.sh` (or `sh helper/bridge.sh`) again |
+| **Chat helper** (optional) | your computer, `127.0.0.1:7421` | a background process started by `start.sh` / `sh helper/bridge.sh` | not started by itself — run `sh start.sh` (or `sh helper/bridge.sh`) again |
 | **Hook + statusline helpers** (optional) | your computer | small scripts that Claude Code itself runs on its events | nothing to start — they run whenever Claude Code does |
 | **Desktop notifications** (optional) | your computer | a background process, `sh helper/notify.sh start` | start it again after a reboot |
 
