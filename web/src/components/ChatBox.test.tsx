@@ -329,6 +329,12 @@ describe('ChatBox docked in the Chat tab', () => {
     expect(hint.title).toMatch(/claude attach/);
     slot.remove();
   });
+  it('answering off: a background session gets a copy (the chat way), and the hint says so', () => {
+    const slot = slotted();
+    render(<ChatBox docked composeInto={slot} session={sess({ pid: 42, kind: 'bg' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect((slot.querySelector('.chat-hint') as HTMLElement).textContent).not.toBe('In the background — this continues the same session');
+    slot.remove();
+  });
   it('approvals off: says Claude Code’s questions wait in the session unless you turn them on here (not while it works)', () => {
     const slot = slotted();
     const { unmount } = render(<ChatBox docked composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);

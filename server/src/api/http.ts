@@ -1,4 +1,5 @@
 import type { ClaudeCodeNews, UpdateStatus } from '@av/shared';
+import { HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import { readCcStats, parsePeriod } from './ccStats.js';
 import { registerChat } from './chat.js';
 import { registerSearch } from '../search/routes.js';
@@ -210,7 +211,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const helpers: { limits: number | null; modes: number | null; hookAnswers?: boolean } = { limits: seen(cfg.limitsFile), modes: seen(cfg.modesDir) };
     // the newest mode file tells which hook is installed: hv ≥ 2 can hold a terminal prompt for the dashboard
     const hv = newestHookVersion(cfg.modesDir);
-    if (hv !== undefined) helpers.hookAnswers = hv >= 3; // 3: prompts whose search folder, sandbox flag or background run the line would not show stay in the terminal
+    if (hv !== undefined) helpers.hookAnswers = hv >= HOOK_VERSION; // 3: prompts whose search folder, sandbox flag or background run the line would not show stay in the terminal
     // a command that works from any folder: the project's full path on the host, quoted when it has spaces
     const repo = trimSlashes(cfg.hostRepo);
     const installCmd = `sh ${shellQuotePath(repo ? `${repo}/helper/install.sh` : 'helper/install.sh')}`;
@@ -431,16 +432,3 @@ export function trimSlashes(p: string): string {
   return p.slice(0, end);
 }
 
-/** the `hv` of the newest mode file the hook wrote (0 for a hook from before versions), undefined when there is none */
-function newestHookVersion(dir: string): number | undefined {
-  let best: { f: string; t: number } | null = null;
-  try {
-    for (const f of fs.readdirSync(dir)) {
-      if (!f.endsWith('.json')) continue;
-      try { const t = fs.lstatSync(path.join(dir, f)); if (t.isFile() && (!best || t.mtimeMs > best.t)) best = { f, t: t.mtimeMs }; } catch { /* gone */ }
-    }
-    if (!best) return undefined;
-    const d = JSON.parse(fs.readFileSync(path.join(dir, best.f), 'utf8')) as { hv?: unknown };
-    return typeof d.hv === 'number' && Number.isFinite(d.hv) ? d.hv : 0;
-  } catch { return undefined; }
-}

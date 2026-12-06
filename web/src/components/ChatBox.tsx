@@ -267,7 +267,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const shortHint = !hint ? null
     : branch ? `⑂ Goes to this chat’s own copy — the ${where} is left as it is`
     : session.resumeId && hint.startsWith('Your message continues') ? '⑂ Goes to this chat’s own copy of the session, with the whole history'
-    : session.pid && session.kind === 'bg' && session.hasConversation !== false ? 'In the background — this continues the same session'
+    : session.pid && session.kind === 'bg' && session.hasConversation !== false && status?.available && status.approvals ? 'In the background — this continues the same session'
     : session.pid && session.hasConversation !== false ? `Open in a terminal — this goes to a chat branch; the ${where} won’t see it`
     : hint;
   const off = status && !status.available ? <HelperOff reason={status.reason} cmd={helperCmds.bridge} /> : null;

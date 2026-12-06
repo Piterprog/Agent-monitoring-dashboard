@@ -1,4 +1,5 @@
 import { appVersion } from '../update/updateCheck.js';
+import { HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { PassThrough, Readable, Transform, pipeline } from 'node:stream';
@@ -111,6 +112,13 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     return out;
   };
 
+  /** A Claude Code background session asks only through the hook: run as one only when the dashboard can answer its
+   *  prompts (answering on in the helper, a current hook). Otherwise the chat way, whose Allow / Deny shows in the chat
+   *  (--permission-prompt-tool stdio). */
+  const bgAnswerable = async () => {
+    if ((newestHookVersion(cfg.modesDir) ?? 0) < HOOK_VERSION) return false;
+    try { const h = await (await call('/health', { signal: AbortSignal.timeout(3000) })).json() as { approvals?: boolean }; return h.approvals === true; } catch { return false; }
+  };
   app.post('/api/chat', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
     const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown; background?: unknown };
     if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
@@ -127,7 +135,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (card && (card.status === 'running' || card.status === 'waiting') && !(b.background === true && !b.images && card.status === 'waiting' && live.answersJob(card.id))) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
     // as Claude Code's own background session (listed in claude agents and /resume); pictures still go the chat way.
     // A helper too old to know it answers "not found": the chat way, as before.
-    if (b.background === true && !b.images && !active.has(t.root)) {
+    if (b.background === true && !b.images && !active.has(t.root) && (live.answersJob(card?.id ?? '') || await bgAnswerable())) {
       let bg: Response;
       try {
         bg = await call('/bg/message', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined }) });
@@ -165,7 +173,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : undefined;
     // a real Claude Code background session (claude --bg): Claude Code lists it (claude agents, /resume, attach by name).
     // Pictures, a folder trusted only here, or a helper too old to know it: the dashboard's own chat run, as before.
-    if (b.background === true && !b.images && b.trust !== true) {
+    if (b.background === true && !b.images && b.trust !== true && await bgAnswerable()) {
       let bg: Response;
       try {
         bg = await call('/bg/start', { method: 'POST', body: JSON.stringify({ cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(name ? { name } : {}) }) });

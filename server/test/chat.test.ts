@@ -496,6 +496,22 @@ describe('Rename (a custom-title line through the chat helper)', () => {
 
 describe('background sessions: what the dashboard starts or continues is a real Claude Code session (claude --bg)', () => {
   const bgArgs = () => JSON.parse(fs.readFileSync(path.join(cwd, '.bgargs'), 'utf8')) as string[];
+  // a background session asks only through the hook: the dashboard can answer it only with answering on and a current hook
+  const answerable = () => {
+    fs.mkdirSync(path.join(dir, 'state'), { recursive: true }); fs.writeFileSync(path.join(dir, 'state', 'approvals.on'), '');
+    fs.mkdirSync(path.join(dir, 'av', 'modes'), { recursive: true }); fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 3 }));
+  };
+  beforeEach(answerable);
+  it('the dashboard cannot answer its prompts (answering off, or an old hook): the chat way, where Allow / Deny shows in the chat', async () => {
+    fs.rmSync(path.join(dir, 'state', 'approvals.on'));
+    live.applyRegistry([]);
+    let r = await chat({ sessionId: SID, message: 'next', mode: 'ask', background: true });
+    expect(r.body).not.toContain('bridge_bg');
+    expect((await start({ cwd, message: 'fix it', mode: 'ask', background: true })).json()).not.toHaveProperty('background');
+    answerable(); fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 2 }));
+    r = await chat({ sessionId: SID, message: 'next', mode: 'ask', background: true });
+    expect(r.body).not.toContain('bridge_bg');
+  });
   it('New session with background: claude --bg in the folder; the answer is the id Claude Code gave it', async () => {
     const r = await start({ cwd, message: 'fix it', model: 'claude-haiku-5-5', mode: 'edits', name: 'Fix login', background: true });
     expect(r.statusCode).toBe(200);

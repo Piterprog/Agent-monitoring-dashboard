@@ -51,10 +51,10 @@ const MODE_HELP: Record<ChatMode, string> = {
   auto: 'Claude runs what it judges safe; it asks before risky actions.',
   plan: 'Claude only reads and writes a plan; it changes nothing until you approve the plan.',
 };
-/** a background session asks in itself: here only through the hook (Settings → Connections) */
+/** a background session asks only through the hook: it is started as one only when the dashboard can answer it (Settings → Connections); else the dashboard's own run, which asks in the chat */
 const askWhere = (s: ChatStatus | null | undefined) => (s?.available && s.approvals
-  ? 'You answer in its Chat here.'
-  : 'You answer in its terminal (claude attach) — or here, once Settings → Connections → “Answer terminal prompts and questions here” is on.');
+  ? 'It runs as a Claude Code background session (claude agents, /resume); you answer its questions in its Chat here.'
+  : 'You answer its questions in its Chat here. To have it as a Claude Code background session (claude agents, /resume), turn on Settings → Connections → “Answer terminal prompts and questions here”.');
 
 /** what the dialog remembers for next time, in this browser only */
 const KEY = 'av.newSession';
