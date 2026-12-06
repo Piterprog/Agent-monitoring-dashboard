@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.9.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.8.1...v0.9.0) (2026-12-06)
+
+
+### Added
+
+* chat, new sessions, answers and scheduled-task stop from the dashboard; Tips ([#75](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/75)) ([d2394fe](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/d2394fe242a08590b77fd17e1ab012062e15a10d))
+
 ## [0.8.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.8.0...v0.8.1) (2026-12-03)
 
 
