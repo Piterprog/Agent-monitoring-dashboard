@@ -178,8 +178,10 @@ function outputOf(text: string, r: J): string | undefined {
   const lines = text.replace(/\s+$/, '').split('\n').map(l => l.replace(/\s+$/, ''));
   while (lines.length && !lines[0].trim()) lines.shift();
   if (!lines.length) return undefined;
-  const head = lines.slice(0, 6).map(l => truncate(l, 160));
-  return redact(head.join('\n')).slice(0, 700) + (lines.length > 6 ? `\n… +${lines.length - 6} lines` : '');
+  // redact first, then cut: a secret that crosses the cut is masked whole, never kept as a fragment
+  // (each line pre-cut to 400 raw characters first: whatever is shown up to 160 is redacted with room to spare, and a huge line stays cheap)
+  const head = redact(lines.slice(0, 6).map(l => l.slice(0, 400)).join('\n')).split('\n').map(l => truncate(l, 160));
+  return head.join('\n').slice(0, 700) + (lines.length > 6 ? `\n… +${lines.length - 6} lines` : '');
 }
 
 /** a command's output without its tags and terminal colors, secrets redacted, at most 8000 characters */

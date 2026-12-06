@@ -24,6 +24,8 @@ const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   [/((?:^|\s)(?:-u|--user)\s+["']?[^\s:"']*:)[^\s"']+/g, `$1${MASK}`],
   // mysql-style -pPASSWORD (attached value); a closing quote, backtick or bracket after a bare -p is prose, not a password
   [/((?:^|\s)-p)(?=[^\s\-`'"),.;:\]}])\S+/g, `$1${MASK}`],
+  // … and a quoted one: -p'S3cret!' / -p"hunter2" (the quotes close right after the value: "claude -p", stays prose)
+  [/((?:^|\s)-p)(['"])[^'"\s]+\2/g, `$1${MASK}`],
   [/\b(?:sk-ant-|sk-)[A-Za-z0-9_-]{8,}/g, MASK],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, MASK],
   [/\bxox[abpr]-[A-Za-z0-9-]+/g, MASK],

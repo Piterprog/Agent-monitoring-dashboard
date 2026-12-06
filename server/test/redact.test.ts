@@ -49,6 +49,10 @@ describe('redact — review findings', () => {
     expect(redact('psql postgres://admin:s3cret@db/app')).toContain('db/app');
     expect(redact('mysql -phunter2 -u root')).toContain('-u root');
   });
+  it('a quoted -p password is masked too (mysql -p\'S3cret!\' / -p"hunter2")', () => {
+    expect(redact("mysql -u root -p'S3cret!' db")).toBe('mysql -u root -p[REDACTED] db');
+    expect(redact('mysql -p"hunter2" -u root')).toBe('mysql -p[REDACTED] -u root');
+  });
   it('a quoted `claude -p` is a flag, not a password (prose and markdown keep it)', () => {
     expect(redact('can `claude -p` switch it?')).toBe('can `claude -p` switch it?');
     expect(redact('run "claude -p", then (git -p)')).toBe('run "claude -p", then (git -p)');

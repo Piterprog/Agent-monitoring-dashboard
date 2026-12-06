@@ -289,6 +289,13 @@ describe('parseLine: thinking and step output', () => {
     expect(e.snippet).toBeUndefined(); // snippet stays the error text of a failed step
   });
 
+  it('a secret that crosses the 160-character cut is masked whole, never a fragment of it', () => {
+    const tok = 'a1b2c3d4'.repeat(8); // 64 hex-ish characters, opaque
+    const line = 'x'.repeat(125) + ' ' + tok;
+    const e = parseLine(user([{ type: 'tool_result', tool_use_id: 't9', content: line }]), ctx).events[0];
+    expect(e.output).not.toContain(tok.slice(0, 20));
+  });
+
   it('a Read keeps how many lines it read, not the file', () => {
     const e = parseLine(user([{ type: 'tool_result', tool_use_id: 't2', content: '     1\tsecret file body' }], { toolUseResult: { type: 'text', file: { filePath: '/w/a.ts', content: 'secret file body', numLines: 120, startLine: 1, totalLines: 120 } } }), ctx).events[0];
     expect(e.output).toBe('Read 120 lines');
