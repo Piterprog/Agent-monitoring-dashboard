@@ -10,7 +10,7 @@ const toolLabel = (t: string) => (t.startsWith('mcp__') ? `${prettyMcp(t.split('
 
 /** `chat`: the row comes from a dashboard chat branch of the conversation (another session id) */
 export type JRow = (
-  | { type: 'narration'; id: string; ts: number; text: string; /** an API error Claude Code showed in place of a reply */ error?: true }
+  | { type: 'narration'; id: string; ts: number; text: string; /** an API error Claude Code showed in place of a reply */ error?: true; /** what a slash command printed (a report: never folded) */ cmd?: true }
   /** what you typed: the whole text when the server kept it (snippet), else the first 200 characters */
   | { type: 'prompt'; id: string; ts: number; text: string; /** sent by a scheduled job (CronCreate, /loop), not typed */ auto?: true }
   | { type: 'tool'; id: string; resultId?: string; ts: number; tool: string; target?: string; spawn: boolean; ok?: boolean; exitCode?: number; durationMs?: number; added?: number; removed?: number; error?: string; interrupted?: boolean; timedOut?: boolean; /** what it printed (first lines), as Claude Code shows under the call */ output?: string }
@@ -30,7 +30,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
     if (e.kind === 'prompt') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? e.target ?? '' });
     else if (e.kind === 'schedule_fire') rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.snippet ?? 'Scheduled run', auto: true });
     else if (e.kind === 'command' && e.agentId === 'main' && e.target) rows.push({ type: 'prompt', id: e.id, ts: e.ts, text: e.target }); // a slash command you typed (its name)
-    else if (e.kind === 'narration' || e.kind === 'command_output') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '', ...(e.tool === 'ApiError' ? { error: true as const } : {}) }); // what it printed reads as the answer
+    else if (e.kind === 'narration' || e.kind === 'command_output') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '', ...(e.tool === 'ApiError' ? { error: true as const } : {}), ...(e.kind === 'command_output' ? { cmd: true as const } : {}) }); // what it printed reads as the answer
     else if (e.kind === 'tool_call' || e.kind === 'agent_spawn') {
       const r = e.callId ? results.get(e.callId) : undefined;
       rows.push({ type: 'tool', id: e.id, ts: e.ts, tool: e.tool ?? '', ...(e.target ? { target: e.target } : {}), spawn: e.kind === 'agent_spawn',
@@ -233,7 +233,7 @@ function ChatLog({ rows: all, working, onReuse }: { rows: JRow[]; working?: bool
         ? <Steps key={r.id} steps={r.steps} />
         : r.type === 'compact' ? null
         : r.type === 'narration' && r.error ? <div key={r.id} data-row={r.id} className="cfail" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{r.text}</span></div>
-        : <div key={r.id} data-row={r.id} className="cb" title={fmtTime(r.ts)}><Bubble text={r.text} me={me} onReuse={me && w === 'me' ? onReuse : undefined} /></div>)}
+        : <div key={r.id} data-row={r.id} className="cb"><Bubble text={r.text} me={me} at={r.ts} whole={r.type === 'narration' && r.cmd} onReuse={me && w === 'me' ? onReuse : undefined} /></div>)}
     </div>);
   }
   return (
@@ -347,16 +347,17 @@ function Working({ rows }: { rows: ChatItem[] }) {
 const dayLabel = (t: number) => (new Date(t).toDateString() === new Date().toDateString() ? 'Today' : fmtDay(t));
 
 /** One message: short ones whole; long ones folded to a few lines that fade out (formatting kept), opened in place. */
-function Bubble({ text, me, onReuse }: { text: string; me: boolean; onReuse?: (text: string) => void }) {
+function Bubble({ text, me, at, whole, onReuse }: { text: string; me: boolean; at?: number; whole?: boolean; onReuse?: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   // your long pastes fold; Claude's answers read whole unless they are really long
-  const long = text.length > (me ? 280 : 3000) || text.split('\n').length > (me ? 6 : 60);
+  const long = !whole && (text.length > (me ? 280 : 3000) || text.split('\n').length > (me ? 6 : 60));
   const copy = () => { void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {}); };
   return <div className={`cb-b${long && !open ? ' fold' : ''}`}>
     <div className="cb-c">{me ? text : <Md text={text} />}</div>
     {long && <button type="button" className="cb-more" aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? 'Show less' : 'Show more'}</button>}
     <span className="cb-acts">
+      {at !== undefined && <span className="cb-time mono">{fmtTime(at)}</span>}
       <button type="button" className="cb-act" aria-label="Copy message" title="Copy" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
       {onReuse && <button type="button" className="cb-act" aria-label="Use again" title="Put this message in the box to edit and send it again" onClick={() => onReuse(text)}>Use again</button>}
     </span>

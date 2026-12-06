@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { Tip } from '@av/shared';
 
 export type TipAct = (key: string, action: 'dismiss' | 'snooze' | 'acted' | 'shown') => void;
@@ -16,6 +16,9 @@ interface Props {
   /** the session it belongs to, shown on the Tips screen */
   sessionLabel?: React.ReactNode;
 }
+
+/** a command wraps only between words or after "@" — never inside a name like claude-plugins-official (Copy copies the real text) */
+const unbroken = (t: string) => t.split(/(\s+|@)/).map((x, i) => (x === '@' ? <Fragment key={i}>@<wbr /></Fragment> : /^\s+$/.test(x) || !x ? x : <span key={i} className="tc-nw">{x}</span>));
 
 const LEVEL: Record<Tip['level'], string> = { urgent: 'Now', tip: 'Tip', idea: 'Idea' };
 
@@ -38,7 +41,7 @@ export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessi
       {tip.plugin && <div className="tc-plug"><span>{tip.plugin.description}</span></div>}
       <p className="tc-why">{tip.why}</p>
       {a.kind !== 'open' && <div className="tc-act">
-        <code className={`tc-code${a.kind === 'prompt' ? ' prompt' : ''}`}>{a.text}</code>
+        <code className={`tc-code${a.kind === 'prompt' ? ' prompt' : ''}`}>{a.kind === 'prompt' ? a.text : unbroken(a.text)}</code>
         <div className="tc-btns">
           {a.kind === 'prompt' && onAsk && <button type="button" className="btn tiny primary" onClick={() => onAsk(tip)} disabled={!!askDisabled} title={askDisabled ?? 'Put this prompt in the session\'s chat: read it, edit it, then send'}>Ask Claude</button>}
           <button type="button" className={`btn tiny copy-${copied}`} onClick={copy} aria-label={a.kind === 'prompt' ? 'Copy prompt' : 'Copy command'}>{copied === 'ok' ? 'Copied' : copied === 'fail' ? 'Copy failed' : 'Copy'}</button>

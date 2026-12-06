@@ -400,7 +400,7 @@ function TermButton({ session, viaChat }: { session: LiveSession; viaChat?: bool
     : viaChat ? "Running from this dashboard's chat: wait for the reply before opening it in a terminal."
     : live ? 'Open in another terminal right now: switch to that window; a second copy may conflict.' : '';
   const copy = async () => { if (!(await copyText(cmd))) return; setCopied(true); setTimeout(() => setCopied(false), 2000); };
-  return <button type="button" className="btn dterm" aria-label="Terminal" title={`Copy the command to open it in a terminal:\n${cmd}${note ? `\n\n${note}` : ''}`} onClick={() => void copy()}>{copied ? '✓ Copied' : '⧉ Terminal'}</button>;
+  return <button type="button" className="btn dterm" aria-label="Terminal" title={`Copy the command to open it in a terminal:\n${cmd}${note ? `\n\n${note}` : ''}`} onClick={() => void copy()}><Icon name="term" />{copied ? 'Copied' : 'Terminal'}</button>;
 }
 
 /** a session still on its first screen has nothing to resume yet: say where it is */

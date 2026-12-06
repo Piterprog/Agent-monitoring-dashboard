@@ -217,3 +217,10 @@
 .sk-meter+.hb-grp .hb-n b{font-size:18px}
 
 [data-theme=dim] .tipcard .tc-lv:not(.lv-urgent):not(.lv-idea){color:var(--brand2)}
+/* cards in a row line up: the action and the footer sit at the bottom of every card; a command stays on one line
+   (it scrolls sideways if it is longer than the card) instead of breaking inside a name like "claude-plugins" */
+.tipcard .tc-why{flex:1 0 auto}
+.tipcard .tc-act{align-items:center}
+.tipcard .tc-code:not(.prompt){overflow-wrap:normal}
+.tipcard .tc-btns{flex-direction:row}
+.tipcard .tc-nw{white-space:nowrap}

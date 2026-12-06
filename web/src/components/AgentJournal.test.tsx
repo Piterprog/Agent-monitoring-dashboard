@@ -109,7 +109,7 @@ describe('AgentJournal chat view', () => {
     expect(bubbles[1].querySelector('b')!.textContent).toBe('race');
   });
 
-  it('messages in a row from one side are one group, named once with its time; each bubble keeps its exact time as a tip', () => {
+  it('messages in a row from one side are one group, named once with its time; each bubble shows its exact time with its actions on hover (no floating browser tip)', () => {
     const t0 = new Date(2026, 11, 2, 10, 0).getTime();
     const evs2: AvEvent[] = [
       { ...m, id: 'a', ts: t0, kind: 'prompt', target: 'go' },
@@ -120,7 +120,8 @@ describe('AgentJournal chat view', () => {
     const groups = [...container.querySelectorAll('.cg')];
     expect(groups.map(g => g.querySelectorAll('.cb').length)).toEqual([1, 2]);
     expect(groups.map(g => g.querySelector('.cg-h')!.textContent)).toEqual(['You · 10:00', 'Claude · 10:01']);
-    expect(groups[1].querySelectorAll('.cb')[1].getAttribute('title')).toBe('10:02:00');
+    expect(groups[1].querySelectorAll('.cb')[1].getAttribute('title')).toBeNull();
+    expect(groups[1].querySelectorAll('.cb')[1].querySelector('.cb-time')!.textContent).toBe('10:02:00');
   });
 
   it('a new day starts with a day line', () => {
@@ -384,6 +385,11 @@ describe('chat messages: copy, use again, and answers that read whole', () => {
     render(<AgentJournal view="chat" events={ev} />);
     expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
   });
+  it('what a command printed (/context, /usage) is shown whole, however long — it is a report to read, not a reply to skim', () => {
+    const table = '## Context Usage\n\n| Category | Tokens | Percentage |\n|---|---|---|\n' + Array.from({ length: 80 }, (_, i) => `| Skill ${i} | 1k | 0.1% |`).join('\n');
+    render(<AgentJournal view="chat" events={[{ ...m, id: 'p1', ts: 1000, kind: 'command', target: '/context' }, { ...m, id: 'o1', ts: 2000, kind: 'command_output', snippet: table }]} />);
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
   it('every message can be copied', async () => {
     const write = vi.fn().mockResolvedValue(undefined);
     Object.assign(navigator, { clipboard: { writeText: write } });
@@ -449,7 +455,7 @@ describe('a slash command in the chat', () => {
       { ...base, id: 'c1:cmd', ts: 1, kind: 'command', target: '/context' },
       { ...base, id: 'o1:out', ts: 2, kind: 'command_output', snippet: '## Context Usage' },
     ] as never);
-    expect(rows).toEqual([{ type: 'prompt', id: 'c1:cmd', ts: 1, text: '/context' }, { type: 'narration', id: 'o1:out', ts: 2, text: '## Context Usage' }]);
+    expect(rows).toEqual([{ type: 'prompt', id: 'c1:cmd', ts: 1, text: '/context' }, { type: 'narration', id: 'o1:out', ts: 2, text: '## Context Usage', cmd: true }]);
   });
 });
 

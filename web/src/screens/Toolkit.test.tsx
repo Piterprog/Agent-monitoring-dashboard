@@ -406,7 +406,7 @@ describe('Extensions → Recommended for your work', () => {
     await screen.findAllByText(/MCP/);
     const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
     expect(within(rec).getAllByRole('article')).toHaveLength(3);
-    expect(within(rec).getByText('/plugin install typescript-lsp@claude-plugins-official')).toBeInTheDocument();
+    expect(within(rec).getByText((_, el) => el?.tagName === 'CODE' && el.textContent === '/plugin install typescript-lsp@claude-plugins-official')).toBeInTheDocument();
     const more = screen.getByRole('region', { name: 'Getting more from what you have' });
     expect(within(more).getByText('Try the plugin you installed')).toBeInTheDocument();
   });
