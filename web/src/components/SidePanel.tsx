@@ -81,6 +81,11 @@ function termOf(session: LiveSession): { cmd: string; note: string } | null {
   } catch { return null; }
 }
 
+/** A section with nothing in it yet: what it is for, said once, in the middle of the panel. */
+function Empty({ icon, title, text }: { icon: string; title: string; text?: string }) {
+  return <div className="sp-blank"><span className="sp-blank-i"><Icon name={icon} /></span><b>{title}</b>{text && <p>{text}</p>}</div>;
+}
+
 const STATUS_WORD: Record<TaskStatus, string> = { completed: 'Done', in_progress: 'In progress', pending: 'To do' };
 
 interface Props {
@@ -173,10 +178,10 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
           <div className="sp-echips">{empty.map(r => <button key={r.v} type="button" className="sp-echip" title={r.empty} onClick={() => setView(r.v)}><Icon name={r.icon} />{r.label}</button>)}</div>
         </div>}
       </nav>
-        : <div key={cur.v} className={`sp-body sp-${cur.v}${dir === 'in' ? ' sp-slide-in' : ''}`}>
+        : <div key={cur.v} className={`sp-body spv-${cur.v}${dir === 'in' ? ' sp-slide-in' : ''}`}>
           {cur.v === 'details' && details}
           {cur.v === 'activity' && activity}
-          {cur.v === 'changes' && (changes ?? <p className="sp-none">No edits yet.</p>)}
+          {cur.v === 'changes' && (files.length && changes ? changes : <Empty icon="edit" title="No edits yet" text={cur.empty} />)}
           {cur.v === 'tasks' && (tasks.items.length
             ? <>
               <div className="sp-prog" role="meter" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={tasks.items.length} aria-valuenow={done}><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></div>
@@ -185,7 +190,7 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
               </ul>
               {tasks.ts && <small className="sp-when">Updated {agoShort(Math.max(0, now - tasks.ts))}</small>}
             </>
-            : <p className="sp-none">No task list yet. When Claude plans its work in steps (a to-do list), the steps and their progress show here.</p>)}
+            : <Empty icon="tasks" title="No task list yet" text={cur.empty} />)}
           {cur.v === 'plan' && (plans.length
             ? <>
               <small className="sp-when">Proposed {agoShort(Math.max(0, now - plans[0]!.ts))}</small>
@@ -194,13 +199,13 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
                 {plans.slice(1).map(p => <div key={p.id} className="sp-plan"><small className="sp-when">{agoShort(Math.max(0, now - p.ts))}</small><Md text={p.text} /></div>)}
               </details>}
             </>
-            : <p className="sp-none">No plan yet. In plan mode Claude writes a plan before it changes anything; it shows here.</p>)}
+            : <Empty icon="plan" title="No plan yet" text={cur.empty} />)}
           {cur.v === 'links' && (links.length
             ? <ul className="sp-links">
               {links.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url} className={l.pr ? 'pr' : undefined}>
                 <Icon name={l.pr ? 'branch' : 'link'} /><span>{l.pr && <b>Pull request </b>}{l.label}</span></a></li>)}
             </ul>
-            : <p className="sp-none">No links in this conversation yet.</p>)}
+            : <Empty icon="link" title="No links in this conversation yet" text={cur.empty} />)}
           {cur.v === 'terminal' && term && <div className="sp-term">
             <p>{term.note}</p>
             <code className="sp-cmd">{term.cmd}</code>

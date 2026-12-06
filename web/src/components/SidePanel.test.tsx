@@ -117,10 +117,14 @@ describe('SidePanel', () => {
   it('Details and Changes show what the drawer passes; empty views say so', () => {
     render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
     fireEvent.click(screen.getByRole('button', { name: /Changes/ }));
-    expect(screen.getByText('CHANGES')).toBeTruthy();
+    expect(screen.getByText('No edits yet')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back to the menu' }));
     fireEvent.click(screen.getByRole('button', { name: /Links/ }));
     expect(screen.getByText(/No links in this conversation yet/)).toBeTruthy();
+    // the section's own class never shares a name with a list inside it (sp-links once took the list's padding:0)
+    const body = document.querySelector('.sp-body')!;
+    expect(body.classList.contains('spv-links')).toBe(true);
+    expect(body.classList.contains('sp-links')).toBe(false);
   });
   it('Terminal gives the command to open it, with a copy button', () => {
     const write = vi.fn().mockResolvedValue(undefined);
