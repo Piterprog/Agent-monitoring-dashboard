@@ -1,6 +1,6 @@
 /** a question Claude asks you (AskUserQuestion): pick one option (or several), or write your own */
 export interface AskQuestion { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] }
-export type ChatPart = { kind: 'text' | 'tool' | 'denied'; text: string } | { kind: 'ask'; text: string; detail?: string; requestId: string; state: 'pending' | 'allowed' | 'denied';
+export type ChatPart = { kind: 'text' | 'tool' | 'denied'; text: string } | { kind: 'ask'; text: string; detail?: string; requestId: string; state: 'pending' | 'allowed' | 'denied'; /** the answer did not reach Claude: why */ failed?: string;
   /** ExitPlanMode: the plan to approve */ plan?: string; /** AskUserQuestion: what Claude asks */ questions?: AskQuestion[] };
 const str = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : undefined);
 /** AskUserQuestion's input, kept only in the expected shape */
@@ -61,12 +61,33 @@ export function chatReduce(s: ChatState, l: any): ChatState {
       }
       return { ...s, parts };
     case 'result': return { ...s, done: { ok: !l.is_error, costUsd: l.total_cost_usd, ms: l.duration_ms }, ...(l.is_error && l.result ? { error: String(l.result) } : {}) };
-    case 'bridge_error': return { ...s, error: (String(l.stderr || '').trim().split('\n').pop() || `claude exited with code ${l.code}`).slice(0, 400) };
+    // Claude's own words (a usage limit, a bad session…) came first: the exit that follows says nothing more
+    case 'bridge_error': return s.error ? s : { ...s, error: helpFor(String(l.stderr || '').trim().split('\n').filter(Boolean).pop() || (l.signal ? `Claude stopped unexpectedly (${l.signal})` : `claude exited with code ${l.code}`)) };
     default: return s;
   }
 }
 
+/** A failure the person can fix gets the fix next to it; anything else is shown as Claude Code said it. */
+export function helpFor(raw: string): string {
+  const m = raw.slice(0, 400);
+  if (/please run \/login|not logged in|invalid api key|oauth token|authentication/i.test(m)) return `${m} — Claude Code is not signed in for the chat helper: run \`claude\` in a terminal and /login, then try again.`;
+  if (/unknown option|unrecognized option/i.test(m)) return `${m} — your Claude Code is older than this dashboard: update Claude Code (claude update), then restart the chat helper.`;
+  if (/ENOENT|command not found/i.test(m)) return `The chat helper could not find Claude Code (${m}). Install it, then restart the helper — Settings → Connections.`;
+  if (/model.*(not found|not available|invalid|does not exist)|invalid model/i.test(m)) return `${m} — pick another model in the menu below.`;
+  return m;
+}
+
 /** Record the person's answer on a pending question (once). */
 export function answerAsk(s: ChatState, requestId: string, allow: boolean): ChatState {
-  return { ...s, parts: s.parts.map(p => (p.kind === 'ask' && p.requestId === requestId && p.state === 'pending' ? { ...p, state: allow ? 'allowed' : 'denied' } : p)) };
+  return { ...s, parts: s.parts.map(p => (p.kind === 'ask' && p.requestId === requestId && p.state === 'pending' ? { ...p, state: allow ? 'allowed' : 'denied', failed: undefined } : p)) };
+}
+
+/** The answer did not arrive. A question the run no longer has stays closed and says so; any other failure opens it
+ *  again, so you can answer once more. */
+export function answerFailed(s: ChatState, requestId: string, error: string): ChatState {
+  // the api's error is "<status> {\"error\":\"…\"}": keep only the reason
+  const why = error.match(/"error"\s*:\s*"([^"]+)"/)?.[1] ?? error.replace(/^\d{3}\s*/, '');
+  const gone = /no such question|not found|no such run/i.test(why);
+  return { ...s, parts: s.parts.map(p => (p.kind === 'ask' && p.requestId === requestId
+    ? { ...p, state: gone ? p.state : 'pending', failed: gone ? 'This question is no longer open — the run has ended.' : `Your answer did not reach Claude (${why}). Try again.` } : p)) };
 }

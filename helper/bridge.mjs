@@ -235,7 +235,7 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     }
     let b; try { b = await body(req); } catch { return send(res, 400, { error: 'bad json' }); }
     if (req.method === 'POST' && req.url === '/stop') {
-      const r = runs.get(b?.sessionId); if (r) r.p.kill('SIGINT');
+      const r = runs.get(b?.sessionId); if (r) { r.stopped = true; r.p.kill('SIGINT'); }
       return send(res, 200, { stopped: !!r });
     }
     if (req.method === 'POST' && req.url === '/answer') {
@@ -288,9 +288,10 @@ export function createBridge({ token, claudeDir = CLAUDE_DIR, bin = CLAUDE, repo
     let errText = '';
     p.stderr.on('data', c => { errText = (errText + c).slice(-4000); });
     p.on('error', e => { errText += String(e.message); });
-    p.on('close', code => {
+    p.on('close', (code, signal) => {
       runs.delete(key); clearTimeout(run.orphanTimer);
-      if (code) emit(JSON.stringify({ type: 'bridge_error', code, stderr: errText }));
+      // a kill from outside (out of memory, a crash) is a failure too; your own Stop is not
+      if (code || (signal && !run.stopped)) emit(JSON.stringify({ type: 'bridge_error', code, signal: signal || undefined, stderr: errText }));
       for (const l of run.listeners) l.end();
     });
     // claude can exit before it reads the message (bad model, not logged in): a write to its closed stdin must not crash the bridge

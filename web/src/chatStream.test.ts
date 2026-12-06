@@ -63,3 +63,17 @@ describe('questions that are not about permissions', () => {
     expect(s.parts[0]).toMatchObject({ kind: 'ask', requestId: 'Q1', questions });
   });
 });
+
+describe('chat errors say what to do', () => {
+  const run = (...lines: object[]) => lines.reduce((s: ReturnType<typeof initialChat>, l) => chatReduce(s, l as never), initialChat());
+  it("Claude's own error (a usage limit) is kept when the process then exits with code 1", () => {
+    const s = run({ type: 'result', is_error: true, result: 'Claude usage limit reached. Your limit will reset at 4pm.' }, { type: 'bridge_error', code: 1, stderr: 'Error: exited' });
+    expect(s.error).toMatch(/usage limit reached/);
+  });
+  it('known failures get the fix next to them', () => {
+    expect(run({ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }).error).toMatch(/run `claude` in a terminal and \/login/);
+    expect(run({ type: 'bridge_error', code: 1, stderr: "error: unknown option '--thinking-display'" }).error).toMatch(/update Claude Code/i);
+    expect(run({ type: 'bridge_error', code: -2, stderr: 'spawn claude ENOENT' }).error).toMatch(/could not find Claude Code/);
+    expect(run({ type: 'bridge_error', code: null, signal: 'SIGKILL', stderr: '' }).error).toMatch(/Claude stopped unexpectedly \(SIGKILL\)/);
+  });
+});

@@ -139,6 +139,20 @@ describe('chat bridge', () => {
   });
 });
 
+describe('a run that ends by a signal', () => {
+  it('is reported (Claude was killed), unless you pressed Stop', async () => {
+    const killer = path.join(dir, 'killed-claude.sh');
+    fs.writeFileSync(killer, '#!/bin/sh\nread line\nkill -9 $$\n', { mode: 0o755 });
+    const b2 = createBridge({ token: 'T0K', claudeDir, bin: killer });
+    await new Promise<void>(r => b2.listen(0, '127.0.0.1', r));
+    const url = `http://127.0.0.1:${(b2.address() as AddressInfo).port}`;
+    const r = await fetch(url + '/chat', { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify(ok()) });
+    const lines = (await r.text()).trim().split('\n').map(l => JSON.parse(l));
+    expect(lines.at(-1)).toMatchObject({ type: 'bridge_error', signal: 'SIGKILL' });
+    b2.close();
+  });
+});
+
 describe('new session', () => {
   const NEW = '7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f';
   const nb = (o: object = {}) => ({ ...ok(), sessionId: NEW, new: true, ...o });

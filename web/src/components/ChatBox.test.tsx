@@ -88,6 +88,23 @@ describe('ChatBox', () => {
     expect(screen.getByText(/started from an older version/)).toBeInTheDocument();
     expect(screen.getByLabelText('Message to this session')).not.toBeDisabled(); // it still works mostly: a warning, not a lock
   });
+  it('an answer that does not arrive is never shown as done: a closed question says so, a failed send brings the buttons back', async () => {
+    let push: (o: object) => void = () => {};
+    const send = vi.fn().mockResolvedValue(new ReadableStream({ start(c) { push = o => c.enqueue(new TextEncoder().encode(JSON.stringify(o) + '\n')); } }));
+    const answer = vi.fn().mockRejectedValueOnce(new Error('503 {"error":"chat helper is not running"}')).mockRejectedValueOnce(new Error('404 {"error":"no such question"}'));
+    render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} answer={answer} />);
+    fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'check pods' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    push({ type: 'control_request', request_id: 'R9', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'kubectl get pods' } } });
+    fireEvent.click(await screen.findByRole('button', { name: 'Allow' }));
+    expect(await screen.findByText('Your answer did not reach Claude (chat helper is not running). Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Allow' })).toBeInTheDocument(); // try again
+    expect(screen.queryByText('✓ Allowed')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Allow' }));
+    expect(await screen.findByText(/no longer open/)).toBeInTheDocument();
+    expect(screen.queryByText('✓ Allowed')).toBeNull();
+  });
   it('shows Allow / Deny for a permission question and sends the answer', async () => {
     let push: (o: object) => void = () => {};
     const send = vi.fn().mockResolvedValue(new ReadableStream({ start(c) { push = o => c.enqueue(new TextEncoder().encode(JSON.stringify(o) + '\n')); } }));

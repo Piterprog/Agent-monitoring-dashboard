@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import type { ChatEffort, LiveSession } from '@av/shared';
-import { answerAsk, chatReduce, initialChat, type AskQuestion, type ChatState } from '../chatStream';
+import { answerAsk, answerFailed, chatReduce, initialChat, type AskQuestion, type ChatState } from '../chatStream';
 import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
@@ -227,7 +227,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   };
   const reply = (requestId: string, allow: boolean, answers?: Record<string, string>) => {
     update(t => ({ ...t, reply: answerAsk(t.reply, requestId, allow) }));
-    void (answers ? answer?.(session.id, requestId, allow, answers) : answer?.(session.id, requestId, allow));
+    const sent = answers ? answer?.(session.id, requestId, allow, answers) : answer?.(session.id, requestId, allow);
+    void sent?.catch((e: unknown) => update(t => ({ ...t, reply: answerFailed(t.reply, requestId, e instanceof Error ? e.message : String(e)) })));
   };
   const onStop = () => {
     // an interrupt, like Esc in Claude Code: what you queued meanwhile comes back into the box instead of going
@@ -358,7 +359,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
                         <span className="ask-i">◆</span><code className="ask-c" title={p.text}>{relTo(p.text, session.cwd)}</code>
                         {p.state === 'pending'
                           ? <><button className="btn pri" onClick={() => reply(p.requestId, true)}>Allow</button><button className="btn" onClick={() => reply(p.requestId, false)}>Deny</button></>
-                          : <small className="ask-r">{p.state === 'allowed' ? '✓ Allowed' : '✗ Denied'}</small>}
+                          : p.failed ? null : <small className="ask-r">{p.state === 'allowed' ? '✓ Allowed' : '✗ Denied'}</small>}
+                        {p.failed && <small className="ask-r err" role="alert">{p.failed}</small>}
                       </div>);
                   });
                   flush('end');
