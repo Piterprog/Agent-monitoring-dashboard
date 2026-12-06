@@ -11,9 +11,9 @@ import '../styles/sidepanel.css';
 /** The column beside the chat on the Chats screen, like Claude Desktop's: a menu of what this conversation made
  *  (changes, tasks, plan, links) and how to open it in a terminal. Only what the dashboard already reads from the
  *  transcript: no git, no file contents. */
-export type SideView = 'details' | 'changes' | 'tasks' | 'plan' | 'links' | 'terminal';
+export type SideView = 'details' | 'activity' | 'changes' | 'tasks' | 'plan' | 'links' | 'terminal';
 const VIEW_KEY = 'av.chats.sideView';
-const VIEWS: SideView[] = ['details', 'changes', 'tasks', 'plan', 'links', 'terminal'];
+const VIEWS: SideView[] = ['details', 'activity', 'changes', 'tasks', 'plan', 'links', 'terminal'];
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed';
 export interface TaskItem { text: string; status: TaskStatus }
@@ -89,7 +89,11 @@ interface Props {
   /** this conversation's events, newest first */
   events: AvEvent[];
   details: ReactNode;
+  /** the journal of every step (on Chats it lives here, not in a tab) */
+  activity?: ReactNode;
   changes: ReactNode;
+  /** a section something asked for (a search hit, a notification): it opens on it */
+  openView?: SideView | null;
   onClose?: () => void;
   /** closing: it plays its slide-out before the drawer drops it */
   leaving?: boolean;
@@ -97,7 +101,7 @@ interface Props {
   get?: <T>(url: string) => Promise<T>;
 }
 
-export function SidePanel({ session, agent, events: live, details, changes, onClose, leaving = false, now = Date.now(), get = api.get }: Props) {
+export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, openView, leaving = false, now = Date.now(), get = api.get }: Props) {
   // the journal holds only the newest 500 events: the task list, plans and links come from the whole conversation
   const [older, setOlder] = useState<AvEvent[]>([]);
   const evSession = agent.sessionId ?? session.id;
@@ -118,6 +122,7 @@ export function SidePanel({ session, agent, events: live, details, changes, onCl
   const [view, setView0] = useState<SideView | null>(() => { try { const v = localStorage.getItem(VIEW_KEY) as SideView | null; return v && VIEWS.includes(v) ? v : null; } catch { return null; } });
   // a section slides in from the right, the menu comes back from the left
   const [dir, setDir] = useState<'in' | 'back' | null>(null);
+  useEffect(() => { if (openView) { setDir('in'); setView0(openView); } }, [openView]);
   const setView = (v: SideView | null) => { setDir(v ? 'in' : 'back'); setView0(v); try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch { /* private mode */ } };
   const tasks = tasksOf(events), plans = plansOf(events), links = linksOf(events);
   const term = agent.id === 'main' ? termOf(session) : null;
@@ -127,10 +132,13 @@ export function SidePanel({ session, agent, events: live, details, changes, onCl
   const doing = tasks.items.find(t => t.status === 'in_progress');
   const base = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
   const planTitle = plans[0] ? (plans[0].text.split('\n').map(l => l.replace(/^#+\s*/, '').trim()).find(Boolean) ?? 'Plan') : '';
+  const steps = events.filter(e => e.kind === 'tool_call' || e.kind === 'agent_spawn').length;
+  const fails = events.filter(e => e.kind === 'tool_result' && e.ok === false).length;
   const subs = agent.id === 'main' ? (session.agents ?? []).filter(a => a.id !== 'main').length : 0;
   // what each section holds, said in its row: a preview, not only a count
   const rows: { v: SideView; icon: string; label: string; hint: ReactNode; title?: string; n?: number; empty?: string }[] = [
     { v: 'details', icon: 'info', label: 'Details', hint: `${ktok((agent.id === 'main' ? session.tokens : agent.tokens) ?? 0)} tokens · ${agent.toolCalls ?? 0} tool calls${subs ? ` · ${subs} sub-agent${subs === 1 ? '' : 's'}` : ''}` },
+    ...(activity ? [{ v: 'activity' as const, icon: 'history', label: 'Activity', hint: steps ? <>{steps} step{steps === 1 ? '' : 's'}{fails ? <span className="sp-err"> · {fails} failed</span> : null}</> : 'Every step Claude takes' }] : []),
     files.length
       ? { v: 'changes', icon: 'edit', label: 'Changes', n: files.length, title: files.join('\n'), hint: <span className="mono">{files.slice(0, 3).map(base).join(' · ')}{files.length > 3 ? ` +${files.length - 3}` : ''}</span> }
       : { v: 'changes', icon: 'edit', label: 'Changes', hint: '', empty: 'Files Claude edits show here, with their diffs.' },
@@ -148,7 +156,7 @@ export function SidePanel({ session, agent, events: live, details, changes, onCl
   const full = rows.filter(r => !r.empty), empty = rows.filter(r => r.empty);
   const cur = view && rows.find(r => r.v === view);
   return (
-    <aside className={`dscroll dside sp${leaving ? ' leaving' : ''}`} aria-label="Side panel">
+    <aside className={`dscroll dside sp${leaving ? ' leaving' : ''}${cur && (cur.v === 'activity' || cur.v === 'changes' || cur.v === 'plan') ? ' wide' : ''}`} aria-label="Side panel">
       <div className="sp-h">
         {cur ? <button type="button" className="sp-back" aria-label="Back to the menu" title="All sections" onClick={() => setView(null)}><span className="sp-chev" aria-hidden="true" /></button> : null}
         <b>{cur ? cur.label : 'This conversation'}</b>
@@ -167,6 +175,7 @@ export function SidePanel({ session, agent, events: live, details, changes, onCl
       </nav>
         : <div key={cur.v} className={`sp-body sp-${cur.v}${dir === 'in' ? ' sp-slide-in' : ''}`}>
           {cur.v === 'details' && details}
+          {cur.v === 'activity' && activity}
           {cur.v === 'changes' && (changes ?? <p className="sp-none">No edits yet.</p>)}
           {cur.v === 'tasks' && (tasks.items.length
             ? <>

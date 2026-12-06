@@ -11,6 +11,10 @@
 .drawer.page .dside.sp{--spw:clamp(300px,calc(26 * var(--vw)),380px);position:relative;display:flex;flex-direction:column;padding:0;width:var(--spw);min-width:0;overflow-x:hidden;overflow-y:auto;
   animation:sp-grow .24s cubic-bezier(.2,.8,.2,1)}
 .drawer.page .dside.sp>*{min-width:calc(var(--spw) - 1px)}
+/* the long reads (every step, diffs, a plan) get more room; the width eases between the two */
+.drawer.page .dside.sp{transition:width .24s cubic-bezier(.2,.8,.2,1)}
+.drawer.page .dside.sp.wide{--spw:clamp(380px,calc(36 * var(--vw)),560px)}
+.drawer.page.sideover>.dside.sp.wide{--spw:min(560px,94%)}
 .drawer.page .dside.sp.leaving{animation:sp-shrink .2s cubic-bezier(.4,0,.6,1) forwards;pointer-events:none}
 /* the column opens: the chat gives way smoothly, the panel's content fades in while it slides */
 @keyframes sp-grow{from{width:0;opacity:.2}to{width:var(--spw);opacity:1}}
@@ -67,7 +71,8 @@
 .sp-echip:focus-visible{outline:2px solid var(--run);outline-offset:1px}
 
 .sp-body{padding:12px 14px 18px;min-width:0}
-.sp-body.sp-details{padding:0}
+.sp-body.sp-details,.sp-body.sp-activity{padding:0}
+.sp-err{color:var(--err-ink)}
 .sp-none{margin:6px 0;color:var(--mut);font-size:var(--fs-xs);line-height:1.5}
 .sp-when{display:block;color:var(--dim);font-size:var(--fs-2xs);margin:2px 0 8px}
 

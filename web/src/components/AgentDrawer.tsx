@@ -27,7 +27,7 @@ import { attachCommand, resumeCommand } from '../resume';
 import { SessionChat, useChatModels, useChatStatus } from './SessionChat';
 import { openChatWindow, useChatWindows } from '../chatDock';
 import { FileChanges } from './FileChanges';
-import { SidePanel } from './SidePanel';
+import { SidePanel, type SideView } from './SidePanel';
 import { Icon } from './icons';
 import { api } from '../api';
 import { TipCard, type TipAct } from './TipCard';
@@ -81,9 +81,18 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   if (!page) side = false;
   const [hist, setHist] = useState<AvEvent[]>([]);
   // the side panel stays mounted for its slide-out after it is closed
-  const [sideShown, setSideShown] = useState(side);
-  useEffect(() => { if (side) { setSideShown(true); return; } const t = setTimeout(() => setSideShown(false), SIDE_OUT_MS); return () => clearTimeout(t); }, [side]);
+  // on Chats the conversation is the page itself: Details, Activity and Terminal live in the side panel. Something that
+  // opens one of them (a search hit, a notification) opens the panel on it, without changing your panel setting
+  const pageMain = page && agent.id === 'main';
+  const [asked, setAsked] = useState<SideView | null>(() => (pageMain && (pane === 'details' || pane === 'activity') ? pane : pageMain && highlightId ? 'activity' : null));
+  useEffect(() => { setAsked(pageMain && (pane === 'details' || pane === 'activity') ? pane : pageMain && highlightId ? 'activity' : null); }, [pageMain, pane, highlightId, draft?.id]);
+  const sideOpen = side || !!asked;
+  const [sideShown, setSideShown] = useState(sideOpen);
+  useEffect(() => { if (sideOpen) { setSideShown(true); return; } const t = setTimeout(() => setSideShown(false), SIDE_OUT_MS); return () => clearTimeout(t); }, [sideOpen]);
+  const closeSide = () => { setAsked(null); if (side) onToggleSide?.(); };
+  const toggleSide = () => { if (sideOpen) closeSide(); else onToggleSide?.(); };
   const sideDetails = useRef<React.ReactNode>(null);
+  const sideActivity = useRef<React.ReactNode>(null);
   const [width, setWidth] = useState(savedW);
   const now = useTick(1000);
   const chat = useChatStatus(agent.id === 'main');
@@ -122,7 +131,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   useEffect(() => { setTab(highlightId ? 'activity' : pane ?? null); }, [agent.id, highlightId, pane, draft?.id]);
   const tab0: PanelTab = picked === 'chat' && !hasChat ? 'details' : picked ?? (hasChat ? 'chat' : agent.id === 'main' ? 'activity' : 'details');
   // with the side column, Details is always in view: the tabs are only the chat and the work
-  const tab: PanelTab = side && tab0 === 'details' ? (hasChat ? 'chat' : 'activity') : tab0;
+  const tab: PanelTab = pageMain ? 'chat' : side && tab0 === 'details' ? (hasChat ? 'chat' : 'activity') : tab0;
   // write from the Chat tab: the box sits under the conversation (a slot outside its scroll); a chat open in its own
   // window keeps it there (one box per session). With a Chat tab the header has no Chat button (the tab is the chat);
   // without one (no conversation yet) the header's Chat button opens the chat in its own window
@@ -189,8 +198,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
         <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}<span className="hname" title={name}>{name}</span>{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label.split(' · ')[0] /* what it asks is in the box below, said once */} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
-        {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && <TermButton session={session} viaChat={viaChat} />}
-          {page && onToggleSide && <button type="button" className={`btn dpanel${side ? ' on' : ''}`} aria-label="Side panel" aria-pressed={side} title={side ? 'Close the side panel' : 'Side panel: details, changes, tasks, plan, links'} onClick={onToggleSide}><Icon name="panel" /></button>}
+        {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && !pageMain && <TermButton session={session} viaChat={viaChat} />}
+          {pageMain && onToggleSide && <button type="button" className={`btn dpanel${sideOpen ? ' on' : ''}`} aria-label="Side panel" aria-pressed={sideOpen} title={sideOpen ? 'Close the side panel' : 'Side panel: details, activity, changes, tasks, plan, links, terminal'} onClick={toggleSide}><Icon name="panel" /></button>}
           {agent.id === 'main' && !page && onReply && <button type="button" className="btn" onClick={() => onReply(session.id)} title="Talk to this session on the Chats screen">Open in Chats</button>}{actions}</div>}
         {agent.id === 'main' && session.hasConversation === false && <NoConversation session={session} />}
         <div className="sub">{/* in Chats the message box shows and sets the model and mode: no second copy up here */}{!page && <ModelBadge model={agent.model} fast={agent.fast} effort={agent.effort} />}{agent.id === 'main' && !page && <PermBadge mode={session.permissionMode} />}{agent.id === 'main' && statuslineBits(session.statusline, now).map(b => b.href
@@ -213,12 +222,12 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         <span>{inWindow ? 'This chat is open in its own window: paste the prompt there.' : 'This session has no chat to continue here yet: copy the prompt and paste it into Claude Code.'}</span>
         <div className="tc-act"><code className="tc-code prompt">{draft.text}</code><CopyButton text={draft.text} label="Copy prompt" /></div>
       </div>}
-      <div className="dtabs" role="tablist" aria-label="Panel">
+      {!pageMain && <div className="dtabs" role="tablist" aria-label="Panel">
         {tabList.map(([k, label, n]) => <button key={k} type="button" role="tab" id={`dtab-${k}`} aria-controls={`dpane-${k}`} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1}
           onClick={() => setTab(k)} onKeyDown={e => { const i = tabList.findIndex(t => t[0] === k), d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
             if (!d) return; e.preventDefault(); const nk = tabList[(i + d + tabList.length) % tabList.length][0]; setTab(nk); document.getElementById(`dtab-${nk}`)?.focus(); }}>
           {label}{n !== undefined && !page && <span className="n">{n}</span>}</button>)}
-      </div>
+      </div>}
       </div>
       {(() => {
       const chatPaneEl = <>
@@ -299,14 +308,16 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
       </div>
       </>;
-      const detailsTab = side ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
+      const journal = <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />;
+      const detailsTab = side || pageMain ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
       if (!page) return <>{chatPaneEl}{detailsTab}{activity}</>;
       sideDetails.current = details;
-      return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{activity}</div></div>;
+      sideActivity.current = pageMain ? journal : null;
+      return <div className="dbody"><div className="dmain">{chatPaneEl}{detailsTab}{pageMain ? null : activity}</div></div>;
       })()}
       {/* the side panel runs the full height beside the header and the chat, as in Claude Desktop; it slides in and out */}
-      {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails.current} leaving={!side}
-        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} {...(onToggleSide ? { onClose: onToggleSide } : {})} />}
+      {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails.current} activity={sideActivity.current} leaving={!sideOpen} openView={asked}
+        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={closeSide} />}
     </Root>
   );
 }

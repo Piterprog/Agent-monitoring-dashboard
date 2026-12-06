@@ -72,11 +72,11 @@ describe('AgentDrawer in Chats (page): write from the Chat tab', () => {
     expect(container.querySelector('#dpane-chat .dscroll')!.textContent).toContain('Fix the flaky test');
   });
 
-  it('with a Chat tab there is no Chat button in the header: the tab and its box are the chat', async () => {
+  it('in Chats the page is the chat: no Chat button or tab in the header, only the side panel button', async () => {
     open();
-    expect(await screen.findByRole('tab', { name: /Chat/ })).toBeInTheDocument();
+    expect(await screen.findByLabelText('Message to this session')).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Chat/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Chat/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Terminal' })).toBeInTheDocument();
   });
 
   it('while this chat is open in its own window, the tab says so instead of a second box', async () => {

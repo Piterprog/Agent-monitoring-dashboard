@@ -31,20 +31,28 @@ describe('AgentDrawer as a page (the Chats screen)', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('with the side panel, Details is in it next to the chat (its first section), not a tab', async () => {
+  it('in Chats the conversation is the page: no tabs; Details, Activity and Terminal are sections of the side panel', async () => {
     localStorage.removeItem('av.chats.sideView');
     render(<AgentDrawer layout="page" side session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true'));
-    expect(screen.queryByRole('tab', { name: 'Details' })).toBeNull();
+    expect(screen.queryAllByRole('tab')).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
     const panel = screen.getByRole('complementary', { name: 'Side panel' });
+    for (const r of ['Details', 'Activity', 'Terminal']) expect(within(panel).getByRole('button', { name: new RegExp(r) })).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole('button', { name: /Details/ }));
     expect(panel.textContent).toMatch(/Tool calls/);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Back to the menu' }));
+    fireEvent.click(within(panel).getByRole('button', { name: /Activity/ }));
+    expect(within(panel).getByRole('button', { name: /\.md/ })).toBeInTheDocument(); // the journal, with its export
   });
 
-  it('without it, Details is a tab as in the panel', async () => {
-    render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Details' })).toBeInTheDocument());
+  it('without the side panel only the chat shows; opening Activity from elsewhere opens the panel on it', async () => {
+    const { rerender } = render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => {}} />);
     expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull();
+    expect(await screen.findByLabelText('Message to this session')).toBeInTheDocument();
+    rerender(<AgentDrawer layout="page" pane="activity" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => {}} />);
+    const panel = await screen.findByRole('complementary', { name: 'Side panel' });
+    expect(within(panel).getByRole('button', { name: 'Back to the menu' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Side panel' })).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('the panel on the Agents screen is unchanged: Close and the docked page', () => {
@@ -87,7 +95,6 @@ describe('the side panel on Agents: watch here, talk in Chats', () => {
 
   it('in Chats a session with nothing said yet (only a /command, or just started) still has its Chat and the box', async () => {
     render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onReply={vi.fn()} />);
-    expect(await screen.findByRole('tab', { name: /Chat/ })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByLabelText('Message to this session')).toBeInTheDocument();
   });
 
@@ -165,9 +172,10 @@ describe('Use again (Chats)', () => {
 });
 
 describe('the Chats page header keeps to what helps', () => {
-  it('no counts on the tabs: Chat · Details · Activity', () => {
-    render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
-    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Chat', 'Details', 'Activity']);
+  it('a sub-agent opened in Chats keeps its tabs, without counts: Details · Activity', () => {
+    const sub = { ...main, id: 'a1', parentId: 'main', description: 'Helper', type: 'general-purpose' } as unknown as typeof main;
+    render(<AgentDrawer layout="page" session={{ ...session, agents: [...session.agents, sub] }} agent={sub} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(screen.getAllByRole('tab').map(t => t.textContent)).toEqual(['Details', 'Activity']);
   });
 
   it('"continues …" only when the earlier conversation had another name', async () => {

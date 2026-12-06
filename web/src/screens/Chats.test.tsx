@@ -143,24 +143,25 @@ describe('Chats screen', () => {
     expect(rows(big)).toHaveLength(8);
   });
 
-  it('Details is a tab; the header’s Side panel button opens a column (details, changes, tasks, plan, links, terminal), and it stays open next time', async () => {
+  it('the header has no tabs: its Side panel button opens a column (details, activity, changes, tasks, plan, links, terminal), and it stays open next time', async () => {
     const { unmount } = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
-    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull(); // no second Details control in the header
-    expect(await screen.findByRole('tab', { name: 'Details' })).toBeInTheDocument();
+    expect(screen.queryAllByRole('tab')).toEqual([]);
     expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Side panel' }));
     expect(screen.getByRole('button', { name: 'Side panel' })).toHaveAttribute('aria-pressed', 'true');
     const panel = screen.getByRole('complementary', { name: 'Side panel' });
-    for (const r of ['Details', 'Changes', 'Tasks', 'Plan', 'Links']) expect(within(panel).getByRole('button', { name: new RegExp(r) })).toBeInTheDocument();
-    expect(screen.queryByRole('tab', { name: 'Details' })).toBeNull();
+    for (const r of ['Details', 'Activity', 'Changes', 'Tasks', 'Plan', 'Links', 'Terminal']) expect(within(panel).getByRole('button', { name: new RegExp(r) })).toBeInTheDocument();
     unmount();
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     expect(screen.getByRole('complementary', { name: 'Side panel' })).toBeInTheDocument();
   });
 
-  it('the header is short: a quiet Terminal button instead of the resume block', () => {
+  it('the header is short: the terminal command is in the side panel (its Terminal section), not a resume block', () => {
+    try { localStorage.setItem('av.chats.side', 'on'); localStorage.removeItem('av.chats.sideView'); } catch { /* none */ }
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
-    expect(screen.getByRole('button', { name: 'Terminal' })).toHaveAttribute('title', expect.stringContaining('claude --resume'));
+    expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('complementary', { name: 'Side panel' })).getByRole('button', { name: /Terminal/ }));
+    expect(screen.getByText(/claude --resume/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Copy resume command/ })).toBeNull();
     expect(screen.queryByText(/open in another terminal/)).toBeNull();
   });
@@ -188,14 +189,13 @@ describe('Chats screen', () => {
     expect(screen.getByRole('searchbox', { name: 'Search chats' })).toBeInTheDocument();
   });
 
-  it('the side panel closes from its own corner, and Details is a tab again', async () => {
+  it('the side panel closes from its own corner (sliding out)', async () => {
     try { localStorage.setItem('av.chats.side', 'on'); } catch { /* none */ }
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Close the side panel' }));
     // it slides out first, then leaves
     expect(screen.getByRole('complementary', { name: 'Side panel' })).toHaveClass('leaving');
     await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Side panel' })).toBeNull());
-    expect(await screen.findByRole('tab', { name: 'Details' })).toBeInTheDocument();
   });
 
   it('the chat list starts with a plain "New session" button (not a bare "+ New")', () => {
