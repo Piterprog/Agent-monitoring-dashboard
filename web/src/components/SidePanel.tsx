@@ -14,12 +14,12 @@ import '../styles/sidepanel.css';
 /** The column beside the chat on the Chats screen, like Claude Desktop's: a menu of what this conversation made
  *  (changes, tasks, plan, links) and how to open it in a terminal. Only what the dashboard already reads from the
  *  transcript, plus Changes → Uncommitted (git through the chat helper, never stored); no file contents. */
-export type SideView = 'details' | 'activity' | 'changes' | 'tasks' | 'plan' | 'links' | 'terminal';
+export type SideView = 'details' | 'activity' | 'changes' | 'tasks' | 'plan' | 'prs' | 'links' | 'terminal';
 const VIEW_KEY = 'av.chats.sideView';
 const W_KEY = 'av.chats.sideW';
 /** the panel's width: at least 320 px, at most 70% of the window, and the chat beside it keeps at least 420 px (`room` = the page's width) */
 const clampSideW = (w: number, room = 0) => Math.round(Math.max(320, Math.min(w, window.innerWidth * 0.7, room > 0 ? room - 420 : Infinity)));
-const VIEWS: SideView[] = ['details', 'activity', 'changes', 'tasks', 'plan', 'links', 'terminal'];
+const VIEWS: SideView[] = ['details', 'activity', 'changes', 'tasks', 'plan', 'prs', 'links', 'terminal'];
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed';
 export interface TaskItem { text: string; status: TaskStatus }
@@ -229,6 +229,8 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   const setView = (v: SideView | null) => { setDir(v ? 'in' : 'back'); setView0(v); try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch { /* private mode */ } };
   // these scan every event: once per change of the events, not on every tick of the clock
   const tasks = useMemo(() => tasksOf(events), [events]), plans = useMemo(() => plansOf(events), [events]), links = useMemo(() => linksOf(events), [events]);
+  // pull requests (and merge requests) have their own section; Links keeps the rest
+  const prs = useMemo(() => links.filter(l => l.pr), [links]), pages = useMemo(() => links.filter(l => !l.pr), [links]);
   const term = agent.id === 'main' ? termOf(session) : null;
   // newest first: the files most recently edited lead
   const fromEvents = useMemo(() => [...new Set(events.filter(e => (e.tool === 'Edit' || e.tool === 'Write' || e.tool === 'MultiEdit' || e.tool === 'NotebookEdit') && e.target).map(e => e.target!))], [events]);
@@ -255,9 +257,12 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
     plans.length
       ? { v: 'plan', icon: 'plan', label: 'Plan', title: planTitle, hint: `${planTitle} · ${agoShort(Math.max(0, now - plans[0]!.ts))}` }
       : { v: 'plan', icon: 'plan', label: 'Plan', hint: '', empty: 'A plan Claude writes in plan mode shows here.' },
-    links.length
-      ? { v: 'links', icon: 'link', label: 'Links', n: links.length, title: links[0]!.url, hint: links[0]!.pr ? <><b className="sp-pr">PR</b> {links[0]!.label}</> : links[0]!.label }
-      : { v: 'links', icon: 'link', label: 'Links', hint: '', empty: 'Links in the conversation (pull requests first) show here.' },
+    prs.length
+      ? { v: 'prs', icon: 'branch', label: 'Pull requests', n: prs.length, title: prs.map(l => l.url).join('\n'), hint: `${prs[0]!.label}${prs.length > 1 ? ` +${prs.length - 1}` : ''}` }
+      : { v: 'prs', icon: 'branch', label: 'Pull requests', hint: '', empty: 'Pull requests and merge requests from the conversation show here.' },
+    pages.length
+      ? { v: 'links', icon: 'link', label: 'Links', n: pages.length, title: pages[0]!.url, hint: pages[0]!.label }
+      : { v: 'links', icon: 'link', label: 'Links', hint: '', empty: 'Links in the conversation (pages, docs, local servers) show here.' },
     ...(term ? [{ v: 'terminal' as const, icon: 'term', label: 'Terminal', title: term.cmd, hint: <span className="mono">{term.cmd.replace(/^cd '[^']*' && /, '')}</span> }] : []),
   ];
   const full = rows.filter(r => !r.empty), empty = rows.filter(r => r.empty);
@@ -330,10 +335,16 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
               </details>}
             </>
             : <Empty icon="plan" title="No plan yet" text={cur.empty} loading={!loaded} />)}
-          {cur.v === 'links' && (links.length
-            ? <ul className="sp-links">
-              {links.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url} className={l.pr ? 'pr' : undefined}>
-                <Icon name={l.pr ? 'branch' : 'link'} /><span>{l.pr && <b className="sp-pr">PR</b>} {l.label}</span></a></li>)}
+          {cur.v === 'prs' && (prs.length
+            ? <ul className="sp-links" aria-label="Pull requests">
+              {prs.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url} className="pr">
+                <Icon name="branch" /><span>{l.label}</span></a></li>)}
+            </ul>
+            : <Empty icon="branch" title="No pull requests yet" text={cur.empty} loading={!loaded} />)}
+          {cur.v === 'links' && (pages.length
+            ? <ul className="sp-links" aria-label="Links">
+              {pages.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url}>
+                <Icon name="link" /><span>{l.label}</span></a></li>)}
             </ul>
             : <Empty icon="link" title="No links yet" text={cur.empty} loading={!loaded} />)}
           {cur.v === 'terminal' && term && <div className="sp-term">

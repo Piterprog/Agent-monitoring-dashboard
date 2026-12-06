@@ -53,7 +53,7 @@ interface Props {
   draft?: { id: string; text: string; onSent?: () => void };
   /** 'page': fills its place on the Chats screen (no Close, no resize, the page is not docked, Esc only steps back from a sub-agent) */
   layout?: 'panel' | 'page';
-  /** page layout: the side panel (Details, Changes, Tasks, Plan, Links, Terminal) is open next to the chat; Details is not a tab then */
+  /** page layout: the side panel (Details, Changes, Tasks, Plan, Pull requests, Links, Terminal) is open next to the chat; Details is not a tab then */
   side?: boolean;
   /** page layout, narrow window: the side panel slides out over the chat instead of taking a column */
   sideOver?: boolean;

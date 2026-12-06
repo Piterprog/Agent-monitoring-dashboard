@@ -64,7 +64,6 @@ body.dragging-x .drawer.page .dside.sp{animation:none}
 .sp-rl small{display:flex;align-items:center;gap:6px;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-rl small>span{overflow:hidden;text-overflow:ellipsis}
 .sp-rl small .mono{font-family:var(--mono)}
-.sp-pr{padding:0 5px;border-radius:4px;border:1px solid color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok-ink);font-size:var(--fs-2xs);font-weight:700;letter-spacing:.02em}
 .sp-mini{flex:none;width:42px;height:4px;border-radius:99px;background:var(--line);overflow:hidden}
 .sp-mini i{display:block;height:100%;background:var(--ok)}
 /* sections with nothing in them yet: small chips at the bottom, not full rows */

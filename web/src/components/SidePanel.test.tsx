@@ -140,7 +140,30 @@ describe('SidePanel', () => {
     expect(menu.textContent).toContain('vars.tf · main.tf');
     expect(menu.textContent).toContain('#7 · acme/app');
     const chips = [...menu.querySelectorAll('.sp-echip')].map(b => b.textContent);
-    expect(chips).toEqual(['Tasks', 'Plan']);
+    expect(chips).toEqual(['Tasks', 'Plan', 'Links']); // the only link is a pull request: it is under Pull requests
+  });
+  it('pull requests have their own section; Links keeps the other links', () => {
+    const events = newestFirst([ev({ kind: 'narration', snippet: 'Opened https://github.com/acme/app/pull/7 · see https://docs.example.com/guide and https://gitlab.com/acme/ops/app/-/merge_requests/9' })]);
+    render(<SidePanel session={session} agent={agent} events={events} details={null} changes={null} />);
+    const prRow = screen.getByRole('button', { name: 'Pull requests, 2' });
+    expect(prRow.textContent).toContain('#7 · acme/app +1'); // the first one, and how many more
+    const linkRow = screen.getByRole('button', { name: 'Links, 1' });
+    expect(linkRow.textContent).toContain('docs.example.com/guide');
+    // Pull requests come right before Links
+    const rows = [...screen.getByRole('navigation', { name: 'Sections' }).querySelectorAll('.sp-row')].map(r => r.getAttribute('aria-label'));
+    expect(rows.indexOf('Pull requests, 2') + 1).toBe(rows.indexOf('Links, 1'));
+    fireEvent.click(prRow);
+    expect(screen.getByRole('heading', { name: 'Pull requests' })).toBeTruthy();
+    const prLinks = [...document.querySelectorAll('.sp-body a')].map(a => a.getAttribute('href'));
+    expect(prLinks.sort()).toEqual(['https://github.com/acme/app/pull/7', 'https://gitlab.com/acme/ops/app/-/merge_requests/9']);
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Links, 1' }));
+    expect([...document.querySelectorAll('.sp-body a')].map(a => a.getAttribute('href'))).toEqual(['https://docs.example.com/guide']);
+  });
+  it('no pull requests yet: a "Pull requests" chip under Nothing yet', async () => {
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Pull requests/ }));
+    expect(await screen.findByText('No pull requests yet')).toBeTruthy();
   });
   it('Details and Changes show what the drawer passes; empty views say so', async () => {
     render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
