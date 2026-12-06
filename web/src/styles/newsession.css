@@ -106,3 +106,8 @@ select.ns-chip{padding-right:6px}
 .ns-pick .ns-rec{max-width:none}.ns-pick .ns-rec b,.ns-pick .ns-rec span{max-width:100%}
 .ns-bar{flex-wrap:nowrap}.ns-bar .ns-fold{flex:0 1 auto;min-width:72px}.ns-bar select.ns-chip{flex:0 0 auto}.ns-fold{overflow:hidden}.ns-fold>:not(.ns-fic):not(.ns-caret){overflow:hidden;text-overflow:ellipsis}
 .ns-fname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* the new session's name: a quiet title line above the task */
+.ns-box .ns-name{display:block;width:100%;box-sizing:border-box;border:0;border-bottom:1px solid var(--line);background:transparent;border-radius:12px 12px 0 0;padding:10px 14px 8px;font:inherit;font-size:13px;font-weight:600;color:var(--txt);outline:none}
+.ns-box .ns-name::placeholder{font-weight:400;color:var(--mut)}
+.ns-box .ns-name:focus-visible{border-bottom-color:var(--brand)}
+.ns-box .ns-name + .ns-vh + .ns-msg{border-radius:0}

@@ -11,6 +11,8 @@ import { Icon } from '../components/icons';
 import type { Focus } from '../Views';
 import '../styles/chats.css';
 import { loadEndedSession } from '../endedSession';
+import { CopyButton } from '../components/CopyButton';
+import { api } from '../api';
 
 /** chats a project shows before "Show N more" */
 const FIRST = 5;
@@ -123,6 +125,33 @@ function FolderForm({ initial, onDone, onCancel }: { initial?: { name: string; c
   </div>;
 }
 
+/** Rename a chat: Claude Code's own name, so /resume and the terminal show it too. A session open in a terminal keeps the name
+ *  its process holds (and writes it again), so there the form gives the /rename command to type instead. */
+function RenameForm({ session: s, onSave, onCancel }: { session: LiveSession; onSave: (name: string) => Promise<void>; onCancel: () => void }) {
+  const [name, setName] = useState(s.name);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEscape(onCancel);
+  const v = name.trim(), ok = v.length >= 1 && v.length <= 80 && v !== s.name;
+  const inTerminal = s.status !== 'ended' && !!s.pid && ['interactive', 'bg'].includes(s.kind ?? '');
+  const save = () => {
+    if (!ok || busy || inTerminal) return;
+    setBusy(true); setErr(null);
+    onSave(v).catch((e: unknown) => { setErr(e instanceof Error ? e.message.replace(/^\d+ /, '') : 'could not rename'); setBusy(false); });
+  };
+  return <div className="ch-ff ch-ren">
+    <input className="ch-q" aria-label={`New name for ${s.name}`} maxLength={80} autoFocus value={name} onFocus={e => e.currentTarget.select()}
+      onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
+    {inTerminal && <p className="ch-ren-t">It is open in a terminal, and Claude Code keeps the name it holds there. Type this in its terminal:
+      <span className="cmdrow"><code className="cmd">/rename {v || '…'}</code>{v && <CopyButton text={`/rename ${v}`} label="Copy the rename command" />}</span></p>}
+    {err && <p className="ch-err" role="alert">{err}</p>}
+    <div className="ch-ffb">
+      <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      {!inTerminal && <button type="button" className="btn pri" disabled={!ok || busy} onClick={save}>Save</button>}
+    </div>
+  </div>;
+}
+
 interface Props {
   sessions: LiveSession[]; events: AvEvent[];
   loadEvents: (q: { sessionId: string; agentId: string; limit: number }) => Promise<AvEvent[]>;
@@ -138,12 +167,14 @@ interface Props {
   draft?: { id: string; text: string; onSent?: () => void };
   /** a session the live list no longer holds (opened from Sessions): loaded to continue it here */
   loadSession?: (id: string) => Promise<LiveSession>;
+  /** Rename: Claude Code's own session name (the chat helper writes it); rejects with the reason */
+  rename?: (sessionId: string, name: string) => Promise<unknown>;
 }
 
 type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string; /** the pinned group of chats waiting for you */ needs?: true };
 
 /** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
-export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onChat, folders, onArchive, draft, loadSession = loadEndedSession }: Props) {
+export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onChat, folders, onArchive, draft, loadSession = loadEndedSession, rename = api.renameSession }: Props) {
   // a closed session opened from Sessions: not in the live list any more, so it is loaded and listed until the live model has it
   const [extra, setExtra] = useState<LiveSession | null>(null);
   const want = focus?.sessionId;
@@ -157,7 +188,14 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
   const everyone = useMemo(() => (extra && !live.some(s => s.id === extra.id) ? [extra, ...live] : live), [live, extra]);
   // archived here: gone at once, before the live snapshot drops it
   const [gone, setGone] = useState<Set<string>>(() => new Set());
-  const sessions = useMemo(() => (gone.size ? everyone.filter(s => !gone.has(s.id)) : everyone), [everyone, gone]);
+  // renamed here: the new name at once, until the transcript says it too
+  const [names, setNames] = useState<Map<string, string>>(() => new Map());
+  useEffect(() => { setNames(m => { if (!m.size) return m; const n = new Map(m); for (const s of everyone) if (n.get(s.id) === s.name) n.delete(s.id); return n.size === m.size ? m : n; }); }, [everyone]);
+  const sessions = useMemo(() => {
+    const kept = gone.size ? everyone.filter(s => !gone.has(s.id)) : everyone;
+    return names.size ? kept.map(s => (names.has(s.id) ? { ...s, name: names.get(s.id)! } : s)) : kept;
+  }, [everyone, gone, names]);
+  const [renamingChat, setRenamingChat] = useState<string | null>(null);
   const [sure, setSure] = useState<string | null>(null);
   const now = useTick(15_000);
   const [q, setQ] = useState('');
@@ -293,6 +331,8 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                   const st = sessionState(s, now), cur = s.id === open?.id, inF = fold.items[s.id] && fold.folders.some(x => x.id === fold.items[s.id]) ? fold.items[s.id] : null;
                   const flag = st.key === 'approval' ? (s.job?.state === 'blocked' || s.permissionAsk?.tool === 'AskUserQuestion' ? 'Needs you' : 'Approval') : null;
                   const mOpen = menu?.kind === 'row' && menu.id === s.id;
+                  if (renamingChat === s.id) return <li key={s.id} className="ch-li"><RenameForm session={s} onCancel={() => setRenamingChat(null)}
+                    onSave={async n => { await rename(s.id, n); setNames(m => new Map(m).set(s.id, n)); setRenamingChat(null); }} /></li>;
                   return <li key={s.id} className={`ch-li${mOpen ? ' menu' : ''}${cur ? ' cur' : ''}`}>
                     <button type="button" className={`ch-row ${st.key}`} aria-current={cur ? 'true' : undefined} draggable={!!folders}
                       onDragStart={e => { e.dataTransfer?.setData(DRAG, s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
@@ -311,6 +351,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                           <button type="button" role="menuitem" onClick={() => setSure(null)}>Cancel</button>
                         </>
                         : <>
+                          <button type="button" role="menuitem" onClick={() => { setMenu(null); setRenamingChat(s.id); }}><Icon name="edit" /><span><b>Rename…</b><small>its name in Claude Code too</small></span></button>
                           {folders && fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
                           {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}>New folder…</button>}
                           {folders && inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}

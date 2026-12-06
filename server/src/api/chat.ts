@@ -25,6 +25,8 @@ const badEffort = (e: unknown) => e !== undefined && e !== '' && !(CHAT_EFFORTS 
 export const helperOutdated = (app: string, h: { version?: string }) => !h.version || h.version !== app;
 
 export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState, now: () => number, onChange: () => void = () => {}, repo?: Repo): void {
+  /** a session name: plain text, 1–80 characters once trimmed (as the chat helper checks) */
+  const nameOk = (n: unknown): n is string => typeof n === 'string' && n.length <= 200 && !/[\x00-\x1f\x7f]/.test(n) && n.trim().length >= 1 && n.trim().length <= 80;
   const token = () => { try { return fs.readFileSync(cfg.bridgeTokenFile, 'utf8').trim() || null; } catch { return null; } };
   const call = (p: string, init: RequestInit = {}, t = token()) =>
     fetch(cfg.bridgeUrl + p, { ...init, headers: { 'content-type': 'application/json', authorization: `Bearer ${t}` } });
@@ -136,10 +138,11 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   /** Start a new session in a folder of yours: the server makes the id, the bridge checks the folder and runs `claude --session-id`.
    *  The answer is the id at once; the server reads the run itself and the browser follows it like any chat (attach). */
   app.post('/api/sessions/new', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
-    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; images?: unknown; trust?: unknown };
+    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; images?: unknown; trust?: unknown; name?: unknown };
     if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
     if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
     if (b.trust !== undefined && typeof b.trust !== 'boolean') return reply.code(400).send({ error: 'bad trust' });
+    if (b.name !== undefined && b.name !== '' && !nameOk(b.name)) return reply.code(400).send({ error: 'bad name' });
     if (typeof b.cwd !== 'string' || !b.cwd.startsWith('/') || b.cwd.includes('\0') || b.cwd.length > 1024) return reply.code(400).send({ error: 'bad folder' });
     if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return reply.code(400).send({ error: 'bad message' });
     if (typeof b.mode !== 'string' || !CHAT_MODES.includes(b.mode)) return reply.code(400).send({ error: 'bad mode' });
@@ -147,7 +150,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const id = crypto.randomUUID();
     let r: Response;
     try {
-      r = await call('/chat', { method: 'POST', body: JSON.stringify({ new: true, sessionId: id, key: id, cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(b.images ? { images: b.images } : {}), ...(b.trust === true ? { trust: true } : {}) }) });
+      r = await call('/chat', { method: 'POST', body: JSON.stringify({ new: true, sessionId: id, key: id, cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(b.images ? { images: b.images } : {}), ...(b.trust === true ? { trust: true } : {}), ...(typeof b.name === 'string' && b.name.trim() ? { name: b.name.trim() } : {}) }) });
     } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     relay(r, { root: id, resume: id, fork: false }).resume();
@@ -261,6 +264,20 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   });
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /** Rename: Claude Code's own session name (a custom-title line, as /rename writes), through the chat helper. Refused while a
+   *  reply runs or while it is open in a terminal (`open: true`: there, /rename does it). */
+  app.post('/api/sessions/:id/rename', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const name = ((req.body ?? {}) as { name?: unknown }).name;
+    if (!UUID_RE.test(id) || !nameOk(name)) return reply.code(400).send({ error: 'a name is 1–80 characters of plain text' });
+    if (!live.snapshot(now()).sessions.some(x => x.id === id) && !repo?.chatTarget(id)) return reply.code(404).send({ error: 'session not found' });
+    let r: Response;
+    try { r = await call('/session/rename', { method: 'POST', body: JSON.stringify({ sessionId: id, name }), signal: AbortSignal.timeout(5000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
+    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to rename from the dashboard' });
+    return reply.code(r.status === 401 ? 503 : r.status).send(j);
+  });
+
   /** A tip's "Add rule": one allow rule into your user settings, after you confirmed the exact change in the dashboard.
    *  The chat helper checks the rule (a plain command prefix) and writes the file; the container never does. */
   app.post('/api/settings/allow-rule', async (req, reply) => {

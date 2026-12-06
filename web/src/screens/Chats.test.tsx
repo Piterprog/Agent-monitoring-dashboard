@@ -376,3 +376,41 @@ describe('Chats screen: your folders', () => {
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'web-shop' })).getByRole('button', { name: /^Refactor cart store/ })).toBeInTheDocument());
   });
 });
+
+describe('Chats screen: rename a chat (Claude Code\'s own name)', () => {
+  it('Rename… in its menu: type a name, Save renames it; the list shows it at once', async () => {
+    const rename = vi.fn().mockResolvedValue(undefined);
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={async () => {}} rename={rename} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }));
+    const box = screen.getByRole('textbox', { name: 'New name for Refactor cart store' });
+    expect(box).toHaveValue('Refactor cart store');
+    fireEvent.change(box, { target: { value: '  Cart store v2 ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(rename).toHaveBeenCalledWith('a1', 'Cart store v2'));
+    expect(await screen.findByRole('button', { name: /^Cart store v2/ })).toBeInTheDocument();
+  });
+  it('open in a terminal: its own process keeps the name, so the form gives the /rename command to copy instead', async () => {
+    const rename = vi.fn();
+    const open = list.map(x => (x.id === 'a1' ? { ...x, pid: 42, kind: 'interactive' } : x));
+    render(<Chats {...base} sessions={open} focus={null} onFocus={() => {}} onArchive={async () => {}} rename={rename} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New name for Refactor cart store' }), { target: { value: 'New one' } });
+    expect(screen.getByText(/open in a terminal/i)).toBeInTheDocument();
+    expect(screen.getByText('/rename New one')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    expect(rename).not.toHaveBeenCalled();
+  });
+  it('a refusal is shown in words; Esc / Cancel leaves the name alone', async () => {
+    const rename = vi.fn().mockRejectedValue(new Error('a reply is running - rename it when it finishes'));
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={async () => {}} rename={rename} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New name for Refactor cart store' }), { target: { value: 'X' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/reply is running/);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: /^Refactor cart store/ })).toBeInTheDocument();
+  });
+});

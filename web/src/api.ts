@@ -33,6 +33,11 @@ export const api = {
   addChatFolder: (name: string, color: ChatFolderColor) => j<ChatFolder>('/api/chat-folders', { method: 'POST', body: JSON.stringify({ name, color }) }),
   updateChatFolder: (id: string, p: Partial<Pick<ChatFolder, 'name' | 'color'>>) => j<ChatFolder>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
   removeChatFolder: (id: string) => j<{ ok: true }>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  /** Rename: Claude Code's own session name (the chat helper appends what /rename writes); rejects with the reason */
+  renameSession: async (sessionId: string, name: string): Promise<void> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/rename`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
   setProjectColor: (cwd: string, color: ChatFolderColor | null) => j<{ ok: true }>('/api/chat-folders/project-color', { method: 'PUT', body: JSON.stringify({ cwd, color }) }),
   moveToChatFolder: (sessionId: string, folderId: string | null) => j<{ ok: true }>(`/api/chat-folders/items/${encodeURIComponent(sessionId)}`, { method: 'PUT', body: JSON.stringify({ folderId }) }),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
@@ -43,7 +48,7 @@ export const api = {
     return r.body;
   },
   /** start Claude Code in a folder of yours (through the chat helper); the answer is the new session's id */
-  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean }): Promise<{ sessionId: string }> => {
+  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean; name?: string }): Promise<{ sessionId: string }> => {
     const r = await fetch('/api/sessions/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
     return r.json() as Promise<{ sessionId: string }>;

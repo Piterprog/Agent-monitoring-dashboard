@@ -283,6 +283,13 @@ describe('new session API', () => {
     expect(args).toContain('--permission-mode acceptEdits');
     expect(args).toContain('--model claude-haiku-5-5');
   });
+  it('a new session can be named (claude --name); a bad name is refused', async () => {
+    const r = await start({ cwd, message: 'hi', mode: 'ask', name: 'Fix login' });
+    expect(r.statusCode).toBe(200);
+    for (let i = 0; i < 50 && !fs.existsSync(path.join(cwd, '.args')); i++) await new Promise(res => setTimeout(res, 20));
+    expect(fs.readFileSync(path.join(cwd, '.args'), 'utf8')).toContain('--name Fix login');
+    expect((await start({ cwd, message: 'hi', mode: 'ask', name: 'a\nb' })).statusCode).toBe(400);
+  });
   it('the run is a dashboard chat: Working while it runs', async () => {
     const r = await start({ cwd, message: 'hi', mode: 'ask' });
     const { sessionId } = r.json() as { sessionId: string };
@@ -448,5 +455,17 @@ describe('a tip\'s Add rule (one allow rule into ~/.claude/settings.json via the
     expect(bad.json().error).toMatch(/permissions/);
     expect((await add(5)).statusCode).toBe(400);
     expect((await add('Bash(npm test *)', 'http://evil.example')).statusCode).toBe(403);
+  });
+});
+
+describe('Rename (a custom-title line through the chat helper)', () => {
+  const ren = (sid: string, name: unknown, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/rename`, payload: { name }, headers: { origin } });
+  it('renames a session that is not open anywhere; the reason when it cannot', async () => {
+    expect((await ren(SID, 'Better name')).statusCode).toBe(200);
+    const t = fs.readFileSync(path.join(dir, 'claude', 'projects', encodeCwd(cwd), `${SID}.jsonl`), 'utf8');
+    expect(t).toContain('"customTitle":"Better name"');
+    expect((await ren(SID, '')).statusCode).toBe(400);
+    expect((await ren('99999999-2222-3333-4444-555555555555', 'x')).statusCode).toBe(404);
+    expect((await ren(SID, 'x', 'http://evil.example')).statusCode).toBe(403);
   });
 });

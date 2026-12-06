@@ -100,6 +100,15 @@ describe('NewSession', () => {
     await waitFor(() => expect(p.start).toHaveBeenCalledWith({ cwd: '/Users/u/work/app', message: 'Plan the migration', model: 'claude-haiku-5-5', mode: 'ask', effort: 'high' }));
   });
 
+  it('a name for the new session goes with it (optional; Claude Code shows it everywhere)', async () => {
+    const p = setup();
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    fireEvent.change(screen.getByLabelText('Session name (optional)'), { target: { value: '  Fix login  ' } });
+    const box = screen.getByLabelText('What should Claude do?');
+    fireEvent.change(box, { target: { value: 'Go' } });
+    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(p.start).toHaveBeenCalledWith(expect.objectContaining({ message: 'Go', name: 'Fix login' })));
+  });
   it('Start (or Ctrl+Enter) sends folder, message, model and mode, then hands the new id on', async () => {
     const p = setup();
     await waitFor(() => expect(folderValue()).not.toBe(''));

@@ -291,6 +291,7 @@ const transcriptExists = (claudeDir, id) => {
 export function validate(b, claudeDir = CLAUDE_DIR, home = HOME, trusted = []) {
   if (!b || typeof b !== 'object') return 'bad body';
   if (!UUID.test(b.sessionId ?? '')) return 'bad sessionId';
+  if (b.name !== undefined && !nameOk(b.name)) return 'bad name';
   if (b.key !== undefined && !UUID.test(b.key)) return 'bad key';
   if (b.new !== undefined && typeof b.new !== 'boolean') return 'bad new';
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return 'bad cwd';
@@ -327,11 +328,46 @@ export function answerOf(input, b) {
   return { behavior: 'allow', updatedInput: { ...(input ?? {}), answers: a } };
 }
 
+/** a session name: plain text, 1–80 characters once trimmed */
+const nameOk = n => typeof n === 'string' && n.length <= 200 && !/[\x00-\x1f\x7f]/.test(n) && n.trim().length >= 1 && n.trim().length <= 80;
+
+/** a process that still runs (EPERM: it runs, as someone else) */
+const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+
+/** Rename (the dashboard's Rename): the line Claude Code's own /rename appends to the transcript — a custom-title — so the
+ *  name shows in the dashboard, the /resume picker and the terminal title alike. Not while a reply runs here, and not while the
+ *  session is open in a terminal: its process keeps its own name and writes it again (there, /rename does it). */
+export function renameSession(b, { claudeDir = CLAUDE_DIR, running = new Set() } = {}) {
+  if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  if (!nameOk(b.name)) return { code: 400, error: 'a name is 1–80 characters of plain text' };
+  let file = null;
+  try { for (const d of fs.readdirSync(path.join(claudeDir, 'projects'))) { const f = path.join(claudeDir, 'projects', d, `${b.sessionId}.jsonl`); if (fs.existsSync(f)) { file = f; break; } } } catch { /* none */ }
+  if (!file) return { code: 404, error: 'no such session' };
+  if (running.has(b.sessionId)) return { code: 409, error: 'a reply is running - rename it when it finishes' };
+  let names = [];
+  try { names = fs.readdirSync(path.join(claudeDir, 'sessions')).filter(n => /^\d+\.json$/.test(n)); } catch { /* none */ }
+  for (const n of names) {
+    try {
+      const e = JSON.parse(fs.readFileSync(path.join(claudeDir, 'sessions', n), 'utf8'));
+      if (e?.sessionId === b.sessionId && Number.isInteger(e.pid) && e.pid > 1 && ['interactive', 'bg'].includes(e.kind) && alive(e.pid)) return { code: 409, open: true, error: 'it is open in a terminal - type /rename there' };
+    } catch { /* half-written */ }
+  }
+  try {
+    const fd = fs.openSync(file, 'a+');
+    try {
+      const size = fs.fstatSync(fd).size, last = Buffer.alloc(1);
+      if (size > 0) fs.readSync(fd, last, 0, 1, size - 1);
+      fs.writeSync(fd, `${size > 0 && last[0] !== 10 ? '\n' : ''}${JSON.stringify({ type: 'custom-title', customTitle: b.name.trim(), sessionId: b.sessionId })}\n`);
+    } finally { fs.closeSync(fd); }
+  } catch (e) { return { code: 500, error: `could not rename: ${e.message}` }; }
+  return { code: 200 };
+}
+
 export function claudeArgs(b) {
   // fork: the session is open in a terminal / running in the background → continue in a copy, leave the original alone.
   // Never resume an open session in place: both processes append to the same transcript from their own in-memory history,
   // the file forks inside (two children of one message) and the next --resume follows only the newest leaf.
-  return ['-p', ...(b.new ? ['--session-id', b.sessionId] : ['--resume', b.sessionId, ...(b.fork ? ['--fork-session'] : [])]), ...(b.model ? ['--model', b.model] : []), ...(b.effort ? ['--effort', b.effort] : []), '--permission-mode', MODES[b.mode],
+  return ['-p', ...(b.new ? ['--session-id', b.sessionId, ...(typeof b.name === 'string' && b.name.trim() ? ['--name', b.name.trim()] : [])] : ['--resume', b.sessionId, ...(b.fork ? ['--fork-session'] : [])]), ...(b.model ? ['--model', b.model] : []), ...(b.effort ? ['--effort', b.effort] : []), '--permission-mode', MODES[b.mode],
     '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
     // headless runs leave Claude's thinking out; the terminal shows a summary of it, and so does the dashboard
     '--thinking-display', 'summarized'];
@@ -430,6 +466,11 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     if (req.method === 'POST' && req.url === '/permission') {
       const r = permissionAnswer(b, stateDir);
       return send(res, r.code, r.error ? { error: r.error } : { ok: true });
+    }
+    // Rename: a custom-title line, as /rename writes (not while a reply runs here or it is open in a terminal)
+    if (req.method === 'POST' && req.url === '/session/rename') {
+      const r = renameSession(b, { claudeDir, running: new Set(runs.keys()) });
+      return send(res, r.code, r.error ? { error: r.error, ...(r.open ? { open: true } : {}) } : { ok: true });
     }
     // a tip's "Add rule": one allow rule into ~/.claude/settings.json (the dashboard showed the exact change and you confirmed)
     if (req.method === 'POST' && req.url === '/settings/allow') {

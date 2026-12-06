@@ -22,7 +22,7 @@ export interface NewSessionProps {
   /** list a folder's sub-folders (undefined = home) */
   browse?: (path?: string) => Promise<FolderList>;
   /** `trust`: you said in this dialog that you trust the folder (Claude Code's own trust dialog was never accepted there) */
-  start: (b: { cwd: string; message: string; model: string; mode: ChatMode; effort?: ChatEffort; trust?: boolean }) => Promise<{ sessionId: string }>;
+  start: (b: { cwd: string; message: string; model: string; mode: ChatMode; effort?: ChatEffort; trust?: boolean; /** Claude Code's session name (claude --name) */ name?: string }) => Promise<{ sessionId: string }>;
   /** the live sessions: the dialog waits until the new one is among them */
   sessions: LiveSession[];
   attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
@@ -91,6 +91,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [known, setKnown] = useState<Folder[]>([]);
   const [cwd, setCwd] = useState(initialCwd ?? saved.cwd ?? '');
   const [text, setText] = useState(saved.draft ?? '');
+  const [name, setName] = useState('');
   const [model, setModel] = useState(saved.model ?? defaultModel ?? models[0]?.id ?? '');
   const [mode, setMode] = useState<ChatMode>(saved.mode && MODE_HELP[saved.mode] ? saved.mode : 'ask');
   const [effort, setEffort] = useState<ChatEffort | ''>(EFFORTS.some(([v]) => v === saved.effort) ? saved.effort ?? '' : '');
@@ -203,9 +204,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         setRun({ id: cont.id, cwd: folder, name: cont.name, stream });
         return;
       }
-      const r = await start({ cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(trust ? { trust: true } : {}) });
+      const r = await start({ cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(trust ? { trust: true } : {}), ...(name.trim() ? { name: name.trim() } : {}) });
       save({ cwd: folder, model, mode, effort, draft: '' }); // the task is on its way: not a draft any more
-      setRun({ id: r.sessionId, cwd: folder });
+      setRun({ id: r.sessionId, cwd: folder, ...(name.trim() ? { name: name.trim() } : {}) });
     } catch (e) { const m = e instanceof Error ? e.message : String(e); if (m === 'folder not trusted') setUntrusted(true); else setErr(WHY[m] ?? m); setBusy(false); }
   };
   // the folder's sessions: live ones first (newest), then older ones from History — each once, five at most
@@ -231,8 +232,11 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>
           <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
         <div className="ns-box">
+          {/* a name for the new session: Claude Code's own (claude --name), so the terminal and /resume show it too; rename it later from its ⋯ menu */}
+          {!cont && <input className="ns-name" aria-label="Session name (optional)" placeholder="Session name (optional) — otherwise Claude names it" maxLength={80} value={name} readOnly={!!run}
+            onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ref.current?.querySelector('textarea')?.focus(); } }} />}
           <label className="ns-vh" htmlFor={`${id}-msg`}>What should Claude do?</label>
-          <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Enter sends · Shift+Enter new line` : 'What should Claude do? Describe the task — Enter starts · Shift+Enter new line'} readOnly={!!run}
+          <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Enter sends · Shift+Enter new line` : 'First task for Claude — e.g. “Find why the login test fails and fix it”. Enter starts · Shift+Enter new line'} readOnly={!!run}
             onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void go(); } }} />
           <div className="ns-bar">
             <button type="button" className="ns-chip ns-fold" aria-expanded={pickerOpen} aria-label={folderNow ? `Folder: ${folderNow}. Change` : 'Pick a folder'} title={folderNow || 'Pick the folder Claude works in'} disabled={!!run}

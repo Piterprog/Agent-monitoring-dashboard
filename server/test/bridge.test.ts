@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, addAllowRule, renameSession } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -600,5 +600,42 @@ describe('addAllowRule (a tip\'s "Add rule": one allow rule into ~/.claude/setti
     expect(fs.readFileSync(f(), 'utf8')).toContain('// comment'); // untouched
     fs.writeFileSync(f(), JSON.stringify({ permissions: { allow: 'Read' } }));
     expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd).code).toBe(409);
+  });
+});
+
+describe('session names (Claude Code\'s own: --name for a new session, a custom-title line later)', () => {
+  it('a new session can start with a name (claude --name); plain text only', () => {
+    const NEW = { new: true, sessionId: '11111111-2222-4333-8444-555555555555', cwd: '/x', mode: 'ask', message: 'hi' };
+    expect(claudeArgs({ ...NEW, name: 'Fix login' })).toEqual(expect.arrayContaining(['--name', 'Fix login']));
+    expect(claudeArgs(NEW)).not.toContain('--name');
+    expect(claudeArgs({ ...NEW, sessionId: SID, new: false, name: 'x' })).not.toContain('--name'); // a resume never renames by itself
+    for (const name of ['', '   ', 'a\nb', 'x'.repeat(81), 5]) expect(validate({ ...NEW, name }, claudeDir)).toBe('bad name');
+  });
+  let cd: string, f: string;
+  const S = '7052d3d0-e51d-444b-b9db-008f57d0d856';
+  beforeEach(() => {
+    cd = fs.mkdtempSync(path.join(os.tmpdir(), 'av-ren-'));
+    fs.mkdirSync(path.join(cd, 'projects', '-w-app'), { recursive: true }); fs.mkdirSync(path.join(cd, 'sessions'));
+    f = path.join(cd, 'projects', '-w-app', `${S}.jsonl`);
+    fs.writeFileSync(f, '{"type":"user"}'); // no newline at the end
+  });
+  it('renames a closed session the way /rename does: one custom-title line appended', () => {
+    expect(renameSession({ sessionId: S, name: '  Fix login bug ' }, { claudeDir: cd })).toEqual({ code: 200 });
+    const lines = fs.readFileSync(f, 'utf8').split('\n');
+    expect(lines[0]).toBe('{"type":"user"}');
+    expect(JSON.parse(lines[1])).toEqual({ type: 'custom-title', customTitle: 'Fix login bug', sessionId: S });
+    expect(lines[2]).toBe('');
+  });
+  it('not while a reply runs or while it is open in a terminal (its process would put its own name back); bad input refused', () => {
+    expect(renameSession({ sessionId: S, name: 'x' }, { claudeDir: cd, running: new Set([S]) }).code).toBe(409);
+    fs.writeFileSync(path.join(cd, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: S, kind: 'interactive' }));
+    const r = renameSession({ sessionId: S, name: 'x' }, { claudeDir: cd });
+    expect(r).toMatchObject({ code: 409, open: true });
+    fs.rmSync(path.join(cd, 'sessions', `${process.pid}.json`));
+    fs.writeFileSync(path.join(cd, 'sessions', '999999.json'), JSON.stringify({ pid: 999999, sessionId: S, kind: 'interactive' })); // a stale entry: no such process
+    expect(renameSession({ sessionId: S, name: 'ok' }, { claudeDir: cd }).code).toBe(200);
+    expect(renameSession({ sessionId: S, name: 'a\u0007b' }, { claudeDir: cd }).code).toBe(400);
+    expect(renameSession({ sessionId: '../x', name: 'a' }, { claudeDir: cd }).code).toBe(400);
+    expect(renameSession({ sessionId: '11111111-2222-4333-8444-555555555555', name: 'a' }, { claudeDir: cd }).code).toBe(404);
   });
 });
