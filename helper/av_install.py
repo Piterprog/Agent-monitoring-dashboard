@@ -121,7 +121,8 @@ def install(yes):
         changes.append((f"hooks.{ev}", None, g))
 
     if json.dumps(d, sort_keys=True) == before:
-        print("Agent Monitor helpers are already enabled — nothing to change.")
+        copy_helpers()  # an update ships new helper scripts: settings already point at these copies
+        print("Agent Monitor helpers are already enabled — settings unchanged, helper scripts refreshed.")
         return 0
     print(f"File: {SETTINGS}")
     for k, old, new in changes:
@@ -137,10 +138,7 @@ def install(yes):
             open(os.path.join(STATE, ".helpers-declined"), "w").close()
         print("Nothing changed. Enable later with: sh helper/install.sh")
         return 0
-    os.makedirs(BIN, exist_ok=True)
-    for f in ("agents-view-statusline.sh", "agents-view-hook.sh"):
-        shutil.copy2(os.path.join(HERE, f), os.path.join(BIN, f))
-        os.chmod(os.path.join(BIN, f), 0o755)
+    copy_helpers()
     if isinstance(cur, dict) and MARK_LINE not in json.dumps(cur):
         with open(PREV, "w", encoding="utf-8") as f:
             json.dump(cur, f)
@@ -153,6 +151,14 @@ def install(yes):
     except OSError: pass
     print("Enabled. The dashboard shows limits and modes from the next Claude Code action. Undo: sh helper/install.sh --uninstall")
     return 0
+
+
+def copy_helpers():
+    """the hook and statusline scripts settings.json runs, copied out of the repo (it may move or be deleted)"""
+    os.makedirs(BIN, exist_ok=True)
+    for f in ("agents-view-statusline.sh", "agents-view-hook.sh"):
+        shutil.copy2(os.path.join(HERE, f), os.path.join(BIN, f))
+        os.chmod(os.path.join(BIN, f), 0o755)
 
 
 def snapshot():

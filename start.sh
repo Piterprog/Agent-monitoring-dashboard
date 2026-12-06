@@ -125,29 +125,7 @@ if ! docker compose up -d --build; then
   die "docker compose failed — see the messages above."
 fi
 
-# Claude Code helpers (limits + live permission mode): offered once, only in an interactive terminal
-SETTINGS="$CLAUDE_DIR/settings.json"
-if [ "$HELPERS" = 1 ] && [ -t 0 ] && ! grep -q agents-view-hook "$SETTINGS" 2>/dev/null && [ ! -f "$HOME/.agents-view/.helpers-declined" ]; then
-  echo ""
-  echo "Show subscription limits and each session's permission mode (auto mode, plan …) live in the dashboard?"
-  sh helper/install.sh || true
-fi
-
-# chat with sessions from the dashboard: a tiny helper that runs your own `claude` CLI (localhost only, token)
-if [ "$BRIDGE" = 1 ]; then
-  sh helper/bridge.sh || echo "  (the dashboard works without the chat bridge; start it later with: sh helper/bridge.sh)"
-  if [ "$OS" = Linux ] && [ "$WSL" = 0 ]; then
-    echo "  Linux: chat from the dashboard needs one extra step — see README → Linux."
-  fi
-fi
-# alerts for stuck / long-waiting agents while no dashboard tab is open: optional (--notify starts them)
-if [ "$NOTIFY" = 1 ]; then
-  AV_URL="http://127.0.0.1:$PORT" sh helper/notify.sh start || true
-elif ! sh helper/notify.sh status >/dev/null 2>&1; then
-  echo "  Optional: native alerts for stuck or long-waiting agents, also with the dashboard tab closed: sh start.sh --notify"
-fi
-
-# wait until the dashboard answers
+# wait until the dashboard answers, and say where it is before asking anything
 if command -v curl >/dev/null 2>&1; then
   i=0
   until curl -fs -o /dev/null --max-time 2 "http://127.0.0.1:$PORT/api/health"; do
@@ -165,3 +143,33 @@ else
   echo ""
   echo "Agent Monitor is starting on $URL"
 fi
+
+# Claude Code helpers (limits + live permission mode): offered once, only in an interactive terminal
+SETTINGS="$CLAUDE_DIR/settings.json"
+# helpers already enabled: refresh their copies in ~/.agents-view/bin (an update ships new ones; settings stay as they are)
+if grep -q agents-view-hook "$SETTINGS" 2>/dev/null && [ -d "$HOME/.agents-view/bin" ]; then
+  for f in agents-view-hook.sh agents-view-statusline.sh; do cp "helper/$f" "$HOME/.agents-view/bin/$f" 2>/dev/null && chmod 755 "$HOME/.agents-view/bin/$f" 2>/dev/null || true; done
+fi
+
+if [ "$HELPERS" = 1 ] && [ -t 0 ] && ! grep -q agents-view-hook "$SETTINGS" 2>/dev/null && [ ! -f "$HOME/.agents-view/.helpers-declined" ]; then
+  echo ""
+  echo "Show subscription limits and each session's permission mode (auto mode, plan …) live in the dashboard?"
+  sh helper/install.sh || true
+fi
+
+# chat with sessions from the dashboard: a tiny helper that runs your own `claude` CLI (localhost only, token)
+if [ "$BRIDGE" = 1 ]; then
+  sh helper/bridge.sh || echo "  (the dashboard works without the chat bridge; start it later with: sh helper/bridge.sh)"
+  if [ "$OS" = Linux ] && [ "$WSL" = 0 ]; then
+    echo "  Linux: if the chat still says the helper is not running, see README → Linux (firewall, user id)."
+  fi
+fi
+# alerts for stuck / long-waiting agents while no dashboard tab is open: optional (--notify starts them)
+if [ "$NOTIFY" = 1 ]; then
+  AV_URL="http://127.0.0.1:$PORT" sh helper/notify.sh start || true
+elif ! sh helper/notify.sh status >/dev/null 2>&1; then
+  echo "  Optional: native alerts for stuck or long-waiting agents, also with the dashboard tab closed: sh start.sh --notify"
+fi
+
+echo ""
+echo "Open $URL — Settings → Connections shows what is connected and how to turn the rest on."

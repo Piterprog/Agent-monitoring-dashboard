@@ -63,6 +63,21 @@ test('install subscribes the hook to the live signals (permission prompts, faile
   assert.equal(hooks.PreToolUse.length, 1, 'never added twice');
 });
 
+test('re-running the installer when everything is enabled refreshes the helper copies (an update ships new ones), settings untouched', PY, () => {
+  const { h, settings } = home();
+  assert.equal(install(h, ['--yes']).status, 0);
+  const bin = path.join(h, '.agents-view', 'bin', 'agents-view-hook.sh');
+  fs.writeFileSync(bin, '# an old copy\n');
+  const before = fs.readFileSync(settings, 'utf8');
+  const r = install(h, ['--yes']);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(fs.readFileSync(bin, 'utf8'), fs.readFileSync(path.join(HELPER, 'agents-view-hook.sh'), 'utf8'));
+  assert.equal(fs.statSync(bin).mode & 0o777, 0o755);
+  assert.equal(fs.readFileSync(settings, 'utf8'), before);
+  assert.match(r.stdout, /already enabled/);
+  assert.match(r.stdout, /refreshed/);
+});
+
 test('no settings.json before → uninstall leaves no settings.json', PY, () => {
   const { h, settings } = home();
   assert.equal(install(h, ['--yes']).status, 0);
@@ -299,6 +314,28 @@ test('bridge.sh: start, refuses a busy port with the reason, stop', async () => 
   assert.equal(other.exitCode, null, 'the unrelated process is still running');
   assert.equal(other.signalCode, null);
   other.kill();
+});
+
+test('bridge.sh on native Linux listens on the Docker bridge address by itself (the container cannot reach 127.0.0.1); the port-in-use hint names lsof', async () => {
+  const { h } = home();
+  const bin = tmp('av-claude-');
+  fs.writeFileSync(path.join(bin, 'claude'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'uname'), '#!/bin/sh\necho Linux\n', { mode: 0o755 });
+  // what `ip -4 -o addr show docker0` prints (here the loopback, so the test can bind it)
+  fs.writeFileSync(path.join(bin, 'ip'), '#!/bin/sh\necho "3: docker0    inet 127.0.0.1/16 brd 172.17.255.255 scope global docker0"\n', { mode: 0o755 });
+  const port = await freePort();
+  const env = { PATH: `${bin}:${process.env.PATH}`, HOME: h, AV_BRIDGE_PORT: String(port) };
+  const sh = args => spawnSync('sh', [path.join(HELPER, 'bridge.sh'), ...args], { env, encoding: 'utf8' });
+  let r = sh([]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /Docker bridge address 127\.0\.0\.1/);
+  assert.match(r.stdout, /chat bridge running \(127\.0\.0\.1:/);
+  const pid = Number(fs.readFileSync(path.join(h, '.agents-view', 'bridge.pid'), 'utf8'));
+  fs.rmSync(path.join(h, '.agents-view', 'bridge.pid'));
+  r = sh([]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /lsof -nP -iTCP:\d+ -sTCP:LISTEN/);
+  process.kill(pid);
 });
 
 // start.sh: the checks that run before anything is built (fake `docker` so nothing real is started)
