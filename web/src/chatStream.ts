@@ -67,6 +67,18 @@ export function chatReduce(s: ChatState, l: any): ChatState {
   }
 }
 
+/** Why a message could not be sent (the server's or helper's short reason), said for a person, with what to do. */
+export function sendWhy(raw: string): string {
+  const m = raw.replace(/^\d{3} /, '').slice(0, 400);
+  if (/failed to fetch|networkerror|load failed/i.test(m)) return 'The dashboard server is not answering — is Docker running? Your message is back in the box.';
+  if (/chat helper is not running/i.test(m)) return 'The chat helper is not running, so the message was not sent. Start it with sh helper/bridge.sh (more in Settings → Connections).';
+  if (/already running|session is busy/i.test(m)) return 'Claude is still working in this session. Your message is back in the box — send it when it finishes.';
+  if (/update is running/i.test(m)) return 'The dashboard is updating. Send again in a minute.';
+  if (/session not found/i.test(m)) return 'This session is not known to the dashboard any more.';
+  if (/session folder no longer exists/i.test(m)) return 'The session\u2019s folder is gone, so Claude cannot continue it there.';
+  return m;
+}
+
 /** A failure the person can fix gets the fix next to it; anything else is shown as Claude Code said it. */
 export function helpFor(raw: string): string {
   const m = raw.slice(0, 400);

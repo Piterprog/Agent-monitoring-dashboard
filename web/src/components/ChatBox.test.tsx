@@ -105,6 +105,18 @@ describe('ChatBox', () => {
     expect(await screen.findByText(/no longer open/)).toBeInTheDocument();
     expect(screen.queryByText('✓ Allowed')).toBeNull();
   });
+  it('a message that could not be sent says why in words a person reads, and comes back into the box', async () => {
+    const send = vi.fn().mockRejectedValueOnce(new Error('chat helper is not running')).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    const box = screen.getByLabelText('Message to this session') as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: 'check pods' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    expect(await screen.findByText(/chat helper is not running.*Settings → Connections/i)).toBeInTheDocument();
+    await vi.waitFor(() => expect(box.value).toBe('check pods'));
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    expect(await screen.findByText(/dashboard server is not answering/i)).toBeInTheDocument();
+    await vi.waitFor(() => expect(box.value).toBe('check pods'));
+  });
   it('shows Allow / Deny for a permission question and sends the answer', async () => {
     let push: (o: object) => void = () => {};
     const send = vi.fn().mockResolvedValue(new ReadableStream({ start(c) { push = o => c.enqueue(new TextEncoder().encode(JSON.stringify(o) + '\n')); } }));

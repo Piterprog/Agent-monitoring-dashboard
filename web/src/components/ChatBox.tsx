@@ -3,7 +3,7 @@ import { Fragment, useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import type { ChatEffort, LiveSession } from '@av/shared';
-import { answerAsk, answerFailed, chatReduce, initialChat, type AskQuestion, type ChatState } from '../chatStream';
+import { answerAsk, answerFailed, sendWhy, chatReduce, initialChat, type AskQuestion, type ChatState } from '../chatStream';
 import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
@@ -163,7 +163,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   /** the connection dropped: the run goes on in the helper — re-attach and replay it */
   const reattach = async (): Promise<boolean> => {
     if (!attach) return false;
-    for (let i = 0; i < 30 && !gone.current; i++) {
+    // up to 10 min: a dashboard restart (Docker rebuild, update) takes a minute or two; the run goes on meanwhile
+    for (let i = 0; i < 300 && !gone.current; i++) {
       const body = await attach(session.id).catch(() => undefined);
       if (body === null) return false; // nothing running any more
       if (body) { try { return await consume(body, true); } catch { /* dropped again */ } }
@@ -215,14 +216,20 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     if (pendingDraft.current) { pendingDraft.current.onSent?.(); pendingDraft.current = null; }
     setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now(), ...(withPics.length ? { pics: withPics.map(p => p.url) } : {}) }]);
     const ac = new AbortController(); abort.current = ac;
+    let started = false;
     try {
       const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
-      chatStarted();
+      chatStarted(); started = true;
       let finished = false;
       try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
       if (!finished && !ac.signal.aborted && !(await reattach())) update(t => ({ ...t, reply: { ...t.reply, error: t.reply.done ? undefined : 'Connection lost — the reply may still show up in the conversation (Activity has every step).' } }));
     } catch (e) {
-      if (!ac.signal.aborted) update(t => ({ ...t, reply: { ...t.reply, error: String((e as Error).message || e) } }));
+      if (!ac.signal.aborted) {
+        const m = String((e as Error).message || e);
+        update(t => ({ ...t, reply: { ...t.reply, error: started ? m : sendWhy(m) } }));
+        // not sent at all: what you wrote is not lost
+        if (!started) { setText(t => (t ? `${msg}\n\n${t}` : msg)); setPics(p => [...withPics, ...p].slice(0, MAX_PICS)); }
+      }
     } finally { update(t => ({ ...t, running: false })); abort.current = null; }
   };
   const reply = (requestId: string, allow: boolean, answers?: Record<string, string>) => {
