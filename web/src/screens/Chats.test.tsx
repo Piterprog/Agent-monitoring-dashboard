@@ -66,6 +66,15 @@ describe('Chats screen', () => {
     expect(head.querySelector('.ch-pn')!.getAttribute('title')).toMatch(/web-shop$/);
   });
 
+  it('a chat row shows the git branch it works on, under its name (none without one)', () => {
+    const two = [ses('g1', 'Admins auth', '/Users/me/admins-auth', 60_000, { branch: 'feat/sso-login' }), ses('g2', 'No repo', '/Users/me/notes', 120_000)];
+    render(<Chats {...base} sessions={two} focus={null} onFocus={() => {}} />);
+    const row = screen.getByRole('button', { name: /^Admins auth/ });
+    expect(row.querySelector('.ch-br')!.textContent).toBe('feat/sso-login');
+    expect(row.getAttribute('title')).toContain('feat/sso-login');
+    expect(screen.getByRole('button', { name: /^No repo/ }).querySelector('.ch-br')).toBeNull();
+  });
+
   it('a chat waiting for you says so in the list', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     expect(screen.getByRole('button', { name: /^Add Stripe webhooks/ }).textContent).toMatch(/Approval/);

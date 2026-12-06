@@ -677,6 +677,12 @@ describe('ChatBox: how much context is left', () => {
     render(<ChatBox session={sess({ id: 'X4', contextLeftPct: 62 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.queryByRole('button', { name: '/compact' })).toBeNull();
   });
+  it('shows the git branch the session works on, next to the model and mode (none without one)', () => {
+    const { rerender } = render(<ChatBox session={sess({ id: 'B1', branch: 'feat/sso-login' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByTitle(/Git branch/).textContent).toContain('feat/sso-login');
+    rerender(<ChatBox session={sess({ id: 'B1', branch: '' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.queryByTitle(/Git branch/)).toBeNull();
+  });
   it('nothing when it is not known', () => {
     render(<ChatBox session={sess({ id: 'X2' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.queryByText(/context left/)).toBeNull();

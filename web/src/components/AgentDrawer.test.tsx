@@ -208,6 +208,15 @@ describe('AgentDrawer — sub-agent list heading', () => {
     expect(box.textContent).toContain('Proceed?');
     expect(box.textContent).not.toMatch(/Suggested reply|claude attach/);
   });
+  it('the git branch sits in the header of the side panel; on the Chats page it is in the message box below instead', () => {
+    const main = { ...agent, id: 'main', parentId: null, type: 'main' };
+    const s = { ...session, branch: 'feat/sso-login', agents: [main] };
+    const { container, unmount } = render(<AgentDrawer session={s as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(container.querySelector('.dhead')!.textContent).toContain('feat/sso-login');
+    unmount();
+    const page = render(<AgentDrawer layout="page" session={s as never} agent={main as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+    expect(page.container.querySelector('.dhead')!.textContent).not.toContain('feat/sso-login');
+  });
   it('a job question shows the reply Claude Code suggests; a working job shows its tasks still in flight', () => {
     const job = { ...session, kind: 'bg', status: 'waiting' as const, waitingFor: 'Proceed?', job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' }, hasConversation: true, pid: 9, agents: [{ ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const }] };
     const { unmount } = render(<AgentDrawer session={job as never} agent={job.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);

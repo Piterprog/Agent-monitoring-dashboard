@@ -340,6 +340,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
             {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></span>
           <input ref={filePick} type="file" multiple hidden aria-label="Attach pictures" accept={PIC_TYPES.join(',')} onChange={e => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <button type="button" className="cw-b chat-attach" aria-label="Attach a picture" title="Attach a picture — or paste a screenshot (Ctrl V) or drop it here" onClick={() => filePick.current?.click()}><Icon name="image" /></button>
+          {session.branch && <span className="chat-branch" title={`Git branch this session works on: ${session.branch}`}>⎇ {session.branch}</span>}
           <span style={{ flex: 1 }} />
           {session.contextLeftPct !== undefined && <span className={`chat-ctx${session.contextLevel ? ' low' : ''}`}
             title={session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'}>{session.contextLeftPct}% context left</span>}
