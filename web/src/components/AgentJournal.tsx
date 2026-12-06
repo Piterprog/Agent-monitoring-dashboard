@@ -1,7 +1,10 @@
 import { Md } from './Markdown';
+import '../styles/chat.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { AvEvent } from '@av/shared';
-import { fmtDay, fmtTime, ktok } from '../format';
+import type { AvEvent, FileChange } from '@av/shared';
+import { api } from '../api';
+import { DiffTable } from './FileChanges';
+import { fmtDay, fmtTime, ktok, shortPath } from '../format';
 import { ToolIcon } from './ToolIcon';
 import { useTick } from '../useTick';
 import { prettyMcp } from './ToolChips';
@@ -13,7 +16,7 @@ export type JRow = (
   | { type: 'narration'; id: string; ts: number; text: string; /** an API error Claude Code showed in place of a reply */ error?: true; /** what a slash command printed (a report: never folded) */ cmd?: true }
   /** what you typed: the whole text when the server kept it (snippet), else the first 200 characters */
   | { type: 'prompt'; id: string; ts: number; text: string; /** sent by a scheduled job (CronCreate, /loop), not typed */ auto?: true }
-  | { type: 'tool'; id: string; resultId?: string; ts: number; tool: string; target?: string; spawn: boolean; ok?: boolean; exitCode?: number; durationMs?: number; added?: number; removed?: number; error?: string; interrupted?: boolean; timedOut?: boolean; /** what it printed (first lines), as Claude Code shows under the call */ output?: string }
+  | { type: 'tool'; id: string; resultId?: string; /** the tool_use id and the session it ran in (a file edit's diff is looked up by them) */ callId?: string; sid?: string; ts: number; tool: string; target?: string; spawn: boolean; ok?: boolean; exitCode?: number; durationMs?: number; added?: number; removed?: number; error?: string; interrupted?: boolean; timedOut?: boolean; /** what it printed (first lines), as Claude Code shows under the call */ output?: string }
   /** Claude's thinking (the chat shows it in the steps; the Activity tab does not) */
   | { type: 'thought'; id: string; ts: number; text: string }
   /** Claude Code compacted the conversation: text = trigger and token counts */
@@ -35,7 +38,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
     else if (e.kind === 'narration' || e.kind === 'command_output') rows.push({ type: 'narration', id: e.id, ts: e.ts, text: e.snippet ?? '', ...(e.tool === 'ApiError' ? { error: true as const } : {}), ...(e.kind === 'command_output' ? { cmd: true as const } : {}) }); // what it printed reads as the answer
     else if (e.kind === 'tool_call' || e.kind === 'agent_spawn') {
       const r = e.callId ? results.get(e.callId) : undefined;
-      rows.push({ type: 'tool', id: e.id, ts: e.ts, tool: e.tool ?? '', ...(e.target ? { target: e.target } : {}), spawn: e.kind === 'agent_spawn',
+      rows.push({ type: 'tool', id: e.id, ts: e.ts, tool: e.tool ?? '', ...(e.target ? { target: e.target } : {}), spawn: e.kind === 'agent_spawn', ...(e.callId ? { callId: e.callId, sid: e.sessionId } : {}),
         ...(r ? { resultId: r.id, ok: r.ok, durationMs: r.ts - e.ts, ...(r.exitCode !== undefined ? { exitCode: r.exitCode } : {}), ...(r.added !== undefined ? { added: r.added, removed: r.removed } : {}), ...(r.snippet ? { error: r.snippet } : {}), ...(r.output ? { output: r.output } : {}), ...(r.interrupted ? { interrupted: true } : {}), ...(r.timedOut ? { timedOut: true } : {}) } : {}) });
     } else if (e.kind === 'thinking') rows.push({ type: 'thought', id: e.id, ts: e.ts, text: e.snippet ?? '' });
     else if (e.kind === 'recap' && e.agentId === 'main' && e.snippet) rows.push({ type: 'recap', id: e.id, ts: e.ts, text: e.snippet });
@@ -49,7 +52,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
 }
 
 const dur = (ms?: number) => (ms === undefined ? '' : ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms + 'ms');
-const FILE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+export const FILE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
 
 export function journalToMarkdown(name: string, task: string, rows: JRow[]): string {
   const out = [`# ${name}`, '', `**Task:** ${task}`, ''];
@@ -73,7 +76,7 @@ const ChatMark = ({ r }: { r: JRow }) => r.chat ? <span className="jchat" title=
 
 /** homeSessionId: rows from any other session id (a dashboard chat branch folded into this conversation) get a "⑂ chat" mark */
 /** view: the side panel shows the conversation ('chat') and the work ('activity') on tabs of their own; without it, both with a filter */
-export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working, turnTokens, onReuse }: { events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** tokens Claude wrote this turn (the terminal's ↓ count) */ turnTokens?: number; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
+export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working, turnTokens, onReuse, getChange }: { /** a file edit's diff (tests pass their own) */ getChange?: GetChange; events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** tokens Claude wrote this turn (the terminal's ↓ count) */ turnTokens?: number; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
   const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
   // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
   const hasChat = view !== 'activity' && rows.some(r => r.type === 'prompt');
@@ -105,7 +108,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const files = new Map<string, { reads: number; writes: number; add: number; rem: number }>();
   for (const r of rows) if (r.type === 'tool' && r.target && ['Read', 'Edit', 'Write', 'NotebookEdit'].includes(r.tool)) { const x = files.get(r.target) ?? { reads: 0, writes: 0, add: 0, rem: 0 }; if (r.tool === 'Read') x.reads++; else x.writes++; x.add += r.added ?? 0; x.rem += r.removed ?? 0; files.set(r.target, x); }
   const errors = rows.filter(r => (r.type === 'tool' && r.ok === false) || r.type === 'denied' || (r.type === 'narration' && r.error)).length;
-  if (view === 'chat') return <div className="journal"><ChatLog rows={chatSteps} working={working} turnTokens={turnTokens} onReuse={onReuse} /></div>;
+  if (view === 'chat') return <div className="journal"><ChatLog rows={chatSteps} working={working} turnTokens={turnTokens} onReuse={onReuse} getChange={getChange} /></div>;
   return (
     <div className="journal">
       {result && result.type === 'narration' && <div className="jresult" data-testid="journal-result"><i>Result</i><Answer text={result.text} /></div>}
@@ -117,7 +120,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
         {onExport && <button className="btn" style={{ marginLeft: 'auto' }} onClick={() => onExport(rows)} title="Download this agent's journal as Markdown">⬇ .md</button>}
       </div>
       {files.size > 0 && f !== 'chat' && <div className="jfiles"><i>Files</i>{[...files.entries()].slice(0, 6).map(([p, x]) => <span key={p} className="chip" title={p}>{p.split('/').pop()}{x.add || x.rem ? ` +${x.add} −${x.rem}` : x.writes ? ' (written)' : ' (read)'}</span>)}{files.size > 6 && <span className="sub">+{files.size - 6} more</span>}</div>}
-      {f === 'chat' ? <ChatLog rows={chatSteps} working={working} turnTokens={turnTokens} onReuse={onReuse} /> : <div className="feed">
+      {f === 'chat' ? <ChatLog rows={chatSteps} working={working} turnTokens={turnTokens} onReuse={onReuse} getChange={getChange} /> : <div className="feed">
         {shown.map(r => r.type === 'prompt'
           ? <div key={r.id} data-row={r.id} className={`jr prompt${hl(r.id)}`}><span className="tm mono">{fmtTime(r.ts)}<ChatMark r={r} /></span><span className="jn">👤 {r.text.length > 220 ? r.text.replace(/\s+/g, ' ').slice(0, 220) + '…' : r.text}</span></div>
           : r.type === 'narration'
@@ -174,12 +177,15 @@ function Answer({ text }: { text: string }) {
 /** a thought knows how long it took: until whatever Claude did next */
 type Thought = Extract<JRow, { type: 'thought' }> & { ms?: number };
 type StepRow = Extract<JRow, { type: 'tool' | 'denied' }> | Thought;
-type ChatItem = Extract<JRow, { type: 'prompt' | 'narration' | 'compact' | 'recap' }> | { type: 'steps'; id: string; ts: number; steps: StepRow[]; chat?: true };
+type ToolRow = Extract<JRow, { type: 'tool' }>;
+/** a file edit is shown on its own, as Claude Code's terminal shows it: Update(path), the lines it changed and the diff */
+type ChatItem = Extract<JRow, { type: 'prompt' | 'narration' | 'compact' | 'recap' }> | { type: 'steps'; id: string; ts: number; steps: StepRow[]; chat?: true } | { type: 'edit'; id: string; ts: number; row: ToolRow; chat?: true };
 /** messages as they are; the thinking, tool calls (and denials) between two messages as one steps item */
 function chatItems(rows: JRow[]): ChatItem[] {
   const out: ChatItem[] = [];
   rows.forEach((r, i) => {
     if (r.type === 'prompt' || r.type === 'narration' || r.type === 'compact' || r.type === 'recap') { out.push(r); return; }
+    if (r.type === 'tool' && !r.spawn && FILE_TOOLS.has(r.tool) && r.target) { out.push({ type: 'edit', id: `e:${r.id}`, ts: r.ts, row: r, ...(r.chat ? { chat: true as const } : {}) }); return; }
     if (r.type !== 'tool' && r.type !== 'denied' && r.type !== 'thought') return;
     const next = rows[i + 1];
     const step: StepRow = r.type === 'thought' && next ? { ...r, ms: next.ts - r.ts } : r;
@@ -193,7 +199,7 @@ function chatItems(rows: JRow[]): ChatItem[] {
 /** "3s", "1m 12s" — Claude Code's way of saying how long */
 export const took = (ms: number) => { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s / 60) % 60}m`; };
 
-function ChatLog({ rows: all, working, turnTokens, onReuse }: { rows: JRow[]; working?: boolean; turnTokens?: number; onReuse?: (text: string) => void }) {
+function ChatLog({ rows: all, working, turnTokens, onReuse, getChange }: { rows: JRow[]; working?: boolean; turnTokens?: number; onReuse?: (text: string) => void; getChange?: GetChange }) {
   const rows = useMemo(() => chatItems(all), [all]);
   const [limit, setLimit] = useState(150);
   const shown = rows.slice(-limit);
@@ -237,9 +243,10 @@ function ChatLog({ rows: all, working, turnTokens, onReuse }: { rows: JRow[]; wo
     const group: ChatItem[] = [];
     while (i < shown.length && who(shown[i]) === w && new Date(shown[i].ts).toDateString() === day) group.push(shown[i++]);
     out.push(<div key={`g:${first.id}`} className={`cg ${me ? 'me' : 'ai'}${w === 'auto' ? ' auto' : ''}`} {...(w === 'auto' ? { title: 'Sent by a scheduled job (CronCreate or /loop), not typed' } : {})}>
-      <div className="cg-h">{w === 'auto' ? '⏱ Scheduled' : me ? 'You' : 'Claude'} · {fmtTime(first.ts).slice(0, 5)}{first.type !== 'steps' && <ChatMark r={first} />}</div>
+      <div className="cg-h">{w === 'auto' ? '⏱ Scheduled' : me ? 'You' : 'Claude'} · {fmtTime(first.ts).slice(0, 5)}{first.type !== 'steps' && first.type !== 'edit' && <ChatMark r={first} />}</div>
       {group.map(r => r.type === 'steps'
         ? <Steps key={r.id} steps={r.steps} />
+        : r.type === 'edit' ? <ChatEdit key={r.id} row={r.row} getChange={getChange ?? fetchChange} />
         : r.type === 'compact' || r.type === 'recap' ? null
         : r.type === 'narration' && r.error ? <div key={r.id} data-row={r.id} className="cfail" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{r.text}</span></div>
         : <div key={r.id} data-row={r.id} className="cb"><Bubble text={r.text} me={me} at={r.ts} whole={r.type === 'narration' && r.cmd} onReuse={me && w === 'me' ? onReuse : undefined} /></div>)}
@@ -253,6 +260,40 @@ function ChatLog({ rows: all, working, turnTokens, onReuse }: { rows: JRow[]; wo
       {working && <Working rows={shown} tokens={turnTokens} />}
       {!atEnd && shown.length > 0 && <button type="button" className="cnew" aria-label="Jump to the newest message" onClick={toEnd}>↓ Newest</button>}
       <div ref={end} className="cend" aria-hidden="true" />
+    </div>
+  );
+}
+
+type GetChange = (sessionId: string, callId: string) => Promise<FileChange | null>;
+const fetchChange: GetChange = (sid, call) => api.get<{ change: FileChange | null }>(`/api/sessions/${encodeURIComponent(sid)}/files?call=${encodeURIComponent(call)}`).then(r => r?.change ?? null);
+const lines = (n: number) => `${n} line${n === 1 ? '' : 's'}`;
+
+/** a file edit's call and its result as a chat row (the pop-out chat window builds its own) */
+export function editRow(call: AvEvent, res: AvEvent | undefined): ToolRow {
+  return buildJournal(res ? [call, res] : [call]).find((r): r is ToolRow => r.type === 'tool')!;
+}
+
+/** One file edit in the chat, as the terminal prints it: ⏺ Update(path) ⎿ Added 5 lines, removed 3 lines, then the diff. */
+export function ChatEdit({ row: r, getChange = fetchChange }: { row: ToolRow; getChange?: GetChange }) {
+  const [change, setChange] = useState<FileChange | null>(null);
+  const done = r.ok === true;
+  useEffect(() => {
+    if (!done || !r.callId || !r.sid) return;
+    let on = true;
+    void getChange(r.sid, r.callId).then(c => { if (on) setChange(c); }).catch(() => {});
+    return () => { on = false; };
+  }, [done, r.callId, r.sid]); // eslint-disable-line react-hooks/exhaustive-deps
+  const path = shortPath(r.target ?? ''), write = r.tool === 'Write';
+  const verb = write ? 'Write' : 'Update';
+  const add = change?.added ?? r.added, rem = change?.removed ?? r.removed;
+  const what = r.ok === false ? (r.error ?? 'Failed') : r.ok === undefined ? (r.interrupted ? 'Interrupted' : 'Working…')
+    : write && !rem ? `Wrote ${lines(add ?? 0)}`
+    : add !== undefined ? `Added ${lines(add)}${rem ? `, removed ${lines(rem)}` : ''}` : 'Done';
+  return (
+    <div className={`cedit${r.ok === false ? ' bad' : ''}`} role="group" aria-label={`${verb} ${path}`} data-row={r.id}>
+      <div className="cedit-h"><span className="cedit-dot" aria-hidden="true">⏺</span><b>{verb}</b>(<span className="mono">{path}</span>)</div>
+      <div className="cedit-s"><span aria-hidden="true">⎿ </span>{what}</div>
+      {change?.diff && <div className="cedit-d fchanges"><DiffTable diff={change.diff} label={`Diff of ${path}`} />{change.truncated && <small className="sub">The diff was cut (very large change).</small>}</div>}
     </div>
   );
 }

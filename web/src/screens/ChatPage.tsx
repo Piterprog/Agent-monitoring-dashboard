@@ -11,6 +11,7 @@ import { Md } from '../components/Markdown';
 import { Icon } from '../components/icons';
 import { SessionChat, useChatModels, useChatStatus } from '../components/SessionChat';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { ChatEdit, editRow, FILE_TOOLS } from '../components/AgentJournal';
 import { applyTheme } from '../App';
 
 /** How much of the conversation the standalone chat shows above the box. */
@@ -36,11 +37,13 @@ export function ChatPage({ id, session, loaded, events }: { id: string; session:
   const conv = useMemo(() => {
     const seen = new Set<string>(); const out: AvEvent[] = [];
     for (const e of [...events, ...hist]) {
-      if (seen.has(e.id) || !ids.has(e.sessionId) || e.agentId !== 'main' || (e.kind !== 'prompt' && e.kind !== 'narration')) continue;
+      const edit = e.kind === 'tool_call' && FILE_TOOLS.has(e.tool ?? '') && !!e.target; // file edits show as in the terminal
+      if (seen.has(e.id) || !ids.has(e.sessionId) || e.agentId !== 'main' || (e.kind !== 'prompt' && e.kind !== 'narration' && !edit)) continue;
       seen.add(e.id); out.push(e);
     }
     return out.sort((a, b) => a.ts - b.ts).slice(-RECENT);
   }, [events, hist, ids]);
+  const results = useMemo(() => { const m = new Map<string, AvEvent>(); for (const e of [...hist, ...events]) if (e.kind === 'tool_result' && e.callId) m.set(e.callId, e); return m; }, [events, hist]);
   // like a chat: the newest message is in view (on open and when a new one arrives)
   const convBox = useRef<HTMLDivElement>(null);
   const lastId = conv[conv.length - 1]?.id;
@@ -60,7 +63,8 @@ export function ChatPage({ id, session, loaded, events }: { id: string; session:
         {conv.length === 0 ? <small className="cp-none">No conversation to show yet.</small>
           : conv.map(e => (
             <div key={e.id} className="turn">
-              {e.kind === 'prompt' ? <div className="me" title={agoShort(now - e.ts)}>{e.target}</div>
+              {e.kind === 'tool_call' ? <ChatEdit row={editRow(e, e.callId ? results.get(e.callId) : undefined)} />
+                : e.kind === 'prompt' ? <div className="me" title={agoShort(now - e.ts)}>{e.target}</div>
                 : e.tool === 'ApiError' ? <div className="cfail" title="Claude Code could not get a reply: an error, not an answer"><span aria-hidden="true">⚠</span><span>{e.snippet}</span></div>
                 : <div className="bot"><Md text={e.snippet ?? ''} /></div>}
             </div>))}

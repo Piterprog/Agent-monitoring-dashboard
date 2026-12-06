@@ -371,6 +371,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const q = req.query as Record<string, string | undefined>;
     const agent = q.agent && /^[\w-]{1,80}$/.test(q.agent) ? q.agent : undefined;
     const ids = repo.conversationIds(summary.id);
+    if (typeof q.call === 'string' && q.call) return { change: /^[\w-]{1,120}$/.test(q.call) ? repo.fileChangeByCall(ids, q.call) : null };
     if (typeof q.path === 'string' && q.path) return { path: q.path, changes: repo.fileChanges(ids, q.path.slice(0, 4096), agent) };
     return repo.fileSummary(ids, agent);
   });

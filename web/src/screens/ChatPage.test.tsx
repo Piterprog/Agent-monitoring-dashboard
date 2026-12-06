@@ -33,6 +33,13 @@ describe('ChatPage (#/chat/<id>, its own browser window)', () => {
     expect(container.querySelector('header nav, .tabs')).toBeNull();
     expect(document.title).toContain('fix login');
   });
+  it('a file edit shows as in the terminal: Update(path) and what it changed (other tool calls stay out)', () => {
+    const live: AvEvent[] = [
+      { id: 'c1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'tool_call', tool: 'Edit', target: '/w/src/a.ts', callId: 'ue' },
+      { id: 'r1', ts: 3100, sessionId: 'S', agentId: 'main', kind: 'tool_result', callId: 'ue', ok: true, added: 4, removed: 1 }];
+    render(<ChatPage id="S" session={sess()} loaded events={live} />);
+    expect(screen.getByRole('group', { name: /Update.*a\.ts/ }).textContent).toMatch(/Added 4 lines, removed 1 line/);
+  });
   it('an API error is a failure line, not an answer', () => {
     const live: AvEvent[] = [{ id: 'e1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'narration', tool: 'ApiError', snippet: 'Login expired · Please run /login' }];
     const { container } = render(<ChatPage id="S" session={sess()} loaded events={live} />);

@@ -547,11 +547,20 @@ export class Repo {
 
   /** Every change to one file in a conversation, oldest first, with its diff. */
   fileChanges(sessionIds: string[], filePath: string, agentId?: string): FileChange[] {
+    return this.changesWhere(sessionIds, `c.path = ?${agentId ? ' AND c.agent_id = ?' : ''}`, [filePath, ...(agentId ? [agentId] : [])]);
+  }
+
+  /** the one change a tool call made (by its tool_use id), or null */
+  fileChangeByCall(sessionIds: string[], callId: string): FileChange | null {
+    return this.changesWhere(sessionIds, 'c.call_id = ?', [callId])[0] ?? null;
+  }
+
+  private changesWhere(sessionIds: string[], where: string, args: string[]): FileChange[] {
     if (!sessionIds.length) return [];
     const ph = sessionIds.map(() => '?').join(',');
     const rows = this.db.prepare(`SELECT c.*, ${Repo.AGENT_LABEL} AS label FROM file_changes c
       LEFT JOIN agents a ON a.session_id = c.session_id AND a.agent_id = c.agent_id
-      WHERE c.session_id IN (${ph}) AND c.path = ?${agentId ? ' AND c.agent_id = ?' : ''} ORDER BY c.ts, c.call_id`).all(...sessionIds, filePath, ...(agentId ? [agentId] : [])) as Row[];
+      WHERE c.session_id IN (${ph}) AND ${where} ORDER BY c.ts, c.call_id`).all(...sessionIds, ...args) as Row[];
     return rows.map(r => ({
       callId: r.call_id, sessionId: r.session_id, agentId: r.agent_id, agentLabel: r.label, ts: r.ts, path: r.path, tool: r.tool, kind: r.kind, status: r.status,
       ...(r.reason ? { reason: r.reason } : {}), added: Number(r.added), removed: Number(r.removed), diff: r.diff, ...(r.truncated ? { truncated: true } : {}),

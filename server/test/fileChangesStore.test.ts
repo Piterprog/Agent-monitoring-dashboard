@@ -167,6 +167,12 @@ describe('GET /api/sessions/:id/files', () => {
     expect(r.json().changes).toEqual([expect.objectContaining({ callId: '1', diff: '-a\n+b', status: 'ok' })]);
   });
 
+  it('?call= gives the one change a tool call made (the chat shows it under the answer), in the whole conversation', async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/sessions/S1/files?call=2' });
+    expect(r.json()).toEqual({ change: expect.objectContaining({ callId: '2', path: '/w/c.ts' }) });
+    expect((await app.inject({ method: 'GET', url: '/api/sessions/S1/files?call=zzz' })).json()).toEqual({ change: null });
+  });
+
   it('400 on a bad id, 404 on an unknown session', async () => {
     expect((await app.inject({ method: 'GET', url: '/api/sessions/..%2Fx/files' })).statusCode).toBe(400);
     expect((await app.inject({ method: 'GET', url: '/api/sessions/NOPE/files' })).statusCode).toBe(404);

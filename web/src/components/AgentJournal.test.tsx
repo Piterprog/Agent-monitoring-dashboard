@@ -250,21 +250,22 @@ describe('the chat shows what Claude does between its messages', () => {
     { ...m, id: 'n1', ts: 5000, kind: 'narration', snippet: 'Fixed it.' },
   ];
 
-  it('the steps between two messages are one folded line; open, they list each step', () => {
-    render(<AgentJournal view="chat" events={talk} />);
-    const s = screen.getByRole('button', { name: /3 steps/ });
-    expect(s.textContent).toMatch(/Read.*Bash.*Edit/);
+  it('the steps between two messages are one folded line; open, they list each step (a file edit stands on its own after them)', () => {
+    render(<AgentJournal view="chat" events={talk} getChange={async () => null} />);
+    const s = screen.getByRole('button', { name: /2 steps/ });
+    expect(s.textContent).toMatch(/Read.*Bash/);
     expect(s.textContent).toMatch(/1 failed/);
     expect(s).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByText('npm test')).toBeNull();
     fireEvent.click(s);
     const list = screen.getByRole('list', { name: 'Steps' });
-    expect(within(list).getAllByRole('listitem')).toHaveLength(3);
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(within(list).getByText('npm test')).toBeInTheDocument();
-    // the steps sit between your message and the answer
+    // the steps sit between your message and the answer, the edit after them
     const log = screen.getByRole('log', { name: 'Conversation' }).textContent!;
-    expect(log.indexOf('Fix the flaky test')).toBeLessThan(log.indexOf('3 steps'));
-    expect(log.indexOf('3 steps')).toBeLessThan(log.indexOf('Fixed it.'));
+    expect(log.indexOf('Fix the flaky test')).toBeLessThan(log.indexOf('2 steps'));
+    expect(log.indexOf('2 steps')).toBeLessThan(log.indexOf('Update('));
+    expect(log.indexOf('Added 2 lines, removed 1 line')).toBeLessThan(log.indexOf('Fixed it.'));
   });
 
   it('while Claude works: a live line with what it does now; the steps stay folded until you open them', () => {
@@ -369,6 +370,36 @@ describe('the chat reads like Claude Code: thinking, step output, compaction', (
     unmount();
     render(<AgentJournal view="activity" events={ev as never} />);
     expect(screen.queryByText(/No task yet/)).toBeNull();
+  });
+
+  it('a file edit reads in the chat as in the terminal: Update(path), Added / removed lines, and its diff under it', async () => {
+    const ev: AvEvent[] = [...talk.slice(0, 4),
+      { ...m, id: 'e1', ts: 5200, kind: 'tool_call', tool: 'Edit', target: '/w/src/a.ts', callId: 'ue' },
+      { ...m, id: 'e2', ts: 5300, kind: 'tool_result', callId: 'ue', ok: true, added: 5, removed: 3 },
+      { ...m, id: 'n1', ts: 6000, kind: 'narration', snippet: 'Fixed it.' }];
+    const getChange = vi.fn(async () => ({ callId: 'ue', diff: '@@ -1,2 +1,2 @@\n-old line\n+new line\n same', added: 5, removed: 3, status: 'ok' }) as never);
+    render(<AgentJournal view="chat" events={ev} getChange={getChange} />);
+    const edit = screen.getByRole('group', { name: /Update.*a\.ts/ });
+    expect(edit.textContent).toMatch(/Update\(.*src\/a\.ts\)/);
+    expect(edit.textContent).toMatch(/Added 5 lines, removed 3 lines/);
+    expect(getChange).toHaveBeenCalledWith('S', 'ue');
+    expect(await within(edit).findByText('new line')).toBeInTheDocument();
+    expect(within(edit).getByText('old line')).toBeInTheDocument();
+    // the edit is not counted again in the folded steps before it
+    expect(screen.getByRole('button', { name: /1 step/ })).toBeInTheDocument();
+  });
+
+  it('a new file is Write(path) · Wrote N lines; a failed edit says so and loads no diff', () => {
+    const ev: AvEvent[] = [talk[0],
+      { ...m, id: 'w1', ts: 2000, kind: 'tool_call', tool: 'Write', target: '/w/new.md', callId: 'uw' },
+      { ...m, id: 'w2', ts: 2100, kind: 'tool_result', callId: 'uw', ok: true, added: 12, removed: 0 },
+      { ...m, id: 'f1', ts: 3000, kind: 'tool_call', tool: 'Edit', target: '/w/b.ts', callId: 'uf' },
+      { ...m, id: 'f2', ts: 3100, kind: 'tool_result', callId: 'uf', ok: false, snippet: 'String to replace not found' }];
+    const getChange = vi.fn(async () => null);
+    render(<AgentJournal view="chat" events={ev} getChange={getChange} />);
+    expect(screen.getByRole('group', { name: /Write.*new\.md/ }).textContent).toMatch(/Wrote 12 lines/);
+    expect(screen.getByRole('group', { name: /Update.*b\.ts/ }).textContent).toMatch(/String to replace not found/);
+    expect(getChange).toHaveBeenCalledTimes(1);
   });
 
   it('while it thinks, the live line says so with the newest line of its thinking', () => {
