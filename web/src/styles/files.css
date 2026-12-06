@@ -60,3 +60,4 @@
 .gc .gc-st.st-A,.gc .gc-st.st-new{color:var(--ok-ink);background:color-mix(in srgb,var(--ok) 16%,transparent)}
 .gc .gc-st.st-D,.gc .gc-st.st-U{color:var(--err-ink);background:color-mix(in srgb,var(--err) 14%,transparent)}
 .gc .gc-st.st-R{color:var(--run-ink);background:color-mix(in srgb,var(--run) 14%,transparent)}
+.gc .gc-ask{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}

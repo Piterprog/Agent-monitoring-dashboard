@@ -64,7 +64,13 @@ const why = (e: unknown): string => {
  * "Uncommitted": what git shows as changed in the session's folder right now — whoever changed it (Claude, you, a tool).
  * Read through the chat helper (it alone sees your disk), asked again every 15 s while open; nothing is stored.
  */
-export function GitChanges({ sessionId, load: ask = api.gitChanges, onCount }: { sessionId: string; load?: Load; onCount?: (n: number) => void }) {
+/** the drafts Ask Claude puts in the chat box: read, edit, send yourself */
+export const commitPrompt = 'Commit the uncommitted changes in this repository: look at git status and the diff, split unrelated changes into separate commits, and write clear commit messages in the style of this repo. Do not push.';
+export const prPrompt = (branch: string | null) => (!branch || /^(main|master|trunk|develop)$/.test(branch)
+  ? `Open a pull request for this work: create a new branch with a short descriptive name (we are on ${branch ?? 'a detached HEAD'}), commit what belongs to it, push the branch and create the PR with gh — a clear title and a description of what changed and how it was tested. Show me the PR link.`
+  : `Open a pull request for the branch ${branch}: commit anything uncommitted that belongs to this work, push the branch and create the PR with gh — a clear title and a description of what changed and how it was tested. Show me the PR link.`);
+
+export function GitChanges({ sessionId, load: ask = api.gitChanges, onCount, onDraft }: { sessionId: string; load?: Load; onCount?: (n: number) => void; /** Ask Claude: a draft for the session's chat box */ onDraft?: (text: string) => void }) {
   const [data, setData] = useState<GitChangesResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -101,6 +107,10 @@ export function GitChanges({ sessionId, load: ask = api.gitChanges, onCount }: {
         {data.files.length > 0 && <><span className="mono fc-plus">+{totals.added}</span><span className="mono fc-minus">−{totals.removed}</span></>}
         {refresh}
       </div>
+      {onDraft && <div className="gc-ask">
+        {data.files.length > 0 && <button type="button" className="btn tiny" onClick={() => onDraft(commitPrompt)} title="Put a request to commit in the chat box: read it, edit it, then send">Ask Claude to commit</button>}
+        <button type="button" className="btn tiny" onClick={() => onDraft(prPrompt(data.branch))} title="Put a request to open a pull request in the chat box: read it, edit it, then send">Ask Claude to open a PR</button>
+      </div>}
       {data.truncated && <div className="fc-trunc">The change is too big to show whole: the diff is cut.</div>}
       <div className="fc-list">
         {files.map(f => {

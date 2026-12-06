@@ -85,4 +85,23 @@ describe('GitChanges', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
+  it('Ask Claude to commit / to open a PR: a draft for the chat box (never sent by itself); only when the chat can take it', async () => {
+    const onDraft = vi.fn();
+    const { unmount } = render(<GitChanges sessionId="S" load={async () => ({ ...DATA, branch: 'feat/x' })} onDraft={onDraft} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Ask Claude to commit' }));
+    expect(onDraft.mock.calls[0][0]).toMatch(/^Commit the uncommitted changes/);
+    expect(onDraft.mock.calls[0][0]).toMatch(/Do not push/);
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Claude to open a PR' }));
+    expect(onDraft.mock.calls[1][0]).toMatch(/pull request for the branch feat\/x/);
+    unmount();
+    // nothing to commit → no commit draft; without onDraft → no buttons
+    const r2 = render(<GitChanges sessionId="S" load={async () => ({ ...DATA, files: [], diff: '' })} onDraft={onDraft} />);
+    await screen.findByText('Nothing uncommitted');
+    expect(screen.queryByRole('button', { name: 'Ask Claude to commit' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Ask Claude to open a PR' })).toBeTruthy();
+    r2.unmount();
+    render(<GitChanges sessionId="S" load={async () => DATA} />);
+    expect(await screen.findByText('main')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Ask Claude/ })).toBeNull();
+  });
 });

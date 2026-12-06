@@ -79,7 +79,7 @@ export function Scheduled({ sessions, onOpen }: { sessions: LiveSession[]; onOpe
   return (
     <>
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Scheduled tasks</h2>
-        <div className="psub">Tasks Claude Code runs on its own on a schedule (<code>CronCreate</code>, <code>/loop</code>) · each runs while its session stays open</div></div></div>
+        <div className="psub">Tasks Claude Code runs on its own on a schedule (<code>CronCreate</code>, <code>/loop</code>) · each runs while its session stays open. To add, change or stop one, ask in its session’s chat — a task lives inside that Claude Code process, so only the session itself can change it</div></div></div>
       {!items.length && <div className="card st-empty">
         <b>No scheduled tasks right now.</b>
         <div className="sub">Ask Claude Code in a session to do something on a schedule — “check the deploy every 10 minutes” — or use <code>/loop</code>. The task shows here with its next run, and each run shows in that session’s chat.</div>

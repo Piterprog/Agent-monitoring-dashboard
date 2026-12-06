@@ -148,9 +148,11 @@ interface Props {
   get?: <T>(url: string) => Promise<T>;
   /** what git shows as uncommitted (POST through the chat helper) */
   git?: (sessionId: string) => Promise<GitChangesResponse>;
+  /** Changes → Ask Claude to commit / open a PR: a draft for the chat box (only when the session can chat) */
+  onDraft?: (text: string) => void;
 }
 
-export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, resizable = false, now = Date.now(), get = api.get, git = api.gitChanges }: Props) {
+export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, resizable = false, now = Date.now(), get = api.get, git = api.gitChanges, onDraft }: Props) {
   // its width: the default (CSS) until you drag its left edge; remembered per browser
   const [width, setWidthState] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(W_KEY)); return v > 0 ? v : null; } catch { return null; } });
   const asideRef = useRef<HTMLElement>(null);
@@ -307,7 +309,7 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
                 <button type="button" role="tab" id="sp-ch-git" aria-controls="sp-ch-panel" tabIndex={tab === 'git' ? 0 : -1} aria-selected={tab === 'git'} className={tab === 'git' ? 'on' : ''} title="What git shows as changed in the folder now, whoever changed it" onClick={() => setChangesTab('git')}>Uncommitted{gitN ? <span className="sp-count">{gitN}</span> : null}</button>
                 <button type="button" role="tab" id="sp-ch-claude" aria-controls="sp-ch-panel" tabIndex={tab === 'claude' ? 0 : -1} aria-selected={tab === 'claude'} className={tab === 'claude' ? 'on' : ''} title="Every edit Claude made in this conversation, in order" onClick={() => setChangesTab('claude')}>By Claude{files.length ? <span className="sp-count">{files.length}</span> : null}</button>
               </div>
-              <div role="tabpanel" id="sp-ch-panel" aria-labelledby={`sp-ch-${tab}`}>{tab === 'git' ? <GitChanges sessionId={evSession} load={git} onCount={setGitN} /> : byClaude}</div>
+              <div role="tabpanel" id="sp-ch-panel" aria-labelledby={`sp-ch-${tab}`}>{tab === 'git' ? <GitChanges sessionId={evSession} load={git} onCount={setGitN} onDraft={onDraft} /> : byClaude}</div>
             </>;
           })()}
           {cur.v === 'tasks' && (tasks.items.length

@@ -336,7 +336,9 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       })()}
       {/* the side panel runs the full height beside the header and the chat, as in Claude Desktop; it slides in and out */}
       {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails} activity={sideActivity} leaving={!sideOpen} opening={opening} focusOnOpen={opening && sideOver} resizable={!sideOver}
-        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={toggleSide} />}
+        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={toggleSide}
+        /* Ask Claude to commit / open a PR: into the chat box beside it; a panel over the chat steps aside so the box shows */
+        onDraft={canWrite && !inWindow ? text => { setReuse({ id: `git@${Date.now()}`, text }); if (sideOver) toggleSide(); } : undefined} />}
     </Root>
   );
 }
