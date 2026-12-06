@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEscape } from '../escStack';
 import { api } from '../api';
 import type { AvEvent, LiveAgent, LiveSession } from '@av/shared';
 import { Icon } from './icons';
@@ -128,6 +129,19 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   // a section slides in from the right, the menu comes back from the left
   const [dir, setDir] = useState<'in' | 'back' | null>(null);
   useEffect(() => { if (openView) { setDir('in'); setView0(openView); } }, [openView]);
+  // focus follows the reader: a section opens on its heading, going back lands on the card it came from
+  const head = useRef<HTMLHeadingElement>(null);
+  const rowRefs = useRef<Partial<Record<SideView, HTMLButtonElement | null>>>({});
+  const last = useRef<SideView | null>(null);
+  useEffect(() => {
+    if (!dir) return; // not on mount: opening the panel does not steal focus from the chat box
+    if (view) head.current?.focus();
+    else if (last.current) rowRefs.current[last.current]?.focus();
+    last.current = view;
+  }, [view, dir]);
+  const titleId = useId();
+  // Esc steps back like the arrow, then closes the panel (dialogs above it close first: the Esc stack)
+  useEscape(() => { if (view) setView(null); else onClose?.(); }, !leaving);
   const setView = (v: SideView | null) => { setDir(v ? 'in' : 'back'); setView0(v); try { if (v) localStorage.setItem(VIEW_KEY, v); else localStorage.removeItem(VIEW_KEY); } catch { /* private mode */ } };
   const tasks = tasksOf(events), plans = plansOf(events), links = linksOf(events);
   const term = agent.id === 'main' ? termOf(session) : null;
@@ -163,19 +177,20 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   return (
     <aside className={`dscroll dside sp${leaving ? ' leaving' : ''}${cur && (cur.v === 'activity' || cur.v === 'changes' || cur.v === 'plan') ? ' wide' : ''}`} aria-label="Side panel">
       <div className="sp-h">
-        {cur ? <button type="button" className="sp-back" aria-label="Back to the menu" title="All sections" onClick={() => setView(null)}><span className="sp-chev" aria-hidden="true" /></button> : null}
-        <b>{cur ? cur.label : 'This conversation'}</b>
+        {cur ? <button type="button" className="sp-back" aria-label="All sections" title="All sections (Esc)" onClick={() => setView(null)}><span className="sp-chev" aria-hidden="true" /></button> : null}
+        <h2 ref={head} id={titleId} tabIndex={-1} className="sp-title">{cur ? cur.label : 'This conversation'}</h2>
         {onClose && <button type="button" className="sp-x" aria-label="Close the side panel" title="Close the side panel" onClick={onClose}><Icon name="close" /></button>}
       </div>
-      {!cur ? <nav key="menu" className={`sp-menu${dir === 'back' ? ' sp-slide-back' : ''}`} aria-label="Side panel">
-        {full.map(r => <button key={r.v} type="button" className="sp-row" title={r.title} onClick={() => setView(r.v)}>
+      {!cur ? <nav key="menu" className={`sp-menu${dir === 'back' ? ' sp-slide-back' : ''}`} aria-label="Sections">
+        {full.map(r => <button key={r.v} ref={el => { rowRefs.current[r.v] = el; }} type="button" className="sp-row" title={r.title} onClick={() => setView(r.v)}
+          aria-label={r.n !== undefined ? `${r.label}, ${r.n}` : r.label} aria-describedby={`${titleId}-${r.v}`}>
           <span className="sp-ic"><Icon name={r.icon} /></span>
-          <span className="sp-rl"><span className="sp-rt">{r.label}{r.n !== undefined && <span className="sp-n">{r.n}</span>}</span><small>{r.hint}</small></span>
+          <span className="sp-rl"><span className="sp-rt">{r.label}{r.n !== undefined && <span className="sp-count" aria-hidden="true">{r.n}</span>}</span><small id={`${titleId}-${r.v}`}>{r.hint}</small></span>
           <span className="sp-chev fwd" aria-hidden="true" />
         </button>)}
         {empty.length > 0 && <div className="sp-empty">
           <small>Nothing yet</small>
-          <div className="sp-echips">{empty.map(r => <button key={r.v} type="button" className="sp-echip" title={r.empty} onClick={() => setView(r.v)}><Icon name={r.icon} />{r.label}</button>)}</div>
+          <div className="sp-echips">{empty.map(r => <button key={r.v} ref={el => { rowRefs.current[r.v] = el; }} type="button" className="sp-echip" title={r.empty} onClick={() => setView(r.v)}><Icon name={r.icon} />{r.label}</button>)}</div>
         </div>}
       </nav>
         : <div key={cur.v} className={`sp-body spv-${cur.v}${dir === 'in' ? ' sp-slide-in' : ''}`}>
@@ -184,11 +199,11 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
           {cur.v === 'changes' && (files.length && changes ? changes : <Empty icon="edit" title="No edits yet" text={cur.empty} />)}
           {cur.v === 'tasks' && (tasks.items.length
             ? <>
-              <div className="sp-prog" role="meter" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={tasks.items.length} aria-valuenow={done}><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></div>
+              <div className="sp-prog" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={tasks.items.length} aria-valuenow={done} aria-valuetext={`${done} of ${tasks.items.length} done`}><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></div>
               <ul className="sp-tasks" aria-label="Tasks">
                 {tasks.items.map((t, i) => <li key={i} className={t.status}><span className="sp-tick" aria-label={STATUS_WORD[t.status]} role="img" /><span>{t.text}</span></li>)}
               </ul>
-              {tasks.ts && <small className="sp-when">Updated {agoShort(Math.max(0, now - tasks.ts))}</small>}
+              <small className="sp-when">{done} of {tasks.items.length} done{tasks.ts ? ` · updated ${agoShort(Math.max(0, now - tasks.ts))}` : ''}</small>
             </>
             : <Empty icon="tasks" title="No task list yet" text={cur.empty} />)}
           {cur.v === 'plan' && (plans.length
@@ -205,7 +220,7 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
               {links.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url} className={l.pr ? 'pr' : undefined}>
                 <Icon name={l.pr ? 'branch' : 'link'} /><span>{l.pr && <b>Pull request </b>}{l.label}</span></a></li>)}
             </ul>
-            : <Empty icon="link" title="No links in this conversation yet" text={cur.empty} />)}
+            : <Empty icon="link" title="No links yet" text={cur.empty} />)}
           {cur.v === 'terminal' && term && <div className="sp-term">
             <p>{term.note}</p>
             <code className="sp-cmd">{term.cmd}</code>

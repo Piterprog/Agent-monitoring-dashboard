@@ -35,12 +35,12 @@ describe('AgentDrawer as a page (the Chats screen)', () => {
     localStorage.removeItem('av.chats.sideView');
     render(<AgentDrawer layout="page" side session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
     expect(screen.queryAllByRole('tab')).toEqual([]);
-    expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
+    expect(document.querySelector('.dacts .dterm')).toBeNull(); // none in the header
     const panel = screen.getByRole('complementary', { name: 'Side panel' });
     for (const r of ['Details', 'Activity', 'Terminal']) expect(within(panel).getByRole('button', { name: new RegExp(r) })).toBeInTheDocument();
     fireEvent.click(within(panel).getByRole('button', { name: /Details/ }));
     expect(panel.textContent).toMatch(/Tool calls/);
-    fireEvent.click(within(panel).getByRole('button', { name: 'Back to the menu' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'All sections' }));
     fireEvent.click(within(panel).getByRole('button', { name: /Activity/ }));
     expect(within(panel).getByRole('button', { name: /\.md/ })).toBeInTheDocument(); // the journal, with its export
   });
@@ -51,7 +51,7 @@ describe('AgentDrawer as a page (the Chats screen)', () => {
     expect(await screen.findByLabelText('Message to this session')).toBeInTheDocument();
     rerender(<AgentDrawer layout="page" pane="activity" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} onToggleSide={() => {}} />);
     const panel = await screen.findByRole('complementary', { name: 'Side panel' });
-    expect(within(panel).getByRole('button', { name: 'Back to the menu' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'All sections' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Side panel' })).toHaveAttribute('aria-pressed', 'true');
   });
 
@@ -90,7 +90,7 @@ describe('the side panel on Agents: watch here, talk in Chats', () => {
     const sub = { ...main, id: 'A1', parentId: 'main', type: 'Explore', description: 'Research' };
     render(<AgentDrawer session={{ ...session, agents: [main, sub] }} agent={sub} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onReply={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Open in Chats' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
+    expect(document.querySelector('.dacts .dterm')).toBeNull(); // none in the header
   });
 
   it('in Chats a session with nothing said yet (only a /command, or just started) still has its Chat and the box', async () => {

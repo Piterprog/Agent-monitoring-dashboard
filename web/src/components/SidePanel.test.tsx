@@ -94,11 +94,11 @@ describe('SidePanel', () => {
   it('opens on its menu; a row opens its view, Back returns, the choice is remembered', () => {
     const events = newestFirst([ev({ tool: 'TodoWrite', target: '1/2 done', snippet: '[x] A\n[ ] B' }), ev({ tool: 'ExitPlanMode', snippet: '# The plan' })]);
     const { unmount } = render(<SidePanel session={session} agent={agent} events={events} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
-    const menu = screen.getByRole('navigation', { name: 'Side panel' });
+    const menu = screen.getByRole('navigation', { name: 'Sections' });
     expect(menu.textContent).toContain('1/2 done');
     fireEvent.click(screen.getByRole('button', { name: /Tasks/ }));
     expect(screen.getByRole('list', { name: 'Tasks' }).textContent).toContain('B');
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
     fireEvent.click(screen.getByRole('button', { name: /Plan/ }));
     expect(screen.getByText('The plan')).toBeTruthy();
     unmount();
@@ -108,7 +108,7 @@ describe('SidePanel', () => {
   it('each row previews what is inside; sections with nothing yet are small chips under "Nothing yet"', () => {
     const events = newestFirst([ev({ tool: 'Edit', target: '/w/a/main.tf' }), ev({ tool: 'Write', target: '/w/b/vars.tf' }), ev({ kind: 'narration', snippet: 'https://github.com/acme/app/pull/7' })]);
     render(<SidePanel session={session} agent={agent} events={events} details={null} changes={null} />);
-    const menu = screen.getByRole('navigation', { name: 'Side panel' });
+    const menu = screen.getByRole('navigation', { name: 'Sections' });
     expect(menu.textContent).toContain('vars.tf · main.tf');
     expect(menu.textContent).toContain('acme/app #7');
     const chips = [...menu.querySelectorAll('.sp-echip')].map(b => b.textContent);
@@ -118,9 +118,9 @@ describe('SidePanel', () => {
     render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={<p>CHANGES</p>} />);
     fireEvent.click(screen.getByRole('button', { name: /Changes/ }));
     expect(screen.getByText('No edits yet')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
     fireEvent.click(screen.getByRole('button', { name: /Links/ }));
-    expect(screen.getByText(/No links in this conversation yet/)).toBeTruthy();
+    expect(screen.getByText('No links yet')).toBeTruthy();
     // the section's own class never shares a name with a list inside it (sp-links once took the list's padding:0)
     const body = document.querySelector('.sp-body')!;
     expect(body.classList.contains('spv-links')).toBe(true);
@@ -132,6 +132,32 @@ describe('SidePanel', () => {
     render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} />);
     fireEvent.click(screen.getByRole('button', { name: /Terminal/ }));
     expect(screen.getByText(/claude --resume S1/)).toBeTruthy();
+  });
+  it('Esc steps back from a section to the menu, then closes the panel', () => {
+    const onClose = vi.fn();
+    render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={null} onClose={onClose} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalled();
+  });
+  it('focus follows: an opened section focuses its heading; back returns focus to the card it came from', () => {
+    render(<SidePanel session={session} agent={agent} events={[]} details={<p>DETAILS</p>} changes={null} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Details/ }));
+    expect(screen.getByRole('heading', { name: 'Details' })).toHaveFocus();
+    expect(screen.getByRole('complementary')).toHaveAccessibleName('Side panel'); // the landmark keeps its name
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+    expect(screen.getByRole('button', { name: /^Details/ })).toHaveFocus();
+  });
+  it('cards are named by their section (and count); the preview is their description', () => {
+    const events = newestFirst([ev({ tool: 'Edit', target: '/w/a.ts' }), ev({ tool: 'Edit', target: '/w/b.ts' })]);
+    render(<SidePanel session={session} agent={agent} events={events} details={null} changes={null} />);
+    const row = screen.getByRole('button', { name: 'Changes, 2' });
+    expect(row).toHaveAccessibleDescription('b.ts · a.ts');
+    expect(row.querySelector('.sp-count')!.textContent).toBe('2');
+    expect(screen.getByRole('button', { name: 'Tasks' })).toHaveAccessibleDescription(/to-do list/);
   });
   it('the close button calls onClose', () => {
     const onClose = vi.fn();

@@ -159,7 +159,7 @@ describe('Chats screen', () => {
   it('the header is short: the terminal command is in the side panel (its Terminal section), not a resume block', () => {
     try { localStorage.setItem('av.chats.side', 'on'); localStorage.removeItem('av.chats.sideView'); } catch { /* none */ }
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
-    expect(screen.queryByRole('button', { name: 'Terminal' })).toBeNull();
+    expect(document.querySelector('.dacts .dterm')).toBeNull(); // none in the header
     fireEvent.click(within(screen.getByRole('complementary', { name: 'Side panel' })).getByRole('button', { name: /Terminal/ }));
     expect(screen.getByText(/claude --resume/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Copy resume command/ })).toBeNull();
