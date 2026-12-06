@@ -22,6 +22,20 @@ const full = (o: Partial<LiveSession> = {}) => sess({ contextLeftPct: 20, ...o }
 const urgentCtx = (o: Partial<LiveSession> = {}) => sess({ contextLeftPct: 8, status: 'idle', ...o });
 
 describe('TipEngine', () => {
+  it('the toolkit scan is still running at the first refresh: the habits are counted again as soon as it ends (not 10 minutes later)', async () => {
+    const repo = new Repo(openDb(':memory:'));
+    const engine = new TipEngine({ repo, claudeDir: '/nowhere' });
+    let report: ToolkitReport | null = null;
+    let done!: () => void;
+    const scan = new Promise<void>(r => { done = r; });
+    engine.setToolkit(() => report, () => scan.then(() => { report = tk(); }));
+    engine.refreshHistory(NOW);
+    const before = engine.library().habits;
+    expect(before.plugins).toBeUndefined(); // never guessed without a scan
+    done(); await scan; await new Promise(r => setTimeout(r, 0));
+    expect(engine.library().habits.plugins).toBeDefined();
+  });
+
   it('engine with empty context: no tips', () => {
     const { engine } = setup();
     expect(engine.evaluate([], null, NOW)).toEqual([]);

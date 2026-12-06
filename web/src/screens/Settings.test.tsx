@@ -216,6 +216,7 @@ describe('Settings: deferred fixes', () => {
     const sw = screen.getByRole('checkbox', { name: /Answer terminal prompts and questions here/ });
     expect(sw).not.toBeChecked();
     expect(sw).toHaveAccessibleDescription(/one answer for that one prompt/);
+    expect(sw).toHaveAccessibleDescription(/already open when you installed the helper keeps asking only in its terminal until you restart it/);
     await act(async () => { fireEvent.click(sw); });
     const call = f.mock.calls.find(c => String(c[0]).includes('/api/chat/approvals'));
     expect(call && JSON.parse(String((call[1] as RequestInit).body))).toEqual({ on: true });

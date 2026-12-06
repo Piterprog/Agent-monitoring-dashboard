@@ -31,7 +31,7 @@ export const RULES: Record<string, RuleCopy> = Object.fromEntries([
     { kind: 'command', text: '/model sonnet' }, 'model-config', 'model-mix'),
   // workflow
   r('plan-mode', 'tip', 'workflow', 'Plan first with plan mode',
-    { kind: 'command', text: 'Shift+Tab until the mode reads "plan"' }, 'permission-modes', 'plan-mode'),
+    { kind: 'command', text: '/plan' }, 'permission-modes', 'plan-mode'),
   r('tool-errors', 'tip', 'workflow', 'Stop the retry loop',
     { kind: 'prompt', text: 'Stop retrying. Explain why this keeps failing and what you will change before the next attempt.' }, 'interactive-mode', 'steer'),
   // permissions

@@ -279,7 +279,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   // refresh in the background once a minute has passed, instead of making the visitor wait for every rescan
   const tkCache = swrCache<ToolkitReport>({ ttlMs: 60_000, now, load: key => scanToolkit({ claudeDir: cfg.claudeDir, claudeJson: cfg.claudeJson, days: Number(key), now: now() }) });
   if (deps.warmToolkit) tkCache.warm('30');
-  deps.tips?.setToolkit(() => tkCache.peek('30') ?? null, () => { tkCache.get('30').catch(() => { /* the next refresh tries again */ }); });
+  deps.tips?.setToolkit(() => tkCache.peek('30') ?? null, () => tkCache.get('30'));
   app.get('/api/toolkit', async req => {
     const days = Math.min(Math.max(num((req.query as Record<string, string>).days) ?? 30, 1), 30);
     return tkCache.get(String(days));

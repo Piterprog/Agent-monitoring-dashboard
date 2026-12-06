@@ -39,7 +39,7 @@ export function commandPrefix(cmd: string): string {
  */
 export class TipEngine {
   private toolkit: () => ToolkitReport | null = () => null;
-  private refreshToolkit: () => void = () => {};
+  private refreshToolkit: () => Promise<unknown> | void = () => {};
   private history: HistoryFacts | null = null;
   private catalog: CatalogPlugin[] | null = null;
   private slow: TipHit[] = [];
@@ -63,7 +63,7 @@ export class TipEngine {
   /** what is new in Claude Code (the update checker's last answer) */
   setClaudeCode(get: () => ClaudeCodeNews | null): void { this.claudeCode = get; }
 
-  setToolkit(get: () => ToolkitReport | null, refresh?: () => void): void { this.toolkit = get; if (refresh) this.refreshToolkit = refresh; }
+  setToolkit(get: () => ToolkitReport | null, refresh?: () => Promise<unknown> | void): void { this.toolkit = get; if (refresh) this.refreshToolkit = refresh; }
 
   /** DB aggregates, the plugin catalog and the toolkit-based hits: at most every 10 minutes */
   refreshHistory(now: number): void {
@@ -71,7 +71,10 @@ export class TipEngine {
     try { this.history = historyFacts(this.o.repo, now, retention, this.openIds); } catch (e) { console.error('[tips]', e); this.history = null; }
     this.catalog = readPluginCatalog(this.o.claudeDir);
     this.sessionCount = Number((this.o.repo.raw.prepare('SELECT COUNT(*) AS n FROM sessions').get() as { n: number }).n) || 0;
-    this.refreshToolkit();
+    // the first scan may still run (at start-up): count again the moment it ends, not on the next 10-minute refresh
+    const had = this.toolkit() !== null;
+    const scan = this.refreshToolkit();
+    if (!had && scan) scan.then(() => { if (this.toolkit()) this.refreshHistory(Date.now()); }, () => { /* the next refresh tries again */ });
     const c = this.ctx([], null, now);
     this.slow = [...toolkitRules(c), ...pluginRules(c), ...claudeCodeRules(c)];
     try {

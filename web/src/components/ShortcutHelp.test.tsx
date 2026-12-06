@@ -19,5 +19,6 @@ describe('ShortcutHelp', () => {
     expect(t).toMatch(/Enter.*Send the message — while Claude works it waits in the queue/);
     expect(t).toMatch(/Shift Enter.*New line/);
     expect(t).toMatch(/↑.*empty message box: edit the last queued message/);
+    expect(t).toMatch(/Tab.*use the reply Claude suggests/);
   });
 });

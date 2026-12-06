@@ -243,7 +243,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
             {kind === 'recipe' && !!shown.length && <div className="rgrid">{shown.map(e => libCard(e))}</div>}
             {kind === 'skill' && <div className="lib-skill">
               <div className="sk-stats">
-                <span className="sk-ev">{ownSkill?.evidence ?? 'Your own skills show here once Extensions has scanned them'}</span>
+                <span className="sk-ev">{ownSkill?.evidence ?? 'Your own skills are being counted — a few seconds after the dashboard starts'}</span>
                 {report?.skills && <span className="sk-n">{report.skills.used} skills used in your sessions{report.skills.ownUnused ? ` · ${report.skills.ownUnused} of yours never used: check their description` : ''}</span>}
               </div>
               {shown.map(e => <div key={e.id} className="sk-guide">
