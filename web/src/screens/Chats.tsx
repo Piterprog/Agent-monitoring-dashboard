@@ -32,6 +32,8 @@ export interface FolderApi {
   update: (id: string, p: Partial<Pick<ChatFolder, 'name' | 'color'>>) => Promise<unknown>;
   remove: (id: string) => Promise<unknown>;
   move: (sessionId: string, folderId: string | null) => Promise<unknown>;
+  /** a project's color (null: none) */
+  projectColor?: (cwd: string, color: ChatFolderColor | null) => Promise<unknown>;
 }
 
 const folderName = (cwd: string) => cwd.replace(/\/+$/, '').split('/').pop() || cwd || 'No folder';
@@ -168,7 +170,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
   const [err, setErr] = useState<string | null>(null);
   const [making, setMaking] = useState<{ thenMove?: string } | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
-  const [menu, setMenu] = useState<{ kind: 'row' | 'folder'; id: string } | null>(null);
+  const [menu, setMenu] = useState<{ kind: 'row' | 'folder' | 'project'; id: string } | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
 
   const reload = useCallback(() => { if (folders) void folders.load().then(setFold).catch(() => {}); }, [folders]);
@@ -261,7 +263,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
             // one hidden chat is no "Show 1 more": it is simply shown
             const all = more.has(g.key) || g.needs || g.sessions.length <= FIRST + 1, shown = all ? g.sessions : g.sessions.slice(0, FIRST);
             const f = g.folder;
-            return <section key={g.key} className={`ch-proj${f ? ' ch-fold' : ''}${g.needs ? ' ch-needs' : ''}${dropOn === g.key ? ' drop' : ''}`} data-color={f?.color} {...dropProps(g)}>
+            return <section key={g.key} className={`ch-proj${f ? ' ch-fold' : ''}${g.needs ? ' ch-needs' : ''}${dropOn === g.key ? ' drop' : ''}`} data-color={f?.color ?? (g.cwd && !g.needs ? fold.projects?.[g.cwd] : undefined)} {...dropProps(g)}>
               {f && renaming === f.id
                 ? <FolderForm initial={{ name: f.name, color: f.color }} onCancel={() => setRenaming(null)} onDone={name => { setRenaming(null); if (name !== f.name) act(folders!.update(f.id, { name })); }} />
                 : <div className="ch-ph">
@@ -275,7 +277,15 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                         <Swatches item value={f.color} onPick={c => { setMenu(null); setFold(x => ({ ...x, folders: x.folders.map(y => (y.id === f.id ? { ...y, color: c } : y)) })); act(folders!.update(f.id, { color: c })); }} />
                         <button type="button" role="menuitem" className="danger" title="The chats in it go back to their projects" onClick={() => { setMenu(null); act(folders!.remove(f.id)); }}><Icon name="trash" /><span><b>Delete folder</b><small>its chats go back to their projects</small></span></button>
                       </Menu>}</span>
-                    : g.needs ? null : <button type="button" className="ch-plus" aria-label={`New session in ${g.name}`} title={`New session in ${g.cwd}`} onClick={() => newIn(g.cwd)}>+</button>}
+                    : g.needs || !g.cwd ? null : (() => { const cwd = g.cwd, pc = fold.projects?.[cwd], on = menu?.kind === 'project' && menu.id === cwd;
+                      // a project's color: yours to pick, kept on the server like your folders
+                      const paint = (c: ChatFolderColor | null) => { setMenu(null); setFold(x => { const p = { ...x.projects }; if (c) p[cwd] = c; else delete p[cwd]; return { ...x, projects: p }; }); act(folders!.projectColor!(cwd, c)); };
+                      return <>{folders?.projectColor && <span className="ch-mw"><button type="button" className="ch-plus ch-dots ch-pdots" aria-label={`Project ${g.name}: actions`} title="Color" aria-haspopup="menu" aria-expanded={on} onClick={() => setMenu(m => (m?.kind === 'project' && m.id === cwd ? null : { kind: 'project', id: cwd }))}>⋯</button>
+                        {on && <Menu label={`Project ${g.name}`} onClose={closeMenu}>
+                          <Swatches item value={pc} onPick={paint} />
+                          {pc && <button type="button" role="menuitem" onClick={() => paint(null)}>No color</button>}
+                        </Menu>}</span>}
+                        <button type="button" className="ch-plus" aria-label={`New session in ${g.name}`} title={`New session in ${cwd}`} onClick={() => newIn(cwd)}>+</button></>; })()}
                 </div>}
               <ul aria-label={g.name}>
                 {f && g.sessions.length === 0 && <li className="ch-empty">Drag chats here</li>}

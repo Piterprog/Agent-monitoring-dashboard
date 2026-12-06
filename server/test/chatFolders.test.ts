@@ -72,4 +72,16 @@ describe('chat folders (the Chats screen)', () => {
     const r = await app.inject({ method: 'POST', url: '/api/chat-folders', headers: { origin: 'http://evil.example', 'content-type': 'application/json' }, payload: JSON.stringify({ name: 'A', color: 'red' }) });
     expect(r.statusCode).toBe(403);
   });
+  it('a project (a folder on disk) can have a color too; null takes it away', async () => {
+    const { call } = await setup();
+    expect((await call('PUT', '/api/chat-folders/project-color', { cwd: '/w/app', color: 'teal' })).statusCode).toBe(200);
+    expect((await call('GET', '/api/chat-folders')).json().projects).toEqual({ '/w/app': 'teal' });
+    expect((await call('PUT', '/api/chat-folders/project-color', { cwd: '/w/app', color: 'pink' })).statusCode).toBe(200);
+    expect((await call('GET', '/api/chat-folders')).json().projects).toEqual({ '/w/app': 'pink' });
+    expect((await call('PUT', '/api/chat-folders/project-color', { cwd: '/w/app', color: null })).statusCode).toBe(200);
+    expect((await call('GET', '/api/chat-folders')).json()).toEqual({ folders: [], items: {} });
+    expect((await call('PUT', '/api/chat-folders/project-color', { cwd: '/w/app', color: 'nope' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/chat-folders/project-color', { cwd: 'relative', color: 'red' })).statusCode).toBe(400);
+    expect((await call('PUT', '/api/chat-folders/project-color', { cwd: '/' + 'x'.repeat(2000), color: 'red' })).statusCode).toBe(400);
+  });
 });

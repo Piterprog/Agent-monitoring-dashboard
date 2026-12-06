@@ -108,6 +108,12 @@ export const MIGRATIONS: readonly Migration[] = [
     up: db => db.exec(`CREATE TABLE IF NOT EXISTS chat_folders (id TEXT PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL, created_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS chat_folder_items (session_id TEXT PRIMARY KEY, folder_id TEXT NOT NULL REFERENCES chat_folders(id) ON DELETE CASCADE);`),
   },
+  {
+    version: 8,
+    name: 'project colors',
+    // a color you picked for a project (a folder on disk) in the Chats list; the user's choice, kept past retention
+    up: db => db.exec('CREATE TABLE IF NOT EXISTS project_colors (cwd TEXT PRIMARY KEY, color TEXT NOT NULL);'),
+  },
 ];
 
 /** the schema version this build writes */

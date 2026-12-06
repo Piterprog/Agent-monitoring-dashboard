@@ -409,7 +409,14 @@ export class Repo {
       .map(r => ({ id: String(r.id), name: String(r.name), color: String(r.color) as ChatFolderColor }));
     const items: Record<string, string> = {};
     for (const r of this.db.prepare('SELECT session_id, folder_id FROM chat_folder_items').all() as Row[]) items[String(r.session_id)] = String(r.folder_id);
-    return { folders, items };
+    const projects: Record<string, ChatFolderColor> = {};
+    for (const r of this.db.prepare('SELECT cwd, color FROM project_colors').all() as Row[]) projects[String(r.cwd)] = String(r.color) as ChatFolderColor;
+    return { folders, items, ...(Object.keys(projects).length ? { projects } : {}) };
+  }
+  /** a project's color in the Chats list (null: none) */
+  setProjectColor(cwd: string, color: ChatFolderColor | null): void {
+    if (color === null) this.db.prepare('DELETE FROM project_colors WHERE cwd = ?').run(cwd);
+    else this.db.prepare('INSERT INTO project_colors (cwd, color) VALUES (?, ?) ON CONFLICT(cwd) DO UPDATE SET color = excluded.color').run(cwd, color);
   }
   chatFolder(id: string): ChatFolder | null { return this.chatFolders().folders.find(f => f.id === id) ?? null; }
   addChatFolder(f: ChatFolder, at: number): void {

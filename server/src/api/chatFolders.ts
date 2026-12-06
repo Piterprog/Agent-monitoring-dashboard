@@ -42,6 +42,16 @@ export function registerChatFolders(app: FastifyInstance, o: { repo: Repo; now: 
     return { ok: true };
   });
 
+  /** a project's color (a folder on disk, as the Chats list groups it); color null takes it away */
+  app.put('/api/chat-folders/project-color', async (req, reply) => {
+    const b = (req.body ?? {}) as { cwd?: unknown; color?: unknown };
+    if (typeof b.cwd !== 'string' || !b.cwd.startsWith('/') || b.cwd.length > 1024 || b.cwd.includes('\0')) return reply.code(400).send({ error: 'bad folder' });
+    if (b.color !== null && !isColor(b.color)) return reply.code(400).send({ error: 'unknown color' });
+    if (b.color !== null && Object.keys(repo.chatFolders().projects ?? {}).length >= 500 && !repo.chatFolders().projects?.[b.cwd]) return reply.code(400).send({ error: 'too many project colors' });
+    repo.setProjectColor(b.cwd, b.color);
+    return { ok: true };
+  });
+
   app.put('/api/chat-folders/items/:sessionId', async (req, reply) => {
     const { sessionId } = req.params as { sessionId: string };
     if (!sessionId || sessionId.length > 200) return reply.code(400).send({ error: 'bad session id' });

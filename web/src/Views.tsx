@@ -3,7 +3,7 @@ import { Scheduled } from './screens/Scheduled';
 import { Tips } from './screens/Tips';
 import { Chats, type FolderApi } from './screens/Chats';
 
-const chatFolders: FolderApi = { load: api.chatFolders, add: api.addChatFolder, update: api.updateChatFolder, remove: api.removeChatFolder, move: api.moveToChatFolder };
+const chatFolders: FolderApi = { load: api.chatFolders, add: api.addChatFolder, update: api.updateChatFolder, remove: api.removeChatFolder, move: api.moveToChatFolder, projectColor: api.setProjectColor };
 import { CostVisibleContext, PerTokenContext, planDisplay, type DetectedSeat } from './plan';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { BUCKETS, bucketOf } from './sessionStatus';

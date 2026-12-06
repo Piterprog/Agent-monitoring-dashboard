@@ -33,6 +33,7 @@ export const api = {
   addChatFolder: (name: string, color: ChatFolderColor) => j<ChatFolder>('/api/chat-folders', { method: 'POST', body: JSON.stringify({ name, color }) }),
   updateChatFolder: (id: string, p: Partial<Pick<ChatFolder, 'name' | 'color'>>) => j<ChatFolder>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(p) }),
   removeChatFolder: (id: string) => j<{ ok: true }>(`/api/chat-folders/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  setProjectColor: (cwd: string, color: ChatFolderColor | null) => j<{ ok: true }>('/api/chat-folders/project-color', { method: 'PUT', body: JSON.stringify({ cwd, color }) }),
   moveToChatFolder: (sessionId: string, folderId: string | null) => j<{ ok: true }>(`/api/chat-folders/items/${encodeURIComponent(sessionId)}`, { method: 'PUT', body: JSON.stringify({ folderId }) }),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean; approvals?: boolean } | { available: false; reason: string }>('/api/chat/status'),

@@ -245,12 +245,28 @@ function fakeFolders(init: ChatFolders = { folders: [], items: {} }) {
     update: vi.fn(async (id, p) => { st.folders = st.folders.map(f => (f.id === id ? { ...f, ...p } : f)); }),
     remove: vi.fn(async id => { st.folders = st.folders.filter(f => f.id !== id); st.items = Object.fromEntries(Object.entries(st.items).filter(([, v]) => v !== id)); }),
     move: vi.fn(async (sid, fid) => { if (fid) st.items[sid] = fid; else delete st.items[sid]; }),
+    projectColor: vi.fn(async (cwd, color) => { const p = { ...st.projects }; if (color) p[cwd] = color; else delete p[cwd]; st.projects = p; }),
   };
   return api;
 }
 const sorted = { folders: [{ id: 'r', name: 'Release', color: 'green' as const }], items: { a1: 'r' } };
 
 describe('Chats screen: your folders', () => {
+  it('a project gets a color from its ⋯ menu, and loses it with No color', async () => {
+    const f = fakeFolders();
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} folders={f} />);
+    const sec = () => screen.getByRole('list', { name: 'web-shop' }).closest('section')!;
+    await waitFor(() => expect(f.load).toHaveBeenCalled());
+    expect(sec()).not.toHaveAttribute('data-color');
+    fireEvent.click(screen.getByRole('button', { name: 'Project web-shop: actions' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Teal' }));
+    expect(sec()).toHaveAttribute('data-color', 'teal');
+    expect(f.projectColor).toHaveBeenCalledWith(expect.stringMatching(/web-shop$/), 'teal');
+    fireEvent.click(screen.getByRole('button', { name: 'Project web-shop: actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'No color' }));
+    expect(sec()).not.toHaveAttribute('data-color');
+    expect(f.projectColor).toHaveBeenLastCalledWith(expect.stringMatching(/web-shop$/), null);
+  });
   it('your folders come first, in their color; a chat in a folder leaves its project', async () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} folders={fakeFolders(sorted)} />);
     const rel = await screen.findByRole('list', { name: 'Release' });
