@@ -1,8 +1,12 @@
 import { useState, type ReactNode } from 'react';
+import { parseReport, Report } from './CommandReport';
 
 /** Small, safe markdown for agent answers: paragraphs, headings, **bold**, `code`, ``` blocks, - lists, | tables |.
  *  Text only — no HTML is ever injected. */
 export function Md({ text, className = '' }: { text: string; className?: string }) {
+  // what /usage and the like print: drawn as bars, as Claude Code does
+  const report = !text.includes('```') ? parseReport(text) : null;
+  if (report) return <div className={`txt md ${className}`}><Report blocks={report} /></div>;
   const blocks = text.split(/```/);
   return (
     <div className={`txt md ${className}`}>
@@ -18,7 +22,7 @@ function block(para: string, key: string): ReactNode {
   if (lines.length >= 2 && lines.every(l => l.trim().startsWith('|'))) {
     const rows = lines.filter(l => !/^\s*\|?\s*:?-{2,}/.test(l.trim().replace(/^\|/, ''))).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
     const [head, ...body] = rows;
-    if (head) return <table key={key}><thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead><tbody>{body.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}>{inline(c)}</td>)}</tr>)}</tbody></table>;
+    if (head) return <table key={key}><thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead><tbody>{body.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m}>{inline(c)}{pctCell(c)}</td>)}</tr>)}</tbody></table>;
     // lines that only look like a table (e.g. a file tree "|-- src"): plain text
   }
   const item = (l: string) => /^\s*([-*]|\d+\.) /.test(l);
@@ -27,6 +31,12 @@ function block(para: string, key: string): ReactNode {
   if (lines.every(item)) return <ul key={key}>{lines.map((l, n) => <li key={n}>{inline(l.replace(/^\s*([-*]|\d+\.) /, ''))}</li>)}</ul>;
   if (/^#{1,4}\s/.test(lines[0]) && lines.length === 1) return <p key={key} className="h">{inline(lines[0].replace(/^#+\s*/, ''))}</p>;
   return <p key={key}>{lines.map((l, n) => <span key={n}>{n > 0 && <br />}{inline(l.replace(/^#+\s*/, ''))}</span>)}</p>;
+}
+
+/** a cell that is just a percentage (e.g. /context's table) gets a small bar under it */
+function pctCell(c: string): ReactNode {
+  const m = c.match(/^(\d{1,3}(?:\.\d+)?)%$/);
+  return m ? <span className="mdbar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(m[1]))}%` }} /></span> : null;
 }
 
 function inline(s: string): ReactNode[] {

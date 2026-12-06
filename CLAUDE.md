@@ -130,6 +130,7 @@ Live-state rules (`server/src/live/liveState.ts`):
   - model, mode and **effort** (Default = the session's own, Low … Max → `claude --effort`, validated in the server and the bridge); chat runs add `--thinking-display summarized` so their thinking is readable (headless runs leave it out otherwise);
   - uses the session's own mode by default;
   - questions show as compact Allow / Deny, with Allow all;
+  - what Claude Code's own commands print (`/usage`, `/context` …) is drawn, not shown as raw text: `components/CommandReport.tsx` reads limit lines (`X: N% used · resets …`) into bars, share lines (`81%  text · run /clear`) into bars with the command as code, `Top …:` lines into chips; a markdown table cell that is only a percentage gets a small bar (`Md`). Ordinary answers stay text;
   - survives dropped connections (bridge buffers, `/attach`); a closed tab never stops a run: the server reads it to the end (cards stay right), and only an Allow / Deny question unanswered for 4 h (`AV_BRIDGE_ORPHAN_MS`) stops it, with the reason in the chat;
   - a session open elsewhere is continued in a fork;
   - closed sessions are continued directly, including old ones from History.

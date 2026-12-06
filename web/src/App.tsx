@@ -36,6 +36,7 @@ import './styles/phone.css';
 import './styles/tips.css';
 import './styles/newsession.css';
 import './styles/settings.css';
+import './styles/report.css';
 import { UpdateDialog } from './components/UpdateDialog';
 import { UpdateNudge } from './components/UpdateNudge';
 import { clearUpdateStarted, markAnnounced, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, updateToAnnounce, useUpdate, useUpdateProgress } from './update';
