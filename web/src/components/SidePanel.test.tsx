@@ -63,6 +63,10 @@ describe('linksOf', () => {
     expect(l[0]).toMatchObject({ pr: true, label: 'tools/app !48' });
     expect(l.slice(1).map(x => x.label)).toEqual(['localhost:8080?q=a', 'localhost:8080?q=b']);
   });
+  it('a link whose secret was redacted (a webhook with sig=[REDACTED]) is left out: it cannot be opened', () => {
+    const l = linksOf([ev({ kind: 'prompt', target: 'hook https://x.environment.api.powerplatform.com:443/powerautomate/invoke?api-version=1&sig=[REDACTED] and https://example.com/ok' })]);
+    expect(l.map(x => x.url)).toEqual(['https://example.com/ok']);
+  });
   it('only http(s) links', () => {
     expect(linksOf([ev({ kind: 'narration', snippet: 'javascript:alert(1) file:///etc/passwd ftp://x.org' })])).toEqual([]);
   });

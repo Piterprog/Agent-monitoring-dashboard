@@ -55,8 +55,11 @@ export function linksOf(events: AvEvent[]): LinkItem[] {
   const seen = new Map<string, LinkItem>();
   for (const e of events) {
     const texts = e.kind === 'narration' || e.kind === 'command_output' ? [e.snippet] : e.kind === 'prompt' ? [e.snippet ?? e.target] : e.tool === 'WebFetch' ? [e.target] : [];
-    for (const t of texts) for (const m of (t ?? '').match(URL_RE) ?? []) {
-      const url = m.replace(/[.,;:!?*_~]+$/, '');
+    for (const t of texts) for (const hit of (t ?? '').matchAll(URL_RE)) {
+      // a secret in it was masked when stored (a webhook's sig=[REDACTED]): it would not open, so it is not offered
+      const rest = (t ?? '').slice(hit.index! + hit[0].length, hit.index! + hit[0].length + 12);
+      if (/^(?:\[|%5B)REDACTED/i.test(rest) || /REDACTED/i.test(hit[0])) continue;
+      const url = hit[0].replace(/[.,;:!?*_~]+$/, '');
       if (seen.has(url) || seen.size >= 100) continue;
       const pr = prLabel(url);
       let label = url;
