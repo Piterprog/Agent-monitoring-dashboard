@@ -154,7 +154,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         if (!l.trim()) continue;
         let o: any; try { o = JSON.parse(l); } catch { continue; }
         if (o.type === 'bridge_attach') { update(t => ({ ...t, me: t.me || o.message })); continue; }
-        if (o.type === 'result' || o.type === 'bridge_error') finished = true;
+        if (o.type === 'result' || o.type === 'bridge_error' || o.type === 'bridge_bg') finished = true;
         update(t => ({ ...t, reply: chatReduce(t.reply, o) }));
       }
     } } finally { readers.current.delete(rd); }
@@ -242,6 +242,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     if (queue.length) { const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics); setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS)); }
     stop(session.id); abort.current?.abort(); update(t => ({ ...t, running: false, reply: { ...t.reply, error: 'Stopped' } })); };
 
+  // the message runs as Claude Code's background session: its Allow / Deny and questions come here only through the hook
+  const appr = !!status?.available && !(status as { approvals?: boolean }).approvals && !busy && !running && !status.running?.includes(session.id) && session.hasConversation !== false;
   const helperCmds = useHelperCmds();
   const hint = !status || !status.available ? null
     : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
@@ -249,7 +251,9 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     : session.resumeId ? `Your message continues the chat branch (${session.resumeId.slice(0, 8)}) — the newest part of this conversation.`
     // the process is the dashboard's own chat (the helper runs it), not a terminal
     : running || status.running?.includes(session.id) ? null
-    : session.pid ? `${session.kind === 'bg' ? 'Running in the background right now' : 'Open in a terminal right now'} — your message goes to a chat branch shown inside this card, with the full history (the ${session.kind === 'bg' ? 'background session' : 'terminal'} does not see it).`
+    // a background session is Claude Code's own: paused between turns and continued under its id (claude --resume <id> --bg)
+    : session.pid && session.kind === 'bg' ? `Running in the background right now — your message continues this same Claude Code session (watch it in a terminal: claude attach ${session.id.slice(0, 8)}).`
+    : session.pid ? 'Open in a terminal right now — your message goes to a chat branch shown inside this card, with the full history (the terminal does not see it).'
     : null;
 
   // docked in the panel: the same hint in one short line (the whole explanation is its tooltip)
@@ -257,13 +261,15 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const shortHint = !hint ? null
     : branch ? `⑂ Goes to this chat’s own copy — the ${where} is left as it is`
     : session.resumeId && hint.startsWith('Your message continues') ? '⑂ Goes to this chat’s own copy of the session, with the whole history'
-    : session.pid && session.hasConversation !== false ? `${session.kind === 'bg' ? 'In the background' : 'Open in a terminal'} — this goes to a chat branch; the ${where} won’t see it`
+    : session.pid && session.kind === 'bg' && session.hasConversation !== false ? 'In the background — this continues the same session'
+    : session.pid && session.hasConversation !== false ? `Open in a terminal — this goes to a chat branch; the ${where} won’t see it`
     : hint;
   const off = status && !status.available ? <HelperOff reason={status.reason} cmd={helperCmds.bridge} /> : null;
   const outdated = status?.available && status.outdated ? <small className="chat-hint warnc">The chat helper was started from an older version of Agent Monitor — restart it so new features work: <code>{helperCmds.bridge}</code></small> : null;
   const bottom = <>
       {outdated}
       {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
+      {appr && <small className="chat-hint appr" title={APPR_FULL}>{docked ? 'Claude’s questions wait in the session — answer them here: Settings → Connections' : APPR_FULL}</small>}
       {jobAsks ? (
         <div className="chat-compose answer" role="status">
           <span className="chat-wait">Claude waits for your answer — answer it in the background session (the chat can't reach that question):</span>
@@ -339,7 +345,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
 
   return (
     <div className="chat">
-      {!docked && <div className="chat-h"><b>Chat with this session</b><small>{session.pid || branch || session.resumeId ? 'continues this conversation in a dashboard chat branch' : 'your message is added to this same conversation'}</small></div>}
+      {!docked && <div className="chat-h"><b>Chat with this session</b><small>{(session.pid && session.kind !== 'bg') || branch || session.resumeId ? 'continues this conversation in a dashboard chat branch' : 'your message is added to this same conversation'}</small></div>}
       {!docked && off}
       {!docked && turns.length === 0 && empty && status?.available ? <div className="chat-empty">{empty}</div> : null}
       {shownTurns.length > 0 && (
@@ -377,7 +383,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
                 {t.running && t.reply.status === 'compacting' && <div className="cworking" role="status" aria-label="Compacting conversation"><div className="cw-1"><span className="ns-spin" aria-hidden="true" /><b>Compacting conversation…</b></div><div className="cw-2"><span aria-hidden="true">⎿</span><span>Claude Code summarizes the conversation so far to free up context</span></div></div>}
                 {t.running && !t.reply.parts.length && t.reply.status !== 'compacting' && <div className="typing"><i /><i /><i /></div>}
                 {t.reply.error && <div className="err">{t.reply.error}</div>}
-                {t.reply.done && <div className="meta mono">{t.reply.done.ok ? '✓' : '✗'} {[...(showCost && t.reply.done.costUsd !== undefined ? [usd(t.reply.done.costUsd)] : []), ...(t.reply.done.ms ? [`${(t.reply.done.ms / 1000).toFixed(1)}s`] : [])].join(' · ')}</div>}
+                {t.reply.background && <div className="chat-bgnote" role="status">Sent — Claude works on it as a Claude Code background session{t.reply.background.copy ? ' (a copy: the terminal has the original open)' : ''}; its reply shows in the conversation. In a terminal: <code>claude attach {t.reply.background.short}</code></div>}
+                {t.reply.done && !t.reply.background && <div className="meta mono">{t.reply.done.ok ? '✓' : '✗'} {[...(showCost && t.reply.done.costUsd !== undefined ? [usd(t.reply.done.costUsd)] : []), ...(t.reply.done.ms ? [`${(t.reply.done.ms / 1000).toFixed(1)}s`] : [])].join(' · ')}</div>}
               </div>
             </div>))}
           <div ref={end} />
@@ -388,6 +395,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   );
 }
 
+
+const APPR_FULL = 'Claude Code asks its questions (Allow / Deny, a choice) in the session itself. Turn on Settings → Connections → “Answer terminal prompts and questions here” to answer them in this chat; otherwise answer them with claude attach.';
 
 /** ExitPlanMode: the plan Claude wants to carry out, in full, with Approve plan / Keep planning */
 function PlanAsk({ plan, state, onAnswer }: { plan: string; state: 'pending' | 'allowed' | 'denied'; onAnswer: (ok: boolean) => void }) {

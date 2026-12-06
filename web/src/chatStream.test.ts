@@ -78,3 +78,12 @@ describe('chat errors say what to do', () => {
     expect(run({ type: 'bridge_error', code: null, signal: 'SIGKILL', stderr: '' }).error).toMatch(/Claude stopped unexpectedly \(SIGKILL\)/);
   });
 });
+
+describe('a message handed to Claude Code as a background session (bridge_bg)', () => {
+  it('the turn is done at once and says where Claude works on it', () => {
+    const s = chatReduce(initialChat(), { type: 'bridge_bg', sessionId: '11111111-2222-3333-4444-555555555555', copy: false });
+    expect(s.done).toEqual({ ok: true });
+    expect(s.background).toEqual({ short: '11111111', copy: false });
+    expect(s.sessionId).toBe('11111111-2222-3333-4444-555555555555');
+  });
+});

@@ -363,6 +363,95 @@ export function renameSession(b, { claudeDir = CLAUDE_DIR, running = new Set() }
   return { code: 200 };
 }
 
+/** run the claude CLI once (no terminal, no stdin): its exit code and what it printed */
+function runCli(args, cwd, bin = CLAUDE) {
+  return new Promise(res => {
+    execFile(bin, args, { cwd, env: process.env, timeout: 60_000, maxBuffer: 1_000_000 }, (err, out, errOut) =>
+      res({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out ?? ''), err: String(errOut ?? '') || (err && !errOut ? err.message : '') }));
+  });
+}
+/** the registry entries (~/.claude/sessions) of one session, or of the session whose id starts with `prefix` */
+function registryOf(claudeDir, match) {
+  let names = [];
+  try { names = fs.readdirSync(path.join(claudeDir, 'sessions')).filter(n => /^\d+\.json$/.test(n)); } catch { /* none */ }
+  const out = [];
+  for (const n of names) {
+    try { const e = JSON.parse(fs.readFileSync(path.join(claudeDir, 'sessions', n), 'utf8')); if (typeof e?.sessionId === 'string' && Number.isInteger(e.pid) && match(e.sessionId)) out.push(e); } catch { /* half-written */ }
+  }
+  return out;
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** `claude --bg` prints "claude attach <8 hex>": the full id is the registry's session with that start (it lists it at once) */
+async function bgIdOf(r, claudeDir, waitMs) {
+  const short = /claude attach ([0-9a-f]{8})\b/.exec(r.out)?.[1];
+  if (r.code !== 0 || !short) return { code: 502, error: (r.err || r.out).trim().split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) || 'claude did not start the session' };
+  for (const end = Date.now() + waitMs; ;) {
+    const e = registryOf(claudeDir, id => id.startsWith(short))[0];
+    if (e) return { code: 200, sessionId: e.sessionId };
+    if (Date.now() > end) return { code: 502, error: `started (${short}), but Claude Code did not list it` };
+    await sleep(200);
+  }
+}
+const bgFlags = b => [...(b.model ? ['--model', b.model] : []), ...(b.effort ? ['--effort', b.effort] : []), ...(b.mode ? ['--permission-mode', MODES[b.mode]] : [])];
+
+/** New session from the dashboard: a real Claude Code background session (`claude --bg`), so Claude Code lists it too
+ *  (claude agents, /resume, claude attach <name>) — a `claude -p` run is hidden there. Only in a folder of yours that Claude
+ *  Code itself trusts: a background session cannot show the trust dialog. The task goes after `--`, never read as a flag. */
+export async function bgStart(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a, c) => runCli(a, c), waitMs = 8000 } = {}) {
+  if (!b || typeof b !== 'object') return { code: 400, error: 'bad body' };
+  if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
+  const f = folderError(b.cwd, home, true);
+  if (f) return { code: 400, error: f };
+  if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return { code: 400, error: 'bad model' };
+  if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
+  if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
+  if (b.name !== undefined && !nameOk(b.name)) return { code: 400, error: 'bad name' };
+  if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
+  if (!folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'))) return { code: 400, error: 'folder not trusted by Claude Code' };
+  const cwd = fs.realpathSync(b.cwd);
+  const r = await run(['--bg', ...(b.name ? ['--name', b.name.trim()] : []), ...bgFlags(b), '--', b.message], cwd);
+  return bgIdOf(r, claudeDir, waitMs);
+}
+
+/** A message from the dashboard to a session, as Claude Code's own background session: an idle background session is stopped
+ *  and continued under the same id (`claude --resume <id> --bg`); a closed one just continues; one open in a terminal is never
+ *  touched — Claude Code continues it in a copy (`copy: true`). A busy one is refused (the dashboard queues the message). */
+export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => runCli(a, c), waitMs = 15000 } = {}) {
+  if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
+  if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return { code: 400, error: 'bad model' };
+  if (b.mode !== undefined && !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
+  if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
+  if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
+  if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`)) || !fs.existsSync(b.cwd)) return { code: 404, error: 'no such session in that folder' };
+  const open = registryOf(claudeDir, id => id === b.sessionId).filter(e => e.pid > 1 && alive(e.pid));
+  const bg = open.find(e => e.kind === 'bg');
+  if (open.some(e => e.status === 'busy' || e.status === 'waiting')) return { code: 409, error: 'the session is busy - wait until it is your turn' };
+  if (bg) {
+    // an idle background session: stop it first, or Claude Code would start a copy
+    await run(['stop', b.sessionId.slice(0, 8)], b.cwd);
+    for (const end = Date.now() + waitMs; registryOf(claudeDir, id => id === b.sessionId).some(e => e.kind === 'bg' && alive(e.pid));) {
+      if (Date.now() > end) return { code: 409, error: 'could not pause the background session - try again' };
+      await sleep(200);
+    }
+  }
+  // Claude Code continues a background session under its own id only once it is off its list (claude rm keeps the
+  // conversation); otherwise it starts a copy. Never for one in its own worktree: rm would delete that worktree.
+  const short = b.sessionId.slice(0, 8);
+  let jb = null;
+  try { jb = JSON.parse(fs.readFileSync(path.join(claudeDir, 'jobs', short, 'state.json'), 'utf8')); } catch { /* not a background session */ }
+  if (jb && (jb.bgIsolation == null || jb.bgIsolation === 'none') && !b.cwd.includes(`${path.sep}.claude${path.sep}worktrees${path.sep}`)) {
+    // right after a stop the process may still be exiting: rm refuses until it is gone
+    for (const end = Date.now() + waitMs; (await run(['rm', short], b.cwd)).code !== 0 && Date.now() < end;) await sleep(300);
+  }
+  // the name it was given goes with it: once off the list, Claude Code would name it anew
+  const fl = Array.isArray(jb?.respawnFlags) ? jb.respawnFlags : [];
+  const nm = fl.indexOf('--name') >= 0 ? fl[fl.indexOf('--name') + 1] : jb?.nameSource && jb.nameSource !== 'auto' ? jb.name : undefined;
+  const r = await run(['--resume', b.sessionId, '--bg', ...(nameOk(nm) ? ['--name', nm.trim()] : []), ...bgFlags(b), '--', b.message], b.cwd);
+  const id = await bgIdOf(r, claudeDir, 8000);
+  return id.code === 200 ? { code: 200, sessionId: id.sessionId, copy: id.sessionId !== b.sessionId } : id;
+}
+
 export function claudeArgs(b) {
   // fork: the session is open in a terminal / running in the background → continue in a copy, leave the original alone.
   // Never resume an open session in place: both processes append to the same transcript from their own in-memory history,
@@ -425,6 +514,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       run.stopped = true; run.p.kill('SIGINT');
     }, orphanMs);
   };
+  const bgLocks = new Set(); // one hand-over at a time per session
   const send = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
 
   return http.createServer(async (req, res) => {
@@ -476,6 +566,20 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     if (req.method === 'POST' && req.url === '/settings/allow') {
       const r = addAllowRule(b, claudeDir);
       return send(res, r.code, r.error ? { error: r.error } : { ok: true, added: r.added });
+    }
+    // New session / message as Claude Code's own background session (claude --bg): listed in claude agents and /resume
+    if (req.method === 'POST' && req.url === '/bg/start') {
+      const r = await bgStart(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
+      return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId });
+    }
+    if (req.method === 'POST' && req.url === '/bg/message') {
+      if (runs.has(b?.sessionId)) return send(res, 409, { error: 'a reply is still running' });
+      if (bgLocks.has(b?.sessionId)) return send(res, 409, { error: 'the last message is still being handed over' });
+      bgLocks.add(b?.sessionId);
+      try {
+        const r = await bgMessage(b, { claudeDir, run: (a, c) => runCli(a, c, bin) });
+        return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId, copy: r.copy });
+      } finally { bgLocks.delete(b?.sessionId); }
     }
     // Stop session for a terminal / background session (Ctrl+C); a dashboard chat stops with /stop
     if (req.method === 'POST' && req.url === '/session/stop') {

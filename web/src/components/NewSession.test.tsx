@@ -140,6 +140,20 @@ describe('NewSession', () => {
     expect(start.mock.calls[1]![0]).toMatchObject({ trust: true, message: 'Do it' });
     expect(await screen.findByRole('status')).toHaveTextContent(/Starting Claude in/);
   });
+  it('a folder Claude Code itself never trusted: how to trust it once (the session then shows in Claude Code), or start here only', async () => {
+    const start = vi.fn(async (b: { trust?: boolean }) => { if (!b.trust) throw new Error('folder not trusted by Claude Code'); return { sessionId: 'S1' }; });
+    setup({ start: start as never });
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    const warn = await screen.findByRole('alert');
+    expect(warn).toHaveTextContent('Claude Code has not been trusted in this folder yet');
+    expect(warn).toHaveTextContent(`cd ${folderValue()} && claude`);
+    expect(within(warn).getByRole('button', { name: /Copy/ })).toBeTruthy();
+    fireEvent.click(within(warn).getByRole('button', { name: 'Start here only' }));
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.calls[1]![0]).toMatchObject({ trust: true, message: 'Do it' });
+  });
   it('the trust question belongs to one folder: picking another one takes it away', async () => {
     setup({ start: vi.fn(async () => { throw new Error('folder not trusted'); }) });
     await waitFor(() => expect(folderValue()).not.toBe(''));

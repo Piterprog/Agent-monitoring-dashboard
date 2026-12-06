@@ -112,7 +112,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   };
 
   app.post('/api/chat', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
-    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown };
+    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown; background?: unknown };
     if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
     if (typeof b.sessionId !== 'string') return reply.code(400).send({ error: 'bad sessionId' });
     if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
@@ -125,6 +125,21 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const cwd = card?.cwd ?? ht?.cwd;
     if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
     if (card && (card.status === 'running' || card.status === 'waiting')) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
+    // as Claude Code's own background session (listed in claude agents and /resume); pictures still go the chat way.
+    // A helper too old to know it answers "not found": the chat way, as before.
+    if (b.background === true && !b.images && !active.has(t.root)) {
+      let bg: Response;
+      try {
+        bg = await call('/bg/message', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined }) });
+      } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+      const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string; copy?: boolean };
+      if (bg.ok && typeof o.sessionId === 'string') {
+        if (o.copy) { live.setForkOf(o.sessionId, t.root); repo?.setForkOf(o.sessionId, t.root); onChange(); }
+        reply.header('content-type', 'application/x-ndjson').header('cache-control', 'no-store');
+        return reply.send(JSON.stringify({ type: 'bridge_bg', sessionId: o.sessionId, copy: !!o.copy }) + '\n');
+      }
+      if (!(bg.status === 404 && o.error === 'not found')) return reply.code(bg.status === 401 ? 503 : bg.status).send(o.error ? { error: o.error } : { error: 'bridge error' });
+    }
     let r: Response;
     try {
       // runs are keyed by the conversation (the card's id): answer / stop / attach use that id whatever part runs
@@ -138,7 +153,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   /** Start a new session in a folder of yours: the server makes the id, the bridge checks the folder and runs `claude --session-id`.
    *  The answer is the id at once; the server reads the run itself and the browser follows it like any chat (attach). */
   app.post('/api/sessions/new', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
-    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; images?: unknown; trust?: unknown; name?: unknown };
+    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; images?: unknown; trust?: unknown; name?: unknown; background?: unknown };
     if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
     if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
     if (b.trust !== undefined && typeof b.trust !== 'boolean') return reply.code(400).send({ error: 'bad trust' });
@@ -147,10 +162,22 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return reply.code(400).send({ error: 'bad message' });
     if (typeof b.mode !== 'string' || !CHAT_MODES.includes(b.mode)) return reply.code(400).send({ error: 'bad mode' });
     if (b.model !== undefined && b.model !== '' && (typeof b.model !== 'string' || !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model))) return reply.code(400).send({ error: 'bad model' });
+    const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : undefined;
+    // a real Claude Code background session (claude --bg): Claude Code lists it (claude agents, /resume, attach by name).
+    // Pictures, a folder trusted only here, or a helper too old to know it: the dashboard's own chat run, as before.
+    if (b.background === true && !b.images && b.trust !== true) {
+      let bg: Response;
+      try {
+        bg = await call('/bg/start', { method: 'POST', body: JSON.stringify({ cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(name ? { name } : {}) }) });
+      } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+      const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string };
+      if (bg.ok && typeof o.sessionId === 'string') { onChange(); return { sessionId: o.sessionId, background: true }; }
+      if (!(bg.status === 404 && o.error === 'not found')) return reply.code(bg.status === 401 ? 503 : bg.status).send(o.error ? { error: o.error } : { error: 'bridge error' });
+    }
     const id = crypto.randomUUID();
     let r: Response;
     try {
-      r = await call('/chat', { method: 'POST', body: JSON.stringify({ new: true, sessionId: id, key: id, cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(b.images ? { images: b.images } : {}), ...(b.trust === true ? { trust: true } : {}), ...(typeof b.name === 'string' && b.name.trim() ? { name: b.name.trim() } : {}) }) });
+      r = await call('/chat', { method: 'POST', body: JSON.stringify({ new: true, sessionId: id, key: id, cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(b.images ? { images: b.images } : {}), ...(b.trust === true ? { trust: true } : {}), ...(name ? { name } : {}) }) });
     } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     relay(r, { root: id, resume: id, fork: false }).resume();

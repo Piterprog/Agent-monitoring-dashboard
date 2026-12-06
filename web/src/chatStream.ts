@@ -13,7 +13,7 @@ const questionsOf = (input: any): AskQuestion[] | undefined => {
   });
   return qs.length ? qs : undefined;
 };
-export interface ChatState { model?: string; sessionId?: string; parts: ChatPart[]; /** Claude Code says what it is busy with (compacting the conversation) */ status?: 'compacting'; done?: { ok: boolean; costUsd?: number; ms?: number }; error?: string }
+export interface ChatState { model?: string; sessionId?: string; parts: ChatPart[]; /** Claude Code says what it is busy with (compacting the conversation) */ status?: 'compacting'; /** handed to Claude Code as a background session: its reply comes in the conversation */ background?: { short: string; copy: boolean }; done?: { ok: boolean; costUsd?: number; ms?: number }; error?: string }
 /** Claude Code's own plumbing — not worth a line in the chat */
 const HIDDEN = new Set(['ToolSearch', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskList', 'TaskGet']);
 export const initialChat = (): ChatState => ({ parts: [] });
@@ -60,6 +60,7 @@ export function chatReduce(s: ChatState, l: any): ChatState {
         parts.push({ kind: 'ask', text: brief(tool ?? 'tool', input), ...(l.request.description ? { detail: String(l.request.description) } : {}), requestId: l.request_id, state: 'pending', ...(plan ? { plan } : {}), ...(questions ? { questions } : {}) });
       }
       return { ...s, parts };
+    case 'bridge_bg': return typeof l.sessionId === 'string' ? { ...s, sessionId: l.sessionId, done: { ok: true }, background: { short: l.sessionId.slice(0, 8), copy: l.copy === true } } : s;
     case 'result': return { ...s, done: { ok: !l.is_error, costUsd: l.total_cost_usd, ms: l.duration_ms }, ...(l.is_error && l.result ? { error: String(l.result) } : {}) };
     // Claude's own words (a usage limit, a bad session…) came first: the exit that follows says nothing more
     case 'bridge_error': return s.error ? s : { ...s, error: l.message ? String(l.message).slice(0, 400) : helpFor(String(l.stderr || '').trim().split('\n').filter(Boolean).pop() || (l.signal ? `Claude stopped unexpectedly (${l.signal})` : `claude exited with code ${l.code}`)) };

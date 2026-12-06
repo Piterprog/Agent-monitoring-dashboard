@@ -74,7 +74,7 @@
 .ns-x{flex:none;border:0;background:none;color:var(--dim);font:inherit;cursor:pointer;padding:2px 6px;border-radius:6px}
 .ns-x:hover,.ns-x:focus-visible{color:var(--txt);background:color-mix(in srgb,var(--dim) 15%,transparent)}
 .ns-trust{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--wait) 45%,var(--line));background:color-mix(in srgb,var(--wait) 9%,var(--panel));font-size:var(--fs-sm,13px)}
-.ns-trust p{margin:0;flex:1 1 320px;line-height:1.45}.ns-trust .btn{white-space:nowrap}
+.ns-trust p{margin:0;flex:1 1 320px;line-height:1.45}.ns-tcmd{display:flex;gap:8px;align-items:center;flex:1 1 100%;min-width:0}.ns-tcmd code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;padding:4px 8px;border-radius:6px;background:var(--bg)}.ns-trust .btn{white-space:nowrap}
 /* task first: one composer — the task, then folder · model · permissions as chips under it (like Claude Code's own Code tab) */
 .ns-vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .ns-box{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;background:var(--bg);transition:border-color var(--m-fast,.15s) var(--m-ease,ease),box-shadow var(--m-fast,.15s) var(--m-ease,ease)}

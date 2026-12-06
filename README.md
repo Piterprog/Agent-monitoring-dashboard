@@ -185,16 +185,21 @@ answer no, it does not ask again.
 
 ### Chat helper (the bridge)
 
-**Chat with this session** sends your message to an existing session with your own `claude` CLI
-(`claude -p --resume <session>`). The reply streams into the panel, and the turn is part of that session afterwards.
-If the session is open elsewhere (a terminal, a background job), the message goes to a copy (fork) of it, shown with a
-"⑂ copy" badge, so the original is not disturbed.
+**The dashboard and Claude Code share one set of sessions.** What you start or continue here is Claude Code's own
+background session (`claude --bg`), so `claude agents`, `/resume` and `claude attach <name>` show it by its name, and
+what you do in the terminal shows here. **Chat with this session** continues it with your own `claude` CLI
+(`claude --resume <session> --bg`); an idle background session is paused for a moment and continued under the same id.
+The reply shows in the panel's Chat as Claude writes it. If the session is open in a terminal, Claude Code continues it in
+a copy, shown with a "⑂ copy" badge, so the terminal is not disturbed. Questions and Allow / Deny reach the dashboard
+with **Settings → Connections → Answer terminal prompts and questions here** on; otherwise answer them with `claude attach`.
+A message with pictures still goes as a dashboard chat (`claude -p`), which Claude Code's lists do not show.
 
-**New session** (in Chats, or key `N` anywhere) starts a new session the same way (`claude -p --session-id <new id>`) in a folder you pick: one
+**New session** (in Chats, or key `N` anywhere) starts a new background session the same way (`claude --bg`) in a folder you pick: one
 of your recent project folders, a path you type, or **Browse**: walk the folders of your home (git repositories and
 folders with past sessions are marked), listed by the bridge. The bridge starts it only in an existing folder inside your home
-folder, never in `~/.claude` or `~/.agents-view`. The side panel opens on its Chat; from the second message on it is an
-ordinary dashboard chat.
+folder, never in `~/.claude` or `~/.agents-view`, and only where Claude Code itself was trusted once (a background session
+cannot ask): the dialog shows the `cd <folder> && claude` to run once, or **Start here only** (a dashboard chat Claude Code
+does not list). The side panel opens on its Chat.
 
 The container cannot start programs on your computer, so a tiny **chat helper** (`helper/bridge.mjs`) does it:
 

@@ -27,6 +27,17 @@ beforeEach(async () => {
   fs.writeFileSync(bin, `#!/usr/bin/env node
 import readline from 'node:readline';
 import fs from 'node:fs';
+import path from 'node:path';
+if (process.argv[2] === 'stop') process.exit(0);
+if (process.argv.includes('--bg')) { // Claude Code's background session: registered at once, prints its short id, no stdin
+  const a = process.argv.slice(2), r = a.indexOf('--resume');
+  const id = r >= 0 ? (fs.existsSync('.copy') ? '44444444-2222-3333-4444-555555555555' : a[r + 1]) : '66666666-2222-3333-4444-555555555555';
+  fs.mkdirSync(process.env.FAKE_REG, { recursive: true });
+  fs.writeFileSync(path.join(process.env.FAKE_REG, '424242.json'), JSON.stringify({ pid: 424242, sessionId: id, cwd: process.cwd(), kind: 'bg', status: 'busy' }));
+  fs.writeFileSync('.bgargs', JSON.stringify(a));
+  process.stdout.write('Started in the background. claude attach ' + id.slice(0, 8) + '\\n');
+  process.exit(0);
+}
 readline.createInterface({ input: process.stdin }).once('line', l => {
   const m = JSON.parse(l);
   if (process.argv.includes('--session-id')) fs.writeFileSync('.args', process.argv.slice(2).join(' '));
@@ -36,6 +47,7 @@ readline.createInterface({ input: process.stdin }).once('line', l => {
 });
 `, { mode: 0o755 });
   fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(cwd)]: { hasTrustDialogAccepted: true } } })); // Claude Code's trust dialog was accepted in proj
+  process.env.FAKE_REG = path.join(claudeDir, 'sessions');
   bridge = createBridge({ token: 'TT', claudeDir, bin, home: dir, stateDir: path.join(dir, 'state') });
   await new Promise<void>(r => bridge.listen(0, '127.0.0.1', r));
   fs.mkdirSync(path.join(dir, 'av')); fs.writeFileSync(path.join(dir, 'av', 'bridge.token'), 'TT\n');
@@ -467,5 +479,44 @@ describe('Rename (a custom-title line through the chat helper)', () => {
     expect((await ren(SID, '')).statusCode).toBe(400);
     expect((await ren('99999999-2222-3333-4444-555555555555', 'x')).statusCode).toBe(404);
     expect((await ren(SID, 'x', 'http://evil.example')).statusCode).toBe(403);
+  });
+});
+
+describe('background sessions: what the dashboard starts or continues is a real Claude Code session (claude --bg)', () => {
+  const bgArgs = () => JSON.parse(fs.readFileSync(path.join(cwd, '.bgargs'), 'utf8')) as string[];
+  it('New session with background: claude --bg in the folder; the answer is the id Claude Code gave it', async () => {
+    const r = await start({ cwd, message: 'fix it', model: 'claude-haiku-5-5', mode: 'edits', name: 'Fix login', background: true });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ sessionId: '66666666-2222-3333-4444-555555555555', background: true });
+    expect(bgArgs()).toEqual(['--bg', '--name', 'Fix login', '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--', 'fix it']);
+  });
+  it('a folder Claude Code itself never trusted: refused with that reason (a background session cannot ask)', async () => {
+    const fresh = path.join(dir, 'cloned'); fs.mkdirSync(fresh);
+    const r = await start({ cwd: fresh, message: 'hi', mode: 'ask', background: true });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'folder not trusted by Claude Code' });
+  });
+  it('pictures still go the chat way (claude --bg takes no pictures)', async () => {
+    const r = await start({ cwd, message: 'look', mode: 'ask', background: true, images: [{ mediaType: 'image/png', data: 'AAAA' }] });
+    expect(r.json()).not.toHaveProperty('background');
+  });
+  it('a message with background continues the session as Claude Code (claude --resume <id> --bg) and answers one line', async () => {
+    live.applyRegistry([]); // closed
+    const r = await chat({ sessionId: SID, message: 'next step', mode: 'auto', background: true });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toMatch(/ndjson/);
+    expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: SID, copy: false });
+    expect(bgArgs()).toEqual(['--resume', SID, '--bg', '--permission-mode', 'auto', '--', 'next step']);
+  });
+  it('continued in a copy (it was open in a terminal): the copy is a branch of the card', async () => {
+    fs.writeFileSync(path.join(cwd, '.copy'), '');
+    const COPY = '44444444-2222-3333-4444-555555555555';
+    const r = await chat({ sessionId: SID, message: 'next', mode: 'auto', background: true });
+    expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: COPY, copy: true });
+    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID }]);
+  });
+  it('busy is still refused', async () => {
+    live.setChat(SID, true, NOW);
+    expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true })).statusCode).toBe(409);
   });
 });

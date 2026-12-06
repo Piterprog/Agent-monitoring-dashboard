@@ -299,6 +299,25 @@ describe('ChatBox docked in the Chat tab', () => {
     slot.remove();
   });
 
+  it('an idle background session: the message continues that same Claude Code session (no copy)', () => {
+    const slot = slotted();
+    render(<ChatBox docked composeInto={slot} session={sess({ pid: 42, kind: 'bg' })} status={{ available: true, approvals: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const hint = slot.querySelector('.chat-hint') as HTMLElement;
+    expect(hint.textContent).toBe('In the background — this continues the same session');
+    expect(hint.title).toMatch(/claude attach/);
+    slot.remove();
+  });
+  it('approvals off: says Claude Code’s questions wait in the session unless you turn them on here (not while it works)', () => {
+    const slot = slotted();
+    const { unmount } = render(<ChatBox docked composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const n = slot.querySelector('.chat-hint.appr') as HTMLElement;
+    expect(n.textContent).toMatch(/Settings → Connections/);
+    expect(n.title).toMatch(/Answer terminal prompts and questions here/);
+    unmount();
+    render(<ChatBox docked composeInto={slot} session={sess()} status={{ available: true, approvals: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(slot.querySelector('.chat-hint.appr')).toBeNull();
+    slot.remove();
+  });
   it('the hint over the box is one short line; the full explanation is its tooltip', () => {
     const slot = slotted();
     render(<ChatBox docked composeInto={slot} session={sess({ pid: 42 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);

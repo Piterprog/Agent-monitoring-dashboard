@@ -141,3 +141,6 @@ body.docked .chatwin{width:min(360px,calc(calc(100 * var(--vw)) - var(--drawerw,
 .chat-cmds [role=option][aria-selected=true] .cc-d{color:var(--soft)}
 .chat-cmds .cc-foot{display:flex;align-items:center;gap:4px;padding:6px 12px;border-top:1px solid var(--line);font-size:11px;color:var(--mut)}
 .chat-cmds .cc-foot kbd{min-width:16px;padding:0 4px;border:1px solid var(--line);border-radius:4px;font:500 10px/15px var(--sans);text-align:center;color:var(--soft)}
+/* a message handed to Claude Code as a background session: where its reply comes */
+.chat-bgnote{font-size:var(--fs-2xs);color:var(--mut);line-height:var(--lh-ui)}
+.chat-bgnote code{font-size:inherit}

@@ -4,6 +4,7 @@ import type { ChatEffort, LiveSession, SessionSummary } from '@av/shared';
 import { sessionState } from '../sessionStatus';
 import { agoShort } from '../format';
 import { useEscape } from '../escStack';
+import { CopyButton } from './CopyButton';
 import { EFFORTS, type ChatMode, type ChatRequest, type ChatStatus } from './ChatBox';
 
 /** + on a project (or anything else) asks App to open New session; detail: { cwd?: string } */
@@ -99,7 +100,8 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // the bridge refused the folder: Claude Code's trust dialog was never accepted there. Asked here instead, for that folder only
-  const [untrusted, setUntrusted] = useState(false);
+  // 'cc': Claude Code itself never trusted it — a background session (the kind Claude Code lists) cannot ask
+  const [untrusted, setUntrusted] = useState<false | 'here' | 'cc'>(false);
   useEffect(() => setUntrusted(false), [cwd]);
   /** the run started; waiting for its session to exist (a Continue brings its own stream) */
   const [run, setRun] = useState<{ id: string; cwd: string; name?: string; stream?: ReadableStream<Uint8Array> } | null>(null);
@@ -207,7 +209,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
       const r = await start({ cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(trust ? { trust: true } : {}), ...(name.trim() ? { name: name.trim() } : {}) });
       save({ cwd: folder, model, mode, effort, draft: '' }); // the task is on its way: not a draft any more
       setRun({ id: r.sessionId, cwd: folder, ...(name.trim() ? { name: name.trim() } : {}) });
-    } catch (e) { const m = e instanceof Error ? e.message : String(e); if (m === 'folder not trusted') setUntrusted(true); else setErr(WHY[m] ?? m); setBusy(false); }
+    } catch (e) { const m = e instanceof Error ? e.message : String(e); if (m === 'folder not trusted') setUntrusted('here'); else if (m === 'folder not trusted by Claude Code') setUntrusted('cc'); else setErr(WHY[m] ?? m); setBusy(false); }
   };
   // the folder's sessions: live ones first (newest), then older ones from History — each once, five at most
   const liveHere = sessions.filter(x => x.cwd.replace(/\/+$/, '') === folderNow).sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0));
@@ -310,7 +312,13 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         </div>}
         <p className="ns-modehelp"><b>{({ ask: 'Ask me', edits: 'Allow edits', auto: 'Auto mode', plan: 'Plan only' } as Record<string, string>)[mode]}:</b> {MODE_HELP[mode]}</p>
         {err && <p className="ns-err" role="alert">{err}</p>}
-        {untrusted && !run && <div className="ns-trust" role="alert">
+        {untrusted === 'cc' && !run && (() => { const f = cwd.trim().replace(/\/+$/, ''); const cmd = `cd ${/^[\w/.~-]+$/.test(f) ? f : `'${f.replace(/'/g, `'\\''`)}'`} && claude`;
+          return <div className="ns-trust" role="alert">
+            <p><b>Claude Code has not been trusted in this folder yet.</b> New sessions run as Claude Code background sessions (you see them in <code>claude agents</code> and <code>/resume</code>), and those cannot ask. Open the folder once in a terminal and accept the question, then Start again:</p>
+            <div className="ns-tcmd"><code className="mono">{cmd}</code><CopyButton text={cmd} label="Copy command" /></div>
+            <button type="button" className="btn" disabled={!ready} title="Trust it for the dashboard only: this session runs from here and Claude Code's own lists do not show it" onClick={() => void go(true)}>Start here only</button>
+          </div>; })()}
+        {untrusted === 'here' && !run && <div className="ns-trust" role="alert">
           <p><b>Claude Code has not been trusted in this folder yet.</b> Starting here loads the folder’s own settings: its hooks and MCP servers can run commands on your computer. Continue only if you know what is in it.</p>
           <button type="button" className="btn" disabled={!ready} onClick={() => void go(true)}>Trust this folder and start</button>
         </div>}
