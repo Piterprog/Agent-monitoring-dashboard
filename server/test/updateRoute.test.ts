@@ -99,6 +99,10 @@ describe('update routes', () => {
     expect(updateCommand('/Users/me/Agent-monitoring-dashboard')).toBe('cd /Users/me/Agent-monitoring-dashboard && git pull && sh start.sh');
     expect(updateCommand("/Users/me/My Projects/it's/")).toBe(`cd '/Users/me/My Projects/it'\\''s' && git pull && sh start.sh`);
     expect(updateCommand('')).toBe('git pull && sh start.sh');
+    // installed with `npx agents-view` (docker-compose passes AV_INSTALL=npm): npm, wherever its folder is
+    expect(updateCommand('/Users/me/.agents-view/app', 'npm')).toBe('npx agents-view@latest');
+    expect(loadConfig({ AV_INSTALL: 'npm' } as NodeJS.ProcessEnv).install).toBe('npm');
+    expect(loadConfig({} as NodeJS.ProcessEnv).install).toBe('git');
   });
 
   it('POST /api/update/run: a bridge that does not answer (Linux firewall) says so, with the exact rule for this machine', async () => {

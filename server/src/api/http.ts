@@ -104,7 +104,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   const { repo, live, hub } = deps;
   const now = deps.now ?? Date.now;
   const update = deps.update ?? createUpdateChecker({ fetch: () => Promise.reject(new Error('no update checker')), now, installed: appVersion(),
-    command: updateCommand(cfg.hostRepo), enabled: () => false });
+    command: updateCommand(cfg.hostRepo, cfg.install), enabled: () => false });
   const app = Fastify({ logger: false });
   const fixed = new Set([...LOCAL_HOSTS, ...(process.env.AV_ALLOWED_HOSTS ?? '').split(',').filter(Boolean)]);
   let custom = repo.getSettings().customHost;
@@ -409,8 +409,9 @@ export function shellQuotePath(p: string): string {
   return /[\s'"$`\\]/.test(p) ? `'${p.replace(/'/g, `'\\''`)}'` : p;
 }
 
-/** the command that updates an install made with git clone + start.sh, run from any folder */
-export function updateCommand(hostRepo: string): string {
+/** the command that updates this install, run from any folder: npx for an npm install, else git pull + start.sh in its clone */
+export function updateCommand(hostRepo: string, install: 'git' | 'npm' = 'git'): string {
+  if (install === 'npm') return 'npx agents-view@latest';
   const repo = trimSlashes(hostRepo);
   return repo ? `cd ${shellQuotePath(repo)} && git pull && sh start.sh` : 'git pull && sh start.sh';
 }

@@ -1,0 +1,37 @@
+{
+  "name": "agents-view",
+  "version": "0.9.1",
+  "description": "Agent Monitor: a local live dashboard for Claude Code sessions, agents, usage and chat (runs in Docker, localhost only)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "agents-view": "cli.mjs"
+  },
+  "files": [
+    "cli.mjs",
+    "app/"
+  ],
+  "scripts": {
+    "prepack": "node build.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "darwin",
+    "linux"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Piterprog/Agent-monitoring-dashboard.git",
+    "directory": "npm"
+  },
+  "homepage": "https://github.com/Piterprog/Agent-monitoring-dashboard#readme",
+  "keywords": [
+    "claude-code",
+    "claude",
+    "dashboard",
+    "agents",
+    "monitoring"
+  ]
+}

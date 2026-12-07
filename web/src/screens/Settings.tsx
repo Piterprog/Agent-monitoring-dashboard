@@ -431,7 +431,7 @@ function ChatHelper() {
       {status && !status.available && status.reason === 'no-answer' && fix && <><small>{host?.firewall ? `${host.firewall} is on and drops` : 'A firewall (ufw on Ubuntu, firewalld on Fedora) usually drops'} the connection from the dashboard's Docker container to the helper at <code>{host?.bridgeAddr ?? '172.17.0.1'}:{host?.bridgePort ?? 7421}</code>. Allow it once, then reload this page:</small>
         <div className="cmdrow"><code className="cmd">{fix}</code><CopyButton text={fix} label="Copy firewall command" /></div></>}
       {!good && <><div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>
-        <small>Run it in a terminal on this computer. It keeps running in the background — start it again after a restart of the computer (<code>sh start.sh</code> does it too).</small></>}
+        <small>Run it in a terminal on this computer. It keeps running in the background — start it again after a restart of the computer (<code>sh start.sh</code> or <code>npx agents-view</code> does it too).</small></>}
       <details className="setmore"><summary>Stop, log, details</summary>
         {good && <div className="cmdrow"><code className="cmd">{bridge}</code><CopyButton text={bridge} label="Copy chat helper command" /></div>}
         <small>Stop it: <code>{bridge} stop</code> · its log: <code>~/.agents-view/bridge.log</code> · needs Node.js 18+ and the <code>claude</code> CLI.{host?.docker === 'native'

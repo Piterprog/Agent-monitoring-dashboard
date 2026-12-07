@@ -8,7 +8,8 @@ name: CI
 #
 # Releases: release-please keeps an open "chore: release X.Y.Z" pull request built from the conventional commits
 # (feat: → minor, fix: → patch while we are below 1.0). Merging it tags vX.Y.Z, creates the GitHub Release with the
-# CHANGELOG section, and this same run publishes the versioned image. Do not push v* tags by hand.
+# CHANGELOG section, and this same run publishes the versioned image and then the npm package (npx agents-view).
+# Do not push v* tags by hand.
 on:
   push:
     branches: [main]
@@ -45,8 +46,12 @@ jobs:
       - name: Web tests
         run: npx vitest run
         working-directory: web
-      - name: Helper script tests
-        run: node --test helper/test/*.mjs
+      - name: Helper script and npm package tests
+        run: node --test helper/test/*.mjs npm/test/*.mjs
+      # what `npm publish` would ship (prepack builds npm/app/ from start.sh and helper/)
+      - name: npm package packs
+        run: npm pack --dry-run
+        working-directory: npm
 
   # on main the publish job below builds the image anyway; here it only has to build
   docker:
@@ -174,6 +179,36 @@ jobs:
 
           ---
           **Run this version:** in \`docker-compose.yml\` replace the two lines \`build: .\` and \`image: agents-view:local\` with \`image: $image\`, then \`docker compose up -d\`
-          — or \`git checkout $TAG && sh start.sh\`.
+          — or \`git checkout $TAG && sh start.sh\`, or without git: \`npx agents-view@$VERSION\`.
           NOTES
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Agent Monitor $TAG" --notes-file notes.md
+
+  # npx agents-view: published after the image it runs exists. Trusted publishing (OIDC, no token): npmjs.com →
+  # agents-view → Settings → Trusted publisher = this repository, workflow ci.yml. The first version was published by hand.
+  npm:
+    name: Publish npm package
+    if: needs.release-please.outputs.release_created == 'true'
+    needs: [release-please, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.release-please.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+      # trusted publishing needs npm 11.5.1 or newer
+      - run: npm install -g npm@^11.5.1
+      - name: Publish (a re-run skips a version that is already there)
+        working-directory: npm
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "$v" = "$VERSION" ] || { echo "release $VERSION does not match npm/package.json version $v"; exit 1; }
+          if npm view "agents-view@$v" version >/dev/null 2>&1; then echo "agents-view@$v is already published"; exit 0; fi
+          npm publish --provenance --access public
