@@ -13,6 +13,7 @@ import '../styles/chats.css';
 import { loadEndedSession } from '../endedSession';
 import { CopyButton } from '../components/CopyButton';
 import { api } from '../api';
+import { attachCommand } from '../resume';
 
 /** chats a project shows before "Show N more" */
 const FIRST = 5;
@@ -111,8 +112,12 @@ function Menu({ label, onClose, children }: { label: string; onClose: () => void
     const limit = Math.min(window.innerHeight, p ? p.getBoundingClientRect().bottom : Infinity);
     if (el.getBoundingClientRect().bottom > limit) setUp(true);
   }, []);
+  // the first item takes focus, again whenever the menu's content changes under it (Archive chat → Yes, archive)
   useEffect(() => {
-    box.current?.querySelector<HTMLElement>('[role^=menuitem]')?.focus();
+    const el = box.current;
+    if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[role^=menuitem]:not(:disabled)')?.focus();
+  });
+  useEffect(() => {
     const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
     document.addEventListener('pointerdown', out);
     return () => document.removeEventListener('pointerdown', out);
@@ -168,8 +173,13 @@ function RenameForm({ session: s, onSave, onCancel }: { session: LiveSession; on
   return <div className="ch-ff ch-ren">
     <input className="ch-q" aria-label={`New name for ${s.name}`} maxLength={80} autoFocus value={name} onFocus={e => e.currentTarget.select()}
       onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); save(); } }} />
-    {inTerminal && <p className="ch-ren-t">It is open in a terminal, and Claude Code keeps the name it holds there. Type this in its terminal:
-      <span className="cmdrow"><code className="cmd">/rename {v || '…'}</code>{v && <CopyButton text={`/rename ${v}`} label="Copy the rename command" />}</span></p>}
+    {inTerminal && (s.kind === 'bg'
+      // a background session has no terminal window: attach to it first, then rename it there
+      ? <p className="ch-ren-t">It runs in the background, and Claude Code keeps the name it holds there. Attach to it in a terminal, then type the rename:
+        <span className="cmdrow"><code className="cmd">{attachCommand(s.id)}</code><CopyButton text={attachCommand(s.id)} label="Copy the attach command" /></span>
+        <span className="cmdrow"><code className="cmd">/rename {v || '…'}</code>{v && <CopyButton text={`/rename ${v}`} label="Copy the rename command" />}</span></p>
+      : <p className="ch-ren-t">It is open in a terminal, and Claude Code keeps the name it holds there. Type this in its terminal:
+        <span className="cmdrow"><code className="cmd">/rename {v || '…'}</code>{v && <CopyButton text={`/rename ${v}`} label="Copy the rename command" />}</span></p>)}
     {err && <p className="ch-err" role="alert">{err}</p>}
     <div className="ch-ffb">
       <button type="button" className="btn" onClick={onCancel}>Cancel</button>

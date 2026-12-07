@@ -92,6 +92,25 @@ describe('chat bridge', () => {
     expect(lines[0].text).toBe('hello there');
     expect(fs.realpathSync(lines[0].pwd)).toBe(fs.realpathSync(cwd));
     expect(lines.at(-1)).toMatchObject({ type: 'result', answer: 'allow', rid: 'R1' });
+    // the answer is in the run's own lines: a reconnect (or another tab) sees the question as answered, not pending again
+    expect(lines).toContainEqual({ type: 'bridge_answered', request_id: 'R1', allow: true });
+  });
+
+  it('while an update runs, no background hand-over starts (the update restarts this bridge mid-way)', async () => {
+    const st = path.join(dir, 'state'); fs.mkdirSync(st);
+    fs.writeFileSync(path.join(st, 'update.json'), JSON.stringify({ state: 'running', at: Date.now(), message: 'Building', version: '0.1.0', step: 3, total: 4 }));
+    const b = createBridge({ token: 'T0K', claudeDir, bin, stateDir: st });
+    await new Promise<void>(r => b.listen(0, '127.0.0.1', r));
+    try {
+      const u = `http://127.0.0.1:${(b.address() as AddressInfo).port}`;
+      for (const route of ['/bg/start', '/bg/message']) {
+        const r = await fetch(u + route, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer T0K' }, body: JSON.stringify(ok()) });
+        expect(r.status).toBe(409);
+        expect((await r.json()).error).toMatch(/update is running/);
+      }
+      const h = await (await fetch(u + '/health', { headers: { authorization: 'Bearer T0K' } })).json();
+      expect(h.handing).toEqual([]); // hand-overs in progress are reported, so a restart waits for them
+    } finally { b.close(); }
   });
 
   it('a dropped connection does not stop the run: attach replays everything and the question can still be answered', async () => {

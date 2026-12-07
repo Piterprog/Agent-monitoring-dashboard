@@ -32,6 +32,17 @@ describe('LiveState: scheduled jobs', () => {
     expect(of(l)).toBeUndefined();
   });
 
+  it('a stop asked before a restart (the helper keeps it for the hook) still shows, and its run still removes the job', () => {
+    const l = new LiveState(600_000);
+    l.applyStops([{ sessionId: 'A', id: 'j1', at: NOW - 2 * MIN }]); // read at start, before the transcript is replayed
+    l.applySession(sess('A'));
+    l.applyRegistry([{ pid: 1, sessionId: 'A', cwd: '/w', status: 'idle', startedAt: NOW - 3_600_000, updatedAt: NOW - 1000 }]);
+    l.applyEvents(created);
+    expect(of(l)![0].stopAsked).toBe(NOW - 2 * MIN);
+    l.applyEvents([ev('f1', NOW - MIN, 'schedule_fire', { via: 'cron', id: 'j1' })]);
+    expect(of(l)).toBeUndefined();
+  });
+
   it('a CronCreate job: its cron, words, prompt, first run and expiry; each run counts', () => {
     const l = mk();
     l.applyEvents([...created, ev('f1', NOW - 25 * MIN + 47_000, 'schedule_fire', { via: 'cron', id: 'j1' }), ev('f2', NOW - 20 * MIN + 47_000, 'schedule_fire', { via: 'cron', id: 'j1' })]);

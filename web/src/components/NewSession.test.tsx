@@ -192,6 +192,17 @@ describe('NewSession', () => {
     expect(p.onBackground).toHaveBeenCalledWith('S1', '/Users/u/work/app');
   });
 
+  it('while it starts, Esc does what Hide does: the start goes on and shows in the banner', async () => {
+    const p = setup();
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
+    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
+    await screen.findByRole('button', { name: 'Hide' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(p.onBackground).toHaveBeenCalledWith('S1', '/Users/u/work/app');
+    expect(p.onClose).not.toHaveBeenCalled();
+  });
+
   it('remembers folder, model, permissions and an unsent task for next time; a started task is not kept', async () => {
     setup();
     await waitFor(() => expect(folderValue()).not.toBe(''));

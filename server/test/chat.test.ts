@@ -246,6 +246,36 @@ readline.createInterface({ input: process.stdin }).once('line', () => {
     } finally { app4.server.closeAllConnections(); await app4.close(); b4.close(); }
   });
 
+  it('after a dashboard restart, a chat run still going in the helper is followed again: its question makes the card Approval needed', async () => {
+    const bin5 = path.join(dir, 'slow-asking-claude');
+    fs.writeFileSync(bin5, `#!/usr/bin/env node
+import readline from 'node:readline';
+const out = o => process.stdout.write(JSON.stringify(o) + '\\n');
+readline.createInterface({ input: process.stdin }).once('line', () => {
+  out({ type: 'system', subtype: 'init', session_id: process.argv[process.argv.indexOf('--resume') + 1] });
+  setTimeout(() => out({ type: 'control_request', request_id: 'R5', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } }), 300);
+});
+`, { mode: 0o755 });
+    const b5 = createBridge({ token: 'TT', claudeDir: path.join(dir, 'claude'), bin: bin5 });
+    await new Promise<void>(r => b5.listen(0, '127.0.0.1', r));
+    const bport = (b5.address() as AddressInfo).port;
+    const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${bport}` });
+    // the run is started straight at the helper (as the dashboard did before it restarted): this server never relayed it
+    const started = await fetch(`http://127.0.0.1:${bport}/chat`, { method: 'POST', headers: { authorization: 'Bearer TT', 'content-type': 'application/json' }, body: JSON.stringify({ sessionId: SID, cwd, message: 'hi', model: 'claude-haiku-5-5', mode: 'ask' }) });
+    expect(started.status).toBe(200);
+    void started.body?.cancel();
+    const live2 = new LiveState(600_000);
+    live2.applySession({ id: SID, name: 'n', cwd, branch: 'm', source: 'cli', startedAt: NOW - 1e5, lastEventAt: NOW - 1e4 });
+    const app5 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live: live2, hub: new Hub(), now: () => Date.now() });
+    const card = () => live2.snapshot(Date.now()).sessions.find(x => x.id === SID)!;
+    try {
+      expect((await app5.inject({ method: 'GET', url: '/api/chat/status' })).json()).toMatchObject({ running: [SID] });
+      for (let i = 0; i < 150 && card().status !== 'waiting'; i++) await new Promise(res => setTimeout(res, 20));
+      expect(card()).toMatchObject({ status: 'waiting', waitingFor: 'permission prompt' });
+      await fetch(`http://127.0.0.1:${bport}/stop`, { method: 'POST', headers: { authorization: 'Bearer TT' }, body: JSON.stringify({ sessionId: SID }) });
+    } finally { await app5.close(); b5.close(); }
+  });
+
   it('attach to a run that is not there → 404; status lists running sessions', async () => {
     expect((await app.inject({ method: 'GET', url: `/api/chat/attach/${SID}` })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/chat/status' })).json()).toEqual({ available: true });

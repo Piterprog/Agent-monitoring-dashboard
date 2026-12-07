@@ -24,11 +24,15 @@ interface QItem { text: string; pics: Pic[] }
 export const EFFORTS: [ChatEffort | '', string][] = [['', 'Default effort'], ['low', 'Low effort'], ['medium', 'Medium effort'], ['high', 'High effort'], ['xhigh', 'Extra high effort'], ['max', 'Max effort']];
 /** messages written while Claude works, per conversation: they outlive this box when you switch chats */
 const queues = new Map<string, QItem[]>();
+/** pictures put in the box and not sent yet, per conversation: they outlive this box when you switch chats, as the text does */
+const boxPics = new Map<string, Pic[]>();
+/** after a background hand-over, how long the queue waits at most for the new process to show it worked */
+const HANDOVER_WAIT_MS = 3 * 60_000;
 const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
 /** `reason`: not-running / no-token (start the helper), bad-token (restart it), server (the dashboard itself does not answer).
  *  `outdated`: the helper was started from an older version of this project — it works, but should be restarted. */
 export type ChatStatus = { available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string };
-interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number; pics?: string[] }
+interface Turn { me: string; model: string; reply: ChatState; running: boolean; at: number; pics?: string[]; /** handed to a background session (no pictures, and the helper runs those) */ bg?: boolean }
 const hhmm = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 interface Props {
@@ -38,6 +42,8 @@ interface Props {
   send: (r: ChatRequest, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
   stop: (sessionId: string) => void;
   answer?: (sessionId: string, requestId: string, allow: boolean, answers?: Record<string, string>) => Promise<unknown>;
+  /** Ctrl+C to the background session at work (the conversation is kept); left out = no Stop by the box */
+  stopSession?: (sessionId: string) => Promise<unknown>;
   /** reconnect to a run that is still going (after a dropped connection or when the panel is reopened) */
   attach?: (sessionId: string) => Promise<ReadableStream<Uint8Array> | null>;
   /** how many permission questions wait for Allow / Deny (a minimized chat window shows it) */
@@ -71,17 +77,20 @@ export function withDraft(current: string, draft: string | undefined): string {
   return `${current.trimEnd()}\n\n${draft}`;
 }
 
-export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen }: Props) {
+export function ChatBox({ session, status, models, send, stop, stopSession, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
   // the session's own model (or the account's first) until you pick one: either may arrive after the chat opened
   const [picked, setPicked] = useState<string | null>(null);
   const model = picked ?? opts[0]?.id ?? '';
   // same mode as the session itself (auto mode stays auto mode); bypass is never offered
-  const [mode, setMode] = useState<ChatMode>(fromSession(session.permissionMode));
+  // it follows the session (a Shift+Tab in its terminal, a plan approved) until you pick one here
+  const [pickedMode, setMode] = useState<ChatMode | null>(null);
+  const mode = pickedMode ?? fromSession(session.permissionMode);
   const [effort, setEffort] = useState<ChatEffort | ''>('');
   const [queue, setQueueState] = useState<QItem[]>(() => queues.get(session.id) ?? []);
-  const [pics, setPics] = useState<Pic[]>([]);
+  const [pics, setPics] = useState<Pic[]>(() => boxPics.get(session.id) ?? []);
+  useEffect(() => { if (pics.length) boxPics.set(session.id, pics); else boxPics.delete(session.id); }, [pics, session.id]);
   const [picErr, setPicErr] = useState<string[]>([]);
   const filePick = useRef<HTMLInputElement>(null);
   /** pictures from a paste, a drop or the file picker: only pictures, 5 MB each, 5 in one message (with the queued ones) */
@@ -145,6 +154,16 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   /** Claude Code's suggested reply to that question (its job file): grey in the empty box, Tab takes it */
   const sug = jobQ && !running ? session.job?.suggestedReply?.trim() || undefined : undefined;
   const locked = busy || running || !status?.available || session.hasConversation === false;
+  // a message handed to a background session: its new process may not read as busy for a few seconds — what you queue
+  // meanwhile waits until it has worked and finished ('wait' → 'seen' → done), at most HANDOVER_WAIT_MS
+  const [handing, setHanding] = useState<null | 'wait' | 'seen'>(null);
+  useEffect(() => {
+    if (handing === 'wait' && busy) setHanding('seen');
+    else if (handing === 'seen' && !busy) setHanding(null);
+  }, [handing, busy]);
+  useEffect(() => { if (handing !== 'wait') return; const t = setTimeout(() => setHanding(null), HANDOVER_WAIT_MS); return () => clearTimeout(t); }, [handing]);
+  const [stopping, setStopping] = useState(false);
+  useEffect(() => { if (!busy) setStopping(false); }, [busy]);
   const update = (fn: (t: Turn) => Turn) => setTurns(ts => ts.map((t, i) => (i === ts.length - 1 ? fn(t) : t)));
 
   // leaving the chat lets go of its streams (each holds one of the browser's few connections); the run goes on in the
@@ -153,6 +172,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const readers = useRef(new Set<ReadableStreamDefaultReader<Uint8Array>>());
   useEffect(() => { gone.current = false; const rs = readers.current; return () => { gone.current = true; for (const r of rs) void r.cancel().catch(() => {}); rs.clear(); }; }, []);
   /** fold a stream into the last turn; resolves true when the run reported its result */
+  const handed = useRef(false); // the last send was handed to a background session
   const consume = async (body: ReadableStream<Uint8Array>, fresh: boolean) => {
     if (fresh) update(t => ({ ...t, reply: initialChat() }));
     const rd = body.getReader(); const dec = new TextDecoder(); let buf = ''; let finished = false;
@@ -168,6 +188,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
         let o: any; try { o = JSON.parse(l); } catch { continue; }
         if (o.type === 'bridge_attach') { update(t => ({ ...t, me: t.me || o.message })); continue; }
         if (o.type === 'result' || o.type === 'bridge_error' || o.type === 'bridge_bg') finished = true;
+        if (o.type === 'bridge_bg') handed.current = true;
         update(t => ({ ...t, reply: chatReduce(t.reply, o) }));
       }
     } } finally { readers.current.delete(rd); }
@@ -206,7 +227,13 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics);
     setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS));
   }, [jobAsks, blocked, jobQ]); // eslint-disable-line react-hooks/exhaustive-deps
-  const queueing = !blocked && (busy || running);
+  const queueing = !blocked && (busy || running || !!handing);
+  /** what you queued goes back into the box (an interrupt, a stopped session): it never goes by itself later */
+  const queueToBox = () => {
+    if (!queue.length) return;
+    const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics);
+    setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS));
+  };
   const submit = () => {
     // a picture alone still needs words for Claude: ask what it shows
     const msg = text.trim() || (pics.length ? 'What do you see in this picture?' : '');
@@ -221,6 +248,8 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   useEffect(() => {
     const was = wasQueueing.current; wasQueueing.current = queueing;
     if (queueing || locked || jobQ || !queue.length) return;
+    // the session was stopped (Stop session, Ctrl+C) rather than finishing its turn: sending would start it again
+    if (session.status === 'ended') { queueToBox(); return; }
     const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics).slice(0, MAX_PICS);
     setQueue([]);
     // back on a chat that is free by now: the queue waits in the box for you (it never goes long after you wrote it)
@@ -228,14 +257,16 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   }, [queueing, locked]); // eslint-disable-line react-hooks/exhaustive-deps
   const sendNow = async (msg: string, withPics: Pic[] = []) => {
     if (pendingDraft.current) { if (msg.includes(pendingDraft.current.text.trim())) pendingDraft.current.onSent?.(); pendingDraft.current = null; }
-    setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now(), ...(withPics.length ? { pics: withPics.map(p => p.url) } : {}) }]);
-    const ac = new AbortController(); abort.current = ac;
+    const bg = !withPics.length && !!status?.available && !!status.background;
+    setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now(), ...(withPics.length ? { pics: withPics.map(p => p.url) } : {}), ...(bg ? { bg } : {}) }]);
+    const ac = new AbortController(); abort.current = ac; handed.current = false;
     let started = false;
     try {
       const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
       chatStarted(); started = true;
       let finished = false;
       try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
+      if (finished && handed.current) setHanding('wait');
       if (!finished && !ac.signal.aborted && !(await reattach())) update(t => ({ ...t, reply: { ...t.reply, error: t.reply.done ? undefined : 'Connection lost — the reply may still show up in the conversation (Activity has every step).' } }));
     } catch (e) {
       if (!ac.signal.aborted) {
@@ -251,9 +282,17 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     const sent = answers ? answer?.(session.id, requestId, allow, answers) : answer?.(session.id, requestId, allow);
     void sent?.catch((e: unknown) => update(t => ({ ...t, reply: answerFailed(t.reply, requestId, e instanceof Error ? e.message : String(e)) })));
   };
+  // a background session at work: Stop by the box is Ctrl+C to that process (Claude Code keeps the conversation, the next
+  // message continues it); never for a terminal (it would close the user's terminal session) nor mid hand-over
+  const kind = session.stopId ? session.stopKind ?? session.kind : session.kind;
+  const canStopBg = !!stopSession && busy && !running && !handing && !!session.pid && kind === 'bg';
+  const onStopBg = () => {
+    queueToBox(); setStopping(true);
+    void stopSession?.(session.stopId ?? session.id).catch(() => setStopping(false));
+  };
   const onStop = () => {
     // an interrupt, like Esc in Claude Code: what you queued meanwhile comes back into the box instead of going
-    if (queue.length) { const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics); setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS)); }
+    queueToBox();
     stop(session.id); abort.current?.abort(); update(t => ({ ...t, running: false, reply: { ...t.reply, error: 'Stopped' } })); };
 
   // the message runs as Claude Code's background session: its Allow / Deny and questions come here only through the hook
@@ -266,6 +305,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     // the process is the dashboard's own chat (the helper runs it), not a terminal
     : running || status.running?.includes(session.id) ? null
     // a background session is Claude Code's own: paused between turns and continued under its id (claude --resume <id> --bg)
+    : session.pid && session.kind === 'bg' && pics.length > 0 ? 'Pictures go to a copy of this chat — the background session won’t see them (Claude Code takes pictures only in a terminal); send the text alone to continue the session itself.'
     : session.pid && session.kind === 'bg' ? `Running in the background right now — your message continues this same Claude Code session (watch it in a terminal: claude attach ${session.id.slice(0, 8)}).`
     : session.pid ? 'Open in a terminal right now — your message goes to a copy of this chat shown inside this card, with the full history (the terminal does not see it).'
     : null;
@@ -275,6 +315,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   const shortHint = !hint ? null
     : branch ? `⑂ Goes to this chat’s own copy — the ${where} is left as it is`
     : session.resumeId && hint.startsWith('Your message continues') ? '⑂ Goes to this chat’s own copy of the session, with the whole history'
+    : session.pid && session.kind === 'bg' && pics.length > 0 ? 'Pictures go to a copy of this chat — the background session won’t see them'
     : session.pid && session.kind === 'bg' && session.hasConversation !== false && status?.available && status.background ? 'In the background — this continues the same session'
     : session.pid && session.hasConversation !== false ? `Open in a terminal — this goes to a copy of this chat; the ${where} won’t see it`
     : hint;
@@ -353,7 +394,13 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
           {session.contextLeftPct !== undefined && <span className={`chat-ctx${session.contextLevel ? ' low' : ''}`}
             title={session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'}>{session.contextLeftPct}% context left</span>}
           {session.contextLevel && session.contextLeftPct !== undefined && !running && <button type="button" className="btn tiny chat-compact" title="Summarize the conversation now to free context (Claude Code's /compact) — it goes into the box, you send it" onClick={() => { setText('/compact'); box.current?.focus(); }}>/compact</button>}
-          {running && <button className="btn danger" onClick={onStop}>■ Stop</button>}
+          {/* a hand-over to a background session goes through once sent (stop, resume): no Stop that would only pretend */}
+          {running && (turns[turns.length - 1]?.bg
+            ? <span className="chat-stopping" role="status" title="Claude Code moves the session to the background with your message; Stop Claude shows once it works">Handing it to the background session…</span>
+            : <button className="btn danger" onClick={onStop}>■ Stop</button>)}
+          {canStopBg && (stopping
+            ? <span className="chat-stopping" role="status">Stopping…</span>
+            : <button type="button" className="btn danger" onClick={onStopBg} title="Stop Claude — like Ctrl+C in its background process. The conversation is kept: your next message continues it.">■ Stop Claude</button>)}
           {queueing
             ? <button className="btn chat-send" disabled={!text.trim() && !pics.length} onClick={submit} title="Queue it: it goes when Claude finishes (Enter)">Queue <kbd>↩</kbd></button>
             : <button className="btn pri chat-send" disabled={locked || (!text.trim() && !pics.length)} onClick={submit} title="Send (Enter) · new line: Shift+Enter">Send <kbd>↩</kbd></button>}
