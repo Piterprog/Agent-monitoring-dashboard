@@ -4,6 +4,18 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.10.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.9.2...v0.10.0) (2026-12-07)
+
+
+### Added
+
+* install with npm — npx agents-view (the same Docker dashboard, no git) ([#82](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/82)) ([70c27d5](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/70c27d5c763b18c5feefc39a4a42642b26be06e4))
+
+
+### Fixed
+
+* switching the theme no longer freezes the page for half a second ([#85](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/85)) ([a70523b](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/a70523bfb900055ef93b0d1a4ec6d3f2c4b5ddba))
+
 ## [0.9.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.9.1...v0.9.2) (2026-12-07)
 
 
