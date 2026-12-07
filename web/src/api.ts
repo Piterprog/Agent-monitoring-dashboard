@@ -17,6 +17,7 @@ async function cfgJ<T>(url: string, init?: RequestInit): Promise<T> {
 }
 import type { CCFile as ClaudeSettingsFile } from './screens/ClaudeConfig';
 import type { MemDoc, MemFile } from './components/ClaudeMemory';
+import type { McpAdd, McpServer } from './components/ClaudeMcp';
 const qs = (o: Record<string, unknown>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
 
 export const api = {
@@ -60,6 +61,10 @@ export const api = {
   claudeMemory: (cwd?: string) => cfgJ<{ files: MemFile[]; ruleDirs: { user: string; project?: string } }>(`/api/claude/memory?${qs({ cwd })}`),
   claudeMemoryFile: (path: string, cwd?: string) => cfgJ<MemDoc>(`/api/claude/memory/file?${qs({ path, cwd })}`),
   writeClaudeMemoryFile: (b: { path: string; cwd?: string; hash: string; text: string }) => cfgJ<MemDoc>('/api/claude/memory/file', { method: 'POST', body: JSON.stringify(b) }),
+  /** Claude Code → MCP: its servers (env / header names only); add and remove through claude mcp */
+  claudeMcp: (cwd?: string) => cfgJ<{ servers: McpServer[] }>(`/api/claude/mcp?${qs({ cwd })}`).then(r => r.servers),
+  addClaudeMcp: (b: McpAdd) => cfgJ<{ ok: true }>('/api/claude/mcp', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
+  removeClaudeMcp: (b: { scope: string; name: string; cwd?: string }) => cfgJ<{ ok: true }>('/api/claude/mcp/remove', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string }>('/api/chat/status'),
   chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; images?: { mediaType: string; data: string }[] }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {

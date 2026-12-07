@@ -24,6 +24,7 @@ import { ClaudeConfig, type ConfigApi } from './screens/ClaudeConfig';
 const configApi: ConfigApi = {
   readSettings: s => api.claudeSettings(s), writeSettings: b => api.writeClaudeSettings(b), folders: () => api.folders(),
   memoryList: cwd => api.claudeMemory(cwd), memoryRead: (p, cwd) => api.claudeMemoryFile(p, cwd), memoryWrite: b => api.writeClaudeMemoryFile(b),
+  mcpList: cwd => api.claudeMcp(cwd), mcpAdd: b => api.addClaudeMcp(b), mcpRemove: b => api.removeClaudeMcp(b),
 };
 import { Analysis } from './screens/Analysis';
 import { HistorySession } from './screens/HistorySession';

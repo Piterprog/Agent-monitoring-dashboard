@@ -205,3 +205,91 @@ export function writeMemory(b, deps) {
   } catch (e) { return { code: 500, error: `could not write ${b.path}: ${e.message}` }; }
   return { code: 200, path: b.path, kind, exists: true, text: b.text, hash: hashOf(b.text) };
 }
+
+// ---- MCP servers (Claude Code → MCP) ----
+// Listed from Claude Code's own config: ~/.claude.json mcpServers (user), projects[<folder>].mcpServers (local) and the folder's
+// .mcp.json (project). Only name, scope, type, command / args / url and the NAMES of env variables and headers leave here —
+// never their values, nor anything else of ~/.claude.json. Changes go through Claude Code's own `claude mcp add|remove`.
+const MCP_NAME = /^[A-Za-z0-9][\w.-]{0,63}$/;
+const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+const HEADER = /^[A-Za-z0-9-]{1,128}$/;
+const strs = (a, max, each) => Array.isArray(a) && a.length <= max && a.every(x => typeof x === 'string' && x.length <= each && !x.includes('\0'));
+const readJson = f => { try { const o = JSON.parse(fs.readFileSync(f, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; } };
+
+function shapeServer(name, scope, c) {
+  if (!c || typeof c !== 'object') return null;
+  const type = c.type === 'http' || c.type === 'sse' ? c.type : c.url && !c.command ? 'http' : 'stdio';
+  const o = { name, scope, type };
+  if (type === 'stdio') { o.command = typeof c.command === 'string' ? c.command : ''; o.args = Array.isArray(c.args) ? c.args.filter(a => typeof a === 'string') : []; }
+  else o.url = typeof c.url === 'string' ? c.url : '';
+  o.envKeys = c.env && typeof c.env === 'object' ? Object.keys(c.env) : [];
+  o.headerKeys = c.headers && typeof c.headers === 'object' ? Object.keys(c.headers) : [];
+  return o;
+}
+
+/** the folder of a local / project request: one of yours, its real path */
+function mcpFolder(b, deps) {
+  if (b.cwd === undefined) return { real: null };
+  if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { error: 'bad cwd' };
+  const err = deps.folderError(b.cwd);
+  return err ? { error: err } : { real: fs.realpathSync(b.cwd) };
+}
+
+export function mcpServers(b, deps) {
+  const f = mcpFolder(b ?? {}, deps);
+  if (f.error) return { code: 400, error: f.error };
+  const cj = readJson(deps.claudeJson) ?? {};
+  const out = [];
+  for (const [n, c] of Object.entries(cj.mcpServers ?? {})) { const s = shapeServer(n, 'user', c); if (s) out.push(s); }
+  if (f.real) {
+    const p = cj.projects?.[f.real] ?? {};
+    for (const [n, c] of Object.entries(p.mcpServers ?? {})) { const s = shapeServer(n, 'local', c); if (s) out.push(s); }
+    const off = Array.isArray(p.disabledMcpjsonServers) ? p.disabledMcpjsonServers : [], on = Array.isArray(p.enabledMcpjsonServers) ? p.enabledMcpjsonServers : [];
+    for (const [n, c] of Object.entries(readJson(path.join(f.real, '.mcp.json'))?.mcpServers ?? {})) {
+      const s = shapeServer(n, 'project', c);
+      if (s) out.push({ ...s, approval: off.includes(n) ? 'off' : on.includes(n) || p.enableAllProjectMcpServers === true ? 'on' : 'ask' });
+    }
+  }
+  return { code: 200, servers: out };
+}
+
+const cliError = r => (r.err || r.out).trim().split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) || 'claude mcp failed';
+
+export async function mcpAdd(b, deps) {
+  if (!b || typeof b !== 'object') return { code: 400, error: 'bad body' };
+  if (!['local', 'project', 'user'].includes(b.scope)) return { code: 400, error: 'bad scope' };
+  const f = mcpFolder(b, deps);
+  if (f.error) return { code: 400, error: f.error };
+  if (b.scope !== 'user' && !f.real) return { code: 400, error: 'pick a project folder' };
+  if (typeof b.name !== 'string' || !MCP_NAME.test(b.name)) return { code: 400, error: 'a name is letters, digits, - _ .' };
+  if (!['stdio', 'http', 'sse'].includes(b.transport)) return { code: 400, error: 'bad transport' };
+  const env = b.env ?? [], headers = b.headers ?? [];
+  if (!Array.isArray(env) || env.length > 50 || !env.every(e => e && ENV_KEY.test(e.key) && typeof e.value === 'string' && e.value.length <= 4000 && !/[\0\n\r]/.test(e.value))) return { code: 400, error: 'bad environment variable' };
+  if (!Array.isArray(headers) || headers.length > 50 || !headers.every(h => h && HEADER.test(h.name) && typeof h.value === 'string' && h.value.length <= 4000 && !/[\0\n\r]/.test(h.value))) return { code: 400, error: 'bad header' };
+  const args = ['mcp', 'add', '-s', b.scope, '-t', b.transport, b.name];
+  if (b.transport === 'stdio') {
+    if (typeof b.command !== 'string' || !b.command.trim() || b.command.length > 1000 || /[\0\n\r]/.test(b.command)) return { code: 400, error: 'a command is needed' };
+    if (b.args !== undefined && !strs(b.args, 100, 2000)) return { code: 400, error: 'bad arguments' };
+    if (headers.length) return { code: 400, error: 'headers are for http / sse servers' };
+    for (const e of env) args.push('-e', `${e.key}=${e.value}`);
+    args.push('--', b.command, ...(b.args ?? []));
+  } else {
+    let u; try { u = new URL(b.url); } catch { return { code: 400, error: 'a URL is needed' }; }
+    if (!/^https?:$/.test(u.protocol) || b.url.length > 2000) return { code: 400, error: 'an http(s) URL is needed' };
+    if (env.length) return { code: 400, error: 'environment variables are for stdio servers' };
+    args.push(b.url);
+    for (const h of headers) args.push('-H', `${h.name}: ${h.value}`);
+  }
+  const r = await deps.run(args, f.real ?? deps.home ?? process.cwd());
+  return r.code === 0 ? { code: 200, ok: true } : { code: 409, error: cliError(r) };
+}
+
+export async function mcpRemove(b, deps) {
+  if (!b || typeof b !== 'object' || !['local', 'project', 'user'].includes(b.scope)) return { code: 400, error: 'bad scope' };
+  if (typeof b.name !== 'string' || !MCP_NAME.test(b.name)) return { code: 400, error: 'bad name' };
+  const f = mcpFolder(b, deps);
+  if (f.error) return { code: 400, error: f.error };
+  if (b.scope !== 'user' && !f.real) return { code: 400, error: 'pick a project folder' };
+  const r = await deps.run(['mcp', 'remove', '-s', b.scope, b.name], f.real ?? deps.home ?? process.cwd());
+  return r.code === 0 ? { code: 200, ok: true } : { code: 409, error: cliError(r) };
+}

@@ -57,3 +57,27 @@
 .cmem-bar{display:flex;align-items:center;gap:10px}.cmem-bar>span:first-child{margin-right:auto}
 .cmem-add-n{color:var(--ok-ink)}.cmem-rem-n{color:var(--err-ink)}
 @media (max-width:900px){.cmem{grid-template-columns:minmax(0,1fr)}}
+/* Claude Code → MCP servers (components/ClaudeMcp.tsx) */
+.cmcp{display:flex;flex-direction:column;gap:14px}
+.cmcp-top{display:flex;align-items:center;gap:12px}.cmcp-top small{flex:1}
+.cmcp-g h4{margin:0 0 8px}
+.cmcp-g ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.cmcp-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.cmcp-row:first-child{border-top:0}
+.cmcp-main{flex:1;min-width:0;font-size:var(--fs-sm)}
+.cmcp-t,.cmcp-ap{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);font-size:var(--fs-2xs);color:var(--mut)}
+.cmcp-ap.off{color:var(--err-ink)}.cmcp-ap.on{color:var(--ok-ink)}.cmcp-ap.ask{color:var(--wait-ink)}
+.cmcp-cmd{margin-top:3px;font-size:var(--fs-xs);color:var(--mut);overflow-wrap:anywhere}
+.cmcp-keys{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.cmcp-keys .chip{font-size:var(--fs-2xs)}
+.cmcp-conf{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);white-space:nowrap}
+.cmcp-add{display:flex;flex-direction:column;gap:12px}
+.cmcp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
+.cmcp-grid .wide{grid-column:span 2}
+.cmcp-add label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm);color:var(--mut)}
+.cmcp-add input,.cmcp-add select,.cmcp-add textarea{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:5px 8px;font:inherit;min-width:0}
+.cmcp-add textarea{font-family:var(--mono);font-size:var(--fs-xs);resize:vertical}
+.cmcp-add input[aria-invalid="true"]{border-color:var(--err)}
+.cmcp-pairs{display:flex;flex-direction:column;gap:6px}.cmcp-pairs .linkbtn{align-self:flex-start;font-size:var(--fs-xs)}
+.cmcp-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:6px}
+.cmcp-foot{display:flex;align-items:center;gap:12px}.cmcp-foot small{flex:1}
+@media (max-width:900px){.cmcp-grid{grid-template-columns:minmax(0,1fr)}.cmcp-grid .wide{grid-column:auto}}

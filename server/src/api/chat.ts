@@ -8,7 +8,7 @@ import type { Config } from '../config.js';
 import type { LiveState } from '../live/liveState.js';
 import type { Repo } from '../db/repo.js';
 import { CHAT_EFFORTS } from '@av/shared';
-import { redact } from '../ingest/redact.js';
+import { redact, redactUrl } from '../ingest/redact.js';
 
 /** the modes the dashboard offers (never bypassPermissions) */
 const CHAT_MODES = ['ask', 'edits', 'auto', 'plan'];
@@ -408,6 +408,31 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (!s) return reply.code(400).send({ error: 'bad scope' });
     if (typeof b.hash !== 'string' || !b.set || typeof b.set !== 'object' || Array.isArray(b.set)) return reply.code(400).send({ error: 'bad body' });
     return configCall('/config/settings/write', { ...s, hash: b.hash, set: b.set }, reply);
+  });
+  // Claude Code → MCP: the servers in Claude Code's config (names of env variables and headers only, never their values);
+  // what could still hold a secret (a URL's query, an argument) is masked here before the browser sees it
+  app.get('/api/claude/mcp', async (req, reply) => {
+    const c = cwdOf((req.query as { cwd?: unknown }).cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    let r: Response;
+    try { r = await call('/config/mcp/list', { method: 'POST', body: JSON.stringify(c), signal: AbortSignal.timeout(8000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string; servers?: { url?: string; command?: string; args?: string[] }[] };
+    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to manage MCP servers from here' });
+    if (!r.ok) return reply.code(r.status === 401 ? 503 : r.status).send(j);
+    return reply.header('cache-control', 'no-store').send({ servers: (j.servers ?? []).map(s => ({ ...s, ...(s.url !== undefined ? { url: redactUrl(s.url) } : {}), ...(s.command !== undefined ? { command: redact(s.command) } : {}), ...(s.args ? { args: s.args.map(a => redact(a)) } : {}) })) });
+  });
+  app.post('/api/claude/mcp', async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const c = cwdOf(b.cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    const { scope, name, transport, url, command, args, env, headers } = b;
+    return configCall('/config/mcp/add', { ...c, scope, name, transport, url, command, args, env, headers }, reply);
+  });
+  app.post('/api/claude/mcp/remove', async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const c = cwdOf(b.cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/mcp/remove', { ...c, scope: b.scope, name: b.name }, reply);
   });
   // Claude Code → Memory: CLAUDE.md, rules and auto memory (yours, and one project folder's)
   const cwdOf = (c: unknown) => (c === undefined || c === '' ? {} : typeof c === 'string' && c.startsWith('/') && c.length < 4096 ? { cwd: c } : null);

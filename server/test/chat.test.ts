@@ -29,6 +29,7 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
 if (process.argv[2] === 'stop') process.exit(0);
+if (process.argv[2] === 'mcp') { fs.writeFileSync(path.join(process.env.FAKE_REG, '..', '.mcpargs'), JSON.stringify(process.argv.slice(2))); process.exit(0); }
 if (process.argv.includes('--bg')) { // Claude Code's background session: registered at once, prints its short id, no stdin
   const a = process.argv.slice(2), r = a.indexOf('--resume');
   const id = r >= 0 ? (fs.existsSync('.copy') ? '44444444-2222-3333-4444-555555555555' : a[r + 1]) : '66666666-2222-3333-4444-555555555555';
@@ -540,6 +541,23 @@ describe('Claude Code → Settings (settings.json through the chat helper)', () 
     expect((await write({ scope: 'user', hash: w.json().hash, set: { model: 'opus' } }, 'http://evil.example')).statusCode).toBe(403);
     expect((await read('scope=managed')).statusCode).toBe(400);
     expect((await read('scope=project')).statusCode).toBe(400);
+  });
+});
+
+describe('Claude Code → MCP (servers through the chat helper)', () => {
+  it('lists them without env or header values (a secret in a URL is masked); add and remove run claude mcp', async () => {
+    fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ mcpServers: { ci: { type: 'http', url: 'https://ci.example/mcp?token=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789', headers: { Authorization: 'Bearer SECRETVALUE' } }, fs: { command: 'node', args: ['srv.js'], env: { KEY: 'SECRETENV' } } } }));
+    const r = await app.inject({ method: 'GET', url: '/api/claude/mcp' });
+    expect(r.statusCode).toBe(200);
+    expect(r.body).not.toMatch(/SECRETVALUE|SECRETENV|sk-ant-api03-abcdef/);
+    expect(r.json().servers.map((s: { name: string; headerKeys: string[]; envKeys: string[] }) => [s.name, s.headerKeys, s.envKeys])).toEqual([['ci', ['Authorization'], []], ['fs', [], ['KEY']]]);
+    const add = await app.inject({ method: 'POST', url: '/api/claude/mcp', payload: { scope: 'user', name: 'sentry', transport: 'http', url: 'https://mcp.sentry.dev/mcp' }, headers: { origin: 'http://localhost:7420' } });
+    expect(add.statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', '.mcpargs'), 'utf8'))).toEqual(['mcp', 'add', '-s', 'user', '-t', 'http', 'sentry', 'https://mcp.sentry.dev/mcp']);
+    const rm = await app.inject({ method: 'POST', url: '/api/claude/mcp/remove', payload: { scope: 'local', name: 'fs', cwd }, headers: { origin: 'http://localhost:7420' } });
+    expect(rm.statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', '.mcpargs'), 'utf8'))).toEqual(['mcp', 'remove', '-s', 'local', 'fs']);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/mcp', payload: { scope: 'user', name: 'x', transport: 'http', url: 'https://x.example' }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
   });
 });
 

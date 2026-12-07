@@ -13,8 +13,8 @@ const files: MemFile[] = [
 const TEXT: Record<string, string> = { [`${U}/CLAUDE.md`]: '# Me\n', [`${P}/CLAUDE.md`]: '# App\nnpm test\n' };
 const mk = (o: Partial<MemoryApi> = {}): MemoryApi => ({
   memoryList: vi.fn().mockResolvedValue({ files, ruleDirs: { user: `${U}/rules`, project: `${P}/.claude/rules` } }),
-  memoryRead: vi.fn(async p => (TEXT[p] !== undefined ? { path: p, kind: 'project', exists: true, text: TEXT[p]!, hash: `h:${p}` } : { path: p, kind: 'local', exists: false, text: '', hash: 'none' })),
-  memoryWrite: vi.fn(async b => ({ path: b.path, kind: 'project', exists: true, text: b.text, hash: 'h2' })),
+  memoryRead: vi.fn(async p => (TEXT[p] !== undefined ? { path: p, kind: 'project' as const, exists: true, text: TEXT[p]!, hash: `h:${p}` } : { path: p, kind: 'local' as const, exists: false, text: '', hash: 'none' })),
+  memoryWrite: vi.fn(async b => ({ path: b.path, kind: 'project' as const, exists: true, text: b.text, hash: 'h2' })),
   ...o,
 });
 
