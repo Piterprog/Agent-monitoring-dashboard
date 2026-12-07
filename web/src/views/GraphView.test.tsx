@@ -2,7 +2,7 @@ import { NEW_SESSION_EVENT } from '../components/NewSession';
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { LiveAgent, LiveSession } from '@av/shared';
 import { GraphView, statusLine } from './GraphView';
 
@@ -673,6 +673,22 @@ describe('more sessions below the fold', () => {
       fireEvent.click(pill);
       expect(canvas.scrollTop).toBeGreaterThan(0);
     } finally { restore(); }
+  });
+
+  it('the window grows taller (no scroll, no width change): the pill follows at once', () => {
+    let h = 300;
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get() { return (this as HTMLElement).classList.contains('canvas') ? h : 0; } });
+    let fire: (() => void) | undefined;
+    const RO = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class { constructor(cb: (e: { contentRect: { width: number; height: number } }[]) => void) { fire = () => cb([{ contentRect: { width: 800, height: h } }]); } observe() {} disconnect() {} unobserve() {} } as never;
+    try {
+      const { container } = render(<GraphView sessions={many} selected={null} onSelect={() => {}} events={[]} />);
+      act(() => fire?.());
+      expect(container.querySelector('button.gmore')).not.toBeNull();
+      h = 5000;
+      act(() => fire?.());
+      expect(container.querySelector('button.gmore')).toBeNull();
+    } finally { globalThis.ResizeObserver = RO; delete (HTMLElement.prototype as { clientHeight?: number }).clientHeight; }
   });
 
   it('no pill when everything fits', () => {
