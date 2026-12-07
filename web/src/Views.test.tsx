@@ -21,6 +21,13 @@ const settings = { sessionFilter: 'all', retentionDays: 14, plan: 'max', planPri
 const live = { snapshot: { sessions: [{ id: 'S', name: 'x', agents: [] }] }, events: [], connected: true } as never;
 
 describe('Views', () => {
+  it.each(['graph', 'chats', 'scheduled'] as const)('%s: before the first live snapshot it says it is connecting, never "no sessions"', tab => {
+    render(<Views tab={tab} live={{ snapshot: null, events: [], connected: false } as never} settings={settings} patch={vi.fn()} focusAgent={null} setFocusAgent={vi.fn()} />);
+    expect(screen.getByText(/Connecting to Agent Monitor/)).toBeTruthy();
+    expect(screen.queryByTestId('graph-props')).toBeNull();
+    expect(screen.queryByText(/No chats yet|No scheduled tasks/)).toBeNull();
+  });
+
   it.each(['graph'] as const)('%s: the filter tabs are told the search, so their counts follow it', tab => {
     seen.queries = [];
     render(<Views tab={tab} live={live} settings={settings} patch={vi.fn()} focusAgent={null} setFocusAgent={vi.fn()} />);

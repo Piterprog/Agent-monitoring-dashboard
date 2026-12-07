@@ -5,6 +5,8 @@ import type { HostInfo } from '@av/shared';
 export interface HelperCmds { install: string; bridge: string }
 const FALLBACK: HelperCmds = { install: 'sh helper/install.sh', bridge: 'sh helper/bridge.sh' };
 let cached: HelperCmds | null = null;
+/** the bridge start command with its full path once /api/health answered (App asks at start), else the relative one */
+export const bridgeCmd = (): string => (cached ?? FALLBACK).bridge;
 
 export function useHelperCmds(): HelperCmds {
   const [cmds, setCmds] = useState<HelperCmds>(cached ?? FALLBACK);

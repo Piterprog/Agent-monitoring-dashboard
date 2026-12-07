@@ -48,6 +48,17 @@ describe('live: hook signals on the session', () => {
     expect(cleanHookState({ ask: { tool: 'Bash', target: 'curl -H "Authorization: Bearer sk-ant-abcdefghijk12345" x', ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
     expect(cleanHookState({ ask: { tool: 'Bash', target: 'x'.repeat(201), ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
   });
+  it('ordinary commands and plain URLs can be answered; hidden bidi / zero-width characters never', () => {
+    const id = 'e'.repeat(32);
+    const ask = (tool: string, target: string) => cleanHookState({ ask: { tool, target, ts: 1, id, until: 5 } })!.ask!;
+    expect(ask('Bash', 'find . -path ./node_modules -prune -o -name "*.ts" -print').id).toBe(id);
+    expect(ask('Bash', 'gcc -pthread -pedantic main.c').id).toBe(id);
+    expect(ask('WebFetch', 'https://example.com').id).toBe(id);
+    expect(ask('WebFetch', 'https://example.com/docs/a').id).toBe(id);
+    expect(ask('WebFetch', 'https://example.com/a?token=abc').id).toBeUndefined(); // a query: masked, so not shown whole
+    expect(ask('Bash', 'ls \u202Etxt.exe').id).toBeUndefined();
+    expect(ask('Bash', 'rm a\u200Bb').id).toBeUndefined();
+  });
   it('a question (AskUserQuestion) carries its questions; answerable while nothing in it had to be masked', () => {
     const id = 'd'.repeat(32);
     const qs = [{ question: 'Which color?', header: 'Color', multiSelect: false, options: [{ label: 'Blue', description: 'calm' }, { label: 'Red', description: '' }] },

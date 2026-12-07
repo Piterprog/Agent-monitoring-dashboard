@@ -1078,7 +1078,7 @@ nav.tabs.rail button:hover{background:color-mix(in srgb,var(--txt) 7%,transparen
 nav.tabs.rail button.on{background:color-mix(in srgb,var(--live) 14%,transparent)!important;color:var(--live)}
 nav.tabs.rail button.on .ti{color:var(--live)}
 nav.tabs.rail .tabbadge{position:absolute;top:1px;right:1px;margin:0}
-nav.tabs.rail button::after{content:attr(data-label);position:absolute;left:calc(100% + 10px);top:50%;transform:translate(-4px,-50%);opacity:0;pointer-events:none;white-space:nowrap;
+nav.tabs.rail button::after{content:attr(data-label) / "";position:absolute;left:calc(100% + 10px);top:50%;transform:translate(-4px,-50%);opacity:0;pointer-events:none;white-space:nowrap;
   font:500 var(--fs-xs)/1 var(--sans);color:var(--bg);background:var(--txt);padding:6px 9px;border-radius:6px;box-shadow:0 6px 16px -6px var(--shadow);transition:opacity .15s ease,transform .15s ease;z-index:9}
 nav.tabs.rail button:hover::after,nav.tabs.rail button:focus-visible::after{opacity:1;transform:translate(0,-50%)}
 main{left:56px}
@@ -1123,7 +1123,7 @@ nav.tabs.rail .railgh svg{width:19px;height:19px;transform-origin:50% 90%;transi
 nav.tabs.rail .railgh:hover{background:color-mix(in srgb,var(--txt) 7%,transparent);color:var(--txt)}
 nav.tabs.rail .railgh:hover svg{animation:rail-wave .7s cubic-bezier(.2,.8,.2,1)}
 @keyframes rail-wave{20%{transform:rotate(-12deg)}45%{transform:rotate(10deg)}70%{transform:rotate(-5deg)}100%{transform:rotate(0)}}
-nav.tabs.rail .railgh::after{content:attr(data-label);position:absolute;left:calc(100% + 10px);top:50%;transform:translate(-4px,-50%);opacity:0;pointer-events:none;white-space:nowrap;
+nav.tabs.rail .railgh::after{content:attr(data-label) / "";position:absolute;left:calc(100% + 10px);top:50%;transform:translate(-4px,-50%);opacity:0;pointer-events:none;white-space:nowrap;
   font:500 var(--fs-xs)/1 var(--sans);color:var(--bg);background:var(--txt);padding:6px 9px;border-radius:6px;transition:opacity .15s ease,transform .15s ease;z-index:9}
 nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{opacity:1;transform:translate(0,-50%)}
 @media (prefers-reduced-motion:reduce){nav.tabs.rail .railgh:hover svg{animation:none}}

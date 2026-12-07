@@ -373,6 +373,22 @@ describe('ChatBox draft (Ask Claude)', () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ message: 'Write the plan to PROGRESS.md' }), expect.anything());
     expect(onSent).toHaveBeenCalledTimes(1);
   });
+  it('a draft joins what you already wrote (never replaces it); a later draft too', () => {
+    const send = vi.fn();
+    const box = () => screen.getByLabelText('Message to this session') as HTMLTextAreaElement;
+    const { rerender } = render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    fireEvent.change(box(), { target: { value: 'my half-written note' } });
+    rerender(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} draft={{ id: 'd2', text: 'Commit the changes' }} />);
+    expect(box().value).toBe('my half-written note\n\nCommit the changes');
+  });
+  it('the tip counts as acted on only when what you send still holds its text', () => {
+    const send = vi.fn().mockResolvedValue(streamOf([{ type: 'result', is_error: false }]));
+    const onSent = vi.fn();
+    render(<ChatBox session={sess()} status={{ available: true }} models={models} send={send} stop={vi.fn()} draft={{ id: 'd3', text: 'Write the plan', onSent }} />);
+    fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'something else entirely' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    expect(onSent).not.toHaveBeenCalled();
+  });
 });
 
 

@@ -1,3 +1,4 @@
+import { bridgeCmd } from '../installCmd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GitChangesResponse, GitFile } from '@av/shared';
 import { api } from '../api';
@@ -56,7 +57,7 @@ const why = (e: unknown): string => {
   const m = /^(\d{3}) (.*)$/s.exec(e instanceof Error ? e.message : '');
   let msg = ''; try { msg = (JSON.parse(m?.[2] ?? '') as { error?: string }).error ?? ''; } catch { /* not JSON */ }
   if (msg === 'not a git repository') return 'This folder is not a git repository.';
-  if (m?.[1] === '503') return msg.startsWith('restart') ? 'Restart the chat helper (sh helper/bridge.sh) to see git changes.' : 'Start the chat helper (sh helper/bridge.sh) to see what git shows as changed.';
+  if (m?.[1] === '503') return msg.startsWith('restart') ? `Restart the chat helper (${bridgeCmd()}) to see git changes.` : `Start the chat helper (${bridgeCmd()}) to see what git shows as changed.`;
   return msg ? `Git changes are not available: ${msg}.` : 'Git changes are not available right now.';
 };
 

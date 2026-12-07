@@ -128,7 +128,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
       // or a local name on the dashboard's own port (the "Open it by name" pages). Reads stay open for the name probe.
       const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !!req.headers.upgrade;
       const port = o.port || (o.protocol === 'https:' ? '443' : '80');
-      if (write && o.host !== String(req.headers.host ?? '').toLowerCase() && port !== String(cfg.port)) return reply.code(403).send({ error: 'forbidden origin' });
+      if (write && o.host !== String(req.headers.host ?? '').toLowerCase() && port !== String(cfg.publicPort)) return reply.code(403).send({ error: 'forbidden origin' });
     } else if (origin === 'null') return reply.code(403).send({ error: 'forbidden origin' });
   });
 
@@ -413,7 +413,8 @@ export function shellQuotePath(p: string): string {
 export function updateCommand(hostRepo: string, install: 'git' | 'npm' = 'git'): string {
   if (install === 'npm') return 'npx @piterprog/agents-view@latest';
   const repo = trimSlashes(hostRepo);
-  return repo ? `cd ${shellQuotePath(repo)} && git pull && sh start.sh` : 'git pull && sh start.sh';
+  // update.sh, like Update now: the newest release tag (not whatever is on main), refuses local changes, restarts
+  return repo ? `cd ${shellQuotePath(repo)} && sh helper/update.sh` : 'sh helper/update.sh';
 }
 
 /** ~/.agents-view/update.json from helper/update.sh, checked field by field (it is a file on the host) */

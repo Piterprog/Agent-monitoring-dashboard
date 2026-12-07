@@ -6,6 +6,8 @@ export interface Config {
   limitsFile: string;
   dataDir: string;
   port: number;
+  /** the port the browser uses (docker-compose publishes AV_PORT on the host and passes it as AV_PUBLIC_PORT; the container listens on 7420) */
+  publicPort: number;
   host: string;
   pollMs: number;
   staleAfterMs: number;
@@ -31,6 +33,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     limitsFile: env.AV_LIMITS_FILE || path.join(home, '.agents-view', 'limits.json'),
     dataDir: env.AV_DATA_DIR || './data',
     port: Number(env.AV_PORT || 7420),
+    publicPort: Number(env.AV_PUBLIC_PORT || env.AV_PORT || 7420),
     host: env.AV_HOST || '127.0.0.1',
     pollMs: Number(env.AV_POLL_MS || 1000),
     staleAfterMs: Number(env.AV_STALE_AFTER_MS || 600000),

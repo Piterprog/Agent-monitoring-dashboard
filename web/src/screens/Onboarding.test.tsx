@@ -57,6 +57,19 @@ describe('Onboarding', () => {
     await vi.waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(api.updateSettings).toHaveBeenCalledWith({ retentionDays: 30, plan: 'team', planPriceUsd: 200, planConfirmed: true, checkUpdates: true });
   });
+  it('a replay that keeps less history asks before anything is deleted', async () => {
+    const onDone = vi.fn();
+    const api = { setProfile: vi.fn().mockResolvedValue({ name: 'Alex', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };
+    render(<Onboarding api={api} onDone={onDone} onCancel={() => {}} detected="team" initial={{ name: 'Alex', retentionDays: 30, plan: { plan: 'team', priceUsd: 200 } }} />);
+    fireEvent.keyDown(window, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('radio', { name: /^7d/ }));
+    fireEvent.click(screen.getByRole('button', { name: /next/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /let's go/i }));
+    expect(await screen.findByText(/Delete history older than 7 days now\? This cannot be undone/)).toBeInTheDocument();
+    expect(api.updateSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /delete and continue/i }));
+    await vi.waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith(expect.objectContaining({ retentionDays: 7 })));
+  });
   it('a failed save is shown and can be retried (no silent dead end)', async () => {
     const onDone = vi.fn();
     const api = { setProfile: vi.fn().mockRejectedValueOnce(new Error('502')).mockResolvedValue({ name: 'P', createdAt: 1 }), updateSettings: vi.fn().mockResolvedValue({}) };

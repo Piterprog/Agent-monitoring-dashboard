@@ -1,3 +1,4 @@
+import { useHelperCmds } from './installCmd';
 import { deliverWarnings } from './limitAlerts';
 import { useDaySummaryNotice } from './daySummaryNotice';
 import { detectPlan, detectSeat, PLANS, type PlanId } from '@av/shared';
@@ -27,7 +28,7 @@ import { SessionPicker } from './components/SessionPicker';
 import { ShortcutHelp } from './components/ShortcutHelp';
 import { CommandPalette, REPLAY_EVENT } from './components/CommandPalette';
 import { KioskIdle, setFavicon, shortcutFor, titleFor } from './kiosk';
-import { alertChanges, alertTitle, attentionChanges, attentionList, notDismissed, chime, presenceReport, sendPresence } from './attention';
+import { alertChanges, alertTitle, attentionChanges, attentionList, notDismissed, chime, chimeOnce, presenceReport, sendPresence } from './attention';
 import { AttentionPanel, attKey } from './components/AttentionPanel';
 import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
@@ -77,10 +78,10 @@ export default function App() {
   }, []);
   const [showSettings, setShowSettings] = useState(() => location.hash === '#/settings');
   const tabRef = useRef(tab); tabRef.current = tab;
-  const [settingsFocus, setSettingsFocus] = useState<'limits' | undefined>(undefined);
+  const [settingsFocus, setSettingsFocus] = useState<'limits' | 'connections' | undefined>(undefined);
   const [detected, setDetected] = useState<PlanId | null>(null); // null until /api/account answers
   const [seat, setSeat] = useState<DetectedSeat | null>(null); // a Team seat (Premium / Standard) read from the account
-  const openSettings = (focus?: 'limits') => { setSettingsFocus(focus); setShowSettings(true); };
+  const openSettings = (focus?: 'limits' | 'connections') => { setSettingsFocus(focus); setShowSettings(true); };
   const [help, setHelp] = useState(false);
   // + New: the dialog, then the session that was just started until its card exists
   // the dialog, open with an optional folder (+ on a project)
@@ -120,6 +121,7 @@ export default function App() {
   // the server checks when the switch turns on: ask again shortly after
   useEffect(() => { upd.refresh(); if (!checkOn) return; const t = setTimeout(upd.refresh, 3000); return () => clearTimeout(t); }, [checkOn, upd.refresh]);
   const [palette, setPalette] = useState(false);
+  useHelperCmds(); // the helper commands with their full path, for the hints that are not inside Settings
   const [kiosk, setKiosk] = useState(false);
   const [health, setHealth] = useState<{ claudeDirOk: boolean; claudeDir: string } | null>(null);
   const [everConnected, setEverConnected] = useState(false);
@@ -158,7 +160,7 @@ export default function App() {
     if (!live.snapshot || !settings) return;
     const notes = attentionChanges(attnPrev.current, live.snapshot.sessions, Date.now(), { approval: settings.notifyApproval, finished: settings.notifyFinished, remindMs: settings.remindEveryMin * 60_000 });
     for (const n of notes) {
-      if (settings.notifySound) chime(n.kind);
+      if (settings.notifySound) chimeOnce(n.kind, `${n.sessionId}:${n.kind}:${n.since}:${n.reminder ? Math.floor(Date.now() / 60_000) : ''}`); // one tab chimes, not every open one
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
         const title = n.kind === 'approval' ? `◆ ${n.name} needs your approval` : `↩ ${n.name} completed — waiting for your next message`;
         const note = new Notification(title, { body: n.reminder ? 'Still waiting — reminder from Agent Monitor' : 'Click to open Agent Monitor', tag: `av-${n.sessionId}-${n.kind}`, icon: '/favicon.svg', requireInteraction: n.kind === 'approval' } as NotificationOptions);
@@ -168,7 +170,7 @@ export default function App() {
     // stuck / waiting-too-long alerts (server-detected, Settings → Notifications): once per alert key
     const granted = typeof Notification !== 'undefined' && Notification.permission === 'granted';
     for (const a of alertChanges(alertSeen.current, live.snapshot.alerts ?? [], { stuck: settings.alertStuckMin > 0, waiting: settings.alertWaitMin > 0 })) {
-      if (settings.notifySound) chime('approval');
+      if (settings.notifySound) chimeOnce('approval', `alert:${a.key}`);
       if (!granted) continue;
       const note = new Notification(alertTitle(a), { body: a.text, tag: `av-alert-${a.key}`, icon: '/favicon.svg' });
       note.onclick = () => { window.focus(); setFocusAgent({ sessionId: a.sessionId, agentId: a.agentId ?? 'main' }); setTab('graph'); note.close(); };
@@ -271,13 +273,13 @@ export default function App() {
 
   return (
     <>
-      <Header chats={chatsBadge} greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('limits')}
+      <Header chats={chatsBadge} greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('connections')}
         update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => { setUpdSnap(upd.status); setShowUpdate(true); } } : undefined}
         onAgents={() => { goTab('graph'); if (settings.sessionFilter !== 'work') void patch({ sessionFilter: 'work' }); }}
         onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
-        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={() => openSettings('limits')} detected={detected} seat={seat} onTab={goTab} />
+        <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={f => openSettings(f ?? 'limits')} detected={detected} seat={seat} onTab={goTab} />
       </main>
       {/* floating chat windows, one per session (not modal: the graph stays usable) */}
       <ErrorBoundary label="chat windows"><PerTokenContext.Provider value={perToken}><CostVisibleContext.Provider value={planDisplay(settings, detected, seat).showCost}>

@@ -147,3 +147,24 @@ describe('secrets in URL queries', () => {
     expect(redact('http://localhost:18085/?tab=traces&project=demo')).toBe('http://localhost:18085/?tab=traces&project=demo');
   });
 });
+
+describe('redact — audit 2026-12-07', () => {
+  it('single-dash long options that start with p stay as they are', () => {
+    for (const c of ['find . -path ./node_modules -prune -o -name "*.ts" -print', 'gcc -pthread -pedantic main.c', 'mkdir -parents x', 'xargs -print0'])
+      expect(redact(c)).toBe(c);
+    expect(redact('mysql -uroot -pS3cretPass db')).toBe('mysql -uroot -p[REDACTED] db');
+  });
+  it('openssl pass:VALUE, sshpass / docker login -p VALUE, cloud key flags', () => {
+    expect(redact('openssl rsa -passin pass:hunter2 -in k.pem')).toBe('openssl rsa -passin pass:[REDACTED] -in k.pem');
+    expect(redact('sshpass -p hunter2 ssh host')).toBe('sshpass -p [REDACTED] ssh host');
+    expect(redact('docker login -u me -p hunter2pass reg.io')).toBe('docker login -u me -p [REDACTED] reg.io');
+    expect(redact('az storage blob list --account-key abcDEF123==')).toBe('az storage blob list --account-key [REDACTED]');
+    expect(redact('x --client-secret s3cr3t')).toBe('x --client-secret [REDACTED]');
+  });
+  it('common token shapes', () => {
+    for (const t of ['hf_' + 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7', 'glpat-' + 'Ab3dEf6hIj9lMn2pQr5t', 'sk_live_' + '51HabcDEF123xyz', 'rk_test_' + 'abc123DEF456', 'xoxe.xoxp-1-' + 'abc123', 'xapp-1-' + 'A0B1C2D3'])
+      expect(redact(`use ${t} now`), t).not.toContain(t);
+    const hook = 'https://hooks.slack.com/services/T0ABCDEF1/B0ABCDEF2/' + 'abcdefghijklmnopqrstuvwx';
+    expect(redact(`curl -X POST ${hook}`)).not.toContain('abcdefghijklmnopqrstuvwx');
+  });
+});
