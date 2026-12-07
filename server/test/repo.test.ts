@@ -66,6 +66,14 @@ describe('Repo', () => {
     expect(got.filter(e => e.kind === 'tool_result').map(e => e.id)).toEqual(['bad']);
   });
 
+  it('sideEvents: command results that made or printed a pull request', () => {
+    repo.insertEvents([ev('r1', 1, { kind: 'tool_result', tool: undefined, target: undefined, callId: 'x1', ok: true, prs: [{ url: 'https://github.com/a/b/pull/9', number: 9, action: 'created' }] }),
+      ev('r2', 2, { kind: 'tool_result', tool: undefined, target: undefined, callId: 'x2', ok: true })]);
+    const got = repo.sideEvents(['S1'], 'main');
+    expect(got.map(e => e.id)).toEqual(['r1']);
+    expect(got[0].prs).toEqual([{ url: 'https://github.com/a/b/pull/9', number: 9, action: 'created' }]);
+  });
+
   it('listEvents text filter matches tool/target, newest first', () => {
     repo.insertEvents([ev('a', 1, { target: 'edit nginx.conf' }), ev('b', 2, { target: 'ls' }), ev('c', 3, { tool: 'nginx-tool' })]);
     expect(repo.listEvents({ text: 'nginx', limit: 10 }).map(e => e.id)).toEqual(['c', 'a']);

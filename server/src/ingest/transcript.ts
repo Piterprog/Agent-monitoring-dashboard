@@ -1,5 +1,6 @@
+import { scriptMeta } from './workflows.js';
 import { createHash } from 'node:crypto';
-import { MAIN, type AvEvent, type Source, type UsageRec } from '@av/shared';
+import { MAIN, type AvEvent, type PrRef, type Source, type UsageRec } from '@av/shared';
 import { redact, redactUrl, truncate } from './redact.js';
 import { fileCallOf, fileResultOf, type FileCall, type FileResult } from './fileChanges.js';
 
@@ -59,6 +60,18 @@ export function sourceOf(entrypoint: unknown): Source | undefined {
   return 'other';
 }
 
+/** a Workflow call by its name: the script's meta name, else the saved script's file name (never the script or its path) */
+function workflowName(input: J): string | undefined {
+  if (typeof input.name === 'string' && input.name.trim()) return truncate(redact(input.name.trim()), 80);
+  if (typeof input.script === 'string') { const n = scriptMeta(input.script).name; return n ? truncate(redact(n), 80) : 'workflow'; }
+  if (typeof input.scriptPath === 'string') {
+    const b = input.scriptPath.split(/[\\/]/).pop() ?? '';
+    const n = b.replace(/\.(m?js|ts)$/, '').replace(/-wf_[A-Za-z0-9_-]+$/, '');
+    return n ? truncate(redact(n), 80) : 'workflow';
+  }
+  return 'workflow';
+}
+
 export function targetOf(name: string, input: J | undefined): string | undefined {
   if (!input || typeof input !== 'object') return undefined;
   switch (name) {
@@ -72,7 +85,10 @@ export function targetOf(name: string, input: J | undefined): string | undefined
     case 'TodoWrite': { const t = todosOf(input); return t ? `${t.done}/${t.n} done` : undefined; }
     case 'TaskUpdate': return typeof input.taskId === 'string' ? truncate(redact(input.taskId), 40) : undefined;
     case 'ExitPlanMode': return typeof input.plan === 'string' ? 'Plan' : undefined;
+    case 'Workflow': return workflowName(input);
   }
+  // newer tools: a name-like field first (never a whole script or a long path when a name is there)
+  for (const k of ['description', 'name', 'title', 'subject']) if (typeof input[k] === 'string' && input[k]) return truncate(redact(input[k] as string), 120);
   for (const v of Object.values(input)) if (typeof v === 'string' && v) return truncate(redact(v), 120);
   return undefined;
 }
@@ -182,6 +198,31 @@ function outputOf(text: string, r: J): string | undefined {
   // (each line pre-cut to 400 raw characters first: whatever is shown up to 160 is redacted with room to spare, and a huge line stays cheap)
   const head = redact(lines.slice(0, 6).map(l => l.slice(0, 400)).join('\n')).split('\n').map(l => truncate(l, 160));
   return head.join('\n').slice(0, 700) + (lines.length > 6 ? `\n… +${lines.length - 6} lines` : '');
+}
+
+/** a GitHub pull request or a GitLab merge request (nested groups), nothing after its number */
+const PR_URL = /https:\/\/(?:github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d{1,9}|gitlab\.[\w.-]+\/(?:[\w.-]+\/){2,8}-\/merge_requests\/\d{1,9})(?![\w/])/;
+const PR_ACTIONS = new Set(['created', 'edited', 'merged', 'closed', 'reopened', 'commented']);
+/** Pull requests in a command's result: Claude Code's own record of what it did (gitOperation.pr) and the PR links the
+ *  command printed on a line of their own (its stdout only: a file that was read never counts). Kept only when redacting changes nothing. */
+function prsOf(r: J): PrRef[] | undefined {
+  const out: PrRef[] = [];
+  const urlOk = (u: unknown): u is string => typeof u === 'string' && u.length <= 300 && new RegExp(`^(?:${PR_URL.source})$`).test(u) && redact(u) === u;
+  const g = r.gitOperation?.pr;
+  if (g && typeof g === 'object') {
+    const ref: PrRef = {};
+    if (urlOk(g.url)) ref.url = g.url;
+    if (Number.isInteger(g.number) && g.number > 0 && g.number < 1e9) ref.number = g.number;
+    if (PR_ACTIONS.has(g.action)) ref.action = g.action;
+    if (ref.url || (ref.number && ref.action)) out.push(ref);
+  }
+  // a link on a line of its own, as gh pr create / glab mr create print it (one inside other text is a grep or a file's content)
+  if (typeof r.stdout === 'string') for (const line of r.stdout.slice(0, 200_000).split('\n')) {
+    if (out.length >= 20) break;
+    const u = line.trim();
+    if (urlOk(u) && !out.some(x => x.url === u)) out.push({ url: u });
+  }
+  return out.length ? out : undefined;
 }
 
 /** a command's output without its tags and terminal colors, secrets redacted, at most 8000 characters */
@@ -326,6 +367,8 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       // a Write that creates a file has no patch: all of its lines are new
       if (r.type === 'create' && typeof r.content === 'string' && !(ev.added ?? 0)) { ev.added = r.content.split('\n').filter((l: string, i: number, a: string[]) => l !== '' || i < a.length - 1).length; ev.removed = 0; }
       if (!c.is_error) { const o = outputOf(text, r); if (o) ev.output = o; }
+      const prs = prsOf(r);
+      if (prs) ev.prs = prs;
       if (c.is_error) {
         const err = (typeof r.stderr === 'string' && r.stderr.trim()) || text;
         if (err) ev.snippet = truncate(redact(err.trim().replace(/\s+/g, ' ')), 300);

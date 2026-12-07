@@ -12,6 +12,11 @@ describe('layoutSessions', () => {
     expect(L.H - bottom).toBeGreaterThanOrEqual(56);
   });
 
+  it('a Workflow run\'s agents are not drawn one by one (the card has a run chip instead); other sub-agents still are', () => {
+    const L = layoutSessions([ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ...Array.from({ length: 12 }, (_, i) => ag(`w${i}`, 'main', { workflowRun: 'wf_1', workflowPhase: 'Find' }))])], new Set());
+    expect(L.nodes.map(n => n.id)).toEqual(['S/main', 'S/A']);
+  });
+
   it('main → A → B: 3 nodes, 2 edges, left to right', () => {
     const L = layoutSessions([ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('B', 'A')])], new Set());
     expect(L.nodes).toHaveLength(3);

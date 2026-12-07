@@ -301,6 +301,23 @@ describe('parseLine: thinking and step output', () => {
     expect(e.output).toBe('Read 120 lines');
   });
 
+  it('pull requests a command made or touched: Claude Code’s own gitOperation record, and PR links the command printed', () => {
+    const made = parseLine(user([{ type: 'tool_result', tool_use_id: 'p1', content: 'remote: \nhttps://github.com/acme/app/pull/89\nhint: …' }],
+      { toolUseResult: { stdout: 'remote: \nhttps://github.com/acme/app/pull/89\nhint: …', gitOperation: { pr: { number: 89, url: 'https://github.com/acme/app/pull/89', action: 'created' } } } }), ctx).events[0];
+    expect(made.prs).toEqual([{ url: 'https://github.com/acme/app/pull/89', number: 89, action: 'created' }]);
+    // merged by number only (Claude Code writes no url then); a list of PRs printed by gh / glab
+    const merged = parseLine(user([{ type: 'tool_result', tool_use_id: 'p2', content: 'ok' }], { toolUseResult: { stdout: '', gitOperation: { pr: { number: 89, action: 'merged' } } } }), ctx).events[0];
+    expect(merged.prs).toEqual([{ number: 89, action: 'merged' }]);
+    // a link printed on a line of its own (gh pr create, glab mr create) counts; one inside other text (grep, cat of a file) does not
+    const listed = parseLine(user([{ type: 'tool_result', tool_use_id: 'p3', content: 'x' }], { toolUseResult: { stdout: 'Creating pull request\n  https://github.com/a/b/pull/7  \nhttps://gitlab.example.com/g/sub/p/-/merge_requests/3\nhttps://github.com/a/b/issues/2\ntest.ts:12: snippet: \'https://github.com/acme/app/pull/42\'' } }), ctx).events[0];
+    expect(listed.prs).toEqual([{ url: 'https://github.com/a/b/pull/7' }, { url: 'https://gitlab.example.com/g/sub/p/-/merge_requests/3' }]);
+    // odd values are left out; a file read never counts (only a command's own output)
+    const odd = parseLine(user([{ type: 'tool_result', tool_use_id: 'p4', content: 'x' }], { toolUseResult: { gitOperation: { pr: { number: -1, url: 'javascript:alert(1)', action: 'deleted' } } } }), ctx).events[0];
+    expect(odd.prs).toBeUndefined();
+    const read = parseLine(user([{ type: 'tool_result', tool_use_id: 'p5', content: 'https://github.com/a/b/pull/1' }], { toolUseResult: { type: 'text', file: { filePath: '/w/CHANGELOG.md', content: 'https://github.com/a/b/pull/1', numLines: 1 } } }), ctx).events[0];
+    expect(read.prs).toBeUndefined();
+  });
+
   it('an edit has no output (its +/- line counts say it); an empty result has none either', () => {
     const ed = parseLine(user([{ type: 'tool_result', tool_use_id: 't3', content: 'The file was updated' }], { toolUseResult: { structuredPatch: [{ lines: ['+a', '-b'] }] } }), ctx).events[0];
     expect(ed.output).toBeUndefined();
@@ -350,5 +367,15 @@ describe('plans and task lists, for the chat side panel', () => {
     expect(r.events[0]).toMatchObject({ target: 'Plan', snippet: '# Plan\n\n1. Add panel\n2. Test' });
     const big = parseLine(asst([{ type: 'tool_use', id: 'pm2', name: 'ExitPlanMode', input: { plan: 'p'.repeat(20000) } }]), ctx);
     expect(big.events[0].snippet!.length).toBeLessThanOrEqual(8001);
+  });
+});
+
+describe('targetOf: Workflow and newer tools', () => {
+  it('a Workflow call shows the workflow\'s name, never the script or its path', async () => {
+    const { targetOf } = await import('../src/ingest/transcript.js');
+    expect(targetOf('Workflow', { script: "export const meta = {\n  name: 'audit-all',\n  description: 'x',\n}\nconst SECRET = 1" })).toBe('audit-all');
+    expect(targetOf('Workflow', { scriptPath: '/Users/me/.claude/projects/-x/abc/workflows/scripts/fix-all-wf_eff3d085-b4f.js' })).toBe('fix-all');
+    expect(targetOf('Workflow', { name: 'review-changes', args: { a: 1 } })).toBe('review-changes');
+    expect(targetOf('SomeNewTool', { path: '/Users/me/x', description: 'Do the thing' })).toBe('Do the thing');
   });
 });

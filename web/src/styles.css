@@ -1243,6 +1243,9 @@ nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{op
 .dchat .turn .bot .ask{padding:7px 8px 7px 10px;border:1px solid color-mix(in srgb,var(--wait) 35%,var(--line));border-left:3px solid var(--wait);border-radius:8px;background:color-mix(in srgb,var(--waitbg) 60%,var(--panel))}
 /* a session with jobs that run on their own (CronCreate, /loop): what and when next, on the card */
 .node.root .rmeta .rsch{flex:none;white-space:nowrap;font:500 var(--fs-2xs)/16px var(--sans);padding:0 6px;border-radius:4px;border:1px solid var(--line2);color:var(--soft);font-variant-numeric:tabular-nums}
+.node.root .rmeta .rwf{max-width:260px;overflow:hidden;text-overflow:ellipsis;color:var(--txt);border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
+.node.root .rmeta .rwf.completed{color:var(--soft);border-color:var(--line2)}
+.node.root .rmeta .rwf.killed,.node.root .rmeta .rwf.failed{color:var(--err-ink)}
 /* the side panel's Scheduled list */
 .dsched{margin:10px 18px 4px}.dsched>i{display:block;font-style:normal;font-size:var(--fs-xs);color:var(--mut);margin-bottom:6px}
 .dsched .sj{border:1px solid var(--line2);border-radius:8px;padding:8px 12px;margin-bottom:6px;background:var(--panel)}
