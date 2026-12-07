@@ -352,3 +352,13 @@ describe('plans and task lists, for the chat side panel', () => {
     expect(big.events[0].snippet!.length).toBeLessThanOrEqual(8001);
   });
 });
+
+describe('targetOf: Workflow and newer tools', () => {
+  it('a Workflow call shows the workflow\'s name, never the script or its path', async () => {
+    const { targetOf } = await import('../src/ingest/transcript.js');
+    expect(targetOf('Workflow', { script: "export const meta = {\n  name: 'audit-all',\n  description: 'x',\n}\nconst SECRET = 1" })).toBe('audit-all');
+    expect(targetOf('Workflow', { scriptPath: '/Users/me/.claude/projects/-x/abc/workflows/scripts/fix-all-wf_eff3d085-b4f.js' })).toBe('fix-all');
+    expect(targetOf('Workflow', { name: 'review-changes', args: { a: 1 } })).toBe('review-changes');
+    expect(targetOf('SomeNewTool', { path: '/Users/me/x', description: 'Do the thing' })).toBe('Do the thing');
+  });
+});

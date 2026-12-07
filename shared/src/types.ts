@@ -162,6 +162,27 @@ export interface LiveAgent {
   fast?: boolean;
   /** reasoning effort of this agent's latest request */
   effort?: string;
+  /** an agent of a Workflow run (Claude Code's multi-agent tool): the run's id and this agent's phase */
+  workflowRun?: string;
+  workflowPhase?: string;
+}
+
+/** A Workflow run of a session (Claude Code's Workflow tool): its phases and how far each got. Its agents are the session's
+ *  agents with this `workflowRun`. Only names, titles, states and counts: never a prompt, result, script or log. */
+export interface WorkflowRun {
+  id: string;
+  name: string;
+  /** stopped = the session ended while the run had not finished */
+  status: 'running' | 'completed' | 'killed' | 'failed' | 'stopped';
+  startedAt: number;
+  endedAt?: number;
+  phases: { title: string; total: number; done: number; running: number }[];
+  agents: number;
+  agentsDone: number;
+  tokens: number;
+  toolCalls: number;
+  /** why it stopped (redacted) */
+  error?: string;
 }
 
 export interface LiveSession {
@@ -241,6 +262,8 @@ export interface LiveSession {
   turnOutputTokens?: number;
   /** jobs that run on their own in this open session (CronCreate jobs, /loop) */
   schedules?: ScheduleInfo[];
+  /** Workflow runs of this session, newest first (only while the session is in the live view) */
+  workflows?: WorkflowRun[];
   agents: LiveAgent[];
 }
 

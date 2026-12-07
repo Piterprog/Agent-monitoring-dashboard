@@ -106,6 +106,7 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   ingester.on('registry', r => { live.applyRegistry(r); dirty = true; });
   ingester.on('session', m => { live.applySession(m); dirty = true; });
   ingester.on('agent', (sid, a) => { live.applyAgent(sid, a); dirty = true; });
+  ingester.on('workflow', (sid, run) => { live.applyWorkflow(sid, run); dirty = true; });
   ingester.on('usage', u => { live.applyUsage(u); dirty = true; });
   let ready = false;
   ingester.on('events', e => { live.applyEvents(e); const b = broadcastable(e, ready); if (b.length) hub.broadcast({ type: 'events', data: b }); dirty = true; });
