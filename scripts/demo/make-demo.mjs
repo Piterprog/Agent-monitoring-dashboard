@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Writes a made-up Claude Code home for README screenshots: live sessions with sub-agents (one nested), a session
-// waiting for approval, a completed one, scheduled tasks (two CronCreate jobs and a /loop), and 30 days of closed sessions for Usage / Analysis. Nothing here is real.
+// waiting for approval, a completed one, scheduled tasks (two CronCreate jobs and a /loop), a Workflow run with a pull
+// request a command opened, and 30 days of closed sessions for Usage / Analysis. Nothing here is real.
 //
 //   node scripts/demo/make-demo.mjs <out-dir>
 //   AV_CLAUDE_DIR=<out>/claude AV_CLAUDE_JSON=<out>/claude.json AV_LIMITS_FILE=<out>/agents-view/limits.json \
@@ -184,6 +185,42 @@ function finish(tx, title, mode) {
   finish(tx, 'Typo tolerance in search', 'acceptEdits');
   register(sid, cwd, 'idle', t0, NOW - 18 * MIN);
   fs.writeFileSync(path.join(av, 'status', `${sid}.json`), JSON.stringify({ ts: NOW, contextLeftPct: 64 }));
+}
+
+{ // 6. payments: a Workflow run (Claude Code's multi-agent tool) — Find done, Verify running, Report still to come —
+  //    and a pull request a command opened (Claude Code's gitOperation record) that Claude never named in its replies
+  const sid = uuid(), cwd = `${HOME}/projects/payments`, t0 = NOW - 9 * MIN;
+  const tx = new Tx({ sid, cwd, branch: 'chore/release-audit', model: MODELS.opus });
+  tx.meta({ type: 'permission-mode', permissionMode: 'auto' });
+  tx.prompt(t0, 'Audit the payments service before the release: find issues per area, verify each, then report');
+  { const id = `toolu_${uuid().replace(/-/g, '').slice(0, 22)}`;
+    tx.reply(t0 + 3000, [{ type: 'tool_use', id, name: 'Bash', input: { command: 'gh pr create --fill --draft' } }]);
+    tx.base('user', t0 + 6000, { toolUseResult: { stdout: 'https://github.com/acme/payments/pull/512\n', stderr: '', gitOperation: { pr: { number: 512, url: 'https://github.com/acme/payments/pull/512', action: 'created' } } },
+      message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: 'https://github.com/acme/payments/pull/512' }] } }); }
+  const RUN = 'wf_7c41d2e0-a9b', NAME = 'release-audit', sdir = path.join(projDir(cwd), sid);
+  tx.tool(t0 + 20_000, 'Workflow', { scriptPath: `${HOME}/.claude/projects/x/${sid}/workflows/scripts/${NAME}-${RUN}.js` }, null);
+  fs.mkdirSync(path.join(sdir, 'workflows', 'scripts'), { recursive: true });
+  fs.writeFileSync(path.join(sdir, 'workflows', 'scripts', `${NAME}-${RUN}.js`), `export const meta = {\n  name: '${NAME}',\n  description: 'Find, verify and report issues before a release',\n  phases: [\n    { title: 'Find' },\n    { title: 'Verify' },\n    { title: 'Report' },\n  ],\n}\n`);
+  const AG = [['find:api', 'Find', true, MODELS.sonnet], ['find:billing', 'Find', true, MODELS.sonnet], ['find:webhooks', 'Find', true, MODELS.sonnet], ['find:refunds', 'Find', true, MODELS.sonnet],
+    ['verify:idempotency', 'Verify', true, MODELS.opus], ['verify:currency-rounding', 'Verify', false, MODELS.opus], ['verify:webhook-retries', 'Verify', false, MODELS.opus]];
+  const rdir = path.join(sdir, 'subagents', 'workflows', RUN), journal = [{ type: 'launched' }];
+  AG.forEach(([label, phase, done, model], i) => {
+    const agentId = 'a' + crypto.createHash('sha1').update(label).digest('hex').slice(0, 16);
+    const start = t0 + 25_000 + (phase === 'Find' ? i * 4000 : 4 * MIN + i * 3000);
+    const sa = new Tx({ sid, cwd, branch: tx.branch, model, agentId });
+    sa.prompt(start, `${label}: look for problems in this area`);
+    const end = done ? start + (phase === 'Find' ? 3 * MIN : 2 * MIN) : NOW - 5000 - i * 4000;
+    for (let k = 0, n = 4; k < n; k++) sa.tool(start + 3000 + (k * (end - start - 6000)) / n, pick(['Read', 'Grep', 'Bash']), { file_path: `${cwd}/src/${label.split(':')[1]}.ts`, pattern: 'amount', command: 'npm test' }, 'ok', { scale: 0.7 });
+    if (done) sa.say(end, 'Done.', { scale: 0.4 });
+    write(path.join(rdir, `agent-${agentId}.jsonl`), sa.lines);
+    fs.writeFileSync(path.join(rdir, `agent-${agentId}.meta.json`), JSON.stringify({ agentType: 'workflow-subagent', description: label, workflowPhase: phase, model }));
+    journal.push({ type: 'started', key: label, agentId, label, phase });
+    if (done) journal.push({ type: 'result', key: label, agentId });
+  });
+  write(path.join(rdir, 'journal.jsonl'), journal);
+  finish(tx, 'Release audit of payments', 'auto');
+  register(sid, cwd, 'busy', t0, t0);
+  fs.writeFileSync(path.join(av, 'status', `${sid}.json`), JSON.stringify({ ts: NOW, effort: 'high', contextLeftPct: 82 }));
 }
 
 // ── 30 days of history ───────────────────────────────────────────────────────

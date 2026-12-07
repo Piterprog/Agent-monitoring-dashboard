@@ -2,12 +2,13 @@
 # Re-takes the README screenshots on made-up data: builds, writes a demo Claude Code home, runs the server on it
 # (port 7431, its own database) and shoots every view with headless Chrome at 2x. Your own ~/.claude is not read.
 #
-#   sh scripts/demo/screenshots.sh [out-dir]        (default: docs/screenshots)
+#   sh scripts/demo/screenshots.sh [out-dir] [names]   (default: docs/screenshots, every shot; names: agents,chats,…)
+#   AV_DEMO_PORT=7441 sh scripts/demo/screenshots.sh   (when 7431 is taken)
 set -eu
 cd "$(dirname "$0")/../.."
 REPO=$PWD
 OUT=${1:-docs/screenshots}
-PORT=7431
+PORT=${AV_DEMO_PORT:-7431}
 TMP=$(mktemp -d)
 trap 'kill $PID 2>/dev/null || true; kill $FAKE 2>/dev/null || true; rm -rf "$TMP"' EXIT
 
@@ -42,4 +43,4 @@ kill $PID; wait $PID 2>/dev/null || true
 
 serve "$H/claude"
 sleep 4 # first ingest
-node scripts/demo/shoot.mjs "http://localhost:$PORT" "$OUT"
+node scripts/demo/shoot.mjs "http://localhost:$PORT" "$OUT" ${2:-}
