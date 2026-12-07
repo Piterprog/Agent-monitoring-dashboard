@@ -41,12 +41,10 @@ import { UpdateDialog } from './components/UpdateDialog';
 import { UpdateNudge } from './components/UpdateNudge';
 import { clearUpdateStarted, markAnnounced, markUpdateStarted, showUpdateButton, skippedVersion, skipVersion, updateOutcome, updateStartedAt, updateToAnnounce, useUpdate, useUpdateProgress } from './update';
 
+/** switches at once: a colour transition on every element (thousands in a long chat) froze the page for ~0.5 s,
+ *  and a view-transition snapshot of a wide window costs about as much */
 export function applyTheme(t: 'light' | 'dim') {
-  const el = document.documentElement;
-  if (el.dataset.theme === t) return;
-  el.classList.add('theming');
-  el.dataset.theme = t;
-  setTimeout(() => el.classList.remove('theming'), 400);
+  document.documentElement.dataset.theme = t;
 }
 
 export default function App() {
