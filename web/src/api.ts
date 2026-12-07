@@ -8,6 +8,14 @@ async function j<T>(url: string, init?: RequestInit): Promise<T> {
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.json() as Promise<T>;
 }
+/** like j, but a refusal rejects with the server's own reason (shown as is) */
+async function cfgJ<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, { ...init, headers: init?.body !== undefined ? { 'content-type': 'application/json' } : {} });
+  const o = await r.json().catch(() => ({})) as T & { error?: string };
+  if (!r.ok) throw new Error(o.error ?? `HTTP ${r.status}`);
+  return o;
+}
+import type { CCFile as ClaudeSettingsFile } from './screens/ClaudeConfig';
 const qs = (o: Record<string, unknown>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
 
 export const api = {
@@ -44,6 +52,9 @@ export const api = {
   /** archived sessions (Sessions → Archived), and undoing an archive */
   archived: () => j<{ id: string; name: string; cwd: string; branch: string; lastEventAt: number; archivedAt: number }[]>('/api/sessions/archived'),
   restoreSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/restore`, { method: 'POST' }).then(() => undefined),
+  /** Claude Code → Settings: its own settings.json (user / project / local), through the chat helper; rejects with the reason */
+  claudeSettings: (s: { scope: string; cwd?: string }) => cfgJ<ClaudeSettingsFile>(`/api/claude/settings?${qs(s)}`),
+  writeClaudeSettings: (b: { scope: string; cwd?: string; hash: string; set: Record<string, unknown> }) => cfgJ<ClaudeSettingsFile>('/api/claude/settings', { method: 'POST', body: JSON.stringify(b) }),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string }>('/api/chat/status'),
   chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; images?: { mediaType: string; data: string }[] }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {

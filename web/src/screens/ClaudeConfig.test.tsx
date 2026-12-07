@@ -1,0 +1,81 @@
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, fireEvent, within } from '@testing-library/react';
+import { ClaudeConfig, type CCFile, type ConfigApi } from './ClaudeConfig';
+
+const file = (o: Partial<CCFile> = {}): CCFile => ({ file: '/home/me/.claude/settings.json', exists: true, plain: true, hash: 'h1', values: { model: 'sonnet', permissions: { allow: ['Read'], defaultMode: 'acceptEdits' } }, otherKeys: ['env', 'hooks'], ...o });
+const mk = (o: Partial<ConfigApi> = {}): ConfigApi => ({
+  readSettings: vi.fn().mockResolvedValue(file()),
+  writeSettings: vi.fn(async b => file({ hash: 'h2', values: { ...file().values, model: (b.set.model as string) ?? 'sonnet' } })),
+  folders: vi.fn().mockResolvedValue([{ cwd: '/home/me/app', name: 'app' }, { cwd: '/home/me/api', name: 'api' }]),
+  ...o,
+});
+
+describe('Claude Code → Settings', () => {
+  it('shows the user settings, lists the other keys by name only, and applies only what changed', async () => {
+    const api = mk();
+    render(<ClaudeConfig api={api} />);
+    expect(await screen.findByDisplayValue('sonnet')).toBeInTheDocument();
+    expect(screen.getByText(/also in this file, left as they are/).parentElement!.textContent).toMatch(/env, hooks/);
+    expect(screen.queryByRole('region', { name: 'Changes to apply' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'opus' } });
+    fireEvent.change(screen.getByLabelText('New allow rule'), { target: { value: 'Bash(npm test *)' } });
+    fireEvent.click(within(screen.getByLabelText('New allow rule').parentElement!).getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Read' }));
+    const bar = screen.getByRole('region', { name: 'Changes to apply' });
+    expect(bar.textContent).toMatch(/2 changes/);
+    expect(bar.textContent).toMatch(/Model: sonnet → opus/);
+    expect(bar.textContent).toMatch(/Allow rules: \+ Bash\(npm test \*\) · − Read/);
+    fireEvent.click(within(bar).getByRole('button', { name: 'Apply' }));
+    await screen.findByText(/Saved/);
+    expect(api.writeSettings).toHaveBeenCalledWith({ scope: 'user', hash: 'h1', set: { model: 'opus', 'permissions.allow': ['Bash(npm test *)'] } });
+  });
+  it('clearing a value removes the key; Discard puts the file back', async () => {
+    const api = mk();
+    render(<ClaudeConfig api={api} />);
+    await screen.findByDisplayValue('sonnet');
+    fireEvent.change(screen.getByLabelText('Default mode'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Read' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    await screen.findByText(/Saved/);
+    expect(api.writeSettings).toHaveBeenCalledWith(expect.objectContaining({ set: { 'permissions.defaultMode': null, 'permissions.allow': null } }));
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'haiku' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(screen.getByLabelText('Model')).toHaveValue('sonnet');
+  });
+  it('a rule that is not a rule cannot be added; a broad allow rule is flagged', async () => {
+    render(<ClaudeConfig api={mk()} />);
+    await screen.findByDisplayValue('sonnet');
+    const input = screen.getByLabelText('New allow rule');
+    fireEvent.change(input, { target: { value: 'run anything' } });
+    expect(within(input.parentElement!).getByRole('button', { name: 'Add' })).toBeDisabled();
+    expect(screen.getByText(/A rule is a tool name/)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: 'Bash' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getByText(/lets Claude use that tool anywhere without asking/)).toBeInTheDocument();
+  });
+  it('a file changed elsewhere: the reason and a Reload; a mode set outside the dashboard is shown, never offered', async () => {
+    const api = mk({
+      readSettings: vi.fn().mockResolvedValue(file({ values: { permissions: { defaultMode: 'bypassPermissions' } } })),
+      writeSettings: vi.fn().mockRejectedValue(new Error('the file changed since you opened it — reload and try again')),
+    });
+    render(<ClaudeConfig api={api} />);
+    await screen.findByText(/starts sessions in bypassPermissions/);
+    const opt = screen.getByRole('option', { name: /bypassPermissions \(set outside the dashboard\)/ }) as HTMLOptionElement;
+    expect(opt.disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'opus' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload' }));
+    await vi.waitFor(() => expect(api.readSettings).toHaveBeenCalledTimes(2));
+  });
+  it('project and local scopes pick a project folder; a file that is not plain JSON is read-only', async () => {
+    const api = mk({ readSettings: vi.fn(async s => (s.scope === 'user' ? file() : file({ file: '/home/me/app/.claude/settings.local.json', plain: false, values: {} }))) });
+    render(<ClaudeConfig api={api} />);
+    await screen.findByDisplayValue('sonnet');
+    fireEvent.click(screen.getByRole('radio', { name: 'Local' }));
+    await screen.findByText(/not plain JSON/);
+    expect(api.readSettings).toHaveBeenLastCalledWith({ scope: 'local', cwd: '/home/me/app' });
+    expect(screen.getByLabelText('Model')).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Project folder'), { target: { value: '/home/me/api' } });
+    await vi.waitFor(() => expect(api.readSettings).toHaveBeenLastCalledWith({ scope: 'local', cwd: '/home/me/api' }));
+  });
+});

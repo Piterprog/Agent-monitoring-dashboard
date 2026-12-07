@@ -852,6 +852,19 @@ describe('background sessions (claude --bg): the dashboard starts real Claude Co
   });
 });
 
+describe('Claude Code settings through the bridge (/config/settings/*)', () => {
+  it('reads and writes the user settings; a folder outside home is refused; needs the token', async () => {
+    const r1 = await (await post('/config/settings/read', { scope: 'user' })).json();
+    expect(r1).toMatchObject({ exists: false, hash: 'none', values: {} });
+    const w = await post('/config/settings/write', { scope: 'user', hash: 'none', set: { model: 'opus' } });
+    expect(w.status).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'))).toEqual({ model: 'opus' });
+    expect((await post('/config/settings/write', { scope: 'user', hash: 'none', set: { model: 'x' } })).status).toBe(409);
+    expect((await post('/config/settings/read', { scope: 'project', cwd })).status).toBe(400); // a temp folder, not inside home
+    expect((await post('/config/settings/read', { scope: 'user' }, {})).status).toBe(401);
+  });
+});
+
 describe('bridge routes for background sessions', () => {
   it('/bg/start and /bg/message validate through HTTP and need the token', async () => {
     const s1 = await post('/bg/start', { cwd: '/etc', message: 'x', mode: 'ask' });

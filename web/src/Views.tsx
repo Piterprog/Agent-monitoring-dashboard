@@ -18,6 +18,10 @@ import { GraphView } from './views/GraphView';
 import { History } from './screens/History';
 import { Usage, usageUrl, type UsageReport } from './screens/Usage';
 import { Toolkit, type ToolkitData, type AccountData } from './screens/Toolkit';
+import { ClaudeConfig, type ConfigApi } from './screens/ClaudeConfig';
+
+/** Claude Code → Settings: through the chat helper (the server proxies) */
+const configApi: ConfigApi = { readSettings: s => api.claudeSettings(s), writeSettings: b => api.writeClaudeSettings(b), folders: () => api.folders() };
 import { Analysis } from './screens/Analysis';
 import { HistorySession } from './screens/HistorySession';
 import { AgentDrawer } from './components/AgentDrawer';
@@ -124,6 +128,9 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
       </section>
       <section className={`view ${tab === 'analysis' ? 'on' : ''}`} id="vA">
         {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={() => onSettings?.()} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+      </section>
+      <section className={`view ${tab === 'config' ? 'on' : ''}`} id="vC">
+        {tab === 'config' && <ClaudeConfig api={configApi} />}
       </section>
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
         {tab === 'toolkit' && <Toolkit tips={live.snapshot?.tips} tipHandlers={tipHandlers} loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}

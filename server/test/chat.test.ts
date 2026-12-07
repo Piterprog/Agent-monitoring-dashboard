@@ -524,6 +524,25 @@ describe('a tip\'s Add rule (one allow rule into ~/.claude/settings.json via the
   });
 });
 
+describe('Claude Code → Settings (settings.json through the chat helper)', () => {
+  const read = (q = 'scope=user') => app.inject({ method: 'GET', url: `/api/claude/settings?${q}` });
+  const write = (body: object, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: '/api/claude/settings', payload: body, headers: { origin } });
+  it('reads, writes on Apply, refuses a stale file, other sites and bad scopes', async () => {
+    const r = await read();
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ exists: false, hash: 'none' });
+    const w = await write({ scope: 'user', hash: 'none', set: { 'permissions.defaultMode': 'plan' } });
+    expect(w.statusCode).toBe(200);
+    expect(w.json().values).toEqual({ permissions: { defaultMode: 'plan' } });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', 'settings.json'), 'utf8'))).toEqual({ permissions: { defaultMode: 'plan' } });
+    expect((await write({ scope: 'user', hash: 'none', set: { model: 'opus' } })).statusCode).toBe(409);
+    expect((await write({ scope: 'user', hash: w.json().hash, set: { 'permissions.defaultMode': 'bypassPermissions' } })).statusCode).toBe(400);
+    expect((await write({ scope: 'user', hash: w.json().hash, set: { model: 'opus' } }, 'http://evil.example')).statusCode).toBe(403);
+    expect((await read('scope=managed')).statusCode).toBe(400);
+    expect((await read('scope=project')).statusCode).toBe(400);
+  });
+});
+
 describe('Rename (a custom-title line through the chat helper)', () => {
   const ren = (sid: string, name: unknown, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/rename`, payload: { name }, headers: { origin } });
   it('renames a session that is not open anywhere; the reason when it cannot', async () => {

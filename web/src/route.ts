@@ -1,6 +1,6 @@
 import type { Tab } from './components/Header';
 
-const TABS: Tab[] = ['graph', 'chats', 'scheduled', 'tips', 'usage', 'analysis', 'toolkit', 'history'];
+const TABS: Tab[] = ['graph', 'chats', 'scheduled', 'tips', 'usage', 'analysis', 'toolkit', 'history', 'config'];
 
 /** The tab named in the address (#/usage …), so a refresh or a bookmark opens the same tab.
  *  `#/wall` (the Wall view was removed) opens the graph, so old bookmarks keep working. */
@@ -15,7 +15,7 @@ export function tabFromHash(hash: string): Tab | null {
 
 /** Shown names: Toolkit is "Extensions", History is "Sessions" (their old addresses still work). */
 const NAME: Partial<Record<Tab, string>> = { toolkit: 'extensions', history: 'sessions' };
-const ALIAS: Record<string, Tab> = { extensions: 'toolkit', sessions: 'history' };
+const ALIAS: Record<string, Tab> = { extensions: 'toolkit', sessions: 'history', 'claude-code': 'config' };
 
 /** `#/tips/<entry>`: the Tips screen with one Library entry open (a tip's "Learn how"). */
 export function learnFromHash(hash: string): string | null {

@@ -1,0 +1,33 @@
+/* Claude Code → Settings (screens/ClaudeConfig.tsx) */
+.ccfg{display:flex;flex-direction:column;gap:14px;padding-bottom:24px}
+.ccfg-scope{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.ccfg-folder{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:var(--fs-sm)}
+.ccfg-folder select{max-width:520px}
+.ccfg-tip{flex:1 1 100%}
+.ccfg-file{font-size:var(--fs-xs);word-break:break-all}
+.ccfg-err{padding:8px 12px;border-radius:8px;border:1px solid var(--wait);background:color-mix(in srgb,var(--wait) 10%,transparent);font-size:var(--fs-sm)}
+.ccfg-grid{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ccfg-grid .ccfg-perm{grid-column:1/-1}
+.ccfg-grid h4{margin:0 0 10px}
+.ccfg-row{display:grid;grid-template-columns:130px minmax(0,1fr);align-items:center;gap:10px;margin:8px 0;font-size:var(--fs-sm)}
+.ccfg-row>span:first-child{color:var(--mut)}
+.ccfg-row input,.ccfg-row select,.ccfg-add input,.ccfg-folder select{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:5px 8px;font:inherit;min-width:0}
+.ccfg-num{display:flex;align-items:center;gap:6px}.ccfg-num input{width:90px}
+.ccfg-rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:12px 0}
+.ccfg-list{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ccfg-lh{font-size:var(--fs-sm)}
+.ccfg-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.ccfg-list li{display:flex;align-items:center;gap:6px;padding:3px 4px 3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);min-width:0}
+.ccfg-list li code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--fs-xs)}
+.ccfg-list li.broad{border-color:var(--wait)}
+.ccfg-x{border:0;background:none;color:var(--mut);cursor:pointer;font-size:16px;line-height:1;padding:2px 6px;border-radius:4px}
+.ccfg-x:hover,.ccfg-x:focus-visible{color:var(--txt);background:var(--line)}
+.ccfg-none{font-size:var(--fs-xs)}
+.ccfg-add{display:flex;gap:6px}.ccfg-add input{flex:1;font-size:var(--fs-xs)}
+.ccfg-add input[aria-invalid="true"]{border-color:var(--err)}
+.ccfg-bar{position:sticky;top:8px;z-index:5;display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 8px 28px rgba(0,0,0,.18)}
+.ccfg-diff{flex:1;min-width:0;font-size:var(--fs-sm)}
+.ccfg-diff ul{margin:6px 0 0;padding-left:18px;max-height:140px;overflow:auto;font-size:var(--fs-xs);color:var(--mut)}
+.ccfg-diff li{overflow-wrap:anywhere}
+.ccfg-ok{color:var(--ok-ink);font-size:var(--fs-sm)}
+@media (max-width:1100px){.ccfg-grid{grid-template-columns:minmax(0,1fr)}.ccfg-rules{grid-template-columns:minmax(0,1fr)}}

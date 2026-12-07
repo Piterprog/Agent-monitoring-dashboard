@@ -2,6 +2,7 @@
 // Agent Monitor bridge — runs on this computer (outside Docker). It lets the dashboard send a message to a Claude Code session (an existing one, or a new one in a folder of yours) with
 // your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout, and list the folders of your home for New session — nothing else. Listens on 127.0.0.1
 // only, requires a secret token and refuses any request from a browser.
+import { readSettings, writeSettings } from './claudeconfig.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -678,6 +679,13 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
         const r = await bgMessage(b, { claudeDir, run: (a, c) => runCli(a, c, bin) });
         return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId, copy: r.copy });
       } finally { bgLocks.delete(b?.sessionId); }
+    }
+    // Claude Code → Settings: the editable keys of settings.json (user, or a project folder of yours); written only on Apply
+    if (req.method === 'POST' && (req.url === '/config/settings/read' || req.url === '/config/settings/write')) {
+      const deps = { claudeDir, folderError: c => folderError(c, home, true) };
+      const r = req.url.endsWith('/read') ? readSettings(b, deps) : writeSettings(b, deps);
+      const { code, ...rest } = r;
+      return send(res, code, rest);
     }
     // Stop session for a terminal / background session (Ctrl+C); a dashboard chat stops with /stop
     if (req.method === 'POST' && req.url === '/session/stop') {

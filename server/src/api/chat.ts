@@ -3,7 +3,7 @@ import { HOOK_STOPS, HOOK_VERSION, newestHookVersion } from '../ingest/hookVersi
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { PassThrough, Readable, Transform, pipeline } from 'node:stream';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Config } from '../config.js';
 import type { LiveState } from '../live/liveState.js';
 import type { Repo } from '../db/repo.js';
@@ -383,6 +383,31 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
     if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to add rules from the dashboard' });
     return reply.code(r.status === 401 ? 503 : r.status).send(j);
+  });
+
+  /** Claude Code → Settings: the editable keys of Claude Code's settings.json (user, project or local), read and written by
+   *  the chat helper on the host (the container only reads ~/.claude). A write is the person's Apply, refused when the file
+   *  changed since it was read. Nothing is stored here. */
+  const configCall = async (route: string, body: object, reply: FastifyReply) => {
+    let r: Response;
+    try { r = await call(route, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
+    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to change Claude Code settings from here' });
+    return reply.code(r.status === 401 ? 503 : r.status).header('cache-control', 'no-store').send(j);
+  };
+  const scopeOf = (q: { scope?: unknown; cwd?: unknown }) => q.scope === 'user' ? { scope: 'user' }
+    : (q.scope === 'project' || q.scope === 'local') && typeof q.cwd === 'string' && q.cwd.startsWith('/') && q.cwd.length < 4096 ? { scope: q.scope, cwd: q.cwd } : null;
+  app.get('/api/claude/settings', async (req, reply) => {
+    const s = scopeOf(req.query as { scope?: unknown; cwd?: unknown });
+    if (!s) return reply.code(400).send({ error: 'bad scope' });
+    return configCall('/config/settings/read', s, reply);
+  });
+  app.post('/api/claude/settings', async (req, reply) => {
+    const b = (req.body ?? {}) as { scope?: unknown; cwd?: unknown; hash?: unknown; set?: unknown };
+    const s = scopeOf(b);
+    if (!s) return reply.code(400).send({ error: 'bad scope' });
+    if (typeof b.hash !== 'string' || !b.set || typeof b.set !== 'object' || Array.isArray(b.set)) return reply.code(400).send({ error: 'bad body' });
+    return configCall('/config/settings/write', { ...s, hash: b.hash, set: b.set }, reply);
   });
 
   /** Stop session: Ctrl+C for a session open in a terminal or in the background (the chat helper checks it is that very
