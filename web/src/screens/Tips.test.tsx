@@ -164,6 +164,7 @@ describe('Tips screen', () => {
   it('search and "Only new for me" narrow the guides', async () => {
     render(<Tips tips={[]} sessions={[]} handlers={h} onOpenSession={() => {}} />);
     await within(lib()).findByText('Compact at a breakpoint you choose');
+    expect(within(lib()).getByRole('searchbox', { name: /Search the Library/ })).toHaveAttribute('data-search'); // / focuses it
     fireEvent.change(within(lib()).getByRole('searchbox', { name: /Search the Library/ }), { target: { value: 'hook' } });
     expect(within(lib()).getAllByRole('article').map(a => a.getAttribute('aria-label'))).toEqual(['Hooks: what must happen every time']);
     fireEvent.change(within(lib()).getByRole('searchbox', { name: /Search the Library/ }), { target: { value: '' } });

@@ -204,7 +204,6 @@ describe('Analysis tab', () => {
     const load = loader(FULL);
     render(<Analysis load={load} retentionDays={14} />);
     await screen.findByText(/Estimated split of the 42% used/);
-    expect(screen.getByRole('radio', { name: '90d' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: '30d' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: '14d' })).toBeChecked();
     load.mockClear();
@@ -342,5 +341,19 @@ describe('Analysis → Plan & limits', () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await waitFor(() => expect(container.querySelector('.agrid > .card')).not.toBeNull());
     expect(container.querySelector('.limcard')).toBeNull();
+  });
+});
+
+describe('Analysis: periods that exist, and an API key', () => {
+  it('no 90d choice: history is kept 30 days at most', async () => {
+    render(<Analysis load={loader(FULL)} retentionDays={30} />);
+    await screen.findByText(/Estimated split of the 42% used/);
+    expect(screen.queryByRole('radio', { name: '90d' })).toBeNull();
+    expect(screen.getByRole('radio', { name: '30d' })).toBeEnabled();
+  });
+  it('an API key has no plan limits: the pace card says so instead of pointing to a card that is not there', async () => {
+    render(<Analysis load={loader(EMPTY)} retentionDays={30} plan={planDisplay({ plan: 'api', planPriceUsd: null }, null)} />);
+    expect(await screen.findByText(/An API key has no plan limits/)).toBeInTheDocument();
+    expect(screen.queryByText(/Plan & limits above/)).toBeNull();
   });
 });
