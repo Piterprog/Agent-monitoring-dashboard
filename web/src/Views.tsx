@@ -1,4 +1,5 @@
-import { bridgeCmd } from './installCmd';
+import { bridgeCmd, useHelperCmds } from './installCmd';
+import { HelperOff } from './components/ChatBox';
 import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
 import { useChatStatus } from './components/SessionChat';
@@ -68,6 +69,11 @@ function Connecting() {
 
 export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, seat = null, onTab, tipHandlers }: ViewProps) {
   const schedSt = useChatStatus(tab === 'scheduled');
+  const cfgSt = useChatStatus(tab === 'config');
+  const helperCmds = useHelperCmds();
+  // Claude Code's files are read and written by the chat helper: its state for that screen, in the chat's own words
+  const cfgHelper = !cfgSt ? undefined : !cfgSt.available ? { ok: false, notice: <HelperOff reason={cfgSt.reason} cmd={helperCmds.bridge} /> }
+    : cfgSt.outdated ? { ok: true, notice: <small className="chat-hint warnc">The chat helper was started from an older version of Agent Monitor — restart it so every section here works: <code>{helperCmds.bridge}</code></small> } : { ok: true };
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
   const plan = planDisplay(settings, detected, seat);
   const all = live.snapshot?.sessions ?? [];
@@ -136,7 +142,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={() => onSettings?.()} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
       <section className={`view ${tab === 'config' ? 'on' : ''}`} id="vCfg">
-        {tab === 'config' && <ClaudeConfig api={configApi} />}
+        {tab === 'config' && <ClaudeConfig api={configApi} helper={cfgHelper} />}
       </section>
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
         {tab === 'toolkit' && <Toolkit tips={live.snapshot?.tips} tipHandlers={tipHandlers} loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}

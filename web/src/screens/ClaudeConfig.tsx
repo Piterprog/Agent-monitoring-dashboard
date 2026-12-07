@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import '../styles/config.css';
 import { ClaudeMemory, type MemoryApi } from '../components/ClaudeMemory';
 import { ClaudeMcp, type McpApi } from '../components/ClaudeMcp';
@@ -67,7 +67,12 @@ function changeText(k: Key, a: unknown, b: unknown): string {
 
 type Section = 'settings' | 'memory' | 'defs' | 'mcp' | 'plugins';
 
-export function ClaudeConfig({ api }: { api: ConfigApi }) {
+/** the chat helper on this computer reads and writes Claude Code's files: without it the screen says what to do (one notice,
+ *  the same as the chat's) and asks for nothing; `notice` alone (ok) is a warning, e.g. a helper started from an older version */
+export interface HelperState { ok: boolean; notice?: ReactNode }
+
+export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperState }) {
+  const off = !!helper && !helper.ok;
   const [section, setSectionState] = useState<Section>(() => { try { const v = sessionStorage.getItem('av.config.section'); return v === 'memory' || v === 'defs' || v === 'mcp' || v === 'plugins' ? v : 'settings'; } catch { return 'settings'; } });
   const setSection = (v: Section) => { setSectionState(v); try { sessionStorage.setItem('av.config.section', v); } catch { /* private mode */ } };
   const [scope, setScope] = useState<CCScope['scope']>('user');
@@ -84,12 +89,12 @@ export function ClaudeConfig({ api }: { api: ConfigApi }) {
 
   useEffect(() => { api.folders().then(f => { setFolders(f); setCwd(c => c || f[0]?.cwd || ''); }).catch(() => setFolders([])); }, [api]);
   useEffect(() => {
-    if (!target) { setFile(null); return; }
+    if (!target || off) { setFile(null); return; }
     let live = true;
     setErr(''); setFile(null);
     api.readSettings(target).then(f => { if (live) { setFile(f); setDraft(flat(f.values)); } }).catch(e => { if (live) setErr(String((e as Error).message || e)); });
     return () => { live = false; };
-  }, [api, tkey, reload]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [api, tkey, reload, off]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const orig = useMemo(() => (file ? flat(file.values) : {}), [file]);
   const changes = KEYS.filter(k => !same(orig[k], draft[k]));
@@ -112,7 +117,8 @@ export function ClaudeConfig({ api }: { api: ConfigApi }) {
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Claude Code</h2>
         <div className="psub">Claude Code’s own settings — every session reads them. Changes are written to its file when you press Apply (the old file is kept as a backup); Claude Code picks them up in its next session.</div></div></div>
       <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory'], ['defs', 'Agents & skills'], ['mcp', 'MCP servers'], ['plugins', 'Plugins']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
-      {section === 'defs' ? <>
+      {helper?.notice && <div className="ccfg-helper">{off && <p className="sub">Claude Code’s files are read and written on this computer by the chat helper — the dashboard in Docker only reads them. This section opens as soon as it runs.</p>}{helper.notice}</div>}
+      {off ? null : section === 'defs' ? <>
         <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}</div>
         <ClaudeDefs api={api} cwd={cwd || undefined} />
       </> : section === 'plugins' ? <>

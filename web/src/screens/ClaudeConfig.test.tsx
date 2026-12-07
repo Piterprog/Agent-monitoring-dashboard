@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { ClaudeConfig, type CCFile, type ConfigApi } from './ClaudeConfig';
 
@@ -10,6 +10,24 @@ const mk = (o: Partial<ConfigApi> = {}): ConfigApi => ({
   memoryList: vi.fn().mockResolvedValue({ files: [], ruleDirs: { user: '/home/me/.claude/rules' } }),
   memoryRead: vi.fn(), memoryWrite: vi.fn(), mcpList: vi.fn().mockResolvedValue([]), mcpAdd: vi.fn(), mcpRemove: vi.fn(), pluginList: vi.fn().mockResolvedValue({ installed: [], available: [], marketplaces: [] }), pluginAction: vi.fn(), marketplaceAction: vi.fn(), defsList: vi.fn().mockResolvedValue({ items: [], dirs: {} }), defRead: vi.fn(), defWrite: vi.fn(), defDelete: vi.fn(),
   ...o,
+});
+
+beforeEach(() => sessionStorage.clear());
+
+describe('Claude Code → the chat helper', () => {
+  it('without the chat helper: one notice with what to do, and no section asks for anything', async () => {
+    const api = mk();
+    const { rerender } = render(<ClaudeConfig api={api} helper={{ ok: false, notice: <div>Chat helper is not running. Start it</div> }} />);
+    expect(screen.getByText(/Chat helper is not running/)).toBeInTheDocument();
+    expect(screen.getByText(/written on this computer by the chat helper/)).toBeInTheDocument();
+    expect(api.readSettings).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('tab', { name: 'Plugins' }));
+    expect(api.pluginList).not.toHaveBeenCalled();
+    // it comes back: the open section reads at once
+    rerender(<ClaudeConfig api={api} helper={{ ok: true }} />);
+    await vi.waitFor(() => expect(api.pluginList).toHaveBeenCalled());
+    expect(screen.queryByText(/Chat helper is not running/)).toBeNull();
+  });
 });
 
 describe('Claude Code → Settings', () => {
