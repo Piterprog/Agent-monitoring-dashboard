@@ -206,6 +206,120 @@ export function writeMemory(b, deps) {
   return { code: 200, path: b.path, kind, exists: true, text: b.text, hash: hashOf(b.text) };
 }
 
+// ---- Agents, skills, commands and output styles (Claude Code → Agents & skills) ----
+// Only Markdown files in Claude Code's own places, yours (~/.claude/<dir>) and one project folder's (<folder>/.claude/<dir>):
+// agents/*.md, commands/*.md, output-styles/*.md and skills/<name>/SKILL.md. A link is never followed (nor a linked skill
+// folder); names are plain; text up to 512 KB; written and deleted with the same hash check and backup as Memory.
+const DEF_DIRS = { agent: 'agents', skill: 'skills', command: 'commands', style: 'output-styles' };
+const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+function defPlaces(b, { claudeDir, folderError }) {
+  const roots = [['user', claudeDir]];
+  if (b.cwd !== undefined) {
+    if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { error: 'bad cwd' };
+    const err = folderError(b.cwd);
+    if (err) return { error: err };
+    roots.push(['project', path.join(fs.realpathSync(b.cwd), '.claude')]);
+  }
+  return { roots };
+}
+const isDir = p => { try { return fs.lstatSync(p).isDirectory(); } catch { return false; } };
+/** the front matter's simple `key: value` lines (quotes taken off); enough for name and description */
+function frontMatter(text) {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text);
+  const o = {};
+  if (!m) return o;
+  for (const l of m[1].split(/\r?\n/)) {
+    const kv = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(l);
+    if (kv) o[kv[1]] = kv[2].trim().replace(/^(["'])(.*)\1$/, '$2');
+  }
+  return o;
+}
+const headOf = p => { try { const fd = fs.openSync(p, 'r'); const buf = Buffer.alloc(4096); const n = fs.readSync(fd, buf, 0, 4096, 0); fs.closeSync(fd); return buf.subarray(0, n).toString('utf8'); } catch { return ''; } };
+
+export function defsList(b, deps) {
+  const pl = defPlaces(b ?? {}, deps);
+  if (pl.error) return { code: 400, error: pl.error };
+  const items = [], dirs = {};
+  for (const [type, dir] of Object.entries(DEF_DIRS)) {
+    dirs[type] = {};
+    for (const [scope, root] of pl.roots) {
+      const d = path.join(root, dir);
+      dirs[type][scope] = d;
+      let names = [];
+      try { names = fs.readdirSync(d).sort(); } catch { /* none */ }
+      for (const n of names) {
+        let p, name;
+        if (type === 'skill') { if (!SKILL_NAME.test(n) || !isDir(path.join(d, n))) continue; p = path.join(d, n, 'SKILL.md'); name = n; }
+        else { if (!MD_NAME.test(n)) continue; p = path.join(d, n); name = n.slice(0, -3); }
+        if (!isFile(p)) continue;
+        const desc = frontMatter(headOf(p)).description ?? '';
+        items.push({ type, scope, name, path: p, description: desc.slice(0, 300) });
+      }
+    }
+  }
+  return { code: 200, items, dirs };
+}
+
+/** { type, scope } when the path is one of those places' files for this request, else null */
+function defKind(p, b, deps) {
+  if (typeof p !== 'string' || !path.isAbsolute(p) || p.includes('\0') || path.normalize(p) !== p) return null;
+  const pl = defPlaces(b, deps);
+  if (pl.error) return null;
+  for (const [scope, root] of pl.roots) for (const [type, dir] of Object.entries(DEF_DIRS)) {
+    const d = path.join(root, dir);
+    if (type === 'skill') {
+      if (path.basename(p) !== 'SKILL.md' || path.dirname(path.dirname(p)) !== d || !SKILL_NAME.test(path.basename(path.dirname(p)))) continue;
+      const sd = path.dirname(p);
+      if (exists(sd) && !isDir(sd)) return null; // a linked skill folder
+    } else if (path.dirname(p) !== d || !MD_NAME.test(path.basename(p))) continue;
+    if (exists(p) && !isFile(p)) return null;
+    return { type, scope };
+  }
+  return null;
+}
+
+export function defRead(b, deps) {
+  const k = defKind(b?.path, b ?? {}, deps);
+  if (!k) return { code: 400, error: 'not one of your agents, skills, commands or output styles' };
+  if (!isFile(b.path)) return { code: 200, path: b.path, ...k, exists: false, text: '', hash: 'none' };
+  if (fs.statSync(b.path).size > MEM_MAX) return { code: 409, error: 'this file is too large to edit here' };
+  const text = fs.readFileSync(b.path, 'utf8');
+  return { code: 200, path: b.path, ...k, exists: true, text, hash: hashOf(text) };
+}
+
+export function defWrite(b, deps) {
+  const k = defKind(b?.path, b ?? {}, deps);
+  if (!k) return { code: 400, error: 'not one of your agents, skills, commands or output styles' };
+  if (typeof b.text !== 'string' || b.text.length > MEM_MAX || b.text.includes('\0')) return { code: 400, error: 'bad text' };
+  if (typeof b.hash !== 'string') return { code: 400, error: 'bad hash' };
+  const cur = isFile(b.path) ? fs.readFileSync(b.path, 'utf8') : null;
+  if (hashOf(cur) !== b.hash) return { code: 409, error: 'the file changed since you opened it — reload and try again' };
+  try {
+    fs.mkdirSync(path.dirname(b.path), { recursive: true });
+    if (cur !== null) backup(b.path, cur, deps);
+    const tmp = `${b.path}.${process.pid}.agents-view.tmp`;
+    fs.writeFileSync(tmp, b.text, { mode: cur !== null ? fs.statSync(b.path).mode & 0o777 : 0o644 });
+    fs.renameSync(tmp, b.path);
+  } catch (e) { return { code: 500, error: `could not write ${b.path}: ${e.message}` }; }
+  return { code: 200, path: b.path, ...k, exists: true, text: b.text, hash: hashOf(b.text) };
+}
+
+/** delete: the text goes to the backups first; a skill's folder goes too once nothing else is left in it */
+export function defDelete(b, deps) {
+  const k = defKind(b?.path, b ?? {}, deps);
+  if (!k) return { code: 400, error: 'not one of your agents, skills, commands or output styles' };
+  if (!isFile(b.path)) return { code: 404, error: 'it is gone already' };
+  const cur = fs.readFileSync(b.path, 'utf8');
+  if (typeof b.hash !== 'string' || hashOf(cur) !== b.hash) return { code: 409, error: 'the file changed since you opened it — reload and try again' };
+  try {
+    backup(b.path, cur, deps);
+    fs.rmSync(b.path);
+    if (k.type === 'skill') { try { fs.rmdirSync(path.dirname(b.path)); } catch { /* other files stay */ } }
+  } catch (e) { return { code: 500, error: `could not delete ${b.path}: ${e.message}` }; }
+  return { code: 200, ok: true };
+}
+
 // ---- MCP servers (Claude Code → MCP) ----
 // Listed from Claude Code's own config: ~/.claude.json mcpServers (user), projects[<folder>].mcpServers (local) and the folder's
 // .mcp.json (project). Only name, scope, type, command / args / url and the NAMES of env variables and headers leave here —

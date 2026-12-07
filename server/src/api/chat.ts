@@ -470,6 +470,31 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     return configCall('/config/memory/write', { ...c, path: b.path, hash: b.hash, text: b.text }, reply);
   });
 
+  // Claude Code → Agents & skills: agents, skills, slash commands and output styles (yours, and one project folder's)
+  app.get('/api/claude/defs', async (req, reply) => {
+    const c = cwdOf((req.query as { cwd?: unknown }).cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/defs/list', c, reply);
+  });
+  app.get('/api/claude/defs/file', async (req, reply) => {
+    const q = req.query as { cwd?: unknown; path?: unknown };
+    const c = cwdOf(q.cwd);
+    if (!c || typeof q.path !== 'string' || q.path.length > 4096) return reply.code(400).send({ error: 'bad path' });
+    return configCall('/config/defs/read', { ...c, path: q.path }, reply);
+  });
+  app.post('/api/claude/defs/file', async (req, reply) => {
+    const b = (req.body ?? {}) as { cwd?: unknown; path?: unknown; hash?: unknown; text?: unknown };
+    const c = cwdOf(b.cwd);
+    if (!c || typeof b.path !== 'string' || typeof b.hash !== 'string' || typeof b.text !== 'string') return reply.code(400).send({ error: 'bad body' });
+    return configCall('/config/defs/write', { ...c, path: b.path, hash: b.hash, text: b.text }, reply);
+  });
+  app.post('/api/claude/defs/delete', async (req, reply) => {
+    const b = (req.body ?? {}) as { cwd?: unknown; path?: unknown; hash?: unknown };
+    const c = cwdOf(b.cwd);
+    if (!c || typeof b.path !== 'string' || typeof b.hash !== 'string') return reply.code(400).send({ error: 'bad body' });
+    return configCall('/config/defs/delete', { ...c, path: b.path, hash: b.hash }, reply);
+  });
+
   /** Stop session: Ctrl+C for a session open in a terminal or in the background (the chat helper checks it is that very
    *  Claude Code process). Claude Code ends it as usual; it can be resumed. POST only: never from a plain link. */
   app.post('/api/sessions/:id/stop', async (req, reply) => {

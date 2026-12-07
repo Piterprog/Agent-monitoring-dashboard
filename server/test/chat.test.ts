@@ -592,6 +592,23 @@ describe('Claude Code → Memory (CLAUDE.md files through the chat helper)', () 
   });
 });
 
+describe('Claude Code → Agents & skills (through the chat helper)', () => {
+  it('creates, lists, reads and deletes your agent; anything else is refused; other sites too', async () => {
+    const p = path.join(dir, 'claude', 'agents', 'tester.md');
+    const o = { origin: 'http://localhost:7420' };
+    const w = await app.inject({ method: 'POST', url: '/api/claude/defs/file', payload: { path: p, hash: 'none', text: '---\nname: tester\ndescription: Writes tests\n---\n' }, headers: o });
+    expect(w.statusCode).toBe(200);
+    const list = await app.inject({ method: 'GET', url: '/api/claude/defs' });
+    expect(list.json().items).toEqual([{ type: 'agent', scope: 'user', name: 'tester', path: p, description: 'Writes tests' }]);
+    const r = await app.inject({ method: 'GET', url: `/api/claude/defs/file?path=${encodeURIComponent(p)}` });
+    expect(r.json()).toMatchObject({ exists: true, type: 'agent' });
+    expect((await app.inject({ method: 'POST', url: '/api/claude/defs/delete', payload: { path: p, hash: r.json().hash }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/defs/delete', payload: { path: p, hash: r.json().hash }, headers: o })).statusCode).toBe(200);
+    expect(fs.existsSync(p)).toBe(false);
+    expect((await app.inject({ method: 'GET', url: `/api/claude/defs/file?path=${encodeURIComponent(path.join(dir, 'claude', 'settings.json'))}` })).statusCode).toBe(400);
+  });
+});
+
 describe('Rename (a custom-title line through the chat helper)', () => {
   const ren = (sid: string, name: unknown, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/rename`, payload: { name }, headers: { origin } });
   it('renames a session that is not open anywhere; the reason when it cannot', async () => {

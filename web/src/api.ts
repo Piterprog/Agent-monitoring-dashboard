@@ -19,6 +19,7 @@ import type { CCFile as ClaudeSettingsFile } from './screens/ClaudeConfig';
 import type { MemDoc, MemFile } from './components/ClaudeMemory';
 import type { McpAdd, McpServer } from './components/ClaudeMcp';
 import type { PluginActionResult, PluginData } from './components/ClaudePlugins';
+import type { DefDoc, DefItem, DefType } from './components/ClaudeDefs';
 const qs = (o: Record<string, unknown>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
 
 export const api = {
@@ -75,6 +76,10 @@ export const api = {
     return { ok: true };
   },
   claudeMarketplace: (b: { action: string; source?: string; name?: string }) => cfgJ<{ ok: true }>('/api/claude/marketplaces', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
+  claudeDefs: (cwd?: string) => cfgJ<{ items: DefItem[]; dirs: Record<DefType, { user: string; project?: string }> }>(`/api/claude/defs?${qs({ cwd })}`),
+  claudeDef: (path: string, cwd?: string) => cfgJ<DefDoc>(`/api/claude/defs/file?${qs({ path, cwd })}`),
+  writeClaudeDef: (b: { path: string; cwd?: string; hash: string; text: string }) => cfgJ<DefDoc>('/api/claude/defs/file', { method: 'POST', body: JSON.stringify(b) }),
+  deleteClaudeDef: (b: { path: string; cwd?: string; hash: string }) => cfgJ<{ ok: true }>('/api/claude/defs/delete', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
   removeClaudeMcp: (b: { scope: string; name: string; cwd?: string }) => cfgJ<{ ok: true }>('/api/claude/mcp/remove', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string }>('/api/chat/status'),
