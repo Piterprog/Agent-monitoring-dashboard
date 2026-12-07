@@ -81,6 +81,12 @@ const GH_PR = /^https?:\/\/(?:www\.)?github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/;
 const GL_MR = /^https?:\/\/gitlab\.[^/]+\/(?:[^/]+\/)*?([^/]+\/[^/]+)\/-\/merge_requests\/(\d+)/;
 /** the number first: rows of one repository differ there */
 const prLabel = (url: string) => { const g = GH_PR.exec(url); if (g) return `#${g[2]} · ${g[1]}`; const m = GL_MR.exec(url); return m ? `!${m[2]} · ${m[1]}` : null; };
+/** one pull request, whatever page of it was linked (its files, a comment): cut after its number */
+function prCanon(url: string): string {
+  const m = /^(https?:\/\/(?:www\.)?github\.com\/[^/]+\/[^/]+\/pull\/\d+|https?:\/\/gitlab\.[^/]+\/(?:[^/]+\/)+-\/merge_requests\/\d+)(?=$|[/?#])/.exec(url);
+  return m ? m[1] : url;
+}
+
 /** Links in the conversation (answers, your prompts, what commands printed, pages fetched): pull requests first, then newest first, each once. */
 export function linksOf(events: AvEvent[]): LinkItem[] {
   const seen = new Map<string, LinkItem>();
@@ -90,7 +96,7 @@ export function linksOf(events: AvEvent[]): LinkItem[] {
       // a secret in it was masked when stored (a webhook's sig=[REDACTED]): it would not open, so it is not offered
       const rest = (t ?? '').slice(hit.index! + hit[0].length, hit.index! + hit[0].length + 12);
       if (/^(?:\[|%5B)REDACTED/i.test(rest) || /REDACTED/i.test(hit[0])) continue;
-      const url = trimUrl(hit[0], (t ?? '')[hit.index! - 1] ?? '');
+      const url = prCanon(trimUrl(hit[0], (t ?? '')[hit.index! - 1] ?? ''));
       if (seen.has(url) || seen.size >= 100) continue;
       const pr = prLabel(url);
       let label = url;
@@ -103,13 +109,17 @@ export function linksOf(events: AvEvent[]): LinkItem[] {
   // by its number only)
   const acts: { url?: string; number?: number; action: NonNullable<PrRef['action']>; ts: number }[] = [];
   for (const e of events) for (const p of e.kind === 'tool_result' ? e.prs ?? [] : []) {
-    if (p.url && !seen.has(p.url) && seen.size < 100) { const label = prLabel(p.url); if (label) seen.set(p.url, { url: p.url, ts: e.ts, label, pr: true }); }
-    if (p.action) acts.push({ url: p.url, number: p.number, action: p.action, ts: e.ts });
+    const url = p.url ? prCanon(p.url) : undefined;
+    if (url && !seen.has(url) && seen.size < 100) { const label = prLabel(url); if (label) seen.set(url, { url, ts: e.ts, label, pr: true }); }
+    if (p.action) acts.push({ url, number: p.number, action: p.action, ts: e.ts });
   }
   const all = [...seen.values()].sort((a, b) => b.ts - a.ts);
+  const numOf = (u: string) => Number(/\/(?:pull|merge_requests)\/(\d+)/.exec(u)?.[1]);
   for (const l of all) if (l.pr) {
-    const n = Number(/\/(?:pull|merge_requests)\/(\d+)/.exec(l.url)?.[1]);
-    const last = acts.filter(a => (a.url ? a.url === l.url : a.number === n)).sort((a, b) => b.ts - a.ts)[0];
+    const n = numOf(l.url);
+    // a number alone names this PR only when no other listed PR has that number (a GitHub #51 and a GitLab !51)
+    const sole = all.filter(o => o.pr && numOf(o.url) === n).length === 1;
+    const last = acts.filter(a => (a.url ? a.url === l.url : sole && a.number === n)).sort((a, b) => b.ts - a.ts)[0];
     if (last) l.state = last.action;
   }
   return [...all.filter(l => l.pr), ...all.filter(l => !l.pr)];
