@@ -24,6 +24,14 @@ function liveWithBranch() {
 }
 
 describe('LiveState: a dashboard copy is a branch of its original, not a card', () => {
+  it('a Workflow run started in the copy shows on the one card, with its agents', () => {
+    const l = liveWithBranch();
+    l.applyWorkflow('COPY', { id: 'wf_c0py0000-001', name: 'audit', status: 'running', startedAt: NOW - 60_000, phases: ['Find'], agents: {} });
+    l.applyAgent('COPY', { id: 'w1', parentId: 'main', type: 'workflow', description: 'find:a', task: '', startedAt: NOW - 50_000, finished: false, workflowRun: 'wf_c0py0000-001', workflowPhase: 'Find' });
+    const s = l.snapshot(NOW).sessions[0];
+    expect(s.id).toBe('ORIG');
+    expect(s.workflows?.map(r => [r.name, r.agents])).toEqual([['audit', 1]]);
+  });
   it('shows one card: the original, with the copy as a branch and totals that add up', () => {
     const snap = liveWithBranch().snapshot(NOW);
     expect(snap.sessions.map(s => s.id)).toEqual(['ORIG']);

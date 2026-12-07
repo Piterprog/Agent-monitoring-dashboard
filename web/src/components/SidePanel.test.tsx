@@ -89,6 +89,17 @@ describe('linksOf', () => {
       ['!3 · g/p', undefined], ['#90 · acme/app', 'created'], ['#89 · acme/app', 'merged'],
     ]);
   });
+  it('one pull request once, whatever page of it was linked; a number-only action marks only an unambiguous PR', () => {
+    const l = linksOf(newestFirst([
+      ev({ kind: 'narration', snippet: 'Opened https://github.com/o/r/pull/12 — diff at https://github.com/o/r/pull/12/files and https://github.com/o/r/pull/12#issuecomment-9' }),
+      ev({ kind: 'tool_result', prs: [{ url: 'https://github.com/o/r/pull/12', number: 12, action: 'created' }] }),
+      ev({ kind: 'narration', snippet: 'Also https://github.com/o/api/pull/51 and https://gitlab.com/g/p/-/merge_requests/51' }),
+      ev({ kind: 'tool_result', prs: [{ number: 51, action: 'closed' }] }),
+    ]));
+    expect(l.filter(x => x.pr).map(x => [x.url, x.state])).toEqual([
+      ['https://github.com/o/api/pull/51', undefined], ['https://gitlab.com/g/p/-/merge_requests/51', undefined], ['https://github.com/o/r/pull/12', 'created'],
+    ]);
+  });
   it('GitLab merge requests in nested groups count as pull requests; links that differ only by query keep it in the label', () => {
     const l = linksOf([ev({ kind: 'narration', snippet: 'MR https://gitlab.com/acme/ops/tools/app/-/merge_requests/48 and http://localhost:8080/?q=a and http://localhost:8080/?q=b' })]);
     expect(l[0]).toMatchObject({ pr: true, label: '!48 · tools/app' });

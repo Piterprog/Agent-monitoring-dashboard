@@ -160,9 +160,11 @@ describe('one colour per meaning on the Agents tab (design review)', () => {
 describe('a sub-agent tile keeps room for what it is doing', () => {
   const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const px = (sel: string, prop: string) => Number(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*${prop}:(\\d+)px`).exec(g)?.[1]);
-  it('the action keeps at least 72px; the type gives way first at 64px', () => {
-    expect(px('.canvas .node.agtile .tl2 .prose', 'min-width')).toBeGreaterThanOrEqual(72);
-    expect(px('.canvas .node.agtile .tl2 .tg', 'max-width')).toBeLessThanOrEqual(64);
+  it('the action takes the width of its text; the type gives way first, but uses the room a short action leaves', () => {
+    expect(g).toMatch(/\.canvas \.node\.agtile \.tl2 \.prose\{flex:1 1 auto;min-width:0/);
+    expect(g).toMatch(/\.canvas \.node\.agtile \.tl2 \.tg\{flex:0 3 auto/);
+    expect(px('.canvas .node.agtile .tl2 .tg', 'max-width')).toBeGreaterThanOrEqual(120);
+    expect(g).toMatch(/\.canvas \.node\.agtile \.tl2 \.prose:empty\{display:none\}/);
   });
 });
 

@@ -15,6 +15,8 @@
 .wf-ph.done .wf-ph-n{color:var(--ok-ink);border-color:color-mix(in srgb,var(--ok) 50%,var(--line2))}
 .wf-ph.on .wf-ph-n{color:var(--run-ink);border-color:color-mix(in srgb,var(--run) 55%,var(--line2))}
 .wf-ph.todo .wf-ph-t{color:var(--mut)}
+.wf-ph.stopped .wf-ph-n{color:var(--wait-ink);border-color:color-mix(in srgb,var(--wait) 50%,var(--line2))}
+.wf-ph.stopped .wf-bar>i{background:color-mix(in srgb,var(--wait) 60%,transparent)}
 .wf-ph-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wf-ph-c{font-size:var(--fs-xs);color:var(--mut);font-variant-numeric:tabular-nums}
 .wf-bar{margin:5px 0 0 26px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--fg,var(--txt)) 10%,transparent);overflow:hidden}

@@ -33,6 +33,11 @@ describe('WorkflowRuns', () => {
     const { container, rerender } = render(<WorkflowRuns session={session({ workflows: [{ ...session().workflows![0], status: 'killed', error: 'Stopped by the user' }] })} now={NOW} />);
     expect(screen.getByText('Stopped')).toBeTruthy();
     expect(screen.getByRole('note').textContent).toBe('Stopped by the user');
+    // its unfinished phase is marked stopped, never ✓; its time does not keep running
+    const verify = screen.getByText('Verify').closest('li')!;
+    expect(verify.className).toContain('stopped');
+    rerender(<WorkflowRuns session={session({ workflows: [{ ...session().workflows![0], status: 'stopped' }] })} now={NOW + 86_400_000} />);
+    expect(screen.queryByText(/24h/)).toBeNull();
     rerender(<WorkflowRuns session={session({ workflows: undefined })} now={NOW} />);
     expect(container.innerHTML).toBe('');
   });

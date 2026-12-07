@@ -368,6 +368,17 @@ describe('Workflow runs (Claude Code\'s Workflow tool)', () => {
     expect(agents.filter(x => x.a.id === 'W2').at(-1)!.a.finished).toBe(true);
     expect(JSON.stringify(runs)).not.toContain('PRIVATE');
   });
+  it('a killed run ends its agents, but one that never handed back gets no "Done" in the journal', async () => {
+    wfAgent('W1'); wfMeta('W1', 'fix:backend', 'Backend');
+    jl([{ type: 'started', agentId: 'W1', label: 'fix:backend', phase: 'Backend' }]);
+    write(`S1/workflows/${RUN}.json`, [JSON.stringify({ workflowName: 'fix', status: 'killed', startTime: NOW - 20 * 60_000, durationMs: 6800, phases: [{ title: 'Backend' }],
+      workflowProgress: [{ type: 'workflow_agent', agentId: 'W1', label: 'fix:backend', phaseTitle: 'Backend', state: 'progress' }] })]);
+    const agents: { a: { id: string; finished: boolean } }[] = [];
+    ing.on('agent', (_sid, a) => agents.push({ a }));
+    await ing.scanOnce();
+    expect(agents.filter(x => x.a.id === 'W1').at(-1)!.a.finished).toBe(true);
+    expect(emitted.some(e => e.agentId === 'W1' && e.kind === 'agent_done')).toBe(false);
+  });
   it('a run with no script of its own (resumed from another) is named by the Workflow call that started it', async () => {
     fs.appendFileSync(path.join(proj, 'S1.jsonl'), asst('wfc', 25 * 60_000, [{ type: 'tool_use', id: 'toolu_wf', name: 'Workflow', input: { scriptPath: '/h/.claude/projects/x/S1/workflows/scripts/fix-all-wf_old00000-000.js', resumeFromRunId: 'wf_old00000-000' } }]) + '\n');
     wfAgent('W1'); wfMeta('W1', 'fix:a', 'Areas');
