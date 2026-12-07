@@ -15,7 +15,13 @@ export interface AskQuestion { question: string; header: string; multiSelect: bo
 export interface HookUpdate { sessionId: string; state: HookState }
 
 /** a prompt is answerable from the dashboard only if it shows exactly what is approved: a target, not masked, not cut */
-const shownWhole = (t: unknown) => typeof t === 'string' && t.trim().length > 0 && t.length <= 200 && redact(t) === t && (!/^https?:\/\//i.test(t) || redactUrl(t) === t);
+const shownWhole = (t: unknown) => typeof t === 'string' && t.trim().length > 0 && t.length <= 200 && redact(t) === t && !HIDDEN.test(t) && (!/^https?:\/\//i.test(t) || plainUrl(t));
+/** bidi overrides and zero-width characters: they make text read differently from what runs */
+const HIDDEN = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/;
+/** a URL with nothing redactUrl would take away (no user, password, query or fragment): the whole of it is what is shown */
+function plainUrl(t: string): boolean {
+  try { const u = new URL(t); return !u.username && !u.password && !u.search && !u.hash && !t.includes('?') && !t.includes('#') && redactUrl(t).startsWith(u.origin); } catch { return false; }
+}
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const word = (v: unknown, max: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 

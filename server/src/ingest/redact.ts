@@ -13,7 +13,11 @@ const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   // a JWT (three base64url parts)
   [/\beyJ[\w-]+\.[\w-]+\.[\w-]+/g, MASK],
   // --password VALUE (space-separated)
-  [/((?:^|\s)--(?:password|passwd|token|api-key|secret)\s+)(?!-)(\"[^\"]*\"|'[^']*'|\S+)/g, `$1${MASK}`],
+  [/((?:^|\s)--(?:password|passwd|token|api-key|secret|account-key|client-secret|sas-token|access-key|secret-key)\s+)(?!-)(\"[^\"]*\"|'[^']*'|\S+)/g, `$1${MASK}`],
+  // openssl -passin / -passout pass:VALUE
+  [/((?:^|\s)-pass(?:in|out)\s+pass:)\S+/g, `$1${MASK}`],
+  // -p VALUE (a space) only after tools that take a password that way
+  [/(\b(?:sshpass|docker login|podman login|helm registry login)\b[^|;&\n]*?\s-p\s+)(?!-)(\"[^\"]*\"|'[^']*'|\S+)/g, `$1${MASK}`],
   // private_key / private_key_id in JSON or key=value
   [/((?:^|[^\w])"?[a-z0-9_]*private[_-]?key[a-z0-9_]*"?\s*[=:]\s*)("[^"]*"|'[^']*'|[^\s,}]+)/gi, `$1${MASK}`],
   [/(Authorization\s*:\s*)[^"'\n]+/gi, `$1${MASK}`],
@@ -23,12 +27,17 @@ const RULES: [RegExp, string | ((...m: string[]) => string)][] = [
   // curl -u / --user user:pass (keeps the user name, masks the password)
   [/((?:^|\s)(?:-u|--user)\s+["']?[^\s:"']*:)[^\s"']+/g, `$1${MASK}`],
   // mysql-style -pPASSWORD (attached value); a closing quote, backtick or bracket after a bare -p is prose, not a password
-  [/((?:^|\s)-p)(?=[^\s\-`'"),.;:\]}])\S+/g, `$1${MASK}`],
+  [/((?:^|\s)-p)(?=[^\s\-`'"),.;:\]}])(?!(?:ath|rune|rint0?|rintf|erm|thread|edantic|ipe|arents|ass(?:in|out)|ort|rofile|roject|latform|ackage|olicy|retty|review|ython|ush|ull|wd|id|rocess|ty)(?=[\s=]|$))\S+/g, `$1${MASK}`],
   // … and a quoted one: -p'S3cret!' / -p"hunter2" (the quotes close right after the value: "claude -p", stays prose)
   [/((?:^|\s)-p)(['"])[^'"\s]+\2/g, `$1${MASK}`],
   [/\b(?:sk-ant-|sk-)[A-Za-z0-9_-]{8,}/g, MASK],
   [/\bgh[pousr]_[A-Za-z0-9]{20,}/g, MASK],
-  [/\bxox[abpr]-[A-Za-z0-9-]+/g, MASK],
+  [/\bxox[abepr]-[A-Za-z0-9-]+/g, MASK],
+  [/\bxapp-[A-Za-z0-9-]+/g, MASK],
+  [/\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{8,}/g, MASK],
+  [/\bhf_[A-Za-z0-9]{30,}/g, MASK],
+  [/\bglpat-[A-Za-z0-9_-]{20,}/g, MASK],
+  [/(hooks\.slack\.com\/(?:services|workflows|triggers)\/)[A-Za-z0-9/_-]+/g, `$1${MASK}`],
   [/\bAKIA[0-9A-Z]{16}\b/g, MASK],
   // a Google API key
   [/\bAIza[0-9A-Za-z_-]{35}(?![\w-])/g, MASK],

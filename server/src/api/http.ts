@@ -128,7 +128,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
       // or a local name on the dashboard's own port (the "Open it by name" pages). Reads stay open for the name probe.
       const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !!req.headers.upgrade;
       const port = o.port || (o.protocol === 'https:' ? '443' : '80');
-      if (write && o.host !== String(req.headers.host ?? '').toLowerCase() && port !== String(cfg.port)) return reply.code(403).send({ error: 'forbidden origin' });
+      if (write && o.host !== String(req.headers.host ?? '').toLowerCase() && port !== String(cfg.publicPort)) return reply.code(403).send({ error: 'forbidden origin' });
     } else if (origin === 'null') return reply.code(403).send({ error: 'forbidden origin' });
   });
 

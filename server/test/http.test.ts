@@ -216,6 +216,13 @@ describe('HTTP API', () => {
     expect((await app.inject({ method: 'PATCH', url: '/api/settings', payload: { theme: 'light' }, headers: { host: '[::1]:7420', origin: 'http://[::1]:7420' } })).statusCode).toBe(200);
   });
 
+  it('published on another port (start.sh --port 8000): a page on 7420 is another program, not the dashboard', async () => {
+    const a2 = await buildHttp(loadConfig({ HOME: '/nowhere', AV_PUBLIC_PORT: '8000' }), { repo, live: new LiveState(600_000), hub: new Hub(), now: () => NOW });
+    const h = { host: 'localhost:8000' };
+    expect((await a2.inject({ method: 'POST', url: '/api/profile', payload: { name: 'x' }, headers: { ...h, origin: 'http://localhost:7420' } })).statusCode).toBe(403);
+    await a2.close();
+  });
+
   it('DNS rebinding and odd hosts are refused; local hosts pass', async () => {
     for (const host of ['evil.com', 'evil.com:7420', 'localhost.evil.com:7420', '127.0.0.1.nip.io:7420', 'agents.localhost:7420'])
       expect((await app.inject({ method: 'GET', url: '/api/settings', headers: { host } })).statusCode, host).toBe(403);

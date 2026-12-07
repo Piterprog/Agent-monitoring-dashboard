@@ -308,7 +308,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (!/^[0-9a-f-]{36}$/.test(id)) return reply.code(400).send({ error: 'bad id' });
     let r: Response;
     try { r = await call(`/attach?sessionId=${id}`); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
-    if (!r.ok || !r.body) return reply.code(r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
+    if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     reply.header('content-type', 'application/x-ndjson').header('cache-control', 'no-store');
     const src = Readable.fromWeb(r.body as never);
     src.on('error', () => src.destroy());
@@ -317,13 +317,15 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
 
   app.post('/api/chat/answer', async (req, reply) => {
     const b = (req.body ?? {}) as { sessionId?: string; requestId?: string; allow?: boolean; answers?: unknown };
+    if (typeof b.sessionId !== 'string' || !/^[0-9a-f-]{36}$/.test(b.sessionId) || typeof b.requestId !== 'string' || !b.requestId || b.requestId.length > 200)
+      return reply.code(400).send({ error: 'bad request' });
     try {
       // answers: your picks when Claude asked you something (AskUserQuestion); the bridge checks their shape
-      const r = await call('/answer', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId, requestId: b.requestId, allow: b.allow === true, ...(b.answers !== undefined ? { answers: b.answers } : {}) }) });
+      const r = await call('/answer', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId, requestId: b.requestId, allow: b.allow === true, ...(b.answers !== undefined ? { answers: b.answers } : {}) }), signal: AbortSignal.timeout(5000) });
       // answered (or no longer pending at the bridge): the card is Working again once no question is left
       const a = typeof b.sessionId === 'string' ? active.get(b.sessionId) : undefined;
       if (a && typeof b.requestId === 'string' && (r.ok || r.status === 404) && a.asked.delete(b.requestId)) setWaiting(b.sessionId!);
-      return reply.code(r.status).send(await r.json());
+      return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     }
     catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
   });
@@ -372,7 +374,8 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
 
   app.post('/api/chat/stop', async (req, reply) => {
     const b = (req.body ?? {}) as { sessionId?: string };
-    try { const r = await call('/stop', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId }) }); return reply.code(r.status).send(await r.json()); }
+    if (typeof b.sessionId !== 'string' || !/^[0-9a-f-]{36}$/.test(b.sessionId)) return reply.code(400).send({ error: 'bad id' });
+    try { const r = await call('/stop', { method: 'POST', body: JSON.stringify({ sessionId: b.sessionId }), signal: AbortSignal.timeout(5000) }); return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' }))); }
     catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
   });
 }

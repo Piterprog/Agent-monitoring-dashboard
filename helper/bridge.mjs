@@ -249,13 +249,22 @@ export function stopTerminal(b, { claudeDir = CLAUDE_DIR, ps = psInfo, kill = (p
 }
 
 /** first words that run anything (a shell, an interpreter, root, deletion): never allowed with any arguments from here */
-const RISKY = new Set(['rm', 'rmdir', 'sudo', 'su', 'doas', 'dd', 'mkfs', 'eval', 'exec', 'sh', 'bash', 'zsh', 'fish', 'env', 'xargs', 'nohup', 'time', 'watch', 'chmod', 'chown', 'kill', 'killall', 'pkill', 'shutdown', 'reboot', 'curl', 'wget', 'ssh', 'scp', 'python', 'python3', 'node', 'deno', 'bun', 'perl', 'ruby', 'php', 'osascript', 'open', 'find', 'npx', 'bunx', 'uvx']);
+const RISKY = new Set(['rm', 'rmdir', 'sudo', 'su', 'doas', 'dd', 'mkfs', 'eval', 'exec', 'sh', 'bash', 'zsh', 'fish', 'env', 'xargs', 'nohup', 'time', 'watch', 'chmod', 'chown', 'kill', 'killall', 'pkill', 'shutdown', 'reboot', 'curl', 'wget', 'ssh', 'scp', 'python', 'python3', 'node', 'deno', 'bun', 'perl', 'ruby', 'php', 'osascript', 'open', 'find', 'npx', 'bunx', 'uvx',
+  // wrappers that run the command after them
+  'timeout', 'gtimeout', 'nice', 'ionice', 'renice', 'command', 'builtin', 'source', '.', 'caffeinate', 'script', 'arch', 'stdbuf', 'unbuffer', 'chroot', 'sg', 'parallel', 'flock', 'setsid', 'strace', 'dtruss', 'ltrace', 'gdb', 'lldb', 'systemd-run', 'launchctl', 'crontab', 'at', 'batch',
+  // other shells and interpreters
+  'ksh', 'mksh', 'dash', 'csh', 'tcsh', 'ash', 'busybox', 'pwsh', 'powershell', 'nu', 'elvish', 'xonsh', 'tclsh', 'wish', 'expect', 'awk', 'gawk', 'nawk', 'mawk', 'sed', 'gsed', 'lua', 'luajit', 'Rscript', 'R', 'julia', 'irb', 'pry', 'jshell', 'groovy', 'scala', 'kotlin', 'erl', 'elixir', 'iex', 'swift', 'pipx', 'java', 'tmux', 'screen', 'vim', 'nvim', 'vi', 'emacs', 'git-shell', 'shred', 'srm']);
+/** a first word that is an interpreter with a version (python3.12, node22, ruby3, perl5.36) */
+const VERSIONED = /^(python|pypy|node|nodejs|ruby|perl|php|lua|bash|zsh|pwsh|tclsh|deno|bun)[0-9.]+$/;
+/** a first and second word that run whatever follows */
+const RISKY_SUB = new Set(['npm exec', 'npm x', 'npm explore', 'pnpm dlx', 'pnpm exec', 'pnpm x', 'yarn dlx', 'yarn exec', 'bun x', 'docker run', 'docker exec', 'docker compose', 'podman run', 'podman exec', 'git -c', 'git --config-env', 'git config', 'git submodule', 'git filter-branch', 'go run', 'cargo run', 'uv run', 'uv tool', 'poetry run', 'pdm run', 'conda run', 'mamba run', 'pixi run', 'dotnet run', 'docker-compose run', 'docker-compose exec', 'kubectl exec', 'kubectl run', 'make -f', 'gh api', 'gh extension', 'brew install', 'apt install', 'apt-get install', 'pip install', 'pip3 install']);
 /** Bash(<command prefix> *): 1–4 plain words (letters, digits, . _ : @ = + / -), no shell syntax, not a risky first word */
 export function allowRuleOk(rule) {
   const m = typeof rule === 'string' ? /^Bash\(([^()]{1,100}) \*\)$/.exec(rule) : null;
   if (!m) return false;
   const words = m[1].split(' ');
-  return words.length <= 4 && words.every(w => /^[A-Za-z0-9._:@=+/-]+$/.test(w)) && !RISKY.has(words[0]) && /^[A-Za-z0-9]/.test(words[0]);
+  return words.length <= 4 && words.every(w => /^[A-Za-z0-9._:@=+/-]+$/.test(w) && !/=.*\//.test(w)) && !RISKY.has(words[0]) && !VERSIONED.test(words[0])
+    && !(words.length > 1 && RISKY_SUB.has(`${words[0]} ${words[1]}`)) && /^[A-Za-z0-9]/.test(words[0]);
 }
 
 /** A tip's "Add rule" (after you confirm in the dashboard): one allow rule into your user settings (~/.claude/settings.json,
@@ -314,6 +323,7 @@ export function listFolders(p, home = HOME) {
   if (typeof at !== 'string' || !path.isAbsolute(at) || at.includes('\0')) return { error: 'bad path' };
   const err = folderError(at, home);
   if (err) return { error: err };
+  if (folderError(at, home, true) === 'not a project folder') return { error: 'not a project folder' }; // a typed ~/.ssh or ~/Library: never listed
   const real = fs.realpathSync(at), realHome = fs.realpathSync(home);
   let entries = [];
   try { entries = fs.readdirSync(real, { withFileTypes: true }); } catch { return { error: 'cannot read that folder' }; }
@@ -344,6 +354,7 @@ export function validate(b, claudeDir = CLAUDE_DIR, home = HOME, trusted = []) {
   if (b.name !== undefined && !nameOk(b.name)) return 'bad name';
   if (b.key !== undefined && !UUID.test(b.key)) return 'bad key';
   if (b.new !== undefined && typeof b.new !== 'boolean') return 'bad new';
+  if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return 'bad model';
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return 'bad cwd';
   if (b.new) {
     // a new session from the dashboard: a fresh id in a folder of yours
@@ -357,7 +368,6 @@ export function validate(b, claudeDir = CLAUDE_DIR, home = HOME, trusted = []) {
     if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`))) return 'no such session in that folder';
     if (!fs.existsSync(b.cwd)) return 'session folder no longer exists';
   }
-  if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return 'bad model';
   if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return 'bad mode';
   if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return 'bad effort';
   if (badImages(b.images)) return 'bad images';
@@ -379,7 +389,7 @@ export function answerOf(input, b) {
 }
 
 /** a session name: plain text, 1–80 characters once trimmed */
-const nameOk = n => typeof n === 'string' && n.length <= 200 && !/[\x00-\x1f\x7f]/.test(n) && n.trim().length >= 1 && n.trim().length <= 80;
+const nameOk = n => typeof n === 'string' && n.length <= 200 && !/[\x00-\x1f\x7f]/.test(n) && n.trim().length >= 1 && n.trim().length <= 80 && !n.trim().startsWith('-');
 
 /** a process that still runs (EPERM: it runs, as someone else) */
 const alive = pid => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
@@ -452,7 +462,7 @@ export async function bgStart(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
   const f = folderError(b.cwd, home, true);
   if (f) return { code: 400, error: f };
-  if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return { code: 400, error: 'bad model' };
+  if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return { code: 400, error: 'bad model' };
   if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
   if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
   if (b.name !== undefined && !nameOk(b.name)) return { code: 400, error: 'bad name' };
@@ -469,7 +479,7 @@ export async function bgStart(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a
 export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => runCli(a, c), waitMs = 15000 } = {}) {
   if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
-  if (b.model !== undefined && !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model)) return { code: 400, error: 'bad model' };
+  if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return { code: 400, error: 'bad model' };
   if (b.mode !== undefined && !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
   if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
   if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
@@ -556,7 +566,12 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     const a = Buffer.from(h), e = Buffer.from(`Bearer ${token}`);
     return a.length === e.length && crypto.timingSafeEqual(a, e);
   };
-  const body = req => new Promise((res, rej) => { let d = ''; req.on('data', c => { d += c; if (d.length > 40_000_000) rej(new Error('too big')); /* pictures: 5 × 5 MB */ }); req.on('end', () => { try { res(JSON.parse(d || '{}')); } catch (e) { rej(e); } }); });
+  // pictures: 5 × 5 MB on a chat; every other route gets a small body. Past the cap the request is dropped, not read on.
+  const body = (req, cap = 40_000_000) => new Promise((res, rej) => {
+    let d = '', over = false;
+    req.on('data', c => { if (over) return; d += c; if (d.length > cap) { over = true; d = ''; rej(new Error('too big')); req.destroy(); } });
+    req.on('end', () => { if (over) return; try { res(JSON.parse(d || '{}')); } catch (e) { rej(e); } });
+  });
   /** a dropped connection never stops the run (a long task goes on with nobody watching) */
   const follow = (run, res) => {
     run.listeners.add(res);
@@ -592,7 +607,8 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       follow(r, res);
       return;
     }
-    let b; try { b = await body(req); } catch { return send(res, 400, { error: 'bad json' }); }
+    const big = req.url === '/chat' || req.url === '/bg/start' || req.url === '/bg/message'; // the only routes that carry pictures
+    let b; try { b = await body(req, big ? 40_000_000 : 256_000); } catch { return send(res, 400, { error: 'bad json' }); }
     if (req.method === 'POST' && req.url === '/folders/startable') {
       if (!Array.isArray(b?.paths) || b.paths.length > 200) return send(res, 400, { error: 'bad paths' });
       return send(res, 200, { paths: startableFolders(b.paths, home) });
