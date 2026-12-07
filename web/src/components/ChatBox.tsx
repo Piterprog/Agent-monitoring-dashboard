@@ -63,6 +63,14 @@ export const relTo = (text: string, cwd: string) => (cwd ? text.split(cwd.replac
 
 const BOX_MAX = 240;
 
+/** a draft (Ask Claude, Use again) joins what is already in the box, after it; never replaces it, never twice */
+export function withDraft(current: string, draft: string | undefined): string {
+  if (!draft) return current;
+  if (!current.trim()) return draft;
+  if (current.includes(draft.trim())) return current;
+  return `${current.trimEnd()}\n\n${draft}`;
+}
+
 export function ChatBox({ session, status, models, send, stop, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
@@ -92,7 +100,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
   };
   const setQueue = (q: QItem[]) => { if (q.length) queues.set(session.id, q); else queues.delete(session.id); setQueueState(q); };
   // what you started writing waits for you per chat (this tab, also after a reload); sending clears it
-  const [text, setText] = useState(() => draft?.text ?? (() => { try { return sessionStorage.getItem(`av-draft:${session.id}`) ?? ''; } catch { return ''; } })());
+  const [text, setText] = useState(() => withDraft((() => { try { return sessionStorage.getItem(`av-draft:${session.id}`) ?? ''; } catch { return ''; } })(), draft?.text));
   useEffect(() => { try { if (text.trim()) sessionStorage.setItem(`av-draft:${session.id}`, text); else sessionStorage.removeItem(`av-draft:${session.id}`); } catch { /* private mode */ } }, [text, session.id]);
   // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
   const pendingDraft = useRef(draft ?? null);
@@ -105,7 +113,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     if (typingIn(document.activeElement)) { focused.current = true; return; } // you are typing elsewhere: leave the cursor there
     focused.current = true; box.current.focus({ preventScroll: true });
   }); // the box shows up once its slot and the helper's status are there
-  useEffect(() => { if (!draft) return; pendingDraft.current = draft; setText(draft.text); box.current?.focus(); }, [draft?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!draft) return; pendingDraft.current = draft; setText(t => withDraft(t, draft.text)); box.current?.focus(); }, [draft?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // / at the start lists Claude Code's commands and your skills, like the terminal: ↑↓ pick, Enter / Tab put it in, Esc closes
   const [cmds, setCmds] = useState<SlashItem[] | null>(null);
   const [cmdSel, setCmdSel] = useState(0);
@@ -219,7 +227,7 @@ export function ChatBox({ session, status, models, send, stop, answer, attach, o
     if (was) void sendNow(all, qp); else { setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS)); }
   }, [queueing, locked]); // eslint-disable-line react-hooks/exhaustive-deps
   const sendNow = async (msg: string, withPics: Pic[] = []) => {
-    if (pendingDraft.current) { pendingDraft.current.onSent?.(); pendingDraft.current = null; }
+    if (pendingDraft.current) { if (msg.includes(pendingDraft.current.text.trim())) pendingDraft.current.onSent?.(); pendingDraft.current = null; }
     setTurns(ts => [...ts, { me: msg, model, reply: initialChat(), running: true, at: Date.now(), ...(withPics.length ? { pics: withPics.map(p => p.url) } : {}) }]);
     const ac = new AbortController(); abort.current = ac;
     let started = false;

@@ -47,7 +47,7 @@ export function PromptAnswer({ session, now, answer = api.answerPrompt, compact 
     const qs = ask.questions;
     if (compact) return mine?.sent ? null : <div className="pa compact" onClick={e => e.stopPropagation()}><span className="sub">Claude asks you — open it to answer</span></div>;
     return <div className="pa pa-q" onClick={e => e.stopPropagation()}>
-      <QuestionAsk questions={qs} state={mine?.sent === 'allow' ? 'allowed' : mine?.sent === 'deny' ? 'denied' : 'pending'} wait={off}
+      <QuestionAsk key={ask.id} questions={qs} state={mine?.sent === 'allow' ? 'allowed' : mine?.sent === 'deny' ? 'denied' : 'pending'} wait={off}
         onAnswer={a => send(!!a, a ? qs.map(q => a[q.question] ?? '') : undefined)} />
       {!mine?.sent && <small className="pa-hint">or in the terminal — the first answer counts</small>}
       {mine?.error && <small className="pa-err" role="alert">{mine.error}</small>}

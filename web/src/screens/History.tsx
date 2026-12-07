@@ -104,18 +104,21 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
     const y = kept.scroll;
     if (y) requestAnimationFrame(() => { const v = document.getElementById('vH'); if (v) v.scrollTop = y; });
   }, [rows, restored, kept.scroll]);
+  const [loadErr, setLoadErr] = useState(false), [retry, setRetry] = useState(0);
   useEffect(() => {
     let on = true;
     const load = async () => {
       const tz = new Date().getTimezoneOffset();
       // Usage first, then the sessions: a session still running only adds cost in between, so the gap never overstates removed sessions
-      const u = api.get ? await api.get<{ byDay: { costUsd: number }[] }>(`/api/usage?days=${range}&tz=${tz}`).catch(() => null) : null;
+      // (only while $ is shown: the total is used for nothing else)
+      const u = api.get && showCost ? await api.get<{ byDay: { costUsd: number }[] }>(`/api/usage?days=${range}&tz=${tz}`).catch(() => null) : null;
       const r = await api.sessions({ from: periodStart(range, Date.now(), tz), limit: LIMIT }).catch(() => null);
-      if (!on || !r) return;
-      setRows(r); setUsageTotal(u ? u.byDay.reduce((a, d) => a + d.costUsd, 0) : null);
+      if (!on) return;
+      if (!r) { setLoadErr(true); return; } // the last good list stays; with none yet, the page says so
+      setLoadErr(false); setRows(r); setUsageTotal(u ? u.byDay.reduce((a, d) => a + d.costUsd, 0) : null);
     };
     void load(); const t = setInterval(() => void load(), 10_000); return () => { on = false; clearInterval(t); };
-  }, [api, range]);
+  }, [api, range, showCost, retry]);
   useTick(15_000); // status pills and "last active" are coarse: a 1 s tick would re-render up to 1000 rows every second
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState(false);
@@ -209,13 +212,13 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
         <input type="search" data-search aria-label="Search sessions" placeholder="Search name, branch, folder or id" value={q} onChange={e => setQ(e.target.value)} />
         <label className="htiny"><input type="checkbox" checked={hideTiny} onChange={e => setHideTiny(e.target.checked)} />Hide sessions under 1 min</label>
       </div>
-      <p className="hsummary" aria-live="polite">
+      {rows && <p className="hsummary" aria-live="polite">
         {filtered ? `${list.length} of ${allCount} session${allCount === 1 ? '' : 's'} ${period} match the filters` : `${list.length} session${list.length === 1 ? '' : 's'} ${period}`}
         {list.length > 0 && tinyHidden > 0 && <> · <button type="button" className="linkbtn" onClick={() => setHideTiny(false)} title="Sessions shorter than 1 minute are hidden — show them">{tinyHidden} short hidden</button></>}
         {showCost && <> · <span className="hcost" title={`${costName} ${period}, counted inside the period only${filtered || tinyHidden ? ' — of the sessions shown' : ''}`}>{usd(total)} {perToken ? 'spent' : 'API-equivalent cost'}</span></>}
         {truncated && <span className="hremoved" title={`More than ${LIMIT} sessions were active ${period}. Pick a shorter range to see the rest.`}>. Showing the {LIMIT} most recent</span>}
         {showCost && removedCost >= 0.01 && usageTotal !== null && <span className="hremoved" title={`Usage counts ${usd(usageTotal)} for the same days. Removed sessions keep their cost in Usage, but they are no longer listed here.`}>. Usage also counts {usd(removedCost)} from sessions removed from the dashboard</span>}
-      </p>
+      </p>}
 
       {api.get && <DaySummary get={api.get} onOpen={onOpen} />}
       {removeErr && <div className="confirmbar" role="alert"><div>{removeErr}</div><button className="btn" onClick={() => setRemoveErr('')}>OK</button></div>}
@@ -234,7 +237,9 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
                 contName={c ? nameOf(c) : undefined} contTitle={c ? `Same conversation, continued under a new id (it continues ${linked.get(c) === null ? `session ${c}, no longer in the dashboard` : nameOf(c)})` : undefined} onOpen={onOpen} onToggle={toggleSel} showCost={showCost} showSource={showSource} />;
             })}</tbody></table>
         </div>)}
-      {!rows && <div className="sub" style={{ padding: 20 }}>Loading…</div>}
+      {!rows && (loadErr
+        ? <div className="sub" role="alert" style={{ padding: 20 }}>Could not load sessions. <button type="button" className="btn" onClick={() => setRetry(n => n + 1)}>Retry</button></div>
+        : <div className="sub" style={{ padding: 20 }}>Loading…</div>)}
       {/* room under the last row for the floating bar */}
       {picked.length > 0 && <div className="selbar-space" aria-hidden="true" />}
       {picked.length > 0 && (

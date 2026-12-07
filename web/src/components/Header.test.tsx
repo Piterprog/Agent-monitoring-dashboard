@@ -25,10 +25,11 @@ describe('Header counts', () => {
       ses('B', 'idle', [ag('main', 'idle')]),
       ses('C', 'idle', [ag('main', 'idle'), ag('z', 'done')]),
       ses('D', 'ended', [ag('main', 'ended')]),
+      ses('E', 'running', [ag('main', 'stale')]), // "No response": still in the Working group and tab, so counted here too
     ] };
     const { container } = render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const kpis = [...container.querySelectorAll('.kpi')].map(k => k.textContent);
-    expect(kpis[0]).toBe('Working1 / 3 open'); // label first in the DOM too, so a screen reader says it in the order you see
+    expect(kpis[0]).toBe('Working2 / 4 open'); // label first in the DOM too, so a screen reader says it in the order you see
     expect(document.querySelector('.kpi-sess.on')).not.toBeNull(); // an orange dot while anything works, like the Working filter
     expect(kpis[1]).toBe('Sub-agents2');
   });

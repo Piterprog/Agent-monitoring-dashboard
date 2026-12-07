@@ -12,6 +12,18 @@ const NOW = Date.now();
 beforeEach(() => { sessionStorage.clear(); }); // the list keeps its view per tab
 const row = (id: string, cwd: string, minutes: number, p: Partial<SessionSummary> = {}): SessionSummary => ({ id, name: 'name-' + id, cwd, branch: 'main', source: 'cli', startedAt: NOW - 3_600_000, endedAt: null, lastEventAt: NOW - 3_600_000 + minutes * 60_000, agents: 0, tokens: 1000, costUsd: 1, ...p });
 
+describe('History loading and errors', () => {
+  it('says nothing about a count until the list is in, and offers Retry when it cannot load', async () => {
+    const api = { sessions: vi.fn().mockRejectedValueOnce(new Error('500')).mockResolvedValue([]) };
+    render(<History api={api as never} retentionDays={30} onOpen={() => {}} />);
+    expect(screen.queryByText(/0 sessions/)).toBeNull();
+    const retry = await screen.findByRole('button', { name: 'Retry' });
+    expect(screen.getByText(/Could not load sessions/)).toBeTruthy();
+    fireEvent.click(retry);
+    expect(await screen.findByText(/0 sessions/)).toBeTruthy();
+  });
+});
+
 describe('History', () => {
   it('the Source column shows only when the listed sessions come from more than one source', async () => {
     const api = { sessions: vi.fn().mockResolvedValue([row('a', '/w', 30), row('b', '/w', 30)]) };

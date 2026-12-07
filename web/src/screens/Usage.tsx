@@ -210,8 +210,15 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
   const span = Math.min(30, retentionDays);
   const [r, setR] = useState<UsageReport | null>(null);
   useTick(1000);
-  useEffect(() => { let on = true; const go = () => void load(span).then(x => on && setR(x)); go(); const t = setInterval(go, 15_000); return () => { on = false; clearInterval(t); }; }, [load, span]);
-  if (!r) return <div className="sub" style={{ padding: 20 }}>Loading…</div>;
+  const [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let on = true;
+    const go = () => void load(span).then(x => { if (on) { setR(x); setFailed(false); } }, () => { if (on) setFailed(true); });
+    go(); const t = setInterval(go, 15_000); return () => { on = false; clearInterval(t); };
+  }, [load, span, retry]);
+  if (!r) return failed
+    ? <div className="sub" role="alert" style={{ padding: 20 }}>Could not load usage. <button type="button" className="btn" onClick={() => setRetry(n => n + 1)}>Retry</button></div>
+    : <div className="sub" style={{ padding: 20 }}>Loading…</div>;
   const label = plan.cost.long;
   const tokTotal = (m: UsageReport['tokenMix']) => m.input + m.output + m.cacheWrite + m.cacheRead;
   // a window the dashboard does not keep is never shown, and the same window is never shown twice

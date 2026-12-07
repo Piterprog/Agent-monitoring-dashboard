@@ -10,6 +10,7 @@ import type { AttItem } from '../attention';
 import '../styles/header.css';
 import { limitRows, pctShown } from './LimitsBar';
 import type { ChatBadge } from '../chatBadge';
+import { bucketOf } from '../sessionStatus';
 
 export type Tab = 'graph' | 'chats' | 'scheduled' | 'tips' | 'usage' | 'analysis' | 'toolkit' | 'history';
 export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['chats', 'Chats', 'chats'], ['scheduled', 'Scheduled tasks', 'scheduled'], ['tips', 'Tips', 'tips'], ['usage', 'Usage', 'usage'], ['analysis', 'Analysis', 'analysis'], ['toolkit', 'Extensions', 'toolkit'], ['history', 'Sessions', 'history']];
@@ -38,7 +39,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
       <div className="logo" style={{ display: 'flex', alignItems: 'center', gap: 9 }}><Logo /><span title="Agent Monitor for Claude Code">Agent Monitor</span></div>
       <nav className="tabs rail" aria-label="Views">
         {(() => {
-          const working = (snap?.sessions ?? []).filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
+          const working = (snap?.sessions ?? []).filter(x => bucketOf(x, Date.now()) === 'work').length; // the Working tab's own rule (No response included)
           const sched = scheduledCount(snap?.sessions);
           const fresh = (snap?.tips ?? []).filter(t => t.isNew).length;
           const away = tab !== 'chats'; // what runs or finished is news only while you are elsewhere; who waits for you is shown always
@@ -63,7 +64,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
         {(() => {
           const ss = snap?.sessions ?? [];
           const open = ss.filter(x => x.status !== 'ended').length;
-          const working = ss.filter(x => x.agents.some(a => a.id === 'main' && a.status === 'running')).length;
+          const working = ss.filter(x => bucketOf(x, Date.now()) === 'work').length;
           const subs = ss.reduce((n, x) => n + x.agents.filter(a => a.id !== 'main' && a.status === 'running').length, 0);
           return <>
             <div className={`kpi inl kpi-sess${working ? ' on' : ''}`} title={`${working} of ${open} open session${open === 1 ? '' : 's'} working right now`}><i>Working</i><b className="mono">{working}<span className="kpi-of"> / {open} open</span></b></div>

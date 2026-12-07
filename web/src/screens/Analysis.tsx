@@ -65,16 +65,17 @@ function CustomRange({ retentionDays, range, onApply, onClear }: { retentionDays
 }
 
 /** Fetches one report; while a new period loads, the previous one stays on screen (dimmed). */
-function useReport<T>(load: (url: string) => Promise<T>, url: string, refreshMs = 60_000): { data: T | null; busy: boolean } {
-  const [s, setS] = useState<{ data: T | null; url: string | null }>({ data: null, url: null });
+/** failed: nothing to show because the request failed (a later good answer clears it). retry: asks again now (the parent's counter). */
+function useReport<T>(load: (url: string) => Promise<T>, url: string, refreshMs = 60_000, retry = 0): { data: T | null; busy: boolean; failed: boolean } {
+  const [s, setS] = useState<{ data: T | null; url: string | null; failed: boolean }>({ data: null, url: null, failed: false });
   useEffect(() => {
     let on = true;
-    const go = () => void load(url).then(d => on && setS({ data: d, url })).catch(() => {});
+    const go = () => void load(url).then(d => on && setS({ data: d, url, failed: false }), () => on && setS(p => ({ ...p, failed: true })));
     go();
     const t = setInterval(go, refreshMs);
     return () => { on = false; clearInterval(t); };
-  }, [load, url, refreshMs]);
-  return { data: s.data, busy: s.url !== url && s.data !== null };
+  }, [load, url, refreshMs, retry]);
+  return { data: s.data, busy: s.url !== url && s.data !== null, failed: s.failed && s.data === null };
 }
 
 interface Props {
@@ -101,20 +102,21 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession, limit
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60_000); return () => clearInterval(t); }, []);
 
-  const pace = useReport<LimitPaceReport>(load, analysisUrl('pace', 1), 30_000);
-  const split = useReport<WeekSplitReport>(load, analysisUrl('week', period, week ? { window: week } : {}));
-  const models = useReport<ModelMixReport>(load, analysisUrl('models', period));
-  const rhythm = useReport<RhythmReport>(load, analysisUrl('rhythm', period));
-  const autonomy = useReport<AutonomyReport>(load, analysisUrl('autonomy', period));
-  const deleg = useReport<DelegationReport>(load, analysisUrl('delegation', period));
-  const outs = useReport<OutcomesReport>(load, analysisUrl('outcomes', period));
-  const fric = useReport<FrictionReport>(load, analysisUrl('friction', period));
+  const [retry, setRetry] = useState(0);
+  const pace = useReport<LimitPaceReport>(load, analysisUrl('pace', 1), 30_000, retry);
+  const split = useReport<WeekSplitReport>(load, analysisUrl('week', period, week ? { window: week } : {}), 60_000, retry);
+  const models = useReport<ModelMixReport>(load, analysisUrl('models', period), 60_000, retry);
+  const rhythm = useReport<RhythmReport>(load, analysisUrl('rhythm', period), 60_000, retry);
+  const autonomy = useReport<AutonomyReport>(load, analysisUrl('autonomy', period), 60_000, retry);
+  const deleg = useReport<DelegationReport>(load, analysisUrl('delegation', period), 60_000, retry);
+  const outs = useReport<OutcomesReport>(load, analysisUrl('outcomes', period), 60_000, retry);
+  const fric = useReport<FrictionReport>(load, analysisUrl('friction', period), 60_000, retry);
   // Claude Code's own /stats (all time / 30 / 7 days, its own file — not this dashboard's retention)
   const [statsPeriod, setStatsPeriod] = useState<StatsPeriod>('all');
   const d0 = new Date(now), today = `${d0.getFullYear()}-${String(d0.getMonth() + 1).padStart(2, '0')}-${String(d0.getDate()).padStart(2, '0')}`;
-  const ccs = useReport<{ stats: CcStats | null }>(load, `/api/analysis/stats?period=${statsPeriod}&today=${today}`, 300_000);
+  const ccs = useReport<{ stats: CcStats | null }>(load, `/api/analysis/stats?period=${statsPeriod}&today=${today}`, 300_000, retry);
   // usage credits: Claude Code's own /usage cache (refreshed with the account every 5 minutes)
-  const acct = useReport<{ credits?: Credits | null }>(load, '/api/account', 300_000);
+  const acct = useReport<{ credits?: Credits | null }>(load, '/api/account', 300_000, retry);
 
   return (
     <>
@@ -124,6 +126,7 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession, limit
         <div className="period" title="The charts marked with a period (“Last N days” or a custom range) follow this. The limit charts use your plan's own windows; Your Claude Code stats has its own switch."><span className="sub">Period</span><Seg label="Period" value={range ? -1 : days} options={opts} onChange={d => { setRange(null); setDays(d); }} /><CustomRange retentionDays={retentionDays} range={range} onApply={setRange} onClear={() => { setRange(null); setDays(Math.min(30, retentionDays)); }} /></div>
       </div>
       <Glance busy={rhythm.busy || models.busy || autonomy.busy} tiles={glance({ pace: pace.data, rhythm: rhythm.data, models: models.data, autonomy: autonomy.data, now })} />
+      {[pace, split, models, rhythm, autonomy, deleg, outs, fric].some(x => x.failed) && <div className="sub" role="alert" style={{ padding: '4px 0 12px' }}>Some charts could not load. <button type="button" className="btn" onClick={() => setRetry(n => n + 1)}>Retry</button></div>}
       <PeriodContext.Provider value={periodLabel}>
       <div className="ugrid agrid">
         {plan && <PlanLimitsCard limits={limits} plan={plan} onSettings={onSettings} credits={acct.data?.credits ?? null} />}

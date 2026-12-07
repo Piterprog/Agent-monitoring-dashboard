@@ -109,6 +109,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const chat = useChatStatus(agent.id === 'main');
   /** "Use again" on one of your messages: it goes back into the box */
   const [reuse, setReuse] = useState<{ id: string; text: string } | null>(null);
+  // a newer Ask Claude draft wins over an older Use again
+  useEffect(() => { if (draft?.id) setReuse(null); }, [draft?.id]);
   /** this conversation runs from the dashboard chat right now: its questions are answered there */
   const viaChat = !!chat && chat.available && !!chat.running?.includes(session.id);
   // docked: the page content shrinks so nothing hides behind the panel

@@ -49,11 +49,18 @@ function stopWhy(st: ReturnType<typeof useChatStatus>): string | undefined {
   return st.stops ? undefined : 'The installed hook cannot stop tasks yet: run the install command in Settings → Connections again';
 }
 
+/** before the first live snapshot (page load, or the server not reachable yet) */
+function Connecting() {
+  return <div className="view-empty" role="status"><div><h3>Connecting to Agent Monitor…</h3>Sessions show up as soon as the live connection is open.</div></div>;
+}
+
 export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, seat = null, onTab, tipHandlers }: ViewProps) {
   const schedSt = useChatStatus(tab === 'scheduled');
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
   const plan = planDisplay(settings, detected, seat);
   const all = live.snapshot?.sessions ?? [];
+  /** no snapshot yet: the live screens wait instead of saying there is nothing */
+  const connecting = !live.snapshot;
   const [q, setQ] = useState('');
   // filtered once per content change (not per socket message): the graph's layout memo keys on this array
   const quarter = Math.floor(Date.now() / 15_000), allKey = JSON.stringify(all);
@@ -93,16 +100,16 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
           <div className="sbar"><SessionFilter sessions={all} query={q} value={settings.sessionFilter} onChange={v => void patch({ sessionFilter: v })} /><SessionSearch value={q} onChange={setQ} /></div>
           {q && !sessions.length && <NoMatch q={q} filter={settings.sessionFilter} inAll={filterSessions(all, 'all', Date.now(), q).length} onAll={() => void patch({ sessionFilter: 'all' })} onClear={() => setQ('')} />}
           {!q && !sessions.length && all.length > 0 && <EmptyFilter filter={settings.sessionFilter} counts={counts} onPick={f => void patch({ sessionFilter: f })} />}
-          {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} tips={live.snapshot?.tips} onTip={t => t.sessionId && setFocusAgent({ sessionId: t.sessionId, agentId: 'main', pane: 'details' })} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
+          {connecting ? <Connecting /> : !(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} tips={live.snapshot?.tips} onTip={t => t.sessionId && setFocusAgent({ sessionId: t.sessionId, agentId: 'main', pane: 'details' })} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
             onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} onChat={openChatWindow} />}
         </>}
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
-        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />}
+        {tab === 'chats' && (connecting ? <Connecting /> : <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />)}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
-        {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }}
-          onStop={api.stopSchedule} stopWhy={stopWhy(schedSt)} />}
+        {tab === 'scheduled' && (connecting ? <Connecting /> : <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }}
+          onStop={api.stopSchedule} stopWhy={stopWhy(schedSt)} />)}
       </section>
       <section className={`view ${tab === 'tips' ? 'on' : ''}`} id="vT">
         {tab === 'tips' && tipHandlers && <Tips tips={live.snapshot?.tips} sessions={all} handlers={tipHandlers} onOpenSession={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'details' }); }} />}
