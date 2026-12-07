@@ -47,9 +47,9 @@ if [ -n "$pid" ]; then
   if [ "$FORCE" != 1 ] && command -v node >/dev/null 2>&1 && [ -f "$DIR/bridge.token" ]; then
     running=$(AV_T="$(cat "$DIR/bridge.token")" AV_P="$PORT" AV_H="${AV_BRIDGE_HOST:-127.0.0.1}" node -e '
       fetch(`http://${process.env.AV_H}:${process.env.AV_P}/health`, { headers: { authorization: `Bearer ${process.env.AV_T}` }, signal: AbortSignal.timeout(2000) })
-        .then(r => r.json()).then(d => console.log((d.running || []).length)).catch(() => console.log(0))' 2>/dev/null || echo 0)
+        .then(r => r.json()).then(d => console.log((d.running || []).length + (d.handing || []).length)).catch(() => console.log(0))' 2>/dev/null || echo 0)
     if [ "${running:-0}" != 0 ]; then
-      echo "chat bridge: $running chat(s) still running — not touching it. Wait for them to finish, or add --force."
+      echo "chat bridge: $running chat(s) still running or being handed over — not touching it. Wait for them to finish, or add --force."
       exit 1
     fi
   fi

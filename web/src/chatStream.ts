@@ -61,6 +61,8 @@ export function chatReduce(s: ChatState, l: any): ChatState {
         parts.push({ kind: 'ask', text: brief(tool ?? 'tool', input), ...(l.request.description ? { detail: String(l.request.description) } : {}), requestId: l.request_id, state: 'pending', ...(plan ? { plan } : {}), ...(questions ? { questions } : {}) });
       }
       return { ...s, parts };
+    // the helper recorded an answer (from this tab or another): a replay after a reconnect shows it answered
+    case 'bridge_answered': return typeof l.request_id === 'string' ? answerAsk(s, l.request_id, l.allow === true) : s;
     case 'bridge_bg': return typeof l.sessionId === 'string' ? { ...s, sessionId: l.sessionId, done: { ok: true }, background: { short: l.sessionId.slice(0, 8), copy: l.copy === true } } : s;
     case 'result': return { ...s, done: { ok: !l.is_error, costUsd: l.total_cost_usd, ms: l.duration_ms }, ...(l.is_error && l.result ? { error: String(l.result) } : {}) };
     // Claude's own words (a usage limit, a bad session…) came first: the exit that follows says nothing more

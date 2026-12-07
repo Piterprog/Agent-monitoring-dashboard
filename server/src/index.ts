@@ -1,3 +1,4 @@
+import { readStops } from './ingest/stops.js';
 import { ModesReader } from './ingest/modes.js';
 import { StatusReader } from './ingest/statusFiles.js';
 import { HookReader } from './ingest/hookFiles.js';
@@ -81,6 +82,8 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   repo.recostUsage(u => costUsd(u, prices));
   const live = new LiveState(cfg.staleAfterMs);
   const hub = new Hub();
+  // scheduled-task stops asked before a restart: known before the transcript replay, so their runs still remove the task
+  live.applyStops(readStops(path.join(path.dirname(cfg.modesDir), 'stops'), Date.now()));
   hydrate(repo, live, Date.now());
 
   const ingester = new Ingester(cfg, repo);

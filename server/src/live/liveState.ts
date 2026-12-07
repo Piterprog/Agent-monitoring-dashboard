@@ -153,6 +153,11 @@ export class LiveState {
     const s = this.sessions.get(sessionId);
     return s?.inRegistry ? s.scheds?.get(id) : undefined;
   }
+  /** stops asked before this server started (the chat helper keeps them for the hook): session:task → when */
+  private stopsAsked = new Map<string, number>();
+  applyStops(list: { sessionId: string; id: string; at: number }[]): void {
+    for (const x of list) this.stopsAsked.set(`${x.sessionId}:${x.id}`, x.at);
+  }
   /** you asked to stop it: shown on the job until its next run */
   markScheduleStop(sessionId: string, id: string, at: number): boolean {
     const j = this.scheduleOf(sessionId, id);
@@ -499,7 +504,8 @@ export class LiveState {
       if (j.lastFireAt && e.ts > j.lastFireAt) j.gapMs = e.ts - j.lastFireAt;
       j.fires++; j.lastFireAt = Math.max(j.lastFireAt ?? 0, e.ts);
       // a run after you asked to stop it is told to delete it (or is skipped by the hook): it is done here
-      if (!j.recurring || (j.stopAsked && e.ts >= j.stopAsked)) m.delete(j.id);
+      const asked = j.stopAsked ?? this.stopsAsked.get(`${e.sessionId}:${j.id}`);
+      if (!j.recurring || (asked && e.ts >= asked)) m.delete(j.id);
       else if (j.via === 'loop' && j.nextAt && j.nextAt <= e.ts + 60_000) delete j.nextAt; // this wake-up happened; the next one is armed anew
       return;
     }
@@ -523,7 +529,10 @@ export class LiveState {
   /** The jobs still due to run: only in an open session, not expired, and a /loop only while its next wake-up is ahead (or just due), or it is running a wake-up now. */
   private schedulesOf(s: SessState, now: number): ScheduleInfo[] {
     if (!s.inRegistry || !s.scheds?.size) return [];
-    return [...s.scheds.values()].filter(j => (!j.expiresAt || j.expiresAt > now) && (j.via !== 'loop' || (j.nextAt !== undefined ? j.nextAt > now - 5 * 60_000 : (j.lastFireAt ?? 0) > now - 10 * 60_000))).map(j => ({ ...j }));
+    return [...s.scheds.values()].filter(j => (!j.expiresAt || j.expiresAt > now) && (j.via !== 'loop' || (j.nextAt !== undefined ? j.nextAt > now - 5 * 60_000 : (j.lastFireAt ?? 0) > now - 10 * 60_000))).map(j => {
+      const asked = j.stopAsked ?? this.stopsAsked.get(`${s.meta.id}:${j.id}`);
+      return { ...j, ...(asked ? { stopAsked: asked } : {}) };
+    });
   }
 
   /** When the shown status began. */

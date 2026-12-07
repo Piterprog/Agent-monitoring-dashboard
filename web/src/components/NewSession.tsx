@@ -94,7 +94,8 @@ const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, sessions, attach, history, send, onOpen, initialCwd, initialText, onStarted, onBackground, onClose }: NewSessionProps) {
   const saved = useRef(load()).current;
   const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
-  useEscape(onClose);
+  // while it starts, Esc hides it like Hide and a click outside do: the start goes on in the banner, never dropped unseen
+  useEscape(() => (run ? onBackground(run.id, run.cwd) : onClose()));
   useEscape(() => setBr(null), !!br); // the browser first, then the folder picker, then the dialog
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);

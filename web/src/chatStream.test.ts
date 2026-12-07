@@ -87,3 +87,14 @@ describe('a message handed to Claude Code as a background session (bridge_bg)', 
     expect(s.sessionId).toBe('11111111-2222-3333-4444-555555555555');
   });
 });
+
+describe('chatReduce: an answer recorded by the helper', () => {
+  it('a replayed question that was already answered (reconnect, another tab) reads as answered, not pending again', () => {
+    const ask = { type: 'control_request', request_id: 'R1', request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command: 'ls' } } };
+    let s = chatReduce(initialChat(), ask);
+    s = chatReduce(s, { type: 'bridge_answered', request_id: 'R1', allow: false });
+    expect(s.parts.find(p => p.kind === 'ask')).toMatchObject({ requestId: 'R1', state: 'denied' });
+    s = chatReduce(chatReduce(initialChat(), ask), { type: 'bridge_answered', request_id: 'R1', allow: true });
+    expect(s.parts.find(p => p.kind === 'ask')).toMatchObject({ state: 'allowed' });
+  });
+});

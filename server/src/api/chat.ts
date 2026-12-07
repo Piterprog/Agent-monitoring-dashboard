@@ -51,6 +51,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
       const r = await call('/health', { signal: AbortSignal.timeout(1500) }, t);
       if (!r.ok) return { available: false, reason: r.status === 401 ? 'bad-token' : 'not-running' };
       const h = await r.json() as { running?: string[]; version?: string; approvals?: boolean };
+      void adopt(h.running ?? []); // runs this server does not follow (it restarted meanwhile): follow them again
       return { available: true, ...(h.running?.length ? { running: h.running } : {}), ...(helperOutdated(appVersion(), h) ? { outdated: true } : {}), ...(h.approvals === true ? { approvals: true } : {}),
         // a run would be a Claude Code background session (see bgAnswerable)
         ...(h.approvals === true && (newestHookVersion(cfg.modesDir) ?? 0) >= HOOK_VERSION ? { background: true } : {}),
@@ -80,10 +81,12 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
         const end = buf.lastIndexOf('\n');
         if (end >= 0) {
           for (const line of buf.slice(0, end).split('\n')) {
-            const init = (!seen || !listed) && line.includes('"init"'), ask = line.includes('"can_use_tool"');
-            if (!init && !ask) continue;
+            const init = (!seen || !listed) && line.includes('"init"'), ask = line.includes('"can_use_tool"'), answered = line.includes('"bridge_answered"');
+            if (!init && !ask && !answered) continue;
             let o: { type?: string; subtype?: string; session_id?: string; slash_commands?: unknown; terminal_slash_commands?: unknown; request_id?: string; request?: { subtype?: string } } | null = null;
             try { o = JSON.parse(line); } catch { /* not JSON */ }
+            // answered (here, in another tab, or before a restart — a replay has it): no longer a reason for Approval needed
+            if (o?.type === 'bridge_answered' && typeof o.request_id === 'string') { if (asked.delete(o.request_id)) setWaiting(t.root); continue; }
             if (o?.type === 'control_request' && o.request?.subtype === 'can_use_tool' && typeof o.request_id === 'string') { asked.add(o.request_id); setWaiting(t.root); continue; }
             const id = o?.type === 'system' && o.subtype === 'init' ? o.session_id : undefined;
             if (o?.type === 'system' && o.subtype === 'init' && Array.isArray(o.slash_commands)) {
@@ -110,6 +113,27 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     tap.on('close', () => { src.destroy(); void untilDone(t.root, () => [...running]); });
     return tap;
   };
+  /** Follow runs the helper has that this server does not (it restarted while they went on — a Docker rebuild, an update):
+   *  their replay sets the card Working, a question still open makes it Approval needed, and their end is seen again. */
+  const adopting = new Set<string>();
+  const adopt = async (ids: string[]) => {
+    for (const id of ids) {
+      if (active.has(id) || adopting.has(id) || !/^[0-9a-f-]{36}$/.test(id)) continue;
+      adopting.add(id);
+      try {
+        const r = await call(`/attach?sessionId=${id}`, { signal: AbortSignal.timeout(5000) });
+        if (r.ok && r.body && !active.has(id)) relay(r, { root: id, resume: id, fork: false }).resume();
+        else void r.body?.cancel().catch(() => {});
+      } catch { /* the helper is gone or busy: the next status asks again */ } finally { adopting.delete(id); }
+    }
+  };
+  // at start: no page has to be open for a run that is still going to count (Working, Approval needed)
+  const first = setTimeout(() => {
+    void call('/health', { signal: AbortSignal.timeout(3000) }).then(r => (r.ok ? r.json() : {})).then(h => adopt((h as { running?: string[] }).running ?? [])).catch(() => {});
+  }, 1500);
+  first.unref?.();
+  app.addHook('onClose', async () => clearTimeout(first));
+
   /** The browser's copy of a run: closing the tab ends only this copy — the server reads the run to its end,
    *  so a question asked with nobody watching still makes the card "Approval needed". */
   const browserCopy = (tap: Transform) => {
