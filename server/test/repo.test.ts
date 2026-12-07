@@ -150,6 +150,22 @@ describe('Repo', () => {
     expect(repo.listSessions({ limit: 10 }).map(x => x.id)).toEqual(['S1']);
   });
 
+  it('archived sessions are listed with when; restoring one brings it back and its transcript is read again', () => {
+    repo.upsertSession({ id: 'S1', name: 'Fix login', cwd: '/c', branch: 'main', source: 'cli', startedAt: 1, lastEventAt: 5 });
+    repo.upsertSession({ id: 'S2', name: 'Other', cwd: '/c', branch: 'main', source: 'cli', startedAt: 1, lastEventAt: 6 });
+    repo.setOffset('/p/-c/S1.jsonl', 900, 900); repo.setOffset('/p/-c/S1/subagents/agent-a.jsonl', 50, 50); repo.setOffset('/p/-c/S2.jsonl', 70, 70);
+    repo.hideSession('S1', 10);
+    expect(repo.archivedSessions()).toEqual([{ id: 'S1', name: 'Fix login', cwd: '/c', branch: 'main', lastEventAt: 5, archivedAt: 10 }]);
+    expect(repo.restoreSession('S1')).toBe(true);
+    expect(repo.archivedSessions()).toEqual([]);
+    expect(repo.listSessions({ limit: 10 }).map(x => x.id).sort()).toEqual(['S1', 'S2']);
+    // its journal was dropped when archived: its files are read again from the start (the other session's are left alone)
+    expect(repo.getOffset('/p/-c/S1.jsonl')).toBeNull();
+    expect(repo.getOffset('/p/-c/S1/subagents/agent-a.jsonl')).toBeNull();
+    expect(repo.getOffset('/p/-c/S2.jsonl')).toEqual({ offset: 70, size: 70 });
+    expect(repo.restoreSession('S1')).toBe(false); // not archived
+  });
+
   it('a session keeps the source it started with (a later chat via the SDK does not turn a CLI session into "SDK")', () => {
     repo.upsertSession({ id: 'S1', name: 'n', cwd: '/c', branch: '', source: 'cli', startedAt: 1, lastEventAt: 5 });
     repo.upsertSession({ id: 'S1', name: 'n', cwd: '/c', branch: '', source: 'sdk', startedAt: 1, lastEventAt: 9 });

@@ -227,7 +227,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           </div>
           <div id="lib-panel" role="tabpanel" aria-labelledby={`lib-tab-${kind}`}>
             {kind !== 'skill' && <div className="lib-bar">
-              <input type="search" className="lib-q" aria-label="Search the Library" placeholder={kind === 'guide' ? 'Search: compact, sub-agents, hooks…' : 'Search: debug, review, tests…'} value={q} onChange={e => setQ(e.target.value)} />
+              <input type="search" className="lib-q" data-search aria-label="Search the Library" placeholder={kind === 'guide' ? 'Search: compact, sub-agents, hooks…' : 'Search: debug, review, tests…'} value={q} onChange={e => setQ(e.target.value)} />
               {kind === 'guide' && <label className="lib-new"><input type="checkbox" checked={onlyNew} onChange={e => setOnlyNew(e.target.checked)} /> Only new for me</label>}
             </div>}
             {kind === 'guide' && LIBRARY_LEVELS.map(l => {

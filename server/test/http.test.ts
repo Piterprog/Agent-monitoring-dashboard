@@ -127,6 +127,18 @@ describe('HTTP API', () => {
     expect((await app.inject({ method: 'GET', url: '/api/sessions/S' })).statusCode).toBe(404);
   });
 
+  it('archived sessions: listed, and restored on request (same-origin only)', async () => {
+    repo.upsertSession({ id: 'S', name: 'n', cwd: '/c', branch: 'm', source: 'cli', startedAt: NOW - 10, lastEventAt: NOW - 5 });
+    const o = { origin: 'http://localhost:7420' };
+    await app.inject({ method: 'DELETE', url: '/api/sessions/S', headers: o });
+    expect((await app.inject({ method: 'GET', url: '/api/sessions/archived' })).json()).toMatchObject([{ id: 'S', archivedAt: NOW }]);
+    expect((await app.inject({ method: 'POST', url: '/api/sessions/S/restore', headers: { origin: 'https://evil.example' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/sessions/NOPE/restore', headers: o })).statusCode).toBe(404);
+    expect((await app.inject({ method: 'POST', url: '/api/sessions/S/restore', headers: o })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'GET', url: '/api/sessions' })).json()).toHaveLength(1);
+    expect((await app.inject({ method: 'GET', url: '/api/sessions/archived' })).json()).toEqual([]);
+  });
+
   it('plan settings: plan, price, confirmed, limit warnings; bad values refused', async () => {
     const ok = await app.inject({ method: 'PATCH', url: '/api/settings', payload: { plan: 'team', planPriceUsd: 200, planConfirmed: true, notifyLimits: false } });
     expect(ok.statusCode).toBe(200);

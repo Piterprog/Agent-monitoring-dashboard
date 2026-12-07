@@ -41,6 +41,9 @@ export const api = {
   },
   setProjectColor: (cwd: string, color: ChatFolderColor | null) => j<{ ok: true }>('/api/chat-folders/project-color', { method: 'PUT', body: JSON.stringify({ cwd, color }) }),
   moveToChatFolder: (sessionId: string, folderId: string | null) => j<{ ok: true }>(`/api/chat-folders/items/${encodeURIComponent(sessionId)}`, { method: 'PUT', body: JSON.stringify({ folderId }) }),
+  /** archived sessions (Sessions → Archived), and undoing an archive */
+  archived: () => j<{ id: string; name: string; cwd: string; branch: string; lastEventAt: number; archivedAt: number }[]>('/api/sessions/archived'),
+  restoreSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/restore`, { method: 'POST' }).then(() => undefined),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string }>('/api/chat/status'),
   chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; images?: { mediaType: string; data: string }[] }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {

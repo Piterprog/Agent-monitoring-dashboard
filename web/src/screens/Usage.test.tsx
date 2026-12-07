@@ -501,3 +501,36 @@ describe('names match Analysis', () => {
     expect(projectRow(['/Users/me/shop', 2])[0]).toBe('~/shop');
   });
 });
+
+describe('Usage: a limit window past its reset, and the budget box', () => {
+  it('a window past its reset reads "reset" (as the header and Analysis say), not its old % and a past reset time', async () => {
+    const now = Date.now();
+    const lim = { ts: now - 3 * 3_600_000, stale: false, fiveHour: { usedPct: 97, resetsAt: now - 3_600_000 }, sevenDay: { usedPct: 40, resetsAt: now - 1000 } };
+    const { container } = render(<Usage load={vi.fn().mockResolvedValue(report)} limits={lim} budget={null} onBudget={() => {}} plan={pd('max', null, false)} />);
+    await waitFor(() => expect(container.querySelector('.plansum')).not.toBeNull());
+    expect(container.querySelector('.plansum')!.textContent).toMatch(/Session reset.*Week reset/);
+    expect(container.querySelector('.plansum')!.textContent).not.toContain('97%');
+    const tile = [...container.querySelectorAll('.ktiles > div')].find(d => d.querySelector('h4')?.textContent === 'Weekly limit')!;
+    expect(tile.textContent).toMatch(/reset/i);
+    expect(tile.textContent).not.toContain('40%');
+  });
+  it('a typo in the budget is explained and saves nothing; "$25" is 25', async () => {
+    const onBudget = vi.fn();
+    render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={null} budget={40} onBudget={onBudget} />);
+    const input = await screen.findByLabelText('Daily budget') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '25,5' } }); fireEvent.blur(input);
+    expect(onBudget).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert').textContent).toMatch(/number of dollars/);
+    fireEvent.change(input, { target: { value: '$25' } }); fireEvent.blur(input);
+    expect(onBudget).toHaveBeenCalledWith(25);
+  });
+  it('the box follows a budget set elsewhere (Settings) and a click in and out does not clear it', async () => {
+    const onBudget = vi.fn();
+    const { rerender } = render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={null} budget={null} onBudget={onBudget} />);
+    const input = await screen.findByLabelText('Daily budget') as HTMLInputElement;
+    rerender(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={null} budget={25} onBudget={onBudget} />);
+    expect(input.value).toBe('25');
+    fireEvent.focus(input); fireEvent.blur(input);
+    expect(onBudget).not.toHaveBeenCalled();
+  });
+});

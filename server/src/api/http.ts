@@ -32,7 +32,7 @@ import rateLimit from '@fastify/rate-limit';
 import { appVersion, createUpdateChecker, type UpdateChecker } from '../update/updateCheck.js';
 import type { ClaudeCodeChecker } from '../update/claudeCode.js';
 
-export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void;
+export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => number; webDir?: string; onChange?: () => void; /** an archive undone: read its transcript again */ onRestore?: (id: string) => void;
   /** scan the toolkit once at start-up, so the first visit to Extensions does not wait for it (the real server only) */
   warmToolkit?: boolean;
   /** the opt-in GitHub release check (index.ts); without one /api/update answers "off" */
@@ -338,6 +338,16 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     // a dashboard chat copy is removed with its whole conversation (it is shown inside its original)
     const root = repo.getSessionSummary(id)?.id ?? id;
     repo.hideSession(root, at); live.hide(root, at); deps.onChange?.();
+    return { ok: true };
+  });
+
+  /** archived sessions (Sessions → Archived), and undoing an archive */
+  app.get('/api/sessions/archived', async () => repo.archivedSessions());
+  app.post('/api/sessions/:id/restore', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    if (!/^[\w-]{1,80}$/.test(id)) return reply.code(400).send({ error: 'bad id' });
+    if (!repo.restoreSession(id)) return reply.code(404).send({ error: 'not archived' });
+    live.unhide(id); deps.onRestore?.(id); deps.onChange?.();
     return { ok: true };
   });
 

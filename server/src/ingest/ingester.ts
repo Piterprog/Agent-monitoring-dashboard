@@ -183,6 +183,13 @@ export class Ingester extends EventEmitter {
     }
   }
 
+  /** read a session's transcript files again on the next scan (an archive undone: its journal was dropped) */
+  reread(sessionId: string): void {
+    for (const f of [...this.stats.keys(), ...this.cold.keys()]) {
+      if (f.endsWith(`/${sessionId}.jsonl`) || f.includes(`/${sessionId}/`)) { this.stats.delete(f); this.cold.delete(f); }
+    }
+  }
+
   private async planFile(file: string, sessionId: string, agentId: string, cutoff: number): Promise<PlannedFile | null> {
     const coldAt = this.cold.get(file);
     if (coldAt !== undefined && this.now() - coldAt < 60_000) return null;

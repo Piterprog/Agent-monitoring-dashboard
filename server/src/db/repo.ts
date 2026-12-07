@@ -305,6 +305,27 @@ export class Repo {
   setForkOf(id: string, of: string): void { this.db.prepare('INSERT OR REPLACE INTO session_forks (id, fork_of) VALUES (?, ?)').run(id, of); }
   forks(): { id: string; forkOf: string }[] { return (this.db.prepare('SELECT id, fork_of FROM session_forks').all() as Row[]).map(r => ({ id: r.id, forkOf: r.fork_of })); }
 
+  /** Archived sessions (the hide still holds: no activity since), newest archive first, for the Sessions screen's Archived list. */
+  archivedSessions(limit = 500): { id: string; name: string; cwd: string; branch: string; lastEventAt: number; archivedAt: number }[] {
+    return (this.db.prepare(`SELECT s.id, s.name, s.cwd, s.branch, s.last_event_at, h.hidden_at FROM hidden_sessions h JOIN sessions s ON s.id = h.id
+      WHERE s.last_event_at <= h.hidden_at AND s.id NOT IN (SELECT id FROM session_forks) ORDER BY h.hidden_at DESC LIMIT ?`).all(limit) as Row[])
+      .map(r => ({ id: r.id, name: r.name, cwd: r.cwd, branch: r.branch, lastEventAt: r.last_event_at, archivedAt: r.hidden_at }));
+  }
+
+  /** Undo an archive: the session (and its chat copies) shows again. Its journal was dropped when archived, so its transcript
+   *  files are read again from the start (inserts are idempotent). False when it was not archived. */
+  restoreSession(id: string): boolean {
+    if (!this.db.prepare('SELECT 1 FROM hidden_sessions WHERE id = ?').get(id)) return false;
+    const ids = [id, ...(this.db.prepare('SELECT id FROM session_forks WHERE fork_of = ?').all(id) as Row[]).map(r => r.id as string)];
+    this.tx(() => {
+      for (const x of ids) {
+        this.db.prepare('DELETE FROM hidden_sessions WHERE id = ?').run(x);
+        this.db.prepare("DELETE FROM file_offsets WHERE path LIKE ? ESCAPE '\\' OR path LIKE ? ESCAPE '\\'").run(`%/${likeEsc(x)}.jsonl`, `%/${likeEsc(x)}/%`);
+      }
+    });
+    return true;
+  }
+
   hiddenSessions(): { id: string; hiddenAt: number }[] {
     return (this.db.prepare('SELECT id, hidden_at FROM hidden_sessions').all() as Row[]).map(r => ({ id: r.id, hiddenAt: r.hidden_at }));
   }
@@ -595,3 +616,6 @@ function rowToEvent(r: Row): AvEvent {
   if (r.extra) Object.assign(e, JSON.parse(r.extra));
   return e;
 }
+
+/** a value inside a LIKE pattern, literally (session ids are plain, but never trust that) */
+const likeEsc = (v: string) => v.replace(/[\\%_]/g, c => `\\${c}`);
