@@ -100,4 +100,8 @@ describe('rail icons come alive on hover', () => {
     for (const k of ['g-n1', 'u-b2', 'a-line', 't-plug', 'h-hand']) expect(all).toMatch(new RegExp(`nav\\.tabs\\.rail button:hover \\.${k}\\{`));
     expect(all).toMatch(/prefers-reduced-motion:reduce\)\{nav\.tabs\.rail button \.ti \*/);
   });
+  it('Claude Code (settings): the cog turns and its hub pulses', () => {
+    for (const k of ['c-cog', 'c-hub']) expect(icons).toContain(`class="${k}"`);
+    for (const k of ['c-cog', 'c-hub']) expect(all).toMatch(new RegExp(`nav\\.tabs\\.rail button:hover \\.${k}\\{`));
+  });
 });

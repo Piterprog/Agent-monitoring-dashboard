@@ -1100,6 +1100,11 @@ nav.tabs.rail button:hover .t-plug{transform:translateY(1.5px)}
 nav.tabs.rail button .h-hand{transform-origin:0% 70%}
 nav.tabs.rail button:hover .h-hand{animation:rail-wind .6s cubic-bezier(.2,.8,.2,1)}
 @keyframes rail-wind{from{transform:rotate(0)}to{transform:rotate(-360deg)}}
+/* Claude Code (settings): the cog turns a step and its hub pulses */
+nav.tabs.rail button:hover .c-cog{animation:rail-cog .6s cubic-bezier(.2,.8,.2,1)}
+nav.tabs.rail button:hover .c-hub{animation:rail-hub .5s cubic-bezier(.2,.8,.2,1) .1s}
+@keyframes rail-cog{from{transform:rotate(0)}to{transform:rotate(90deg)}}
+@keyframes rail-hub{50%{transform:scale(1.3)}}
 /* Scheduled tasks: a stopwatch — its button clicks and the hand sweeps a full turn forward */
 nav.tabs.rail button .s-hand{transform-origin:0% 70%}
 nav.tabs.rail button:hover .s-hand{animation:rail-sweep .7s cubic-bezier(.2,.8,.2,1)}

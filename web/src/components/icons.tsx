@@ -7,7 +7,7 @@ const P: Record<string, string> = {
   tips: '<path d="M6 12.5h4M6.5 14.5h3"/><path d="M8 1.8a4.6 4.6 0 0 0-2.7 8.3c.5.4.7.9.7 1.4v.3h4v-.3c0-.5.2-1 .7-1.4A4.6 4.6 0 0 0 8 1.8z"/>',
   scheduled: '<circle cx="8" cy="8.5" r="5.5"/><path class="s-hand" d="M8 5.5v3l2 1.3"/><path class="s-btn" d="M6.5 1.5h3"/>',
   history: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9"/><path d="M2.5 2.5v2.2h2.2"/><path class="h-hand" d="M8 5v3.2l2.2 1.4"/>',
-  config: '<circle cx="8" cy="8" r="2.2"/><path class="c-cog" d="M8 1.8v1.9M8 12.3v1.9M1.8 8h1.9M12.3 8h1.9M3.6 3.6l1.35 1.35M11.05 11.05l1.35 1.35M3.6 12.4l1.35-1.35M11.05 4.95l1.35-1.35"/>',
+  config: '<circle class="c-hub" cx="8" cy="8" r="2.2"/><path class="c-cog" d="M8 1.8v1.9M8 12.3v1.9M1.8 8h1.9M12.3 8h1.9M3.6 3.6l1.35 1.35M11.05 11.05l1.35 1.35M3.6 12.4l1.35-1.35M11.05 4.95l1.35-1.35"/>',
   settings: '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/><circle class="k1" cx="10.25" cy="4" r="1.7" fill="currentColor"/><circle class="k2" cx="5.75" cy="8" r="1.7" fill="currentColor"/><circle class="k3" cx="8.75" cy="12" r="1.7" fill="currentColor"/>',
   panel: '<rect x="2" y="2.5" width="12" height="11" rx="1.6"/><path d="M10 2.5v11"/>',
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.2v3.8"/><circle cx="8" cy="5" r=".5" fill="currentColor"/>',
