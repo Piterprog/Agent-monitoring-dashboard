@@ -16,10 +16,12 @@ const CHROME = process.env.CHROME ?? (process.platform === 'darwin' ? '/Applicat
 
 /** name, route, viewport (CSS px), settings for the shot and a page script run before it */
 const SHOTS = [
-  { name: 'agents', hash: '#/graph', w: 1600, h: 900, settings: { sessionFilter: 'work' } },
+  { name: 'agents', hash: '#/graph', w: 1600, h: 1060, settings: { sessionFilter: 'work' } },
   { name: 'agents-dim', hash: '#/graph', w: 1600, h: 1000, dark: true },
   { name: 'panel', hash: '#/graph', w: 1600, h: 900, settings: { sessionFilter: 'work' }, run: `[...document.querySelectorAll('.node.root')].find(n => n.textContent.includes('Per-tenant'))?.click(); setTimeout(() => document.getElementById('dtab-details')?.click(), 600)` },
   { name: 'chats', hash: '#/chats', w: 1600, h: 900, run: `[...document.querySelectorAll('.chats button, [role=button]')].find(b => b.textContent.trim().startsWith('Per-tenant'))?.click()` },
+  // Chats with the side panel on its Workflow section (the run's phases and agents)
+  { name: 'workflow', hash: '#/chats', w: 1600, h: 900, run: `localStorage.setItem('av.chats.sideView', 'workflow'); [...document.querySelectorAll('.chats button, [role=button]')].find(b => b.textContent.trim().startsWith('Release audit'))?.click(); setTimeout(() => document.querySelector('.btn.dpanel:not(.on)')?.click(), 700)` },
   { name: 'tips', hash: '#/tips', w: 1600, h: 1000 },
   { name: 'scheduled', hash: '#/scheduled', w: 1360, h: 620 },
   { name: 'usage', hash: '#/usage', w: 1360, h: 1100 },

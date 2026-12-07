@@ -16,7 +16,7 @@
 
 🔒 **Localhost only** &nbsp;·&nbsp; 📖 **Reads `~/.claude` read-only** &nbsp;·&nbsp; 🧹 **Secrets redacted before storage** &nbsp;·&nbsp; 🐳 **One command to run**
 
-<img src="docs/screenshots/agents.png" alt="Agents tab: two working sessions; one waits for four sub-agents, and one of those runs its own sub-agent" width="100%" />
+<img src="docs/screenshots/agents.png" alt="Agents tab: three working sessions; one waits for four sub-agents (one of those runs its own sub-agent), one runs a Workflow" width="100%" />
 
 </div>
 
@@ -28,9 +28,10 @@ can leave open on a second monitor. You can also answer a session from the dashb
 ## Features
 
 - 🕸 **Live agents graph** — one card per session: status in Claude Code's own words, permission mode, model, git branch, what it is doing right now, context left; its sub-agents hang off it as tiles.
+- 🧭 **Workflow runs** — Claude Code's multi-agent `Workflow` tool, like its own progress view: the run on the session's card (`◇ name · 2/3 Verify · 5/7`), and in its panel every phase with done / total and each agent with its model, tokens, time and current step.
 - ⏰ **Scheduled tasks** — every `CronCreate` job and `/loop` in your open sessions, with a countdown to the next run, how often it ran, its session and the model each run uses; **Stop** ends one at its next run.
 - 🔔 **Who needs you** — questions and permission prompts stand out, with a bell, browser notifications and optional desktop alerts.
-- 💬 **Chats** — every session as a chat list grouped by folder, "Needs you" first; the page is the conversation, a side panel has Details, Activity, Changes, Tasks, Plan, Pull requests, Links and Terminal.
+- 💬 **Chats** — every session as a chat list grouped by folder, "Needs you" first; the page is the conversation, a side panel has Details, Activity, Changes, Tasks, Plan, Workflow, Pull requests (every PR the session opened or touched, with its state), Links and Terminal.
 - 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; bypass-permissions is never offered.
 - 🖥️ **Terminal sessions too** — on by default once the helpers are installed (Settings → Connections turns it off): answer a terminal session's permission prompts and Claude's questions from its panel, stop a session (like Ctrl+C), add an allow rule a tip suggests with one click, and ask Claude to commit or open a PR from Changes.
 - ➕ **Start a session from the dashboard** — **New session** in Chats (or `N`, Ctrl K → New session, or **+** next to a project on the graph or in the chat list): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It runs as a Claude Code background session, so `/resume` and `claude attach` find it too. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
@@ -89,6 +90,8 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 | ![Sessions](docs/screenshots/sessions.png) | ![Welcome](docs/screenshots/welcome.jpg) |
 | **Chats** — every session as a chat, grouped by folder | **Tips** — your level, habits and what to try next |
 | ![Chats](docs/screenshots/chats.png) | ![Tips](docs/screenshots/tips.png) |
+| **Workflow** — a multi-agent run: phases, agents, model, tokens, time | |
+| ![Workflow run in the Chats side panel](docs/screenshots/workflow.png) | |
 
 <sub>Made-up demo data (`sh scripts/demo/screenshots.sh` re-takes every picture; it never reads your own `~/.claude`).</sub>
 
@@ -99,8 +102,8 @@ tokens per minute, your plan limits) and a bell.
 
 | View | What it shows |
 |---|---|
-| **Agents** (`1`) | One card per session: title, status and for how long, permission mode (auto, plan, accept edits …), model, git branch, what it is doing right now, skills and MCP servers used, tokens and how much context is left. Sub-agents hang off their session — as small tiles, each with its own line from the session, when a session runs several at once. Filters **Needs input / Working / Completed / All**; `/` searches. Several busy sessions sit side by side. |
-| **Chats** (`2`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. The page is the conversation; the panel button opens a side panel with the rest: Details, Activity (every step), Changes, Tasks, Plan, Pull requests (GitHub PRs and GitLab MRs from the conversation), Links (the other pages) and the Terminal command. |
+| **Agents** (`1`) | One card per session: title, status and for how long, permission mode (auto, plan, accept edits …), model, git branch, what it is doing right now, skills and MCP servers used, tokens and how much context is left, and a running `Workflow` with its phase. Sub-agents hang off their session — as small tiles, each with its own line from the session, when a session runs several at once. Filters **Needs input / Working / Completed / All**; `/` searches. Several busy sessions sit side by side. |
+| **Chats** (`2`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. The page is the conversation; the panel button opens a side panel with the rest: Details, Activity (every step), Changes, Tasks, Plan, Workflow (each run's phases and agents), Pull requests (GitHub PRs and GitLab MRs the session opened, merged or named, with their state — also the ones Claude never mentioned), Links (the other pages) and the Terminal command. |
 | **Scheduled tasks** (`3`) | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends, and **Stop** (it ends at its next run). A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
 | **Tips** (`4`) | Tips picked from how you actually use Claude Code: your level, habits picked up, next for you, tips for the sessions open now (each names its session), a searchable Library, and what's new in Claude Code (with the version check on). |
 | **Usage** (`5`) | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
