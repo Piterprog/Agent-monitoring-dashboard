@@ -37,7 +37,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - ➕ **Start a session from the dashboard** — **New session** in Chats (or `N`, Ctrl K → New session, or **+** next to a project on the graph or in the chat list): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It runs as a Claude Code background session, so `/resume` and `claude attach` find it too. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
 - 💡 **Tips** — picked from how you actually use Claude Code: your level, habits it has picked up, what to try next, a searchable Library, and what's new in Claude Code.
 - ⏱ **Plan limits like `/usage`** — the 5-hour session and weekly limits straight from Claude Code, a forecast of whether you run out before the reset, warnings at 80 % and 95 %.
-- 📊 **Usage** — tokens by day, project, task, agent type and model; API-equivalent $ only when you turn it on.
+- 📊 **Usage** — tokens by day (coloured by model), task, project and session; API-equivalent $ only when you turn it on.
 - 🧠 **Analysis** — where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, and your `/stats`.
 - 🗂 **Sessions** — history with filters and search, replay of a session, CSV export, archive from the dashboard.
 - 🧩 **Extensions** — MCP servers with status and errors, skills, plugins, hooks, agent types and models.
@@ -82,7 +82,7 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 | **Session panel** — details, usage, scheduled tasks, the command to reopen it | **Dim theme** — a session waiting for approval |
 |---|---|
 | ![Session panel](docs/screenshots/panel.png) | ![Agents in the dim theme](docs/screenshots/agents-dim.png) |
-| **Usage** — tokens by day and model, plan limits like `/usage` | **Analysis** — will you run out before the reset, where the week went |
+| **Usage** — tokens by day, task, project and session | **Analysis** — will you run out before the reset, where the week went |
 | ![Usage](docs/screenshots/usage.png) | ![Analysis](docs/screenshots/analysis.png) |
 | **Scheduled tasks** — `CronCreate` jobs and `/loop`, each with its next run and Stop | **Extensions** — MCP servers, models, skills and plugins |
 | ![Scheduled tasks](docs/screenshots/scheduled.png) | ![Extensions](docs/screenshots/extensions.png) |
@@ -97,8 +97,8 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 
 ## What you see
 
-The views live in a narrow icon rail on the left; the header keeps the live numbers (sessions working, sub-agents,
-tokens per minute, your plan limits) and a bell.
+The views live in a narrow icon rail on the left; the header keeps the live numbers (sessions working, your plan limits, and on a wider screen sub-agents and tokens per
+minute) and a bell.
 
 | View | What it shows |
 |---|---|
@@ -106,8 +106,8 @@ tokens per minute, your plan limits) and a bell.
 | **Chats** (`2`) | Every session as a chat list, grouped by folder, "Needs you" first; open one to read and write in it. The page is the conversation; the panel button opens a side panel with the rest: Details, Activity (every step), Changes, Tasks, Plan, Workflow (each run's phases and agents), Pull requests (GitHub PRs and GitLab MRs the session opened, merged or named, with their state — also the ones Claude never mentioned), Links (the other pages) and the Terminal command. |
 | **Scheduled tasks** (`3`) | What Claude Code runs on its own (`CronCreate` jobs, `/loop`): a clock counting down to each next run, how often and how many times it ran, its session and model, the prompt it sends, and **Stop** (it ends at its next run). A card on the graph shows ⏱ with the next run; each run shows in the session's chat as "⏱ Scheduled". |
 | **Tips** (`4`) | Tips picked from how you actually use Claude Code: your level, habits picked up, next for you, tips for the sessions open now (each names its session), a searchable Library, and what's new in Claude Code (with the version check on). |
-| **Usage** (`5`) | Tokens (and, if you want, API-equivalent $) by day, project, session, agent type and model; your plan's 5-hour and weekly limits the way `/usage` shows them; token mix. |
-| **Analysis** (`6`) | Will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
+| **Usage** (`5`) | Tokens (and, if you want, API-equivalent $) by day (coloured by model), task, project and session; most used tools; one plan line with the session and week limits; token mix. |
+| **Analysis** (`6`) | Your plan's limits the way `/usage` shows them, will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
 | **Extensions** (`7`) | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
 | **Sessions** (`8`) | Every session in your retention window: filters, search, CSV export, replay of a session, archive from the dashboard. |
 
@@ -251,7 +251,7 @@ sh helper/bridge.sh stop
   - On a **subscription** (Pro, Max, Ultra, Team, Enterprise) it is the **API-equivalent** value of what you used,
     not a bill. What actually limits you are the 5-hour and weekly limits.
   - With an **API key** it is your real spend.
-  - On a plan, $ is hidden by default (⚙ Settings → Plan & limits → *Show API-equivalent cost*).
+  - On a plan, $ is hidden by default (⚙ Settings → Plan → *Show API-equivalent cost*).
   - Your plan is detected from Claude Code's account info; you can change it in Settings.
 - **Limits** come **only from Claude Code**, through the statusline helper — the same numbers as `/usage`. They are
   never estimated from tokens. Without the helper the dashboard shows an **Enable** button instead. With an API key

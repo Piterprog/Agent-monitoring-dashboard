@@ -130,7 +130,7 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   tips.setClaudeCode(() => claudeCode.status());
   // the first answer (the same request start() made) refreshes the tips at once, not on the next 10-minute tick
   void claudeCode.check().then(() => refreshTips());
-  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, warmToolkit: true, update, claudeCode, tips });
+  const app = await buildHttp(cfg, { repo, live, hub, onChange: () => { dirty = true; }, onRestore: id => ingester.reread(id), warmToolkit: true, update, claudeCode, tips });
   await app.listen({ port: cfg.port, host: cfg.host });
   await ingester.start();
   ready = true;

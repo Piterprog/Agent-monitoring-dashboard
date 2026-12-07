@@ -86,13 +86,15 @@ function PastCard({ p }: { p: PastWeek }) {
   );
 }
 
-export function PaceCard({ r, now, onSettings }: { r: LimitPaceReport | null; now: number; onSettings?: () => void }) {
+export function PaceCard({ r, now, onSettings, perToken = false, limitsCard = true }: { r: LimitPaceReport | null; now: number; onSettings?: () => void; /** an API key: no plan limits at all */ perToken?: boolean; /** the Plan & limits card is shown above this one */ limitsCard?: boolean }) {
   const has = r && (r.current.fiveHour || r.current.sevenDay);
   return (
     <ChartCard id="pace" question="Will I run out before the reset?" how={<>% of each plan limit used over its window (from Claude Code via the statusline helper), against an even pace from 0% at the start to 100% at the reset; the dashed tail is the dashboard's forecast. Not affected by the period.</>}>
       {!r ? <Empty>Loading…</Empty> : !r.since ? (
         // one call to action on the screen: the Plan & limits card above has the install command
-        <Empty>No limit readings yet — set them up in Plan &amp; limits above; the forecast starts with the first reading.</Empty>
+        <Empty>{perToken ? 'An API key has no plan limits — this card fills in on a Claude plan (Pro, Max, Team).'
+          : limitsCard ? <>No limit readings yet — set them up in Plan &amp; limits above; the forecast starts with the first reading.</>
+          : <>No limit readings yet — the limits helper in ⚙ Settings → Connections sends them; the forecast starts with the first reading.</>}</Empty>
       ) : (
         <>
           {has ? <div className="panes">{r.current.fiveHour && <WindowChart w={r.current.fiveHour} now={now} />}{r.current.sevenDay && <WindowChart w={r.current.sevenDay} now={now} />}</div>

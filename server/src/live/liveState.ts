@@ -369,6 +369,8 @@ export class LiveState {
 
   /** Removed by the user: gone from the snapshot until the session shows activity after `at`. */
   hide(id: string, at: number): void { this.hidden.set(id, at); }
+  /** an archive undone (Sessions → Archived → Restore) */
+  unhide(id: string): void { this.hidden.delete(id); }
 
   /** Context % from the latest main request in the DB (sessions idle longer than the usage replay window). */
   seedContext(sessionId: string, ts: number, model: string, contextTokens: number, maxContext = contextTokens): void {

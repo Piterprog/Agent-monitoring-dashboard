@@ -167,7 +167,7 @@ describe('CommandPalette', () => {
   it('tabs and actions: each one calls its handler', () => {
     const cases: [string, string, unknown[]][] = [
       ['Agents', 'tab', ['graph']], ['Usage', 'tab', ['usage']], ['Analysis', 'tab', ['analysis']], ['Extensions', 'tab', ['toolkit']], ['Sessions', 'tab', ['history']],
-      ['Settings', 'settings', []], ['Plan & limits', 'settings', ['limits']], ['dim theme', 'theme', []], ['Keyboard shortcuts', 'help', []], ['New session', 'newSession', []],
+      ['Chats', 'tab', ['chats']], ['Settings', 'settings', []], ['Plan & limits', 'tab', ['analysis']], ['dim theme', 'theme', []], ['Keyboard shortcuts', 'help', []], ['New session', 'newSession', []],
     ];
     for (const [q, fn, args] of cases) {
       const { on, unmount } = setup();
@@ -351,5 +351,15 @@ describe('readReplayDetail', () => {
     expect(readReplayDetail({ id: 'S1', at: { agentId: 3 } })).toEqual({ id: 'S1' });
     expect(readReplayDetail(42)).toBeNull();
     expect(readReplayDetail({})).toBeNull();
+  });
+});
+
+describe('palette: Chats and the limits', () => {
+  it('"chats" finds the Chats screen; Plan & limits opens Analysis, where the limit bars are', () => {
+    const idx = buildIndex({ sessions: [], history: [], theme: 'dim', now: 0 });
+    const tabs = searchPalette(idx, 'chats', []).flatMap(g => g.items);
+    expect(tabs[0]).toMatchObject({ id: 't:chats', label: 'Chats', run: { kind: 'tab', tab: 'chats' } });
+    const lim = idx.find(i => i.id === 'x:limits')!;
+    expect(lim).toMatchObject({ sub: 'Analysis', run: { kind: 'tab', tab: 'analysis' } });
   });
 });

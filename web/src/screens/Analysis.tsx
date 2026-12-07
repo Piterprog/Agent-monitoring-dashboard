@@ -28,7 +28,7 @@ export function analysisUrl(chart: Chart, period: Period, extra: Record<string, 
   return `/api/analysis/${chart}?${q}`;
 }
 
-const PERIODS = [7, 30, 90];
+const PERIODS = [7, 30]; // history is kept 30 days at most (RETENTIONS)
 /** the last N days, or a custom range of local days (both included) */
 export type Period = number | { from: string; to: string };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -130,7 +130,7 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession, limit
       <PeriodContext.Provider value={periodLabel}>
       <div className="ugrid agrid">
         {plan && <PlanLimitsCard limits={limits} plan={plan} onSettings={onSettings} credits={acct.data?.credits ?? null} />}
-        <PaceCard r={pace.data} now={now} onSettings={onSettings} />
+        <PaceCard r={pace.data} now={now} onSettings={onSettings} perToken={!!plan?.perToken} limitsCard={!!plan && !plan.perToken} />
         <WeekSplitCard r={split.data} pick={week} onPick={setWeek} onOpenSession={onOpenSession} />
         <ModelMixCard r={models.data} busy={models.busy} />
         <RhythmCard r={rhythm.data} busy={rhythm.busy} />

@@ -384,7 +384,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                     {mOpen && <Menu label={`Actions for ${s.name}`} onClose={closeMenu}>
                       {sure === s.id
                         ? <>
-                          <p className="ch-sure">Archive “{s.name}”? It leaves the dashboard; its transcript stays in ~/.claude and its cost in Usage.</p>
+                          <p className="ch-sure">Archive “{s.name}”? It leaves the dashboard; its transcript stays in ~/.claude and its cost in Usage; Sessions → Archived brings it back.</p>
                           <button type="button" role="menuitem" className="danger" onClick={() => archive(s)}>Yes, archive</button>
                           <button type="button" role="menuitem" onClick={() => setSure(null)}>Cancel</button>
                         </>
