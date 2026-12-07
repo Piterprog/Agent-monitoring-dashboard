@@ -468,6 +468,12 @@ export class Repo {
     return res;
   }
 
+  /** the name of the newest Workflow call of a session's main conversation before `ts` (a resumed run has no script of its own) */
+  workflowCallName(sessionId: string, ts: number): string | null {
+    const r = this.db.prepare("SELECT target FROM events WHERE session_id = ? AND agent_id = 'main' AND kind = 'tool_call' AND tool = 'Workflow' AND ts <= ? AND target IS NOT NULL ORDER BY ts DESC LIMIT 1").get(sessionId, ts) as { target: string } | undefined;
+    return r?.target ?? null;
+  }
+
   /** agentId that issued the tool_use with this id (spawn events carry callId) */
   findCallOwner(sessionId: string, callId: string): string | null {
     const r = this.db.prepare("SELECT agent_id FROM events WHERE session_id = ? AND kind = 'agent_spawn' AND json_extract(extra, '$.callId') = ? LIMIT 1").get(sessionId, callId) as Row | undefined;

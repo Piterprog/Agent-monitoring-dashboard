@@ -71,6 +71,13 @@ describe('readWorkflowRun', () => {
     expect(r.agents.a1.done).toBe(false);
   });
 
+  it('an error keeps only its message: no stack, no internal paths', async () => {
+    const dir = session();
+    fs.writeFileSync(path.join(dir, 'workflows', `${RUN}.json`), JSON.stringify({ workflowName: 'w', status: 'killed', startTime: 5, durationMs: 1,
+      error: 'Error: Workflow aborted\n    at Ue (/$bunfs/root/chunk-kk3yaa57.js:111:8818)\n    at abort (unknown)' }));
+    expect((await readWorkflowRun(dir, RUN))!.error).toBe('Workflow aborted');
+  });
+
   it('refuses an odd run id and returns null when nothing exists', async () => {
     const dir = session();
     expect(await readWorkflowRun(dir, '../x')).toBeNull();

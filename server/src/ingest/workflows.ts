@@ -103,7 +103,8 @@ export async function readWorkflowRun(sessionDir: string, runId: string): Promis
       const titles = j.phases.map((p: { title?: unknown }) => text(p?.title, 80)).filter(Boolean) as string[];
       if (titles.length) run.phases = titles;
     }
-    if (run.status !== 'completed') { const e = text(j.error, 300); if (e) run.error = e; }
+    // only the message: the first line, without "Error: " (the stack has Claude Code's internal paths)
+    if (run.status !== 'completed' && typeof j.error === 'string') { const e = text(j.error.split('\n')[0].replace(/^\w*Error:\s*/, ''), 300); if (e) run.error = e; }
     if (Array.isArray(j.workflowProgress)) for (const p of j.workflowProgress) {
       if (p?.type !== 'workflow_agent' || typeof p.agentId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(p.agentId)) continue;
       const prev = run.agents[p.agentId];

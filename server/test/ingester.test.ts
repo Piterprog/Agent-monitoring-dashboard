@@ -368,4 +368,15 @@ describe('Workflow runs (Claude Code\'s Workflow tool)', () => {
     expect(agents.filter(x => x.a.id === 'W2').at(-1)!.a.finished).toBe(true);
     expect(JSON.stringify(runs)).not.toContain('PRIVATE');
   });
+  it('a run with no script of its own (resumed from another) is named by the Workflow call that started it', async () => {
+    fs.appendFileSync(path.join(proj, 'S1.jsonl'), asst('wfc', 25 * 60_000, [{ type: 'tool_use', id: 'toolu_wf', name: 'Workflow', input: { scriptPath: '/h/.claude/projects/x/S1/workflows/scripts/fix-all-wf_old00000-000.js', resumeFromRunId: 'wf_old00000-000' } }]) + '\n');
+    wfAgent('W1'); wfMeta('W1', 'fix:a', 'Areas');
+    jl([{ type: 'started', agentId: 'W1', label: 'fix:a', phase: 'Areas' }]);
+    const runs: { run: { name: string } }[] = [];
+    ing.on('workflow', (_sid, run) => runs.push({ run }));
+    await ing.scanOnce();
+    await ing.scanOnce();
+    expect(runs.at(-1)!.run.name).toBe('fix-all');
+  });
 });
+

@@ -313,9 +313,13 @@ export class Ingester extends EventEmitter {
     const key = `${sessionId}/${runId}`;
     const sigOf = async (f: string) => { try { const st = await fs.stat(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } };
     const sig = (await Promise.all([path.join(sessionDir, 'subagents', 'workflows', runId, 'journal.jsonl'), path.join(sessionDir, 'workflows', `${runId}.json`)].map(sigOf))).join('|');
-    if (this.runs.get(key)?.sig === sig) return;
+    const had = this.runs.get(key);
+    // a run with no script of its own (resumed from another run) takes the name of the Workflow call that started it
+    const named = (r: WorkflowRunInfo) => { if (r.name !== r.id) return true; const n = this.repo.workflowCallName(sessionId, (r.startedAt ?? this.now()) + 5000); if (n && n !== 'workflow') { r.name = n; return true; } return false; };
+    if (had?.sig === sig) { if (had.run.name === runId && named(had.run)) this.emit('workflow', sessionId, had.run); return; }
     const run = await readWorkflowRun(sessionDir, runId);
     if (!run) return;
+    named(run);
     this.runs.set(key, { sig, run });
     for (const aid of Object.keys(run.agents)) this.dirtyAgents.add(`${sessionId}/${aid}`); // their end may have changed
     this.emit('workflow', sessionId, run);
