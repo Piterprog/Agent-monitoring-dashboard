@@ -1,5 +1,6 @@
 import { ForkBadge, branchLine, branchesTitle } from '../components/ModelBadge';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ArchivedList } from '../components/ArchivedList';
 import { useEscape } from '../escStack';
 import type { LiveSession, SessionSummary } from '@av/shared';
 import { sessionState, type SessionState } from '../sessionStatus';
@@ -77,7 +78,7 @@ type View = { range?: number; proj?: string; status?: string; q?: string; hideTi
 function readView(): View { try { return JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? '{}') as View; } catch { return {}; } }
 function saveView(v: View) { try { sessionStorage.setItem(VIEW_KEY, JSON.stringify({ ...readView(), ...v })); } catch { /* private mode */ } }
 
-export function History({ api, retentionDays, onOpen: openReplay, live = [] }: { api: Pick<Api, 'sessions' | 'removeSession'> & Partial<Pick<Api, 'get'>>; retentionDays: number; onOpen: (id: string) => void; live?: LiveSession[] }) {
+export function History({ api, retentionDays, onOpen: openReplay, live = [] }: { api: Pick<Api, 'sessions' | 'removeSession'> & Partial<Pick<Api, 'get' | 'archived' | 'restoreSession'>>; retentionDays: number; onOpen: (id: string) => void; live?: LiveSession[] }) {
   const perToken = usePerToken(); // $ is real spend with an API key, API-equivalent on a plan
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const costName = perToken ? 'Spend' : 'API-equivalent cost';
@@ -105,6 +106,7 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
     if (y) requestAnimationFrame(() => { const v = document.getElementById('vH'); if (v) v.scrollTop = y; });
   }, [rows, restored, kept.scroll]);
   const [loadErr, setLoadErr] = useState(false), [retry, setRetry] = useState(0);
+  const [showArchived, setShowArchived] = useState(false);
   useEffect(() => {
     let on = true;
     const load = async () => {
@@ -203,8 +205,10 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
     <>
       <div className="hf">
         <div className="ptitle"><h2>Sessions</h2><div className="psub">Every Claude Code session the dashboard has seen. Click one to see everything it did.</div></div>
+        {api.archived && api.restoreSession && <button type="button" className={`btn harch-b${showArchived ? ' on' : ''}`} aria-pressed={showArchived} onClick={() => setShowArchived(v => !v)} title="Sessions you archived — restore one to see it again">Archived</button>}
         <button className="btn hexport" onClick={exportCsv}>⬇ Export CSV</button>
       </div>
+      {showArchived && api.archived && api.restoreSession && <ArchivedList load={api.archived} restore={api.restoreSession} onRestored={() => setRetry(n => n + 1)} />}
       <div className="hfilt">
         <div className="seg" role="radiogroup" aria-label="Range">{ranges.map(n => <button key={n} role="radio" aria-checked={range === n} className={range === n ? 'on' : ''} onClick={() => setRange(n)} title={n === 1 ? 'Today (since midnight)' : `Today and the ${n - 1} days before — the same days as Usage`}>{n}d</button>)}</div>
         <select aria-label="Project" value={proj} onChange={e => setProj(e.target.value)}><option value="">All projects</option>{projects.map(p => <option key={p.value} value={p.value} title={p.value}>{p.label}</option>)}</select>
@@ -250,7 +254,7 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
             <button className="btn" onClick={() => setSel(new Set())}>Clear</button>
           </> : <>
             <div className="sb-t"><b>Archive {picked.length} session{picked.length === 1 ? '' : 's'}?</b>
-              <span className="sub">Archived sessions are hidden in Agent Monitor only: Claude Code keeps the transcripts (<code>claude --resume</code> still works) and the cost stays in Usage. A session comes back by itself if you continue it.</span>
+              <span className="sub">Archived sessions are hidden in Agent Monitor only: Claude Code keeps the transcripts (<code>claude --resume</code> still works) and the cost stays in Usage. A session comes back by itself if you continue it, or restore it from Sessions → Archived.</span>
               {(() => { const open = picked.filter(id => { const l = liveById.get(id); return l && l.status !== 'ended'; }).length;
                 return open ? <span className="sub warnline">{open === picked.length ? (open === 1 ? 'It is' : 'They are') : `${open} of them ${open === 1 ? 'is' : 'are'}`} open right now and will come back with the next action.</span> : null; })()}</div>
             <button className="btn danger" onClick={() => { if (armed) void remove(); }} disabled={!armed}>Yes, archive</button>

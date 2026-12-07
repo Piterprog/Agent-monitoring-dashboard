@@ -62,6 +62,18 @@ describe('Ingester.scanOnce', () => {
     expect(metas.filter(m => m.id === 'S1').at(-1).lastEventAt).toBe(NOW - 27 * 60_000); // its newest real line (a sub-agent's), not the recap at 25 min
   });
 
+  it('a restored (un-archived) session is read again: its journal comes back without any new activity', async () => {
+    await ing.scanOnce();
+    repo.hideSession('S1', NOW);
+    expect(repo.listEvents({ sessionId: 'S1', limit: 10 })).toEqual([]);
+    await ing.scanOnce(); // nothing changed on disk: nothing read
+    expect(repo.listEvents({ sessionId: 'S1', limit: 10 })).toEqual([]);
+    repo.restoreSession('S1'); ing.reread('S1');
+    await ing.scanOnce();
+    expect(repo.listEvents({ sessionId: 'S1', limit: 10 }).length).toBeGreaterThan(0);
+    expect(repo.getSessionAgents('S1').length).toBeGreaterThan(0);
+  });
+
   it('a session keeps the folder it started in when it later cd\'s into a subfolder (the project heading does not move)', async () => {
     await ing.scanOnce();
     fs.appendFileSync(path.join(proj, 'S1.jsonl'), JSON.stringify({ type: 'user', uuid: 'cd1', timestamp: iso(10_000), cwd: '/tmp/proj_with_underscore/helm/deep/collector', message: { role: 'user', content: 'go on' } }) + '\n');

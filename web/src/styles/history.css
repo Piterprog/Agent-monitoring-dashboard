@@ -81,3 +81,17 @@
 .hcard{overflow-x:clip}
 .htbl thead th{z-index:2}
 .hsess>.fchanges.card{margin-bottom:12px}
+
+/* Sessions → Archived: what you archived, with Restore */
+.harch-b{margin-left:auto}
+.harch-b.on{background:var(--panel2);border-color:var(--acc)}
+.harch-b + .hexport{margin-left:8px}
+.harch{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 14px;background:var(--panel)}
+.harch>.sub{margin:0 0 8px}
+.harch-l{list-style:none;margin:0;padding:0;max-height:320px;overflow:auto}
+.harch-l li{display:flex;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.harch-l li:first-child{border-top:0}
+.ha-n{display:flex;flex-direction:column;min-width:0;flex:1}
+.ha-n b,.ha-n small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ha-n small,.ha-t{color:var(--mut)}
+.ha-t{white-space:nowrap}
