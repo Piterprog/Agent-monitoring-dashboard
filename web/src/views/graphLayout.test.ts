@@ -134,6 +134,9 @@ describe('layoutSessions', () => {
     const quiet = layoutSessions([{ ...ses([ag('main', null)]), name: 'x', job: { state: 'blocked', needs: 'Proceed?' } }], new Set());
     expect(quiet.nodes[0].h).toBe(plain.nodes[0].h);
     expect(job.nodes[0].h).toBeGreaterThan(plain.nodes[0].h);
+    // no activity but a recap: the card shows the question and the recap line, so it gets the room for both
+    const recap = layoutSessions([{ ...ses([ag('main', null)]), name: 'x', recap: { text: 'You asked…', ts: 1 }, job: { state: 'blocked', needs: 'Proceed?' } }], new Set());
+    expect(recap.nodes[0].h).toBe(job.nodes[0].h);
   });
   it('completed sessions are split into open, idle (open 2h+) and closed — each under its own header', () => {
     const now = Date.now();
