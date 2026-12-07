@@ -592,7 +592,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
   return http.createServer(async (req, res) => {
     if (req.headers.origin) return send(res, 403, { error: 'browsers may not call the bridge' });
     if (!authed(req)) return send(res, 401, { error: 'bad token' });
-    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()], version: VERSION, approvals: fs.existsSync(path.join(stateDir, 'approvals.on')) });
+    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, running: [...runs.keys()], handing: [...bgLocks], version: VERSION, approvals: fs.existsSync(path.join(stateDir, 'approvals.on')) });
     if (req.method === 'GET' && (req.url === '/folders' || req.url.startsWith('/folders?'))) {
       const r = listFolders(new URL(req.url, 'http://x').searchParams.get('path') || undefined, home);
       return send(res, r.error ? 400 : 200, r);
@@ -649,6 +649,8 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       return send(res, r.code, r.error ? { error: r.error } : { ok: true, added: r.added });
     }
     // New session / message as Claude Code's own background session (claude --bg): listed in claude agents and /resume
+    // the update restarts this bridge: a hand-over cut off half-way would leave the session stopped and off Claude Code's list
+    if (req.method === 'POST' && (req.url === '/bg/start' || req.url === '/bg/message') && updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
     if (req.method === 'POST' && req.url === '/bg/start') {
       const r = await bgStart(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
       return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId });
@@ -680,11 +682,13 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       if (typeof response === 'string') return send(res, 400, { error: response });
       r.pending.delete(b.requestId); r.watchQuestions();
       r.p.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: b.requestId, response } }) + '\n');
+      // in the run's own lines: a reconnect replays the question as answered, and another tab sees it too
+      r.emit?.(JSON.stringify({ type: 'bridge_answered', request_id: b.requestId, allow: b.allow === true }));
       return send(res, 200, { ok: true });
     }
     // "Update now" in the dashboard: only this fixed script, only with no local changes, never while a chat runs
     if (req.method === 'POST' && req.url === '/update') {
-      const why = updateRunning(stateDir) ? 'an update is already running' : runs.size ? 'a chat is running - wait for it to finish' : updateBlocker(repo);
+      const why = updateRunning(stateDir) ? 'an update is already running' : runs.size || bgLocks.size ? 'a chat is running - wait for it to finish' : updateBlocker(repo);
       if (why) return send(res, 409, { error: why });
       try { startUpdate(repo); } catch (e) { return send(res, 500, { error: `could not start the update: ${e.message}` }); }
       return send(res, 202, { started: true });
@@ -706,6 +710,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     res.flushHeaders(); // the dashboard knows at once that the run started
     follow(run, res);
     const emit = line => { run.lines.push(line); for (const l of run.listeners) l.write(line + '\n'); };
+    run.emit = emit;
     run.watchQuestions = () => watchQuestions(run, emit);
     let buf = '';
     p.stdout.on('data', c => {
