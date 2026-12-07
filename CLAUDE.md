@@ -16,6 +16,11 @@ helper/   Runs on the host, outside Docker:
           install.sh + av_install.py   adds the statusline helper + permission-mode hook to ~/.claude/settings.json (asks first)
           agents-view-hook.sh       hook: writes ~/.agents-view/modes/<session>.json; holds a terminal's permission prompt for the dashboard's Allow / Deny (see below)
           agents-view-statusline.sh statusline: writes ~/.agents-view/limits.json
+npm/      the npm package `agents-view` (npx agents-view): cli.mjs copies npm/app (built by build.mjs before publish: start.sh,
+          helper/, a docker-compose.yml with the ghcr release image and AV_INSTALL=npm) to ~/.agents-view/app (each file by
+          rename; .env kept; a .npm marker) and runs start.sh; refuses while a git install's container runs. The .npm marker
+          makes update.sh / the bridge's Update now take npm (`npm view` + `npx agents-view@<v> start`), never git.
+          CI publishes it after the image (trusted publishing, OIDC)
 docs/     research, spec, plan, build ledger, QA notes
 ```
 
@@ -26,6 +31,7 @@ sh start.sh                                  # build + start Docker, start the c
 docker compose up -d --build                 # rebuild after code changes (UI and server are inside the image)
 sh helper/bridge.sh                          # (re)start the chat bridge (refuses while a chat runs; --force); `sh helper/bridge.sh stop`
 node --test helper/test/*.test.mjs           # helper scripts (temp HOME each)
+node --test npm/test/*.test.mjs              # the npm package (build, install, cli)
 sh helper/install.sh [--uninstall] [--yes]   # limits + live permission mode helpers
 cd server && npx vitest run                  # ~900 tests
 cd web && npx vitest run                     # ~1500 tests

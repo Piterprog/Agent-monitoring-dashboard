@@ -115,7 +115,7 @@ export async function start(cfg: Config = loadConfig(process.env)) {
   ingester.on('registry', r => { const sig = JSON.stringify(r.map((x: any) => [x.sessionId, x.status])); if (sig !== lastRegistry) { lastRegistry = sig; dirty = true; } });
 
   // the GitHub release check: no request while settings.checkUpdates is off or before the first-start screen (it shows the switch)
-  const update = createUpdateChecker({ fetch, now: Date.now, installed: appVersion(), command: updateCommand(cfg.hostRepo), enabled: () => checksAllowed(repo) });
+  const update = createUpdateChecker({ fetch, now: Date.now, installed: appVersion(), command: updateCommand(cfg.hostRepo, cfg.install), enabled: () => checksAllowed(repo) });
   update.start();
   // the installed Claude Code: looked up at most every 10 minutes (it scans the transcript folders' mtimes)
   let ccSeen: { at: number; v: string | null } | null = null;

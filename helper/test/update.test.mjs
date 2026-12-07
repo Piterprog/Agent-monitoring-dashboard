@@ -180,3 +180,63 @@ test('bridge: no update while one runs, and no new chat while an update runs', a
     assert.equal((await b.call()).status, 202);
   } finally { await b.close(); }
 });
+
+/** an npm install (~/.agents-view/app, no git): update.sh, a start.sh stub, the .npm marker; fake npm / npx / docker first on PATH */
+function npmApp({ latest = '0.3.0', npmOk = true } = {}) {
+  const root = tmp('av-upd-npm-');
+  const app = path.join(root, 'app'), home = path.join(root, 'home'), bin = path.join(root, 'bin');
+  fs.mkdirSync(path.join(app, 'helper'), { recursive: true }); fs.mkdirSync(path.join(home, '.agents-view'), { recursive: true }); fs.mkdirSync(bin);
+  fs.copyFileSync(path.join(HELPER, 'update.sh'), path.join(app, 'helper', 'update.sh'));
+  fs.writeFileSync(path.join(app, 'start.sh'), 'echo "start.sh ran $*" > started.txt\n');
+  fs.writeFileSync(path.join(app, 'package.json'), '{"name":"agents-view","version":"0.2.0"}\n');
+  fs.writeFileSync(path.join(app, '.npm'), '0.2.0\n');
+  fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'npm'), npmOk ? `#!/bin/sh\n[ "$*" = "view agents-view version" ] && echo ${latest} && exit 0\nexit 9\n` : '#!/bin/sh\necho "npm error network" >&2\nexit 1\n', { mode: 0o755 });
+  // the real npx installs the new version over the app (cli.mjs → install) and runs its start.sh
+  fs.writeFileSync(path.join(bin, 'npx'), `#!/bin/sh\necho "$*" > "${app}/npx.txt"\nv=\${2#agents-view@}\nprintf '{"name":"agents-view","version":"%s"}\\n' "$v" > "${app}/package.json"\n`, { mode: 0o755 });
+  const run = () => spawnSync('sh', [path.join(app, 'helper', 'update.sh')], { env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
+  return { app, home, run };
+}
+
+test('update.sh, npm install: asks npm for the newest release and runs exactly that version with npx (no git needed)', () => {
+  const a = npmApp();
+  // a home folder kept in git (dotfiles) must not turn this into a git update
+  git(path.dirname(a.app), 'init', '-q');
+  const r = a.run();
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(fs.readFileSync(path.join(a.app, 'npx.txt'), 'utf8').trim(), '-y agents-view@0.3.0 start --no-helpers');
+  assert.equal(state(a.home).state, 'ok');
+  assert.equal(state(a.home).version, '0.3.0');
+  assert.match(r.stdout, /▸ Checking[\s\S]*▸ Downloading[\s\S]*▸ Building and restarting[\s\S]*✓ Installed v0\.3\.0/);
+});
+
+test('update.sh, npm install: already the newest → nothing runs; npm unreachable → failed with the reason', () => {
+  const same = npmApp({ latest: '0.2.0' });
+  const r = same.run();
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(fs.existsSync(path.join(same.app, 'npx.txt')), false);
+  assert.equal(state(same.home).state, 'ok');
+  assert.match(r.stdout, /already the newest/);
+
+  const off = npmApp({ npmOk: false });
+  assert.notEqual(off.run().status, 0);
+  assert.equal(state(off.home).state, 'failed');
+  assert.match(state(off.home).message, /npm/);
+  assert.equal(fs.existsSync(path.join(off.app, 'npx.txt')), false);
+});
+
+test('bridge POST /update: an npm install (no git, the .npm marker) may update', async () => {
+  const { app } = npmApp();
+  const started = [];
+  const b = await bridge({ repo: app, startUpdate: r => started.push(r) });
+  try {
+    git(path.dirname(app), 'init', '-q'); // inside a git repo (a home kept in git) it is still an npm install
+    assert.equal((await b.call()).status, 202);
+    assert.deepEqual(started, [app]);
+    fs.rmSync(path.join(path.dirname(app), '.git'), { recursive: true });
+    fs.rmSync(path.join(app, '.npm'));
+    const no = await b.call();
+    assert.equal(no.status, 409);
+    assert.match((await no.json()).error, /not a git checkout/);
+  } finally { await b.close(); }
+});

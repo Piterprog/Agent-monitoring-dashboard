@@ -40,7 +40,7 @@ code{font:13px ui-monospace,Menlo,monospace;background:#252A33;border:1px solid 
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#FF8A3D;margin-right:6px;animation:p 1.4s infinite}@keyframes p{50%{opacity:.3}}</style></head>
 <body><main><img src="/favicon.svg" width="56" height="56" alt="">
 <h1>Agent Monitor server is not running</h1>
-<p>Start it with <code>sh start.sh</code> in the project folder.</p>
+<p>Start it with <code>sh start.sh</code> in the project folder, or <code>npx agents-view</code> if you installed it with npm.</p>
 <p><span class="dot"></span>This window reconnects by itself.</p></main>
 <script>setInterval(function(){fetch('/api/health',{cache:'no-store'}).then(function(r){if(r.ok)location.reload()}).catch(function(){})},3000)</script>
 </body></html>`;
