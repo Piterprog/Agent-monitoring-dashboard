@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.10.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.10.0...v0.10.1) (2026-12-07)
+
+
+### Fixed
+
+* the npm package is @piterprog/agents-view, and Actions can publish it (also by hand) ([#86](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/86)) ([202b604](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/202b604b0ba3588896cb8f2dddb73eeb111b61d8))
+
 ## [0.10.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.9.2...v0.10.0) (2026-12-07)
 
 
