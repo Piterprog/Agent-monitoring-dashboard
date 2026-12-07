@@ -3,6 +3,7 @@ import { planDisplay, valueLine, type PlanDisplay } from '../plan';
 import { modelLabel, projectName } from '../format';
 import { prettyMcp } from '../components/ToolChips';
 import { useEffect, useRef, useState } from 'react';
+import { parseBudget } from '../budget';
 import type { Limits } from '@av/shared';
 import { ago, dupTags, ktok, usd } from '../format';
 import { download, csvCell } from '../download';
@@ -243,7 +244,9 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
           {tiles.map(([h, t]) => <div key={h}><h4>{h}</h4>{showCost
             ? <><div className="big mono">{usd(t.costUsd)}</div><div className="sub tokline" title="New tokens: input + output + cache writes. Cache reads are the conversation re-read on every turn — usually most of the cost."><span className="qn">{ktok(t.tokens)}</span> new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>
             : <><div className="big mono" title="New tokens: input + output + cache writes">{ktok(t.tokens)}</div><div className="sub tokline" title="Cache reads are the conversation re-read on every turn — usually most of the usage.">new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>}</div>)}
-          {!showCost && limits?.sevenDay ? <div title="Your plan's weekly limit, from Claude Code — Analysis has every limit and the forecast"><h4>Weekly limit</h4><div className="big mono">{pctShown(limits.sevenDay.usedPct)}% used</div><div className="sub">{resetLabel(limits.sevenDay.resetsAt, true)}</div></div>
+          {!showCost && limits?.sevenDay ? <div title="Your plan's weekly limit, from Claude Code — Analysis has every limit and the forecast"><h4>Weekly limit</h4>{limits.sevenDay.resetsAt > Date.now()
+            ? <><div className="big mono">{pctShown(limits.sevenDay.usedPct)}% used</div><div className="sub">{resetLabel(limits.sevenDay.resetsAt, true)}</div></>
+            : <><div className="big mono">reset</div><div className="sub">waiting for a new reading from Claude Code</div></>}</div>
           : !showCost ? <div title="Cache reads: the conversation re-read on every turn. Cheap per token, but most of the volume."><h4>Cache reads</h4><div className="big mono">{((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}%</div><div className="sub">of token volume ({span === 1 ? 'today' : `${span} days`})</div></div>
           : <div title={`What the cache reads would have cost as fresh input at API prices, minus the extra paid to write the cache.${perToken ? ' With an API key this is money you did not pay.' : ' Not money you saved on a plan.'}`}><h4>Caching avoided</h4>{r.cacheSavedUsd > 0
             ? <><div className="big mono" style={{ color: 'var(--ok-ink)' }}>{usd(r.cacheSavedUsd)}</div><div className="sub">at API prices · {((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}% of all tokens were cache reads</div></>
@@ -254,14 +257,14 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             {/* the plan's limits in one line; the bars, warnings and forecast are in Analysis → Plan & limits */}
             {perToken ? null : limits?.fiveHour || limits?.sevenDay
               ? <span className="ps-lims">{([['fiveHour', 'Session'], ['sevenDay', 'Week']] as const).map(([k, name]) => { const w = limits[k]; if (!w) return null; const tip = showCost ? pctCostTip(r.windowCost?.[k], w.usedPct) : undefined;
-                  return <span key={k} className="ps-lim" {...(tip ? { title: tip, tabIndex: 0 } : {})}>{name} <b className="mono">{pctShown(w.usedPct)}%</b></span>; })}</span>
+                  return <span key={k} className="ps-lim" {...(tip ? { title: tip, tabIndex: 0 } : {})}>{name} <b className="mono">{w.resetsAt > Date.now() ? `${pctShown(w.usedPct)}%` : 'reset' /* past its reset: as the header says */}</b></span>; })}</span>
               : <span className="sub">Limits not set up</span>}
             {!perToken && <a className="ps-link" href="#/analysis">{limits?.fiveHour || limits?.sevenDay ? 'Limits & forecast' : 'Set up'} in Analysis →</a>}
             {onSettings && <button className="planchg" onClick={onSettings} title="Pick your plan in Settings">Change plan</button>}</div>
           {(() => { const v = perToken || !showCost ? null : valueLine(r.totals.d30.costUsd, plan.price, Math.min(30, retentionDays), plan.perSeat); return v ? <div className="sub valueline">{v}</div> : null; })()}
           {showCost && <div className="lim" title={perToken ? 'A daily target for real spend (billed per token). Today is the sum of all sessions.' : 'A daily target in API-equivalent dollars — on a plan this is not a bill and does not change your limits.'}><span>My daily budget</span>
             {budget ? <div className={`lbar ${r.totals.today.costUsd > budget ? 'hot' : ''}`}><div style={{ width: `${Math.min(100, (r.totals.today.costUsd / budget) * 100)}%` }} /></div> : <div className="sub">not set</div>}
-            <span className="mono sub">{usd(r.totals.today.costUsd)} / $<input aria-label="Daily budget" defaultValue={budget ?? ''} placeholder="—" onBlur={e => onBudget(e.target.value.trim() ? Math.max(0, Number(e.target.value)) || null : null)} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} style={{ width: 52, background: 'var(--panel2)', border: '1px solid var(--line)', color: 'var(--txt)', borderRadius: 4, padding: '1px 4px', font: 'inherit' }} /></span></div>}
+            <span className="mono sub">{usd(r.totals.today.costUsd)} / $<BudgetBox budget={budget} onBudget={onBudget} /></span></div>}
         </div>
         <div className="card" style={{ gridColumn: 'span 12' }}><Stacked days={r.byDay} span={span} share={!showCost} title={showCost ? <h4>Cost by day</h4> : <h4>Usage by day <small>each day's share of the period's usage</small></h4>} /></div>
         {r.byTask && <div className="card" style={{ gridColumn: 'span 12' }}><h4>By task <small>{showCost ? '$' : 'share of usage'} by ticket id in the session name or branch, else the git branch, else the project folder</small></h4><TaskCost byTask={r.byTask} span={span} onOpenSession={onOpenSession} showCost={showCost} /></div>}
@@ -283,4 +286,21 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
       </div>
     </>
   );
+}
+
+/** the daily budget on the plan line: follows a budget set elsewhere (Settings), saves only a change, explains a typo */
+function BudgetBox({ budget, onBudget }: { budget: number | null; onBudget: (v: number | null) => void }) {
+  const [text, setText] = useState(budget?.toString() ?? '');
+  const [err, setErr] = useState('');
+  useEffect(() => { setText(budget?.toString() ?? ''); setErr(''); }, [budget]);
+  const commit = () => {
+    const b = parseBudget(text);
+    if (!b.ok) { setErr(b.error); return; }
+    setErr('');
+    if (b.value !== budget) onBudget(b.value);
+  };
+  return <>
+    <input aria-label="Daily budget" value={text} placeholder="—" inputMode="decimal" aria-invalid={!!err} onChange={e => { setText(e.target.value); setErr(''); }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} style={{ width: 52, background: 'var(--panel2)', border: `1px solid ${err ? 'var(--bad)' : 'var(--line)'}`, color: 'var(--txt)', borderRadius: 4, padding: '1px 4px', font: 'inherit' }} />
+    {err && <small className="bad" role="alert"> {err}</small>}
+  </>;
 }

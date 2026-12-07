@@ -1,3 +1,4 @@
+import { parseBudget } from '../budget';
 import { useChatStatus } from '../components/SessionChat';
 import { CopyButton } from '../components/CopyButton';
 import { useInstallCmd, useHelperCmds, useHost, firewallFix } from '../installCmd';
@@ -34,11 +35,10 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
   };
   // the budget: empty = none; anything else must be a number ≥ 0 — a typo is explained, never silently cleared
   const saveBudget = async () => {
-    const t = budget.trim().replace(/^\$/, '');
-    const n = Number(t);
-    if (t && (!Number.isFinite(n) || n < 0)) { setBudgetErr('Enter a number of dollars, e.g. 25 — or leave it empty for no budget.'); return; }
+    const b = parseBudget(budget);
+    if (!b.ok) { setBudgetErr(b.error); return; }
     setBudgetErr('');
-    if (await save({ dailyBudgetUsd: t ? n || null : null })) {
+    if (await save({ dailyBudgetUsd: b.value })) {
       setBudgetSaved(true);
       if (savedTimer.current) clearTimeout(savedTimer.current);
       savedTimer.current = setTimeout(() => setBudgetSaved(false), 2000);
