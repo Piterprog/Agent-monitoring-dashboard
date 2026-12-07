@@ -75,7 +75,7 @@ describe('Claude Code settings from the dashboard (settings.json: user, project,
       { 'permissions.defaultMode': 'bypassPermissions' }, { 'permissions.defaultMode': 'dontAsk' }, { env: { A: 1 } }, { apiKeyHelper: 'x' }, { hooks: {} },
       { model: 'a b' }, { effortLevel: 'huge' }, { cleanupPeriodDays: 0 }, { cleanupPeriodDays: 1.5 }, { outputStyle: 'a\nb' },
       { 'permissions.allow': 'Read' }, { 'permissions.allow': ['Bash(ls)\n'] }, { 'permissions.allow': ['not a rule'] }, { 'permissions.allow': [''] },
-      { 'permissions.additionalDirectories': ['relative/dir'] }, { alwaysThinkingEnabled: 'yes' }, {},
+      { 'permissions.additionalDirectories': ['bad\u0000dir'] }, { alwaysThinkingEnabled: 'yes' }, {},
     ]) expect(w(bad).code, JSON.stringify(bad)).toBe(400);
     expect(fs.existsSync(user())).toBe(false);
     expect(w({ 'permissions.allow': ['mcp__github__get_issue', 'WebFetch(domain:docs.claude.com)', 'Skill(review *)', 'Read(~/notes/**)'], 'permissions.additionalDirectories': ['~/shared', '/opt/data'], alwaysThinkingEnabled: true, outputStyle: 'Explanatory', cleanupPeriodDays: 60 }).code).toBe(200);

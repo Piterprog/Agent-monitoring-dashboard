@@ -99,3 +99,17 @@ describe('Claude Code → Settings', () => {
     await vi.waitFor(() => expect(api.readSettings).toHaveBeenLastCalledWith({ scope: 'local', cwd: '/home/me/api' }));
   });
 });
+
+describe('Claude Code → Settings, as Claude Code reads them', () => {
+  it('effort stops at Extra high (max is for one session only); Auto is offered only in User; your own output styles are offered', async () => {
+    const api = mk({ defsList: vi.fn().mockResolvedValue({ items: [{ type: 'style', scope: 'user', name: 'Terse', path: '/x', description: '' }], dirs: {} }) });
+    const { container } = render(<ClaudeConfig api={api} />);
+    await screen.findByDisplayValue('sonnet');
+    expect([...(screen.getByLabelText('Effort') as HTMLSelectElement).options].map(o => o.text)).toEqual(['Claude Code’s default', 'Low', 'Medium', 'High', 'Extra high']);
+    await vi.waitFor(() => expect([...container.querySelectorAll('#ccfg-styles option')].map(o => (o as HTMLOptionElement).value)).toEqual(['Default', 'Explanatory', 'Learning', 'Terse']));
+    expect((screen.getByRole('option', { name: 'Auto' }) as HTMLOptionElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('radio', { name: 'Local' }));
+    await screen.findByDisplayValue('sonnet');
+    expect((screen.getByRole('option', { name: 'Auto — only in User settings' }) as HTMLOptionElement).disabled).toBe(true);
+  });
+});

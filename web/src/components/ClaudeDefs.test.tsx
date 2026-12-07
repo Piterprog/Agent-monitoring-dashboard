@@ -15,10 +15,13 @@ const files: Record<string, string> = {
 const read = (p: string): DefDoc => ({ path: p, type: p.includes('/commands/') ? 'command' : p.includes('/skills/') ? 'skill' : 'agent', scope: p.startsWith(U) ? 'user' : 'project', exists: p in files, text: files[p] ?? '', hash: p in files ? 'h1' : 'none' });
 const mk = (o: Partial<DefsApi> = {}): DefsApi => {
   const saved: DefItem[] = [];
+  const texts = new Map<string, string>();
   return {
-    defsList: vi.fn().mockImplementation(async () => ({ items: [...items, ...saved], dirs })), defRead: vi.fn().mockImplementation(async (p: string) => read(p)),
+    defsList: vi.fn().mockImplementation(async () => ({ items: [...items, ...saved], dirs })),
+    defRead: vi.fn().mockImplementation(async (p: string) => (texts.has(p) ? { ...read(p), exists: true, text: texts.get(p)!, hash: 'h2' } : read(p))),
     defWrite: vi.fn().mockImplementation(async (b: { path: string; text: string }) => {
       const d = read(b.path);
+      texts.set(b.path, b.text);
       if (!(b.path in files) && !saved.some(i => i.path === b.path)) saved.push({ type: d.type, scope: d.scope, name: b.path.split('/').at(-1)!.replace(/\.md$/, ''), path: b.path, description: '' });
       return { ...d, exists: true, text: b.text, hash: 'h2' };
     }),
@@ -68,6 +71,9 @@ describe('Claude Code → Agents & skills', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
     await screen.findByText(/Saved/);
+    fireEvent.change(screen.getByLabelText('Who starts it'), { target: { value: 'true' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await vi.waitFor(() => expect(api.defWrite).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('disable-model-invocation: true') })));
     expect(api.defWrite).toHaveBeenCalledWith(expect.objectContaining({ path: `${U}/skills/deploy/SKILL.md`, text: expect.stringContaining('name: deploy') }));
   });
   it('delete asks first; a front matter the form cannot keep is edited as text', async () => {

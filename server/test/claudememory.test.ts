@@ -63,7 +63,7 @@ describe('Claude Code memory from the dashboard (CLAUDE.md, rules, auto memory)'
     expect(baks.map(n => fs.readFileSync(path.join(bdir, n), 'utf8')).sort()).toEqual(['v1\n', 'v2\n', 'v3\n', 'v4\n', 'v5\n']);
   });
   it('only memory files: nothing else, no climbing out, no odd names, no huge text', () => {
-    for (const p of [path.join(cd, 'settings.json'), path.join(real, 'package.json'), path.join(cd, 'rules', '..', 'x.md'), path.join(cd, 'rules', 'sub', 'x.md'), path.join(cd, 'rules', '.hidden.md'), path.join(real, 'docs', 'CLAUDE.md'), 'relative.md', path.join(cd, 'projects', 'other', 'memory', 'MEMORY.md')]) {
+    for (const p of [path.join(cd, 'settings.json'), path.join(real, 'package.json'), path.join(cd, 'rules', '..', 'x.md'), path.join(cd, 'rules', 'a', 'b', 'c', 'd', 'x.md'), path.join(cd, 'rules', '.hid', 'x.md'), path.join(cd, 'rules', '.hidden.md'), path.join(real, 'docs', 'CLAUDE.md'), 'relative.md', path.join(cd, 'projects', 'other', 'memory', 'MEMORY.md')]) {
       expect(readMemory({ path: p, cwd: proj }, deps).code, p).toBe(400);
       expect(writeMemory({ path: p, cwd: proj, hash: 'none', text: 'x' }, deps).code, p).toBe(400);
     }

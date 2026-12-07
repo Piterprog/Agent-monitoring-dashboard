@@ -20,8 +20,8 @@ export interface ConfigApi extends MemoryApi, McpApi, PluginsApi, DefsApi {
   folders: () => Promise<{ cwd: string; name: string }[]>;
 }
 
-type Key = 'model' | 'effortLevel' | 'outputStyle' | 'alwaysThinkingEnabled' | 'cleanupPeriodDays' | 'permissions.defaultMode' | 'permissions.allow' | 'permissions.ask' | 'permissions.deny' | 'permissions.additionalDirectories';
-const KEYS: Key[] = ['model', 'effortLevel', 'alwaysThinkingEnabled', 'permissions.defaultMode', 'permissions.allow', 'permissions.ask', 'permissions.deny', 'permissions.additionalDirectories', 'outputStyle', 'cleanupPeriodDays'];
+type Key = 'model' | 'effortLevel' | 'outputStyle' | 'alwaysThinkingEnabled' | 'cleanupPeriodDays' | 'autoMemoryEnabled' | 'language' | 'permissions.defaultMode' | 'permissions.allow' | 'permissions.ask' | 'permissions.deny' | 'permissions.additionalDirectories';
+const KEYS: Key[] = ['model', 'effortLevel', 'alwaysThinkingEnabled', 'permissions.defaultMode', 'permissions.allow', 'permissions.ask', 'permissions.deny', 'permissions.additionalDirectories', 'outputStyle', 'language', 'autoMemoryEnabled', 'cleanupPeriodDays'];
 type Flat = Partial<Record<Key, unknown>>;
 const flat = (v: CCValues): Flat => {
   const o: Flat = {};
@@ -31,14 +31,17 @@ const flat = (v: CCValues): Flat => {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const LABEL: Record<Key, string> = {
-  model: 'Model', effortLevel: 'Effort', alwaysThinkingEnabled: 'Thinking', outputStyle: 'Output style', cleanupPeriodDays: 'Keep transcripts',
+  model: 'Model', effortLevel: 'Effort', alwaysThinkingEnabled: 'Thinking', autoMemoryEnabled: 'Auto memory', language: 'Language', outputStyle: 'Output style', cleanupPeriodDays: 'Keep transcripts',
   'permissions.defaultMode': 'Default mode', 'permissions.allow': 'Allow rules', 'permissions.ask': 'Ask rules', 'permissions.deny': 'Deny rules', 'permissions.additionalDirectories': 'Extra folders',
 };
 const MODES: [string, string][] = [['default', 'Ask me (default)'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto']];
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** effortLevel in a settings file (max is only for a session: --effort, /effort), named as the chat names them */
+const EFFORTS: [string, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high']];
+const MODELS = ['default', 'fable', 'opus', 'sonnet', 'haiku', 'opusplan', 'opus[1m]', 'sonnet[1m]'];
+const STYLES = ['Default', 'Explanatory', 'Learning'];
 /** a permission rule: a tool name (Bash, Read, mcp__server__tool, Skill …), then an optional specifier in parentheses */
 export const ruleOk = (r: string) => r.length <= 500 && !/[\u0000-\u001f\u007f]/.test(r) && /^[A-Za-z][\w-]*(\(.+\))?$/s.test(r);
-const dirOk = (d: string) => d.length <= 1000 && !/[\u0000-\u001f\u007f]/.test(d) && (d.startsWith('/') || d.startsWith('~/'));
+const dirOk = (d: string) => d.length > 0 && d.length <= 1000 && !/[\u0000-\u001f\u007f]/.test(d);
 /** rules that let Claude run anything of a kind without asking */
 const broad = (r: string) => /^(Bash|Write|Edit)(\(\*?\))?$/.test(r) || r === 'Bash(*)';
 
@@ -78,6 +81,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
   const [scope, setScope] = useState<CCScope['scope']>('user');
   const [cwd, setCwd] = useState('');
   const [folders, setFolders] = useState<{ cwd: string; name: string }[]>([]);
+  const [styles, setStyles] = useState<string[]>([]);
   const [file, setFile] = useState<CCFile | null>(null);
   const [draft, setDraft] = useState<Flat>({});
   const [err, setErr] = useState('');
@@ -87,6 +91,8 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
   const target: CCScope | null = scope === 'user' ? { scope } : cwd ? { scope, cwd } : null;
   const tkey = scope === 'user' ? 'user' : `${scope}:${cwd}`; // the folder matters only for project / local
 
+  // your own output styles (Agents & skills) are offered next to Claude Code's built-in ones
+  useEffect(() => { if (off || section !== 'settings') return; api.defsList(cwd || undefined).then(r => setStyles(r.items.filter(i => i.type === 'style').map(i => i.name))).catch(() => {}); }, [api, cwd, off, section]);
   useEffect(() => { api.folders().then(f => { setFolders(f); setCwd(c => c || f[0]?.cwd || ''); }).catch(() => setFolders([])); }, [api]);
   useEffect(() => {
     if (!target || off) { setFile(null); return; }
@@ -115,7 +121,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
   return (
     <div className="ccfg">
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Claude Code</h2>
-        <div className="psub">Claude Code’s own settings — every session reads them. Changes are written to its file when you press Apply (the old file is kept as a backup); Claude Code picks them up in its next session.</div></div></div>
+        <div className="psub">Claude Code’s own config — the same files its /config, /memory, /agents, /mcp and /plugin change. The chat helper writes them on this computer and keeps the old version as a backup; most changes reach running sessions at once, the rest the next session.</div></div></div>
       <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory'], ['defs', 'Agents & skills'], ['mcp', 'MCP servers'], ['plugins', 'Plugins']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
       {helper?.notice && <div className="ccfg-helper">{off && <p className="sub">Claude Code’s files are read and written on this computer by the chat helper — the dashboard in Docker only reads them. This section opens as soon as it runs.</p>}{helper.notice}</div>}
       {off ? null : section === 'defs' ? <>
@@ -159,16 +165,20 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
           <section className="card"><h4>Model & thinking</h4>
             <label className="ccfg-row"><span>Model</span>
               <input list="ccfg-models" value={(draft.model as string) ?? ''} placeholder="Claude Code’s default" onChange={e => set('model', e.target.value.trim())} aria-label="Model" spellCheck={false} />
-              <datalist id="ccfg-models">{['fable', 'opus', 'sonnet', 'haiku', 'opusplan'].map(m => <option key={m} value={m} />)}</datalist></label>
+              <datalist id="ccfg-models">{MODELS.map(m => <option key={m} value={m} />)}</datalist></label>
             <label className="ccfg-row"><span>Effort</span>
-              <select aria-label="Effort" value={(draft.effortLevel as string) ?? ''} onChange={e => set('effortLevel', e.target.value || undefined)}><option value="">Claude Code’s default</option>{EFFORTS.map(x => <option key={x} value={x}>{x[0]!.toUpperCase() + x.slice(1)}</option>)}</select></label>
+              <select aria-label="Effort" value={(draft.effortLevel as string) ?? ''} onChange={e => set('effortLevel', e.target.value || undefined)}><option value="">Claude Code’s default</option>{EFFORTS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}{typeof draft.effortLevel === 'string' && !EFFORTS.some(e => e[0] === draft.effortLevel) && <option value={draft.effortLevel as string} disabled>{draft.effortLevel as string} (Claude Code skips it here)</option>}</select></label>
             <label className="ccfg-row"><span>Thinking</span>
               <select aria-label="Thinking" value={draft.alwaysThinkingEnabled === undefined ? '' : draft.alwaysThinkingEnabled ? 'on' : 'off'} onChange={e => set('alwaysThinkingEnabled', e.target.value === '' ? undefined : e.target.value === 'on')}><option value="">Claude Code’s default</option><option value="on">Always on</option><option value="off">Off</option></select></label>
           </section>
           <section className="card"><h4>Output & history</h4>
             <label className="ccfg-row"><span>Output style</span>
               <input list="ccfg-styles" value={(draft.outputStyle as string) ?? ''} placeholder="Default" onChange={e => set('outputStyle', e.target.value.trim())} aria-label="Output style" spellCheck={false} />
-              <datalist id="ccfg-styles">{['Default', 'Explanatory', 'Learning', 'Concise', 'Proactive'].map(m => <option key={m} value={m} />)}</datalist></label>
+              <datalist id="ccfg-styles">{[...STYLES, ...styles.filter(x => !STYLES.includes(x))].map(m => <option key={m} value={m} />)}</datalist></label>
+            <label className="ccfg-row"><span>Language</span>
+              <input value={(draft.language as string) ?? ''} placeholder="Claude Code’s default" onChange={e => set('language', e.target.value.trim() || undefined)} aria-label="Language" title="The language Claude answers in, e.g. russian or japanese" /></label>
+            <label className="ccfg-row"><span>Auto memory</span>
+              <select aria-label="Auto memory" value={draft.autoMemoryEnabled === undefined ? '' : draft.autoMemoryEnabled ? 'on' : 'off'} onChange={e => set('autoMemoryEnabled', e.target.value === '' ? undefined : e.target.value === 'on')}><option value="">Claude Code’s default</option><option value="on">On — Claude keeps notes per project</option><option value="off">Off</option></select></label>
             <label className="ccfg-row"><span>Keep transcripts</span>
               <span className="ccfg-num"><input type="number" min={1} max={3650} aria-label="Keep transcripts (days)" value={(draft.cleanupPeriodDays as number) ?? ''} placeholder="30" onChange={e => { const n = Number(e.target.value); set('cleanupPeriodDays', e.target.value === '' ? undefined : Number.isInteger(n) && n >= 1 && n <= 3650 ? n : draft.cleanupPeriodDays); }} /> days</span></label>
             <small className="sub">Claude Code deletes older transcripts at start — sessions then leave this dashboard’s history too.</small>
@@ -177,16 +187,17 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
             <label className="ccfg-row"><span>Default mode</span>
               <select aria-label="Default mode" value={mode ?? ''} onChange={e => set('permissions.defaultMode', e.target.value || undefined)}>
                 <option value="">Claude Code’s default</option>
-                {MODES.map(([v, n]) => <option key={v} value={v}>{n}</option>)}
+                {MODES.map(([v, n]) => <option key={v} value={v} disabled={v === 'auto' && scope !== 'user' && mode !== 'auto'}>{v === 'auto' && scope !== 'user' ? 'Auto — only in User settings' : n}</option>)}
                 {mode && !MODES.some(m => m[0] === mode) && <option value={mode} disabled>{mode} (set outside the dashboard)</option>}
               </select></label>
+            {mode === 'auto' && scope !== 'user' && <small className="sub warnc">Claude Code ignores Auto in a project’s files — set it in User, or pick another mode here.</small>}
             {mode && !MODES.some(m => m[0] === mode) && <small className="sub warnc">This file starts sessions in {mode}. The dashboard never sets that mode; pick another one to replace it.</small>}
             <div className="ccfg-rules">
               <RuleList k="permissions.allow" title="Allow" hint="Runs without asking" value={draft['permissions.allow'] as string[] | undefined} onChange={v => set('permissions.allow', v)} />
               <RuleList k="permissions.ask" title="Ask" hint="Always asks, even if allowed elsewhere" value={draft['permissions.ask'] as string[] | undefined} onChange={v => set('permissions.ask', v)} />
               <RuleList k="permissions.deny" title="Deny" hint="Never allowed — wins over everything" value={draft['permissions.deny'] as string[] | undefined} onChange={v => set('permissions.deny', v)} />
             </div>
-            <RuleList k="permissions.additionalDirectories" title="Extra folders" hint="Folders outside the project Claude may read and edit" placeholder="~/shared or /opt/data" check={dirOk} value={draft['permissions.additionalDirectories'] as string[] | undefined} onChange={v => set('permissions.additionalDirectories', v)} />
+            <RuleList k="permissions.additionalDirectories" title="Extra folders" hint="Folders outside the project Claude may read and edit" placeholder="../docs, ~/shared or /opt/data" check={dirOk} value={draft['permissions.additionalDirectories'] as string[] | undefined} onChange={v => set('permissions.additionalDirectories', v)} />
           </section>
         </fieldset>
       </>}

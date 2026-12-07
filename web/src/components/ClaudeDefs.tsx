@@ -18,13 +18,15 @@ export interface DefsApi {
   defDelete: (b: { path: string; cwd?: string; hash: string }) => Promise<void>;
 }
 
-interface Field { key: string; label: string; hint: string; options?: string[] }
+interface Field { key: string; label: string; hint: string; options?: [string, string][] }
+const opt = (...v: string[]): [string, string][] => v.map(x => [x, x || 'Default']);
 const TYPES: Record<DefType, { tab: string; one: string; about: string; use: (n: string) => string; fields: Field[]; nameOk: RegExp; template: (n: string) => string }> = {
   agent: {
     tab: 'Agents', one: 'agent', about: 'Sub-agents with their own instructions, tools and model. Claude hands a task to one when its description fits, or when you ask for it by name.',
     use: n => `Claude uses it on its own when the description fits — or ask: “use the ${n} agent”.`,
     fields: [{ key: 'name', label: 'Name', hint: 'lowercase-with-dashes' }, { key: 'description', label: 'When to use it', hint: 'Use this agent when … — Claude reads this to decide' },
-      { key: 'tools', label: 'Tools', hint: 'Read, Grep, Glob, Bash — empty = every tool' }, { key: 'model', label: 'Model', hint: '', options: ['', 'inherit', 'sonnet', 'opus', 'haiku'] }],
+      { key: 'tools', label: 'Tools', hint: 'Read, Grep, Glob, Bash — empty = every tool' }, { key: 'model', label: 'Model', hint: '', options: opt('', 'inherit', 'fable', 'opus', 'sonnet', 'haiku') },
+      { key: 'color', label: 'Color', hint: 'how it shows in Claude Code', options: opt('', 'red', 'blue', 'green', 'yellow', 'purple', 'orange', 'pink', 'cyan') }],
     nameOk: /^[a-z0-9][a-z0-9-]{0,63}$/,
     template: n => `---\nname: ${n}\ndescription: Use this agent when …\ntools: Read, Grep, Glob\nmodel: inherit\n---\n\nYou are a … Your job is to …\n`,
   },
@@ -32,7 +34,8 @@ const TYPES: Record<DefType, { tab: string; one: string; about: string; use: (n:
     tab: 'Skills', one: 'skill', about: 'Know-how Claude loads when a task needs it: a SKILL.md (and any files next to it) in its own folder. Claude picks a skill by its description; you can also type /name.',
     use: n => `Claude loads it when the description fits a task — or type /${n}.`,
     fields: [{ key: 'name', label: 'Name', hint: 'lowercase-with-dashes' }, { key: 'description', label: 'What it does and when', hint: 'Claude reads this to decide when to load it' },
-      { key: 'allowed-tools', label: 'Allowed tools', hint: 'optional — tools it may use without asking' }],
+      { key: 'allowed-tools', label: 'Allowed tools', hint: 'optional — tools it may use without asking' },
+      { key: 'disable-model-invocation', label: 'Who starts it', hint: '', options: [['', 'Claude, when it fits — or you with /name'], ['true', 'Only you, with /name']] }],
     nameOk: /^[a-z0-9][a-z0-9-]{0,63}$/,
     template: n => `---\nname: ${n}\ndescription: What this skill does and when Claude should use it\n---\n\n# ${n}\n\n1. …\n`,
   },
@@ -40,16 +43,17 @@ const TYPES: Record<DefType, { tab: string; one: string; about: string; use: (n:
     tab: 'Commands', one: 'command', about: 'Your own slash commands: a prompt you start with /name, here in the chat or in the terminal. $ARGUMENTS is what you type after it.',
     use: n => `Type /${n} in a session — in the dashboard’s chat too.`,
     fields: [{ key: 'description', label: 'Description', hint: 'shown in the / menu' }, { key: 'argument-hint', label: 'Argument hint', hint: '[issue-number]' },
-      { key: 'allowed-tools', label: 'Allowed tools', hint: 'optional — e.g. Bash(git status:*)' }, { key: 'model', label: 'Model', hint: '', options: ['', 'sonnet', 'opus', 'haiku'] }],
+      { key: 'allowed-tools', label: 'Allowed tools', hint: 'optional — e.g. Bash(git status *)' }, { key: 'model', label: 'Model', hint: '', options: opt('', 'fable', 'opus', 'sonnet', 'haiku') }],
     nameOk: /^[A-Za-z0-9_][\w.-]{0,63}$/,
     template: () => `---\ndescription: …\nargument-hint: [what to pass]\n---\n\n… $ARGUMENTS\n`,
   },
   style: {
     tab: 'Output styles', one: 'output style', about: 'Change how Claude answers (its system prompt’s style) — for teaching, reviewing, or anything else you need.',
     use: n => `Pick it with /output-style ${n} — or in Settings → Output style.`,
-    fields: [{ key: 'name', label: 'Name', hint: 'as shown in /output-style' }, { key: 'description', label: 'Description', hint: 'one line' }],
+    fields: [{ key: 'name', label: 'Name', hint: 'as shown in /output-style' }, { key: 'description', label: 'Description', hint: 'one line' },
+      { key: 'keep-coding-instructions', label: 'Coding instructions', hint: '', options: [['', 'Replaced by this style'], ['true', 'Kept — this style adds to them']] }],
     nameOk: /^[A-Za-z0-9_][\w.-]{0,63}$/,
-    template: n => `---\nname: ${n}\ndescription: …\n---\n\nYou answer …\n`,
+    template: n => `---\nname: ${n}\ndescription: …\nkeep-coding-instructions: true\n---\n\nYou answer …\n`,
   },
 };
 const ORDER: DefType[] = ['agent', 'skill', 'command', 'style'];
@@ -164,7 +168,7 @@ export function ClaudeDefs({ api, cwd }: { api: DefsApi; cwd?: string }) {
           {cur && !doc && !err && <div className="card skel" style={{ height: 300 }} />}
           {doc && view === 'form' && (formOk ? <div className="cdefs-form" onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); void save(); } }}>
             {T.fields.map(f => <label key={f.key} className={f.key === 'description' ? 'wide' : ''}>{f.label}
-              {f.options ? <select value={fieldOf(text, f.key) ?? ''} onChange={e => edit(withField(text, f.key, e.target.value))}>{f.options.map(o => <option key={o} value={o}>{o || 'Default'}</option>)}</select>
+              {f.options ? <select value={fieldOf(text, f.key) ?? ''} onChange={e => edit(withField(text, f.key, e.target.value))}>{f.options.map(([v, n]) => <option key={v} value={v}>{n}</option>)}{!f.options.some(o => o[0] === (fieldOf(text, f.key) ?? '')) && <option value={fieldOf(text, f.key)}>{fieldOf(text, f.key)}</option>}</select>
                 : f.key === 'description' ? <textarea rows={2} value={fieldOf(text, f.key) ?? ''} placeholder={f.hint} onChange={e => edit(withField(text, f.key, e.target.value.replace(/\n/g, ' ')))} />
                 : <input value={fieldOf(text, f.key) ?? ''} placeholder={f.hint} spellCheck={false} onChange={e => edit(withField(text, f.key, e.target.value))} />}</label>)}
             <label className="wide">{type === 'agent' ? 'Instructions (its system prompt)' : type === 'command' ? 'Prompt' : type === 'style' ? 'How Claude should answer' : 'Instructions'}

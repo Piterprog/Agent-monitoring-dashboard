@@ -5,14 +5,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 
-const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+/** effortLevel in settings: max is only for --effort / /effort (Claude Code skips it in a settings file) */
+const EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 /** never bypassPermissions (nor dontAsk) from here: the dashboard does not hand out "never ask" */
 const DEFAULT_MODES = ['default', 'acceptEdits', 'plan', 'auto'];
 const plain = (s, max) => typeof s === 'string' && s.length > 0 && s.length <= max && !/[\u0000-\u001f\u007f]/.test(s);
 /** a permission rule: a tool name (Bash, Read, mcp__server__tool, Skill …) and an optional specifier in parentheses */
 const ruleOk = r => plain(r, 500) && /^[A-Za-z][\w-]*(\(.+\))?$/s.test(r);
 const list = (ok, max) => v => Array.isArray(v) && v.length <= max && v.every(ok) && new Set(v).size === v.length;
-const dirOk = d => plain(d, 1000) && (path.isAbsolute(d) || d.startsWith('~/'));
+/** an extra folder: absolute, ~/…, or relative to the project (../docs), as Claude Code writes them */
+const dirOk = d => plain(d, 1000);
 
 /** the keys the dashboard edits, by their place in the file, and what each may hold */
 export const SETTINGS_KEYS = {
@@ -20,6 +22,8 @@ export const SETTINGS_KEYS = {
   effortLevel: v => EFFORTS.includes(v),
   outputStyle: v => plain(v, 64),
   alwaysThinkingEnabled: v => typeof v === 'boolean',
+  autoMemoryEnabled: v => typeof v === 'boolean',
+  language: v => plain(v, 64),
   cleanupPeriodDays: v => Number.isInteger(v) && v >= 1 && v <= 3650,
   'permissions.defaultMode': v => DEFAULT_MODES.includes(v),
   'permissions.allow': list(ruleOk, 500),
@@ -29,6 +33,29 @@ export const SETTINGS_KEYS = {
 };
 
 /** where a scope's settings live: user = ~/.claude/settings.json; project / local = <folder>/.claude/settings(.local).json */
+/** the top folder of the git repo (or worktree) `real` is in, when that is a project folder of yours; else `real` itself.
+ *  `main`: for a worktree, the main repo's top folder instead (Claude Code's auto memory is per repo, shared by worktrees). */
+export function repoTop(real, folderError, { main = false } = {}) {
+  for (let d = real; ; d = path.dirname(d)) {
+    const g = path.join(d, '.git');
+    let st = null;
+    try { st = fs.lstatSync(g); } catch { /* not here */ }
+    if (st?.isDirectory() || st?.isFile()) {
+      let top = d;
+      if (main && st.isFile()) {
+        try {
+          const gitdir = path.resolve(d, /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(g, 'utf8'))?.[1]?.trim() ?? '');
+          const common = path.resolve(gitdir, fs.readFileSync(path.join(gitdir, 'commondir'), 'utf8').trim());
+          if (path.basename(common) === '.git') top = path.dirname(common);
+        } catch { /* a plain worktree file we cannot read: its own top */ }
+      }
+      try { top = fs.realpathSync(top); } catch { return real; }
+      return top === real || !folderError(top) ? top : real;
+    }
+    if (path.dirname(d) === d) return real;
+  }
+}
+
 export function settingsFile(b, { claudeDir, folderError }) {
   if (!b || typeof b !== 'object') return { error: 'bad body' };
   if (b.scope === 'user') return { file: path.join(claudeDir, 'settings.json') };
@@ -36,7 +63,8 @@ export function settingsFile(b, { claudeDir, folderError }) {
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { error: 'bad cwd' };
   const err = folderError(b.cwd);
   if (err) return { error: err };
-  const real = fs.realpathSync(b.cwd);
+  // inside a git repo, Claude Code reads (and /config writes) the project and local files at the repo's top folder
+  const real = repoTop(fs.realpathSync(b.cwd), folderError);
   const file = path.join(real, '.claude', b.scope === 'project' ? 'settings.json' : 'settings.local.json');
   if (!linkFree(real, file)) return { error: 'this project’s .claude folder is a link — change its settings where it points' };
   // a project's own settings file as a link: never followed (a repo could point it anywhere)
@@ -131,6 +159,7 @@ export function writeSettings(b, deps) {
     if (!Object.hasOwn(SETTINGS_KEYS, k)) return { code: 400, error: `${k} cannot be changed from here` };
     if (v !== null && !SETTINGS_KEYS[k](v)) return { code: 400, error: `bad ${k}` };
   }
+  if (b.scope !== 'user' && set['permissions.defaultMode'] === 'auto') return { code: 400, error: 'Auto mode works only in your own settings (User) — Claude Code ignores it in a project’s files' };
   if (typeof b.hash !== 'string') return { code: 400, error: 'bad hash' };
   const l = load(f.file);
   if (l.error) return { code: 409, error: l.error };
@@ -178,13 +207,28 @@ function memoryPlaces(b, { claudeDir, folderError, encodeCwd }) {
     fixed.push([path.join(real, 'CLAUDE.md'), 'project'], [path.join(real, '.claude', 'CLAUDE.md'), 'project'], [path.join(real, 'CLAUDE.local.md'), 'local']);
     dirs.push([path.join(real, '.claude', 'rules'), 'project-rule']);
     ruleDirs.project = path.join(real, '.claude', 'rules');
-    for (const c of new Set([real, b.cwd])) dirs.push([path.join(claudeDir, 'projects', encodeCwd(c), 'memory'), 'auto']);
+    // auto memory is per git repo (worktrees and subfolders share it), else per folder
+    const top = repoTop(real, folderError, { main: true });
+    for (const c of new Set([top, real, b.cwd])) dirs.push([path.join(claudeDir, 'projects', encodeCwd(c), 'memory'), 'auto']);
   }
   return { fixed, dirs, ruleDirs, real: b.cwd !== undefined ? fs.realpathSync(b.cwd) : null };
 }
 const isFile = p => { try { return fs.lstatSync(p).isFile(); } catch { return false; } };
 const exists = p => { try { fs.lstatSync(p); return true; } catch { return false; } };
 
+const RULE_DEPTH = 3;
+const DIR_NAME = /^[A-Za-z0-9_][\w.-]{0,63}$/;
+/** the .md files in a folder (relative names), down `depth` real subfolders (never a link) */
+function mdUnder(d, depth, pre = '') {
+  let ents = [];
+  try { ents = fs.readdirSync(path.join(d, pre), { withFileTypes: true }); } catch { return []; }
+  const out = [];
+  for (const e of ents.sort((a, b) => a.name.localeCompare(b.name))) {
+    if (e.isFile() && MD_NAME.test(e.name)) out.push(pre ? `${pre}/${e.name}` : e.name);
+    else if (e.isDirectory() && depth > 0 && DIR_NAME.test(e.name)) out.push(...mdUnder(d, depth - 1, pre ? `${pre}/${e.name}` : e.name));
+  }
+  return out;
+}
 export function memoryFiles(b, deps) {
   const pl = memoryPlaces(b ?? {}, deps);
   if (pl.error) return { code: 400, error: pl.error };
@@ -195,10 +239,10 @@ export function memoryFiles(b, deps) {
     files.push({ path: p, kind, name: path.basename(p), exists: isFile(p), size: isFile(p) ? fs.statSync(p).size : 0 });
   }
   for (const [d, kind] of pl.dirs) {
-    let names = [];
     const base = d.startsWith(deps.claudeDir + path.sep) ? deps.claudeDir : pl.real;
-    if (base && linkFree(base, path.join(d, 'x'))) try { names = fs.readdirSync(d).filter(n => MD_NAME.test(n) && isFile(path.join(d, n))).sort(); } catch { /* none */ }
-    for (const n of names) if (!files.some(f => f.path === path.join(d, n))) files.push({ path: path.join(d, n), kind, name: n, exists: true, size: fs.statSync(path.join(d, n)).size });
+    if (!base || !linkFree(base, path.join(d, 'x'))) continue;
+    // rules are found in subfolders too (frontend/react.md); auto memory is one folder
+    for (const n of mdUnder(d, kind.endsWith('rule') ? RULE_DEPTH : 0)) if (!files.some(f => f.path === path.join(d, n))) files.push({ path: path.join(d, n), kind, name: n, exists: true, size: fs.statSync(path.join(d, n)).size });
   }
   return { code: 200, files, ruleDirs: pl.ruleDirs };
 }
@@ -209,7 +253,12 @@ function memoryKind(p, b, deps) {
   const pl = memoryPlaces(b, deps);
   if (pl.error) return null;
   let kind = pl.fixed.find(([f]) => f === p)?.[1] ?? null;
-  if (!kind && MD_NAME.test(path.basename(p))) kind = pl.dirs.find(([d]) => d === path.dirname(p))?.[1] ?? null;
+  if (!kind && MD_NAME.test(path.basename(p))) kind = pl.dirs.find(([d, k]) => {
+    if (d === path.dirname(p)) return true;
+    // a rule in a subfolder: plain folder names, not too deep
+    const rel = path.relative(d, path.dirname(p));
+    return k.endsWith('rule') && !rel.startsWith('..') && !path.isAbsolute(rel) && rel.split(path.sep).length <= RULE_DEPTH && rel.split(path.sep).every(x => DIR_NAME.test(x));
+  })?.[1] ?? null;
   if (!kind) return null;
   if (exists(p) && !isFile(p)) return null; // a link or a folder: never followed
   if (!linkFree(p.startsWith(deps.claudeDir + path.sep) ? deps.claudeDir : pl.real, p)) return null; // nor a linked folder on the way
