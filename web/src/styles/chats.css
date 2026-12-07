@@ -247,6 +247,8 @@ ul.cs-l{list-style:none;margin:6px 0 2px 10px;padding:0 0 0 12px;border-left:2px
 .md-copy{position:absolute;top:6px;right:6px;border:1px solid var(--line2);background:var(--panel);color:var(--mut);border-radius:6px;padding:1px 7px;font:inherit;font-size:var(--fs-2xs);cursor:pointer;opacity:0;transition:opacity .15s}
 .md-code:hover .md-copy,.md-copy:focus-visible{opacity:1}
 .md-copy:focus-visible{outline:2px solid var(--run);outline-offset:1px}
+/* the panel's `.drawer *{max-width:100%}` would cap the bar at the bubble's width: beside "ok" its buttons spilled over the text */
+.drawer .cb-acts{max-width:none}
 @media (hover:none){.md-copy{opacity:1}}
 .chat-compact{flex:none;padding:2px 8px;font-family:var(--mono);color:var(--wait-ink);border-color:color-mix(in srgb,var(--wait) 45%,var(--line))}
 /* chats waiting for you: pinned on top, the group name in the waiting colour; the folded strip keeps a count */
