@@ -1,4 +1,5 @@
-import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type Tip, type UsageRec } from '@av/shared';
+import type { WorkflowRunInfo } from '../ingest/workflows.js';
+import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type Tip, type UsageRec, type WorkflowRun } from '@av/shared';
 import type { SessionRegistryEntry } from '../ingest/registry.js';
 import type { AgentMeta, SessionMeta } from '../ingest/ingester.js';
 import type { HookState } from '../ingest/hookFiles.js';
@@ -91,6 +92,8 @@ interface SessState {
   compactedAt?: number;
   compactTrigger?: 'auto' | 'manual';
   agents: Map<string, AgentState>;
+  /** Workflow runs (Claude Code's Workflow tool) by run id, as the ingester last read them */
+  workflows?: Map<string, WorkflowRunInfo>;
   /** latest model per agent id — kept apart from agent records, which are rebuilt on every meta update */
   models: Map<string, { model: string; ts: number; fast: boolean; effort?: string }>;
 }
@@ -223,6 +226,8 @@ export class LiveState {
     if (!s) {
       s = { meta: { id, name: id.slice(0, 8), cwd: '', branch: '', source: 'other', startedAt: Date.now(), lastEventAt: 0 }, status: 'ended', inRegistry: false, tokens: 0, cacheRead: 0, costUsd: 0, ctxTs: 0, maxCtx: 0, agents: new Map(), models: this.seeded.get(id) ?? new Map() };
       this.seeded.delete(id);
+      const runs = this.pendingRuns.get(id);
+      if (runs) { s.workflows = runs; this.pendingRuns.delete(id); }
       this.sessions.set(id, s);
     }
     if (!s.agents.has(MAIN)) s.agents.set(MAIN, { id: MAIN, parentId: null, type: 'main', description: 'Main conversation', task: '', startedAt: s.meta.startedAt, tokens: 0, toolCalls: 0, finished: false, lastEventAt: 0 });
@@ -283,7 +288,42 @@ export class LiveState {
       tokens: prev?.tokens ?? 0, toolCalls: prev?.toolCalls ?? 0, ...(prev?.last ? { last: prev.last } : {}),
       ...(prev?.skillSet ? { skillSet: prev.skillSet } : {}), ...(prev?.mcpSet ? { mcpSet: prev.mcpSet } : {}),
       finished: a.finished, lastEventAt: prev?.lastEventAt ?? a.startedAt,
+      ...(a.workflowRun ? { workflowRun: a.workflowRun, ...(a.workflowPhase ? { workflowPhase: a.workflowPhase } : {}) } : {}),
     });
+  }
+
+  /** a Workflow run's latest reading (its agents come through applyAgent) */
+  applyWorkflow(sessionId: string, run: WorkflowRunInfo): void {
+    const s = this.sessions.get(sessionId);
+    // a run read before its session (the first scan reads runs mid-way): kept until the session shows up, never a card of its own
+    if (!s) { const m = this.pendingRuns.get(sessionId) ?? new Map(); m.set(run.id, run); this.pendingRuns.set(sessionId, m); return; }
+    (s.workflows ??= new Map()).set(run.id, run);
+  }
+  private pendingRuns = new Map<string, Map<string, WorkflowRunInfo>>();
+
+  /** the session's runs for the card and the panel, newest first: phases with done / total from its agents' live status */
+  private workflowsOf(s: SessState, agents: LiveAgent[], ended: boolean): WorkflowRun[] {
+    if (!s.workflows?.size) return [];
+    const out: WorkflowRun[] = [];
+    for (const r of s.workflows.values()) {
+      const mine = agents.filter(a => a.workflowRun === r.id);
+      const titles = [...r.phases];
+      for (const a of mine) if (a.workflowPhase && !titles.includes(a.workflowPhase)) titles.push(a.workflowPhase);
+      const isDone = (a: LiveAgent) => a.status === 'done' || a.status === 'ended';
+      const phases = titles.map(title => {
+        const ps = mine.filter(a => a.workflowPhase === title);
+        return { title, total: ps.length, done: ps.filter(isDone).length, running: ps.filter(a => a.status === 'running').length };
+      });
+      const startedAt = r.startedAt ?? Math.min(...mine.map(a => a.startedAt), Infinity);
+      const status: WorkflowRun['status'] = r.status === 'running' && ended ? 'stopped' : r.status;
+      out.push({
+        id: r.id, name: r.name, status, startedAt: Number.isFinite(startedAt) ? startedAt : 0, ...(r.endedAt ? { endedAt: r.endedAt } : {}),
+        phases, agents: mine.length, agentsDone: mine.filter(isDone).length,
+        tokens: mine.reduce((n, a) => n + a.tokens, 0), toolCalls: mine.reduce((n, a) => n + a.toolCalls, 0),
+        ...(r.error ? { error: r.error } : {}),
+      });
+    }
+    return out.sort((a, b) => b.startedAt - a.startedAt);
   }
 
   applyEvents(events: AvEvent[]): void {
@@ -411,6 +451,8 @@ export class LiveState {
     // then it is Closed again — never "Idle · open" without a terminal or job behind it
     if (c && (s.status === 'idle' || (s.status === 'ended' && now - c.ts < CHAT_DONE_MS)) && c.ts >= (s.statusSince ?? 0)) return 'idle';
     if (s.status === 'stale' && now - s.meta.lastEventAt < this.staleAfterMs) return 'running';
+    // a Workflow run works in its own agents' files: a quiet main transcript is no "No response" while one runs
+    if (s.status === 'stale' && s.inRegistry && [...(s.workflows?.values() ?? [])].some(r => r.status === 'running')) return 'running';
     return s.status;
   }
 
@@ -518,6 +560,7 @@ export class LiveState {
         };
       })(),
       ...(() => { const sc = this.schedulesOf(s, now); return sc.length ? { schedules: sc } : {}; })(),
+      ...(() => { const w = this.workflowsOf(s, agents, this.effective(s, now) === 'ended'); return w.length ? { workflows: w } : {}; })(),
       ...(s.recap && (!s.lastPrompt || s.recap.ts > s.lastPrompt.ts) ? { recap: s.recap } : {}),
       ...(() => { const st = this.effective(s, now); return (st === 'running' || st === 'waiting') && s.turnOut && s.lastPrompt && s.turnOut.since === s.lastPrompt.ts && s.turnOut.out > 0 ? { turnOutputTokens: s.turnOut.out } : {}; })(),
       ...(() => { const pm = this.modeOf(s); return pm ? { permissionMode: pm } : {}; })(),

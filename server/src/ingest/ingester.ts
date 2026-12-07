@@ -1,3 +1,4 @@
+import { readWorkflowRun, RUN_ID, type WorkflowRunInfo } from './workflows.js';
 import { EventEmitter } from 'node:events';
 import fss from 'node:fs';
 import fs from 'node:fs/promises';
@@ -17,7 +18,9 @@ import type { FileCall, FileResult } from './fileChanges.js';
 export interface SessionMeta { id: string; name: string; cwd: string; branch: string; source: Source; startedAt: number; lastEventAt: number;
   /** startedAt comes only from housekeeping lines (hooks, /resume stub): the first real exchange replaces it */
   startedProvisional?: boolean; customName?: boolean; permissionMode?: string; continuesFrom?: string }
-export interface AgentMeta { id: string; parentId: string | null; type: string; description: string; task: string; startedAt: number; endedAt?: number; finished: boolean }
+export interface AgentMeta { id: string; parentId: string | null; type: string; description: string; task: string; startedAt: number; endedAt?: number; finished: boolean;
+  /** an agent of a Workflow run: the run's id and the agent's phase title */
+  workflowRun?: string; workflowPhase?: string }
 
 interface SessAcc { from?: string; perm?: string; title?: string; custom?: { name: string; ts: number }; cwd?: string; cwdFromStart?: boolean; subCwd?: string; branch?: string; source?: Source; first?: number; firstConv?: number; last?: number }
 /** `end`: the latest hand-back of a sub-agent (the result of its SubagentHandback call) — a sub-agent resumed by
@@ -25,7 +28,7 @@ interface SessAcc { from?: string; perm?: string; title?: string; custom?: { nam
 interface AgentAcc { first?: number; last?: number; task?: string; end?: number; handbacks?: Set<string> }
 interface FileStat { size: number; mtimeMs: number }
 interface PlannedFile { file: string; sessionId: string; agentId: string; st: FileStat; off: { offset: number; size: number } | null; bytes: number }
-type Planned = PlannedFile | { meta: string; sessionId: string };
+type Planned = PlannedFile | { meta: string; sessionId: string; run?: string } | { runDir: string; sessionId: string; runId: string };
 interface Batch { events: AvEvent[]; usage: UsageRec[]; fileCalls: FileCall[]; fileResults: FileResult[]; offsets: Map<string, { offset: number; size: number; stat: FileStat }>; touched: Set<string>; bytes: number }
 
 /** commit what was read every ~32 MB or 20k events: memory stays flat and the first index shows up while it runs */
@@ -39,7 +42,7 @@ const bindable = (e: AvEvent) => typeof e.id === 'string' && typeof e.ts === 'nu
 
 const DAY = 86_400_000;
 /** Bump when transcript.ts extracts something new: every transcript is then read again once (2: tool results, journal fields; 3: start = first real exchange; 4: lines of created files; 5: re-parsed events update stored ones; 6: full sub-agent tasks; 7: compactions; 8: file changes with diffs). */
-export const PARSER_VERSION = 26; // 26: a step's output redacted before it is cut (no secret fragments); a quoted -p'password' masked // 25: an emptied task list kept; secrets in URL queries (sig, code, key, tokens) and Google API keys redacted // 24: task lists (TodoWrite), task status (TaskUpdate) and plans (ExitPlanMode), for the chat side panel // 23: PGP key blocks, JWTs, --password VALUE and *_PAT variables redacted // 22: private keys (PEM blocks, private_key) redacted in the longer commands // 21: a Bash command kept whole (4000, was 300) // 20: API errors shown as a reply are marked (narration, tool ApiError) // 19: what a slash command printed (command_output), for the chat // 18: thinking text and what each step printed (output), for the chat; a quoted `-p` is no longer masked // 17: slash commands you typed (name only), for the Library's habits // 16: scheduled jobs (CronCreate, /loop) and their runs // 15: a long prompt's whole text (snippet) for the journal chat // 14: each request's reasoning effort // 13: <pasted_content> wrappers dropped from prompts // 12: a session keeps the folder it started in // 11: turn durations and recaps // 10: agents stopped with TaskStop (task notification) end at once // 9: folder and branch only from the main conversation (sub-agent worktrees)
+export const PARSER_VERSION = 28; // 28: pull requests a command made or printed (prs) // 27: a Workflow call named by its workflow (not its script or path); newer tools by a name-like field // 26: a step's output redacted before it is cut (no secret fragments); a quoted -p'password' masked // 25: an emptied task list kept; secrets in URL queries (sig, code, key, tokens) and Google API keys redacted // 24: task lists (TodoWrite), task status (TaskUpdate) and plans (ExitPlanMode), for the chat side panel // 23: PGP key blocks, JWTs, --password VALUE and *_PAT variables redacted // 22: private keys (PEM blocks, private_key) redacted in the longer commands // 21: a Bash command kept whole (4000, was 300) // 20: API errors shown as a reply are marked (narration, tool ApiError) // 19: what a slash command printed (command_output), for the chat // 18: thinking text and what each step printed (output), for the chat; a quoted `-p` is no longer masked // 17: slash commands you typed (name only), for the Library's habits // 16: scheduled jobs (CronCreate, /loop) and their runs // 15: a long prompt's whole text (snippet) for the journal chat // 14: each request's reasoning effort // 13: <pasted_content> wrappers dropped from prompts // 12: a session keeps the folder it started in // 11: turn durations and recaps // 10: agents stopped with TaskStop (task notification) end at once // 9: folder and branch only from the main conversation (sub-agent worktrees)
 
 export class Ingester extends EventEmitter {
   private prices: PriceTable;
@@ -128,6 +131,21 @@ export class Ingester extends EventEmitter {
           if (p) plan.push(p);
         }
         for (const f of subs.filter(x => x.endsWith('.meta.json'))) plan.push({ meta: path.join(sub, f), sessionId: sid });
+        // Workflow runs: one folder per run, its agents read like sub-agents (the run first, so their end is known)
+        if (!subs.includes('workflows')) continue;
+        let runs: import('node:fs').Dirent[] = [];
+        try { runs = (await fs.readdir(path.join(sub, 'workflows'), { withFileTypes: true })).filter(d => d.isDirectory() && RUN_ID.test(d.name)); } catch { continue; }
+        for (const r of runs) {
+          const rdir = path.join(sub, 'workflows', r.name);
+          let files: string[];
+          try { files = await fs.readdir(rdir); } catch { continue; }
+          for (const f of files.filter(x => /^agent-[A-Za-z0-9_-]{1,64}\.jsonl$/.test(x))) {
+            const p = await this.planFile(path.join(rdir, f), sid, f.slice(6, -6), cutoff);
+            if (p) plan.push(p);
+          }
+          plan.push({ runDir: path.join(pdir, e), sessionId: sid, runId: r.name });
+          for (const f of files.filter(x => x.endsWith('.meta.json'))) plan.push({ meta: path.join(rdir, f), sessionId: sid, run: r.name });
+        }
       }
     }
 
@@ -142,7 +160,8 @@ export class Ingester extends EventEmitter {
     const buf: Batch = { events: [], usage: [], fileCalls: [], fileResults: [], offsets: new Map(), touched: new Set(), bytes: 0 };
     try {
       for (const p of plan) {
-        if ('meta' in p) { await this.ingestMeta(p.meta, p.sessionId, buf.events); continue; }
+        if ('runDir' in p) { await this.ingestRun(p.runDir, p.sessionId, p.runId); continue; }
+        if ('meta' in p) { await this.ingestMeta(p.meta, p.sessionId, buf.events, p.run); continue; }
         const ne = buf.events.length, nu = buf.usage.length, nf = buf.fileCalls.length, nr = buf.fileResults.length;
         try {
           if (await this.ingestFile(p, cutoff, buf)) buf.touched.add(p.sessionId);
@@ -288,7 +307,25 @@ export class Ingester extends EventEmitter {
   /** `${session}/${agent}` → when a task notification said it was stopped */
   private stops = new Map<string, number>();
 
-  private async ingestMeta(file: string, sessionId: string, evs: AvEvent[]): Promise<void> {
+  /** `${session}/${run}` → what was last read of a Workflow run, and the signature of its files (re-read only when they change) */
+  private runs = new Map<string, { sig: string; run: WorkflowRunInfo }>();
+  private async ingestRun(sessionDir: string, sessionId: string, runId: string): Promise<void> {
+    const key = `${sessionId}/${runId}`;
+    const sigOf = async (f: string) => { try { const st = await fs.stat(f); return `${st.size}:${st.mtimeMs}`; } catch { return '-'; } };
+    const sig = (await Promise.all([path.join(sessionDir, 'subagents', 'workflows', runId, 'journal.jsonl'), path.join(sessionDir, 'workflows', `${runId}.json`)].map(sigOf))).join('|');
+    const had = this.runs.get(key);
+    // a run with no script of its own (resumed from another run) takes the name of the Workflow call that started it
+    const named = (r: WorkflowRunInfo) => { if (r.name !== r.id) return true; const n = this.repo.workflowCallName(sessionId, (r.startedAt ?? this.now()) + 5000); if (n && n !== 'workflow') { r.name = n; return true; } return false; };
+    if (had?.sig === sig) { if (had.run.name === runId && named(had.run)) this.emit('workflow', sessionId, had.run); return; }
+    const run = await readWorkflowRun(sessionDir, runId);
+    if (!run) return;
+    named(run);
+    this.runs.set(key, { sig, run });
+    for (const aid of Object.keys(run.agents)) this.dirtyAgents.add(`${sessionId}/${aid}`); // their end may have changed
+    this.emit('workflow', sessionId, run);
+  }
+
+  private async ingestMeta(file: string, sessionId: string, evs: AvEvent[], runId?: string): Promise<void> {
     let mtime: number;
     try { mtime = (await fs.stat(file)).mtimeMs; } catch { return; }
     const agentId = path.basename(file).replace(/^agent-/, '').replace(/\.meta\.json$/, '');
@@ -308,10 +345,16 @@ export class Ingester extends EventEmitter {
     if (!Number.isFinite(startedAt)) return;
     // finished: when it first ended, moved to a later hand-back when it was resumed (SendMessage) and finished again
     // stopped (TaskStop): ended when the notification came; kept over a restart, when that line is not read again
-    const stoppedAt = meta.finished ? undefined : this.stops.get(key) ?? (existing?.endedAt || undefined); // the DB gives null for "not ended"
-    const endedAt = meta.finished ? Math.max(existing?.endedAt ?? acc.last ?? this.now(), acc.end ?? 0) : stoppedAt;
-    const finished = meta.finished || stoppedAt !== undefined;
-    const a: AgentMeta = { id: agentId, parentId, type: meta.type, description: meta.description, task: acc.task ?? existing?.task ?? '', startedAt, ...(endedAt ? { endedAt } : {}), finished };
+    // a Workflow agent has no "finished" in its meta: it ends when the run's journal has its result, or when the run itself ended
+    const run = runId ? this.runs.get(`${sessionId}/${runId}`)?.run : undefined;
+    const wfDone = !!run && (run.agents[agentId]?.done || run.status !== 'running');
+    const metaDone = meta.finished || wfDone;
+    const stoppedAt = metaDone ? undefined : this.stops.get(key) ?? (existing?.endedAt || undefined); // the DB gives null for "not ended"
+    const endedAt = metaDone ? Math.max(existing?.endedAt ?? acc.last ?? this.now(), acc.end ?? 0) : stoppedAt;
+    const finished = metaDone || stoppedAt !== undefined;
+    const phase = run?.agents[agentId]?.phase ?? meta.workflowPhase;
+    const a: AgentMeta = { id: agentId, parentId, type: runId ? 'workflow' : meta.type, description: (runId && run?.agents[agentId]?.label) || meta.description, task: acc.task ?? existing?.task ?? '', startedAt, ...(endedAt ? { endedAt } : {}), finished,
+      ...(runId ? { workflowRun: runId, ...(phase ? { workflowPhase: phase } : {}) } : {}) };
     this.repo.upsertAgent(sessionId, a);
     const sig = JSON.stringify(a);
     if (this.emittedAgent.get(key) !== sig) { this.emittedAgent.set(key, sig); this.emit('agent', sessionId, a); }

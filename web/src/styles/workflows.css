@@ -1,0 +1,31 @@
+/* Workflow runs (Claude Code's Workflow tool): the panel's Details and the Chats side panel's Workflow section */
+.wfruns{margin:10px 18px 4px;display:flex;flex-direction:column;gap:12px}
+.wfrun{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--tile)}
+.wf-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px}
+.wf-name{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.wf-st{font-size:var(--fs-2xs);padding:0 6px;border-radius:4px;border:1px solid var(--line2);color:var(--soft)}
+.wf-st.running{color:var(--run-ink);border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
+.wf-st.completed{color:var(--ok-ink)}
+.wf-st.killed,.wf-st.failed{color:var(--err-ink)}
+.wf-sum{flex-basis:100%;font-size:var(--fs-xs);color:var(--mut);font-variant-numeric:tabular-nums}
+.wf-err{margin-top:6px;font-size:var(--fs-xs);color:var(--err-ink);overflow-wrap:anywhere}
+.wf-phases{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:8px}
+.wf-ph-h{display:flex;align-items:center;gap:8px;font-size:var(--fs-sm)}
+.wf-ph-n{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:50%;font-size:var(--fs-2xs);border:1px solid var(--line2);color:var(--mut)}
+.wf-ph.done .wf-ph-n{color:var(--ok-ink);border-color:color-mix(in srgb,var(--ok) 50%,var(--line2))}
+.wf-ph.on .wf-ph-n{color:var(--run-ink);border-color:color-mix(in srgb,var(--run) 55%,var(--line2))}
+.wf-ph.todo .wf-ph-t{color:var(--mut)}
+.wf-ph-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-ph-c{font-size:var(--fs-xs);color:var(--mut);font-variant-numeric:tabular-nums}
+.wf-bar{margin:5px 0 0 26px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--fg,var(--txt)) 10%,transparent);overflow:hidden}
+.wf-bar>i{display:block;height:100%;background:var(--run);border-radius:2px}
+.wf-ph.done .wf-bar>i{background:var(--ok)}
+.wf-agents{list-style:none;margin:4px 0 0 26px;padding:0}
+.wf-a{display:flex;align-items:baseline;gap:8px;width:100%;padding:3px 6px;margin-left:-6px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:var(--fs-xs);text-align:left;font-variant-numeric:tabular-nums}
+button.wf-a{cursor:pointer}button.wf-a:hover{background:var(--hover)}
+button.wf-a:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
+.wf-a-st{width:12px;flex:none;text-align:center;color:var(--mut)}
+.wf-a-st.running{color:var(--run-ink)}.wf-a-st.done{color:var(--ok-ink)}.wf-a-st.stale{color:var(--wait-ink)}
+.wf-a-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-a-m,.wf-a-k,.wf-a-d,.wf-a-last{flex:none;color:var(--mut)}
+.wf-a-last{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

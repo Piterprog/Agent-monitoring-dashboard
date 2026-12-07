@@ -47,7 +47,7 @@ export interface AgentUpsert {
 export interface EventQuery { sessionId?: string; agentId?: string; kind?: EventKind; kinds?: EventKind[]; text?: string; before?: number; beforeId?: string; limit: number }
 export interface SessionQuery { from?: number; to?: number; cwd?: string; branch?: string; limit: number }
 
-const EXTRA_KEYS = ['ok', 'exitCode', 'durationMs', 'interrupted', 'timedOut', 'added', 'removed', 'snippet', 'output', 'callId', 'sched'] as const;
+const EXTRA_KEYS = ['ok', 'exitCode', 'durationMs', 'interrupted', 'timedOut', 'added', 'removed', 'snippet', 'output', 'callId', 'sched', 'prs'] as const;
 
 type Row = Record<string, any>;
 
@@ -468,6 +468,12 @@ export class Repo {
     return res;
   }
 
+  /** the name of the newest Workflow call of a session's main conversation before `ts` (a resumed run has no script of its own) */
+  workflowCallName(sessionId: string, ts: number): string | null {
+    const r = this.db.prepare("SELECT target FROM events WHERE session_id = ? AND agent_id = 'main' AND kind = 'tool_call' AND tool = 'Workflow' AND ts <= ? AND target IS NOT NULL ORDER BY ts DESC LIMIT 1").get(sessionId, ts) as { target: string } | undefined;
+    return r?.target ?? null;
+  }
+
   /** agentId that issued the tool_use with this id (spawn events carry callId) */
   findCallOwner(sessionId: string, callId: string): string | null {
     const r = this.db.prepare("SELECT agent_id FROM events WHERE session_id = ? AND kind = 'agent_spawn' AND json_extract(extra, '$.callId') = ? LIMIT 1").get(sessionId, callId) as Row | undefined;
@@ -527,8 +533,8 @@ export class Repo {
   }
 
   /** For the chat's side panel, from the whole conversation (the journal loads only the newest 500): the latest task
-   *  list, every TaskCreate (and the failed ones' results), the newest 2000 TaskUpdates, the last 5 plans and the newest
-   *  300 events with a link in them. */
+   *  list, every TaskCreate (and the failed ones' results), the newest 2000 TaskUpdates, the last 5 plans, the newest
+   *  300 events with a link in them and the newest 300 command results with a pull request. */
   sideEvents(sessionIds: string[], agentId = 'main'): AvEvent[] {
     if (!sessionIds.length) return [];
     const inS = `session_id IN (${sessionIds.map(() => '?').join(',')}) AND agent_id = ?`, a = [...sessionIds, agentId];
@@ -541,6 +547,7 @@ export class Repo {
       ...(this.db.prepare(`SELECT * FROM events WHERE ${inS} AND kind = 'tool_result' AND json_extract(extra, '$.ok') = 0
         AND json_extract(extra, '$.callId') IN (SELECT json_extract(extra, '$.callId') FROM events WHERE ${inS} AND tool = 'TaskCreate')`).all(...a, ...a) as Row[]).map(rowToEvent),
       ...q("tool = 'ExitPlanMode'", 5),
+      ...q("kind = 'tool_result' AND json_extract(extra, '$.prs') IS NOT NULL", 300),
       ...q("((kind IN ('narration','command_output','prompt') AND (json_extract(extra, '$.snippet') LIKE '%http%' OR target LIKE '%http%')) OR tool = 'WebFetch')", 300),
     ];
   }

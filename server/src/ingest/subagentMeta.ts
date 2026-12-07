@@ -4,6 +4,8 @@ import path from 'node:path';
 export interface SubagentMeta {
   agentId: string; type: string; description: string; toolUseId?: string;
   spawnDepth?: number; finished: boolean; model?: string;
+  /** a Workflow agent: its phase title (Claude Code writes no `finished` for these) */
+  workflowPhase?: string;
 }
 
 export async function readSubagentMeta(file: string): Promise<SubagentMeta | null> {
@@ -16,6 +18,7 @@ export async function readSubagentMeta(file: string): Promise<SubagentMeta | nul
       ...(j.spawnDepth != null ? { spawnDepth: Number(j.spawnDepth) } : {}),
       finished: j.finished === true,
       ...(j.model ? { model: String(j.model) } : {}),
+      ...(typeof j.workflowPhase === 'string' && j.workflowPhase.trim() ? { workflowPhase: j.workflowPhase.trim().slice(0, 80) } : {}),
     };
   } catch { return null; }
 }

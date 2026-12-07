@@ -340,3 +340,43 @@ describe('session start time', () => {
     expect(metas.find(m => m.id === 'S8')).toMatchObject({ startedAt: NOW - H });
   });
 });
+
+describe('Workflow runs (Claude Code\'s Workflow tool)', () => {
+  const RUN = 'wf_aa11bb22-c33';
+  const wfAgent = (aid: string) => write(`S1/subagents/workflows/${RUN}/agent-${aid}.jsonl`, [user(`${aid}u`, 20 * 60_000, 'PRIVATE BRIEF'), asst(`${aid}a`, 19 * 60_000, [{ type: 'tool_use', id: `${aid}t`, name: 'Read', input: { file_path: '/x.ts' } }])]);
+  const wfMeta = (aid: string, label: string, phase: string) => write(`S1/subagents/workflows/${RUN}/agent-${aid}.meta.json`, [JSON.stringify({ agentType: 'workflow-subagent', description: label, workflowPhase: phase, model: 'claude-opus-5-5', inWorkflowRun: true, spawnDepth: 1 })]);
+  const jl = (lines: object[]) => write(`S1/subagents/workflows/${RUN}/journal.jsonl`, lines.map(l => JSON.stringify(l)));
+
+  it('their agents are read like sub-agents (tokens count), tagged with their run and phase, and end when the journal has their result', async () => {
+    wfAgent('W1'); wfMeta('W1', 'find:graph', 'Find');
+    wfAgent('W2'); wfMeta('W2', 'find:chats', 'Find');
+    jl([{ type: 'launched' }, { type: 'started', agentId: 'W1', label: 'find:graph', phase: 'Find' }, { type: 'started', agentId: 'W2', label: 'find:chats', phase: 'Find' }, { type: 'result', agentId: 'W1', result: 'PRIVATE RESULT' }]);
+    write(`S1/workflows/scripts/audit-${RUN}.js`, ["export const meta = {", "  name: 'audit',", "  phases: [{ title: 'Find' }, { title: 'Verify' }],", "}"]);
+    const agents: { sid: string; a: { id: string; finished: boolean; workflowRun?: string; workflowPhase?: string; type: string } }[] = [];
+    const runs: { sid: string; run: { id: string; name: string; phases: string[] } }[] = [];
+    ing.on('agent', (sid, a) => agents.push({ sid, a }));
+    ing.on('workflow', (sid, run) => runs.push({ sid, run }));
+    await ing.scanOnce();
+    const w1 = agents.filter(x => x.a.id === 'W1').at(-1)!.a, w2 = agents.filter(x => x.a.id === 'W2').at(-1)!.a;
+    expect(w1).toMatchObject({ finished: true, workflowRun: RUN, workflowPhase: 'Find', type: 'workflow' });
+    expect(w2).toMatchObject({ finished: false, workflowRun: RUN });
+    expect(runs.at(-1)).toMatchObject({ sid: 'S1', run: { id: RUN, name: 'audit', phases: ['Find', 'Verify'] } });
+    expect(emitted.some(e => e.agentId === 'W2' && e.kind === 'tool_call')).toBe(true); // its activity reaches the session (no false "No response")
+    // the second agent hands back later: the next scan ends it
+    fs.appendFileSync(path.join(proj, `S1/subagents/workflows/${RUN}/journal.jsonl`), JSON.stringify({ type: 'result', agentId: 'W2' }) + '\n');
+    await ing.scanOnce();
+    expect(agents.filter(x => x.a.id === 'W2').at(-1)!.a.finished).toBe(true);
+    expect(JSON.stringify(runs)).not.toContain('PRIVATE');
+  });
+  it('a run with no script of its own (resumed from another) is named by the Workflow call that started it', async () => {
+    fs.appendFileSync(path.join(proj, 'S1.jsonl'), asst('wfc', 25 * 60_000, [{ type: 'tool_use', id: 'toolu_wf', name: 'Workflow', input: { scriptPath: '/h/.claude/projects/x/S1/workflows/scripts/fix-all-wf_old00000-000.js', resumeFromRunId: 'wf_old00000-000' } }]) + '\n');
+    wfAgent('W1'); wfMeta('W1', 'fix:a', 'Areas');
+    jl([{ type: 'started', agentId: 'W1', label: 'fix:a', phase: 'Areas' }]);
+    const runs: { run: { name: string } }[] = [];
+    ing.on('workflow', (_sid, run) => runs.push({ run }));
+    await ing.scanOnce();
+    await ing.scanOnce();
+    expect(runs.at(-1)!.run.name).toBe('fix-all');
+  });
+});
+
