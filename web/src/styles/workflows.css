@@ -21,11 +21,12 @@
 .wf-bar>i{display:block;height:100%;background:var(--run);border-radius:2px}
 .wf-ph.done .wf-bar>i{background:var(--ok)}
 .wf-agents{list-style:none;margin:4px 0 0 26px;padding:0}
-.wf-a{display:flex;align-items:baseline;gap:8px;width:100%;padding:3px 6px;margin-left:-6px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:var(--fs-xs);text-align:left;font-variant-numeric:tabular-nums}
+.wf-a{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;width:100%;padding:3px 6px;margin-left:-6px;border:0;border-radius:6px;background:none;color:inherit;font:inherit;font-size:var(--fs-xs);text-align:left;font-variant-numeric:tabular-nums}
 button.wf-a{cursor:pointer}button.wf-a:hover{background:var(--hover)}
 button.wf-a:focus-visible{outline:2px solid var(--run);outline-offset:-2px}
 .wf-a-st{width:12px;flex:none;text-align:center;color:var(--mut)}
 .wf-a-st.running{color:var(--run-ink)}.wf-a-st.done{color:var(--ok-ink)}.wf-a-st.stale{color:var(--wait-ink)}
-.wf-a-l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-a-l{flex:1;min-width:64px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wf-a-m,.wf-a-k,.wf-a-d,.wf-a-last{flex:none;color:var(--mut)}
-.wf-a-last{max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a running agent's step goes on a line of its own under its name: the name always keeps its room */
+.wf-a-last{flex-basis:100%;padding-left:20px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

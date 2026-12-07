@@ -45,6 +45,15 @@ describe('mainNow — the "now" line is the main agent\'s own state', () => {
     const s = ses([ag('main', { last: { tool: 'Agent', target: 'QA', ts: NOW - 30_000 } }), ag('A', { last: { tool: 'Bash', target: 'ls', ts: NOW } }), ag('B'), ag('C', { status: 'done' })]);
     expect(mainNow(s).text).toBe('Waiting for 2 sub-agents');
   });
+  it('main waits for its Workflow run: names the run and its phase (its agents are not on the graph); other sub-agents are counted alone', () => {
+    const run = { id: 'wf_1', name: 'release-audit', status: 'running' as const, startedAt: NOW - 600_000, agents: 3, agentsDone: 1, tokens: 0, toolCalls: 0,
+      phases: [{ title: 'Find', total: 1, done: 1, running: 0 }, { title: 'Verify', total: 2, done: 0, running: 2 }] };
+    const wf = (id: string) => ag(id, { type: 'workflow', workflowRun: 'wf_1', workflowPhase: 'Verify' });
+    const s = { ...ses([ag('main', { last: { tool: 'Workflow', target: 'release-audit', ts: NOW - 500_000 } }), wf('v1'), wf('v2')]), workflows: [run] };
+    expect(mainNow(s).text).toBe('Workflow release-audit · Verify');
+    const mixed = { ...s, agents: [...s.agents, ag('X', { startedAt: NOW - 30_000 })] };
+    expect(mainNow(mixed).text).toBe('Waiting for 1 sub-agent');
+  });
   it('main acting itself: its own action, short', () => {
     const s = ses([ag('main', { last: { tool: 'Edit', target: '/a/b/Usage.tsx', ts: NOW } }), ag('A', { startedAt: NOW - 90_000, last: { tool: 'Bash', target: 'ls', ts: NOW } })]);
     expect(mainNow(s).text).toBe('Edit · Usage.tsx');

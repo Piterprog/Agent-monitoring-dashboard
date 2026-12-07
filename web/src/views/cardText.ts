@@ -1,5 +1,6 @@
 import type { LiveAgent, LiveSession } from '@av/shared';
 import { actionLabel, plural } from '../format';
+import { currentPhase } from '../workflows';
 
 /** Short, human card text: what kind of work an agent is doing ("Bash · git diff", "Edit · Usage.tsx"), never a full
  *  path or command line — the full text stays in the tooltip and the side panel. */
@@ -41,9 +42,9 @@ export function shortAction(a: { tool: string; target?: string }): string {
 }
 
 /** Tools by which the main agent hands work to sub-agents (after one of these it is waiting for them). */
-const DELEGATE = new Set(['Agent', 'Task', 'SendMessage', 'TaskOutput']);
+const DELEGATE = new Set(['Agent', 'Task', 'SendMessage', 'TaskOutput', 'Workflow']);
 type Last = { tool: string; target?: string; ts: number };
-/** The "now" line: the main agent's own state — its action, or "Waiting for N sub-agents" when it only waits for them. */
+/** The "now" line: the main agent's own state — its action, or "Waiting for N sub-agents" (or its Workflow run) when it only waits for them. */
 /** The sub-agents an agent only waits for: still at work, and its own last step was handing work to them (or came before they started). */
 export function waitedFor(busy: LiveAgent[], last?: Last): LiveAgent[] {
   return busy.length && (!last || DELEGATE.has(last.tool) || last.ts < Math.max(...busy.map(a => a.startedAt))) ? busy : [];
@@ -58,8 +59,15 @@ export function mainNow(s: LiveSession): { text: string; last?: Last; full?: str
   const main = s.agents.find(a => a.id === 'main');
   const ml = main?.last;
   const busy = waitedFor(s.agents.filter(a => a.id !== 'main' && atWork(a)), ml);
-  if (busy.length)
-    return { text: `Waiting for ${plural(busy.length, 'sub-agent')}`, last: { tool: 'Agent', ts: ml?.ts ?? Math.max(...busy.map(a => a.startedAt)) } };
+  if (busy.length) {
+    const at = ml?.ts ?? Math.max(...busy.map(a => a.startedAt));
+    // a Workflow run's agents are not on the graph (the run's chip and panel show them): the card names the run instead
+    const plain = busy.filter(a => !a.workflowRun);
+    if (plain.length) return { text: `Waiting for ${plural(plain.length, 'sub-agent')}`, last: { tool: 'Agent', ts: at } };
+    const run = s.workflows?.find(r => r.id === busy[0].workflowRun);
+    const phase = run && currentPhase(run);
+    return { text: `Workflow ${run?.name ?? 'run'}${phase ? ` · ${phase.title}` : ''}`, last: { tool: 'Workflow', ts: at } };
+  }
   const last = ml ?? nowAgent(s)?.last;
   return last ? { text: shortAction(last), last, full: actionLabel(last) } : { text: '' };
 }

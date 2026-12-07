@@ -35,6 +35,14 @@ describe('LiveState: Workflow runs', () => {
     l.applyRegistry([{ ...reg('busy'), sessionId: 'B' }]);
     expect(l.snapshot(NOW).sessions[0].workflows?.[0].name).toBe('early');
   });
+  it('a run starts with its first agent when that is earlier than its files say (a journal written later, a resumed run)', () => {
+    const l = new LiveState(600_000);
+    l.applySession({ id: 'A', name: 'A', cwd: '/w', branch: 'main', source: 'cli', startedAt: NOW - 1e6, lastEventAt: NOW - 1000 });
+    l.applyRegistry([reg('busy')]);
+    l.applyWorkflow('A', { id: RUN, name: 'audit', status: 'running', startedAt: NOW - 60_000, phases: ['Find'], agents: {} });
+    l.applyAgent('A', { id: 'f1', parentId: 'main', type: 'workflow', description: 'f1', task: '', startedAt: NOW - 20 * 60_000, finished: false, workflowRun: RUN, workflowPhase: 'Find' });
+    expect(l.snapshot(NOW).sessions[0].workflows![0].startedAt).toBe(NOW - 20 * 60_000);
+  });
   it('a run whose session is gone without finishing reads "stopped"', () => {
     const l = mk();
     l.applyRegistry([]);
