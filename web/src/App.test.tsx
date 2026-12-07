@@ -399,3 +399,15 @@ describe('App: a new session', () => {
     await waitFor(() => expect(within(dlg).getByRole('button', { name: /^Folder: / })).toHaveAttribute('title', '/Users/u/other')); // the folder chip under the task
   });
 });
+
+describe('applyTheme', () => {
+  it('switches at once: no colour transition on every element (thousands of nodes froze the page for ~0.5 s)', async () => {
+    const { applyTheme } = await import('./App');
+    const el = document.documentElement;
+    applyTheme('light'); applyTheme('dim');
+    expect(el.dataset.theme).toBe('dim');
+    expect(el.classList.contains('theming')).toBe(false);
+    const css = require('node:fs').readFileSync(require('node:path').join(__dirname, 'styles.css'), 'utf8') as string;
+    expect(css).not.toMatch(/\.theming/); // no colour transition on every element while the theme changes
+  });
+});
