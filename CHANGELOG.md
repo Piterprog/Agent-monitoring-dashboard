@@ -4,6 +4,14 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.11.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.11.1...v0.11.2) (2026-12-07)
+
+
+### Fixed
+
+* an MCP server that works in one session no longer reads failed because another session cannot start it ([#95](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/95)) ([944259d](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/944259d3e493c0fcb7284364a81791ac7454ddef))
+* Workflow runs that were stopped, fork runs, PR links listed once, wider agent type ([#96](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/96)) ([91367ea](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/91367ea4b5199ddd4c05c98dd901e526be9abd09))
+
 ## [0.11.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.11.0...v0.11.1) (2026-12-07)
 
 
