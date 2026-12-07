@@ -192,8 +192,9 @@ jobs:
 
   # npx @piterprog/agents-view: published after the image it runs exists, by trusted publishing (OIDC, no token): npmjs.com →
   # agents-view → Settings → Trusted publisher = this repository, workflow ci.yml. Trusted publishing works only for a package
-  # that exists, so the very first version used a short-lived repository secret NPM_TOKEN (a granular token with "bypass
-  # 2FA"); with that secret removed, OIDC is the only way in.
+  # that exists, so the very first version is *staged* with a short-lived repository secret NPM_TOKEN (`npm stage publish`
+  # needs no 2FA and may create the package; npm refuses a direct publish by token) and the owner approves it on npmjs.com →
+  # Staged Packages, with 2FA. With that secret removed, OIDC is the only way in.
   npm:
     name: Publish npm package
     if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || (github.event_name == 'workflow_dispatch' && inputs.publish_npm)) }}
@@ -220,8 +221,8 @@ jobs:
         with:
           node-version-file: .nvmrc
           registry-url: https://registry.npmjs.org
-      # trusted publishing needs npm 11.5.1 or newer
-      - run: npm install -g npm@^11.5.1
+      # trusted publishing needs npm 11.5.1 or newer; `npm stage` (the first version) needs npm 12
+      - run: npm install -g npm@^12
       - name: Publish (a re-run skips a version that is already there)
         working-directory: npm
         env:
@@ -230,6 +231,11 @@ jobs:
           v=$(node -p "require('./package.json').version")
           [ "$v" = "$VERSION" ] || { echo "release $VERSION does not match npm/package.json version $v"; exit 1; }
           if npm view "@piterprog/agents-view@$v" version >/dev/null 2>&1; then echo "@piterprog/agents-view@$v is already published"; exit 0; fi
-          # the first version only: a token while the package does not exist yet (trusted publishing needs it to exist)
-          if [ -n "$NPM_TOKEN" ]; then export NODE_AUTH_TOKEN="$NPM_TOKEN"; echo "using the NPM_TOKEN secret (remove it once the trusted publisher is set)"; fi
+          # the first version only: staged with a token while the package does not exist yet (trusted publishing needs it to exist)
+          if [ -n "$NPM_TOKEN" ]; then
+            export NODE_AUTH_TOKEN="$NPM_TOKEN"
+            npm stage publish --access public
+            echo "::notice::@piterprog/agents-view@$v is staged: approve it on npmjs.com → Staged Packages (2FA), then set the trusted publisher and delete the NPM_TOKEN secret"
+            exit 0
+          fi
           npm publish --provenance --access public
