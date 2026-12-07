@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.11.3](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.11.2...v0.11.3) (2026-12-07)
+
+
+### Fixed
+
+* Chats and chat interactions — queue, mode, pictures, Stop, reconnects, restarts ([#98](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/98)) ([0c0fc9a](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/0c0fc9ad8937d8d6cac7dc12ebb60f4fd8c097b0))
+
 ## [0.11.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.11.1...v0.11.2) (2026-12-07)
 
 
