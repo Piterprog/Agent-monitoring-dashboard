@@ -186,7 +186,6 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 @keyframes slideout{to{transform:translateX(40px);opacity:0}}
 .drawer{animation:slidein .3s cubic-bezier(.2,.8,.2,1)}.drawer.closing{animation:slideout .22s ease-in forwards}.inline.opening{animation:fadein .3s cubic-bezier(.2,.8,.2,1)}
 
-html.theming *,html.theming *::before,html.theming *::after{transition:background-color .35s ease,color .35s ease,border-color .35s ease,fill .35s ease,stroke .35s ease,box-shadow .35s ease!important}
 .card{transition:background-color .2s,border-color .25s,opacity .3s,transform .2s}
 
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
