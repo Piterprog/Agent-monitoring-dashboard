@@ -4,6 +4,18 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.12.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.11.3...v0.12.0) (2026-12-07)
+
+
+### Added
+
+* archived sessions can be restored; screen fixes (budget, palette, Analysis, Tips) ([#102](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/102)) ([de843aa](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/de843aa9fad71dfdbc9494a99ce36e33e8ff85bd))
+
+
+### Fixed
+
+* live state — recaps, background chats on the Chats button, closed jobs, notifications, fold pill ([#100](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/100)) ([c218013](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/c21801356cf0098ce15ba2eb3570b0812afaead5))
+
 ## [0.11.3](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.11.2...v0.11.3) (2026-12-07)
 
 
