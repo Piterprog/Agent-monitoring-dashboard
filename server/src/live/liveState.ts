@@ -309,7 +309,8 @@ export class LiveState {
       const mine = agents.filter(a => a.workflowRun === r.id);
       const titles = [...r.phases];
       for (const a of mine) if (a.workflowPhase && !titles.includes(a.workflowPhase)) titles.push(a.workflowPhase);
-      const isDone = (a: LiveAgent) => a.status === 'done' || a.status === 'ended';
+      // done = handed back its result; an agent a stopped run left behind is 'ended', never counted done
+      const isDone = (a: LiveAgent) => a.status === 'done';
       const phases = titles.map(title => {
         const ps = mine.filter(a => a.workflowPhase === title);
         return { title, total: ps.length, done: ps.filter(isDone).length, running: ps.filter(a => a.status === 'running').length };
@@ -317,8 +318,10 @@ export class LiveState {
       // its files can be newer than its first agent (a journal written later, a resumed run): the earliest wins
       const startedAt = Math.min(r.startedAt ?? Infinity, ...mine.map(a => a.startedAt));
       const status: WorkflowRun['status'] = r.status === 'running' && ended ? 'stopped' : r.status;
+      // a run that ended with its session wrote no end of its own: it ended with its agents' last activity
+      const endedAt = r.endedAt ?? (status === 'stopped' ? Math.max(startedAt, ...mine.map(a => a.endedAt ?? a.last?.ts ?? a.startedAt)) : undefined);
       out.push({
-        id: r.id, name: r.name, status, startedAt: Number.isFinite(startedAt) ? startedAt : 0, ...(r.endedAt ? { endedAt: r.endedAt } : {}),
+        id: r.id, name: r.name, status, startedAt: Number.isFinite(startedAt) ? startedAt : 0, ...(endedAt && Number.isFinite(endedAt) ? { endedAt } : {}),
         phases, agents: mine.length, agentsDone: mine.filter(isDone).length,
         tokens: mine.reduce((n, a) => n + a.tokens, 0), toolCalls: mine.reduce((n, a) => n + a.toolCalls, 0),
         ...(r.error ? { error: r.error } : {}),
@@ -461,6 +464,9 @@ export class LiveState {
     const ss = this.effective(s, now);
     if (a.id === MAIN) return ss;
     if (a.finished || a.endedAt) {
+      // an agent of a stopped or failed Workflow run that never handed back its result: ended, not done
+      const run = a.workflowRun ? s.workflows?.get(a.workflowRun) : undefined;
+      if (run && run.status !== 'running' && run.agents[a.id] && !run.agents[a.id].done) return 'ended';
       // finished, but writing again (woken by its own background shell / monitor): running while it stays active, as Claude Code shows it
       const woke = a.endedAt !== undefined && a.lastEventAt > a.endedAt + 2000;
       if (woke && now - a.lastEventAt < this.staleAfterMs && ss !== 'ended') return 'running';
@@ -623,6 +629,8 @@ export class LiveState {
       ...(mod.model ? { model: mod.model, ...(mod.fast ? { fast: true } : {}) } : {}),
       ...union('skills'), ...union('mcpServers'),
       ...(lastPrompt ? { lastPrompt } : {}),
+      // a Workflow run started in a copy belongs to the one card too (its agents come with `extra`)
+      ...(() => { const w = all.flatMap(x => x.e.workflows ?? []).sort((a, b) => b.startedAt - a.startedAt); return w.length ? { workflows: w } : {}; })(),
       agents: [...own.agents, ...extra],
       branches: parts.map(p => ({ id: p.s.meta.id, startedAt: p.e.startedAt, lastEventAt: p.e.lastEventAt, status: p.e.status, tokens: p.e.tokens, cacheReadTokens: p.e.cacheReadTokens ?? 0, costUsd: p.e.costUsd })),
       ...(head.s !== root ? { resumeId: head.s.meta.id } : {}),

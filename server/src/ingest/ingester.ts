@@ -358,7 +358,9 @@ export class Ingester extends EventEmitter {
     this.repo.upsertAgent(sessionId, a);
     const sig = JSON.stringify(a);
     if (this.emittedAgent.get(key) !== sig) { this.emittedAgent.set(key, sig); this.emit('agent', sessionId, a); }
-    if (finished && !existing?.endedAt && !this.doneEmitted.has(key)) {
+    // an agent a stopped run left behind ended without handing back: no "Done" for it
+    const leftBehind = !!run && run.status !== 'running' && !run.agents[agentId]?.done && !meta.finished;
+    if (finished && !leftBehind && !existing?.endedAt && !this.doneEmitted.has(key)) {
       this.doneEmitted.add(key);
       evs.push({ id: `${agentId}:done`, ts: endedAt!, sessionId, agentId, kind: 'agent_done', tool: 'Done', target: meta.description });
     } else if (finished) {

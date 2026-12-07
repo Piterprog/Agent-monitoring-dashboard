@@ -21,21 +21,23 @@ export function WorkflowRuns({ session, now, onOpenAgent }: { session: LiveSessi
 }
 
 function Run({ run: r, agents, now, onOpenAgent }: { run: WorkflowRun; agents: LiveAgent[]; now: number; onOpenAgent?: (agentId: string) => void }) {
-  const took = (r.endedAt ?? now) - r.startedAt;
+  // a run that is not running and has no end of its own shows no time (never one that keeps growing)
+  const took = r.endedAt !== undefined ? r.endedAt - r.startedAt : r.status === 'running' ? now - r.startedAt : null;
   return <section className={`wfrun ${r.status}`} aria-label={`Workflow ${r.name}`}>
     <header className="wf-h">
       <span className="wf-name" title={r.name}>◇ {r.name}</span>
       <span className={`wf-st ${r.status}`}>{RUN_STATUS[r.status]}</span>
-      <span className="wf-sum">{r.agentsDone}/{r.agents} agents · {ktok(r.tokens)} tokens · {r.toolCalls} tool calls{r.startedAt ? ` · ${dur(Math.max(0, took))}` : ''}</span>
+      <span className="wf-sum">{r.agentsDone}/{r.agents} agents · {ktok(r.tokens)} tokens · {r.toolCalls} tool calls{r.startedAt && took !== null ? ` · ${dur(Math.max(0, took))}` : ''}</span>
     </header>
     {r.error && <div className="wf-err" role="note">{r.error}</div>}
     <ol className="wf-phases">
       {r.phases.map((p, i) => {
         const mine = agents.filter(a => a.workflowPhase === p.title).sort((a, b) => a.startedAt - b.startedAt);
-        const state = p.total && p.done === p.total ? 'done' : p.running || mine.some(a => a.status === 'running') ? 'on' : p.total ? 'on' : 'todo';
+        // a run that stopped: a phase whose agents did not all hand back is 'stopped', never ✓
+        const state = p.total && p.done === p.total ? 'done' : r.status !== 'running' && p.total ? 'stopped' : p.total ? 'on' : 'todo';
         return <li key={p.title} className={`wf-ph ${state}`}>
           <div className="wf-ph-h">
-            <span className="wf-ph-n">{state === 'done' ? '✓' : i + 1}</span>
+            <span className="wf-ph-n">{state === 'done' ? '✓' : state === 'stopped' ? '–' : i + 1}</span>
             <span className="wf-ph-t">{p.title}</span>
             {p.total > 0 && <span className="wf-ph-c">{p.done}/{p.total}</span>}
           </div>
@@ -43,7 +45,8 @@ function Run({ run: r, agents, now, onOpenAgent }: { run: WorkflowRun; agents: L
           {mine.length > 0 && <ul className="wf-agents" aria-label={`${p.title} agents`}>
             {mine.map(a => {
               const st = STATE[a.status] ?? STATE.running;
-              const t = (a.endedAt ?? (a.status === 'running' ? now : a.last?.ts ?? now)) - a.startedAt;
+              // the clock runs only for an agent at work in a running run
+              const t = (a.endedAt ?? (a.status === 'running' && r.status === 'running' ? now : a.last?.ts ?? a.startedAt)) - a.startedAt;
               const line = <>
                 <span className={`wf-a-st ${a.status}`} role="img" aria-label={st.word}>{st.mark}</span>
                 <span className="wf-a-l" title={a.description}>{a.description || a.id}</span>
