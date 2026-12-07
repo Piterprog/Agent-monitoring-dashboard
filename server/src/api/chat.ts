@@ -388,9 +388,9 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   /** Claude Code → Settings: the editable keys of Claude Code's settings.json (user, project or local), read and written by
    *  the chat helper on the host (the container only reads ~/.claude). A write is the person's Apply, refused when the file
    *  changed since it was read. Nothing is stored here. */
-  const configCall = async (route: string, body: object, reply: FastifyReply) => {
+  const configCall = async (route: string, body: object, reply: FastifyReply, timeoutMs = 8000) => {
     let r: Response;
-    try { r = await call(route, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(8000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    try { r = await call(route, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
     if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to change Claude Code settings from here' });
     return reply.code(r.status === 401 ? 503 : r.status).header('cache-control', 'no-store').send(j);
@@ -433,6 +433,22 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const c = cwdOf(b.cwd);
     if (!c) return reply.code(400).send({ error: 'bad cwd' });
     return configCall('/config/mcp/remove', { ...c, scope: b.scope, name: b.name }, reply);
+  });
+  // Claude Code → Plugins: installed and available plugins and the marketplaces, through claude plugin (it takes a while)
+  app.get('/api/claude/plugins', async (req, reply) => {
+    const c = cwdOf((req.query as { cwd?: unknown }).cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/plugins/list', c, reply, 120_000);
+  });
+  app.post('/api/claude/plugins', async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const c = cwdOf(b.cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/plugins/action', { ...c, action: b.action, id: b.id, scope: b.scope, ...(b.acceptCommand !== undefined ? { acceptCommand: b.acceptCommand } : {}) }, reply, 320_000);
+  });
+  app.post('/api/claude/marketplaces', async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    return configCall('/config/marketplace/action', { action: b.action, source: b.source, name: b.name }, reply, 320_000);
   });
   // Claude Code → Memory: CLAUDE.md, rules and auto memory (yours, and one project folder's)
   const cwdOf = (c: unknown) => (c === undefined || c === '' ? {} : typeof c === 'string' && c.startsWith('/') && c.length < 4096 ? { cwd: c } : null);

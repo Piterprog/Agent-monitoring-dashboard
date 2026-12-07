@@ -29,6 +29,7 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
 if (process.argv[2] === 'stop') process.exit(0);
+if (process.argv[2] === 'plugin') { fs.appendFileSync(path.join(process.env.FAKE_REG, '..', '.pluginargs'), JSON.stringify(process.argv.slice(2)) + '\\n'); process.stdout.write(process.argv.includes('marketplace') ? '[{"name":"m","repo":"o/r"}]' : process.argv.includes('list') ? JSON.stringify({ installed: [{ id: 'a@m', version: '1', scope: 'user', enabled: true }], available: [] }) : '{"ok":true}'); process.exit(0); }
 if (process.argv[2] === 'mcp') { fs.writeFileSync(path.join(process.env.FAKE_REG, '..', '.mcpargs'), JSON.stringify(process.argv.slice(2))); process.exit(0); }
 if (process.argv.includes('--bg')) { // Claude Code's background session: registered at once, prints its short id, no stdin
   const a = process.argv.slice(2), r = a.indexOf('--resume');
@@ -558,6 +559,19 @@ describe('Claude Code → MCP (servers through the chat helper)', () => {
     expect(rm.statusCode).toBe(200);
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', '.mcpargs'), 'utf8'))).toEqual(['mcp', 'remove', '-s', 'local', 'fs']);
     expect((await app.inject({ method: 'POST', url: '/api/claude/mcp', payload: { scope: 'user', name: 'x', transport: 'http', url: 'https://x.example' }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+  });
+});
+
+describe('Claude Code → Plugins (claude plugin through the chat helper)', () => {
+  it('lists plugins and marketplaces; installs with a scope; other sites refused', async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/claude/plugins' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ installed: [{ id: 'a@m', enabled: true }], marketplaces: [{ name: 'm', source: 'o/r' }] });
+    const i = await app.inject({ method: 'POST', url: '/api/claude/plugins', payload: { action: 'install', id: 'b@m', scope: 'user' }, headers: { origin: 'http://localhost:7420' } });
+    expect(i.statusCode).toBe(200);
+    expect(fs.readFileSync(path.join(dir, 'claude', '.pluginargs'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).at(-1)).toEqual(['plugin', 'install', 'b@m', '-s', 'user', '--json']);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/plugins', payload: { action: 'install', id: 'b@m', scope: 'user' }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/marketplaces', payload: { action: 'add', source: 'file:///etc' }, headers: { origin: 'http://localhost:7420' } })).statusCode).toBe(400);
   });
 });
 

@@ -293,3 +293,75 @@ export async function mcpRemove(b, deps) {
   const r = await deps.run(['mcp', 'remove', '-s', b.scope, b.name], f.real ?? deps.home ?? process.cwd());
   return r.code === 0 ? { code: 200, ok: true } : { code: 409, error: cliError(r) };
 }
+
+// ---- Plugins and marketplaces (Claude Code → Plugins) ----
+// Everything goes through Claude Code's own `claude plugin …` (with --json). A plugin Claude Code installs by running a
+// command from its marketplace is never accepted blindly (no -y): the command comes back to be shown to you, and only its
+// sha256 (--accept-command) accepts exactly that command.
+const PLUGIN_ID = /^[A-Za-z0-9][\w.-]{0,127}@[A-Za-z0-9][\w.-]{0,127}$/;
+const MARKET = /^[A-Za-z0-9][\w.-]{0,127}$/;
+const SHA = /^[0-9a-f]{64}$/;
+const lastJson = out => { for (const l of String(out).trim().split('\n').reverse()) { try { return JSON.parse(l); } catch { /* not json */ } } try { return JSON.parse(out); } catch { return null; } };
+
+async function inFolder(b, deps) {
+  if (b.scope === 'user' || b.scope === undefined) return { cwd: b.cwd === undefined ? deps.home : (mcpFolder(b, deps).real ?? deps.home) };
+  const f = mcpFolder(b, deps);
+  if (f.error) return { error: f.error };
+  if (!f.real) return { error: 'pick a project folder' };
+  return { cwd: f.real };
+}
+
+export async function pluginList(b, deps) {
+  const f = mcpFolder(b ?? {}, deps);
+  if (f.error) return { code: 400, error: f.error };
+  const cwd = f.real ?? deps.home;
+  const r = await deps.run(['plugin', 'list', '--available', '--json'], cwd, { maxBuffer: 64_000_000, timeout: 60_000 });
+  if (r.code !== 0) return { code: 409, error: cliError(r) };
+  const j = lastJson(r.out) ?? {};
+  const installed = (Array.isArray(j.installed) ? j.installed : Array.isArray(j) ? j : []).filter(p => p && typeof p.id === 'string').map(p => ({
+    id: p.id, version: typeof p.version === 'string' ? p.version : '', scope: p.scope, enabled: p.enabled !== false,
+    ...(p.projectEnabled ? { projectEnabled: true } : {}), mcpServers: p.mcpServers && typeof p.mcpServers === 'object' ? Object.keys(p.mcpServers) : [],
+  }));
+  const available = (Array.isArray(j.available) ? j.available : []).filter(p => p && typeof p.pluginId === 'string').map(p => ({
+    id: p.pluginId, name: String(p.name ?? p.pluginId.split('@')[0]), description: String(p.description ?? '').slice(0, 300), marketplace: String(p.marketplaceName ?? p.pluginId.split('@')[1]),
+    ...(Number.isFinite(p.installCount) ? { installs: p.installCount } : {}),
+  }));
+  const m = await deps.run(['plugin', 'marketplace', 'list', '--json'], cwd, { timeout: 30_000 });
+  const ml = m.code === 0 ? lastJson(m.out) : null;
+  const marketplaces = (Array.isArray(ml) ? ml : []).filter(x => x && typeof x.name === 'string').map(x => ({ name: x.name, source: String(x.repo ?? x.url ?? x.path ?? x.source ?? '') }));
+  return { code: 200, installed, available, marketplaces };
+}
+
+const PLUGIN_ACTIONS = ['install', 'uninstall', 'enable', 'disable', 'update'];
+export async function pluginAction(b, deps) {
+  if (!b || typeof b !== 'object' || !PLUGIN_ACTIONS.includes(b.action)) return { code: 400, error: 'bad action' };
+  if (typeof b.id !== 'string' || !PLUGIN_ID.test(b.id)) return { code: 400, error: 'a plugin is name@marketplace' };
+  if (!['user', 'project', 'local'].includes(b.scope)) return { code: 400, error: 'bad scope' };
+  if (b.acceptCommand !== undefined && (b.action !== 'install' && b.action !== 'update' || typeof b.acceptCommand !== 'string' || !SHA.test(b.acceptCommand))) return { code: 400, error: 'bad acceptCommand' };
+  const f = await inFolder(b, deps);
+  if (f.error) return { code: 400, error: f.error };
+  const args = ['plugin', b.action, b.id, '-s', b.scope, '--json', ...(b.acceptCommand ? ['--accept-command', b.acceptCommand] : [])];
+  const r = await deps.run(args, f.cwd, { timeout: 300_000 });
+  const j = lastJson(r.out);
+  const shown = j?.shownCommand;
+  if (shown && typeof shown.command === 'string' && typeof shown.sha256 === 'string' && SHA.test(shown.sha256) && r.code !== 0) return { code: 409, error: 'this plugin installs by running a command — read it first', needsAccept: { command: shown.command.slice(0, 4000), sha256: shown.sha256 } };
+  if (r.code !== 0) return { code: 409, error: typeof j?.error === 'string' ? j.error.slice(0, 300) : cliError(r) };
+  return { code: 200, ok: true };
+}
+
+export async function marketplaceAction(b, deps) {
+  if (!b || typeof b !== 'object') return { code: 400, error: 'bad body' };
+  let args;
+  if (b.action === 'add') {
+    const s = b.source;
+    const gh = typeof s === 'string' && /^[A-Za-z0-9][\w.-]{0,99}\/[A-Za-z0-9][\w.-]{0,99}(#[\w./-]{1,100})?$/.test(s);
+    let web = false; try { web = typeof s === 'string' && s.length <= 2000 && /^https:$/.test(new URL(s).protocol); } catch { /* not a URL */ }
+    if (!gh && !web) return { code: 400, error: 'a marketplace is a GitHub owner/repo or an https URL' };
+    args = ['plugin', 'marketplace', 'add', s];
+  } else if (b.action === 'update' || b.action === 'remove') {
+    if (typeof b.name !== 'string' || !MARKET.test(b.name)) return { code: 400, error: 'bad name' };
+    args = ['plugin', 'marketplace', b.action, b.name];
+  } else return { code: 400, error: 'bad action' };
+  const r = await deps.run(args, deps.home, { timeout: 300_000 });
+  return r.code === 0 ? { code: 200, ok: true } : { code: 409, error: cliError(r) };
+}

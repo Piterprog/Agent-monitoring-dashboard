@@ -2,7 +2,7 @@
 // Agent Monitor bridge — runs on this computer (outside Docker). It lets the dashboard send a message to a Claude Code session (an existing one, or a new one in a folder of yours) with
 // your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout, and list the folders of your home for New session — nothing else. Listens on 127.0.0.1
 // only, requires a secret token and refuses any request from a browser.
-import { readSettings, writeSettings, memoryFiles, readMemory, writeMemory, mcpServers, mcpAdd, mcpRemove } from './claudeconfig.mjs';
+import { readSettings, writeSettings, memoryFiles, readMemory, writeMemory, mcpServers, mcpAdd, mcpRemove, pluginList, pluginAction, marketplaceAction } from './claudeconfig.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -425,9 +425,9 @@ export function renameSession(b, { claudeDir = CLAUDE_DIR, running = new Set() }
 }
 
 /** run the claude CLI once (no terminal, no stdin): its exit code and what it printed */
-function runCli(args, cwd, bin = CLAUDE) {
+function runCli(args, cwd, bin = CLAUDE, { timeout = 60_000, maxBuffer = 1_000_000 } = {}) {
   return new Promise(res => {
-    execFile(bin, args, { cwd, env: process.env, timeout: 60_000, maxBuffer: 1_000_000 }, (err, out, errOut) =>
+    execFile(bin, args, { cwd, env: process.env, timeout, maxBuffer }, (err, out, errOut) =>
       res({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out ?? ''), err: String(errOut ?? '') || (err && !errOut ? err.message : '') }));
   });
 }
@@ -682,10 +682,10 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     }
     // Claude Code → Settings: the editable keys of settings.json (user, or a project folder of yours); written only on Apply
     // Claude Code → Memory: CLAUDE.md files, rules and auto memory of you and of one project folder of yours
-    const CFG = { '/config/settings/read': readSettings, '/config/settings/write': writeSettings, '/config/memory/list': memoryFiles, '/config/memory/read': readMemory, '/config/memory/write': writeMemory, '/config/mcp/list': mcpServers, '/config/mcp/add': mcpAdd, '/config/mcp/remove': mcpRemove };
+    const CFG = { '/config/settings/read': readSettings, '/config/settings/write': writeSettings, '/config/memory/list': memoryFiles, '/config/memory/read': readMemory, '/config/memory/write': writeMemory, '/config/mcp/list': mcpServers, '/config/mcp/add': mcpAdd, '/config/mcp/remove': mcpRemove, '/config/plugins/list': pluginList, '/config/plugins/action': pluginAction, '/config/marketplace/action': marketplaceAction };
     if (req.method === 'POST' && Object.hasOwn(CFG, req.url)) {
       const deps = { claudeDir, encodeCwd, home, folderError: c => folderError(c, home, true), backupDir: path.join(stateDir, 'backups'),
-        claudeJson: process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'), run: (a, c) => runCli(a, c, bin) };
+        claudeJson: process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'), run: (a, c, o) => runCli(a, c, bin, o) };
       const { code, ...rest } = await CFG[req.url](b ?? {}, deps);
       return send(res, code, rest);
     }

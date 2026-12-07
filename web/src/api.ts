@@ -18,6 +18,7 @@ async function cfgJ<T>(url: string, init?: RequestInit): Promise<T> {
 import type { CCFile as ClaudeSettingsFile } from './screens/ClaudeConfig';
 import type { MemDoc, MemFile } from './components/ClaudeMemory';
 import type { McpAdd, McpServer } from './components/ClaudeMcp';
+import type { PluginActionResult, PluginData } from './components/ClaudePlugins';
 const qs = (o: Record<string, unknown>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
 
 export const api = {
@@ -64,6 +65,16 @@ export const api = {
   /** Claude Code → MCP: its servers (env / header names only); add and remove through claude mcp */
   claudeMcp: (cwd?: string) => cfgJ<{ servers: McpServer[] }>(`/api/claude/mcp?${qs({ cwd })}`).then(r => r.servers),
   addClaudeMcp: (b: McpAdd) => cfgJ<{ ok: true }>('/api/claude/mcp', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
+  claudePlugins: (cwd?: string) => cfgJ<PluginData>(`/api/claude/plugins?${qs({ cwd })}`).then(r => ({ installed: r.installed ?? [], available: r.available ?? [], marketplaces: r.marketplaces ?? [] })),
+  /** a plugin that installs by running a command answers 409 needsAccept: that is a question for you, not an error */
+  claudePluginAction: async (b: { action: string; id: string; scope: string; cwd?: string; acceptCommand?: string }): Promise<PluginActionResult> => {
+    const r = await fetch('/api/claude/plugins', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    const o = await r.json().catch(() => ({})) as { error?: string; needsAccept?: { command: string; sha256: string } };
+    if (o.needsAccept) return { needsAccept: o.needsAccept };
+    if (!r.ok) throw new Error(o.error ?? `HTTP ${r.status}`);
+    return { ok: true };
+  },
+  claudeMarketplace: (b: { action: string; source?: string; name?: string }) => cfgJ<{ ok: true }>('/api/claude/marketplaces', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
   removeClaudeMcp: (b: { scope: string; name: string; cwd?: string }) => cfgJ<{ ok: true }>('/api/claude/mcp/remove', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string }>('/api/chat/status'),

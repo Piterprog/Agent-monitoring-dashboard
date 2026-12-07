@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import '../styles/config.css';
 import { ClaudeMemory, type MemoryApi } from '../components/ClaudeMemory';
 import { ClaudeMcp, type McpApi } from '../components/ClaudeMcp';
+import { ClaudePlugins, type PluginsApi } from '../components/ClaudePlugins';
 
 /** Claude Code → Settings: Claude Code's own settings.json, edited here and written to its file only on Apply (by the chat
  *  helper on your computer; the old file is kept as <file>.agents-view.bak). Only these keys are read or written; anything
@@ -12,7 +13,7 @@ export interface CCValues {
 }
 export interface CCFile { file: string; exists: boolean; plain: boolean; hash: string; values: CCValues; otherKeys: string[] }
 export type CCScope = { scope: 'user' } | { scope: 'project' | 'local'; cwd: string };
-export interface ConfigApi extends MemoryApi, McpApi {
+export interface ConfigApi extends MemoryApi, McpApi, PluginsApi {
   readSettings: (s: CCScope) => Promise<CCFile>;
   writeSettings: (s: CCScope & { hash: string; set: Record<string, unknown> }) => Promise<CCFile>;
   folders: () => Promise<{ cwd: string; name: string }[]>;
@@ -63,10 +64,10 @@ function changeText(k: Key, a: unknown, b: unknown): string {
   return `${LABEL[k]}: ${show(k, a)} → ${show(k, b)}`;
 }
 
-type Section = 'settings' | 'memory' | 'mcp';
+type Section = 'settings' | 'memory' | 'mcp' | 'plugins';
 
 export function ClaudeConfig({ api }: { api: ConfigApi }) {
-  const [section, setSectionState] = useState<Section>(() => { try { const v = sessionStorage.getItem('av.config.section'); return v === 'memory' || v === 'mcp' ? v : 'settings'; } catch { return 'settings'; } });
+  const [section, setSectionState] = useState<Section>(() => { try { const v = sessionStorage.getItem('av.config.section'); return v === 'memory' || v === 'mcp' || v === 'plugins' ? v : 'settings'; } catch { return 'settings'; } });
   const setSection = (v: Section) => { setSectionState(v); try { sessionStorage.setItem('av.config.section', v); } catch { /* private mode */ } };
   const [scope, setScope] = useState<CCScope['scope']>('user');
   const [cwd, setCwd] = useState('');
@@ -109,8 +110,12 @@ export function ClaudeConfig({ api }: { api: ConfigApi }) {
     <div className="ccfg">
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Claude Code</h2>
         <div className="psub">Claude Code’s own settings — every session reads them. Changes are written to its file when you press Apply (the old file is kept as a backup); Claude Code picks them up in its next session.</div></div></div>
-      <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory'], ['mcp', 'MCP servers']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
-      {section === 'mcp' ? <>
+      <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory'], ['mcp', 'MCP servers'], ['plugins', 'Plugins']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
+      {section === 'plugins' ? <>
+        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}
+          <small className="sub ccfg-tip">Plugins bring skills, agents, commands, hooks and MCP servers in one package. Everything here runs Claude Code’s own <code>claude plugin</code>.</small></div>
+        <ClaudePlugins api={api} cwd={cwd || undefined} />
+      </> : section === 'mcp' ? <>
         <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}</div>
         <ClaudeMcp api={api} cwd={cwd || undefined} />
       </> : section === 'memory' ? <>
