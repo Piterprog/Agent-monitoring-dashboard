@@ -4,8 +4,8 @@
 #   no local changes and Docker answers → fetch → switch to main if on another branch or a detached HEAD
 #   (that branch is kept as it is; a missing main is made at the release tag) → fast-forward main to the
 #   newest release tag (vX.Y.Z) → sh start.sh
-# An install made with `npx agents-view` (~/.agents-view/app, no git, a .npm file) asks npm for the newest release
-# and runs `npx agents-view@<that version> start`.
+# An install made with `npx @piterprog/agents-view` (~/.agents-view/app, no git, a .npm file) asks npm for the newest release
+# and runs `npx @piterprog/agents-view@<that version> start`.
 # Anything else (edited files, Docker that needs sudo, a move that is not a fast-forward, another update running)
 # changes nothing. Progress goes to ~/.agents-view/update.json; the console is update.log (the bridge's output file).
 set -u
@@ -50,13 +50,13 @@ docker_ok() {
   fail "docker is not running or needs sudo - see the console"
 }
 
-# installed with npx agents-view (~/.agents-view/app, the .npm file): the newest release comes from npm, not git
+# installed with npx @piterprog/agents-view (~/.agents-view/app, the .npm file): the newest release comes from npm, not git
 # (the marker decides, never git: a home folder kept in git would otherwise look like a checkout from here)
 if [ -f .npm ]; then
   docker_ok
-  { command -v npm && command -v npx; } >/dev/null 2>&1 || fail "npm not found - install Node.js, or update with: npx agents-view@latest"
+  { command -v npm && command -v npx; } >/dev/null 2>&1 || fail "npm not found - install Node.js, or update with: npx @piterprog/agents-view@latest"
   step 2 "Downloading the new version"
-  latest=$(npm view agents-view version 2>/dev/null | tr -cd '0-9.')
+  latest=$(npm view @piterprog/agents-view version 2>/dev/null | tr -cd '0-9.')
   case "$latest" in [0-9]*.[0-9]*.[0-9]*) ;; *) fail "could not ask npm for the newest version - check the network" ;; esac
   echo "release: v$latest"
   if [ "$latest" = "$(version)" ]; then
@@ -64,7 +64,7 @@ if [ -f .npm ]; then
   fi
   step 3 "Building and restarting"
   # the new package copies itself over this folder (each file by rename: this script keeps reading its own copy) and runs start.sh
-  npx -y "agents-view@$latest" start --no-helpers </dev/null || fail "npx agents-view@$latest failed - see the console above"
+  npx -y "@piterprog/agents-view@$latest" start --no-helpers </dev/null || fail "npx @piterprog/agents-view@$latest failed - see the console above"
   STEP=$TOTAL
   record ok "Installed" "$(version)"
   echo "✓ Installed v$(version)"

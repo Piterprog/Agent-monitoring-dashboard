@@ -524,7 +524,7 @@ const VERSION = (() => { try { return String(JSON.parse(fs.readFileSync(path.joi
 
 /** "Update now": why it cannot run here, or null. update.sh checks the same again before it touches anything. */
 export function updateBlocker(repo) {
-  // installed with `npx agents-view`: update.sh asks npm (the .npm file decides, never git — a home folder kept in git would look like a checkout)
+  // installed with `npx @piterprog/agents-view`: update.sh asks npm (the .npm file decides, never git — a home folder kept in git would look like a checkout)
   if (fs.existsSync(path.join(repo, '.npm'))) return fs.existsSync(path.join(repo, 'helper', 'update.sh')) ? null : 'helper/update.sh is missing';
   const git = (...a) => spawnSync('git', a, { cwd: repo, encoding: 'utf8' });
   if (git('rev-parse', '--git-dir').status !== 0) return 'this folder is not a git checkout';

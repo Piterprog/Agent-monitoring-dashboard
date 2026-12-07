@@ -411,7 +411,7 @@ export function shellQuotePath(p: string): string {
 
 /** the command that updates this install, run from any folder: npx for an npm install, else git pull + start.sh in its clone */
 export function updateCommand(hostRepo: string, install: 'git' | 'npm' = 'git'): string {
-  if (install === 'npm') return 'npx agents-view@latest';
+  if (install === 'npm') return 'npx @piterprog/agents-view@latest';
   const repo = trimSlashes(hostRepo);
   return repo ? `cd ${shellQuotePath(repo)} && git pull && sh start.sh` : 'git pull && sh start.sh';
 }

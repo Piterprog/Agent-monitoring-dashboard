@@ -12,7 +12,7 @@ export interface Config {
   /** chat bridge on the host (helper/bridge.mjs) and the file holding its token */
   bridgeUrl: string;
   hostRepo: string;
-  /** how it was installed: `git` (git clone + start.sh) or `npm` (npx agents-view; docker-compose passes AV_INSTALL=npm) */
+  /** how it was installed: `git` (git clone + start.sh) or `npm` (npx @piterprog/agents-view; docker-compose passes AV_INSTALL=npm) */
   install: 'git' | 'npm';
   bridgeTokenFile: string;
   /** live permission modes written by the Agent Monitor hook */
