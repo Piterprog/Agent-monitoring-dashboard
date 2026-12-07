@@ -83,6 +83,21 @@ export function chime(kind: AttKind) {
   } catch { /* audio unavailable */ }
 }
 
+/** One chime per event across every open tab: the first tab to claim `key` (in localStorage) plays it; a hidden tab
+ *  waits a moment so a tab you can see goes first. Returns whether this tab played it. */
+export function chimeOnce(kind: AttKind, key: string, visible = typeof document === 'undefined' || document.visibilityState === 'visible',
+  play: (k: AttKind) => void = chime, wait: (fn: () => void) => void = fn => setTimeout(fn, 400)): void {
+  const claim = () => {
+    try {
+      const k = `av.chimed:${key}`, at = Number(localStorage.getItem(k) ?? 0), now = Date.now();
+      if (now - at < 10_000) return;
+      localStorage.setItem(k, String(now));
+    } catch { /* no storage: every tab may chime */ }
+    play(kind);
+  };
+  if (visible) claim(); else wait(claim);
+}
+
 /** Items the viewer has not cleared from the bell (key = session:kind:since, so a new turn or wait shows again). */
 export function notDismissed<T extends { session: { id: string }; kind: string; since: number }>(items: T[], dismissed: Set<string>): T[] {
   return items.filter(i => !dismissed.has(`${i.session.id}:${i.kind}:${i.since}`));

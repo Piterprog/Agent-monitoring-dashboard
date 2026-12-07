@@ -413,7 +413,8 @@ export function shellQuotePath(p: string): string {
 export function updateCommand(hostRepo: string, install: 'git' | 'npm' = 'git'): string {
   if (install === 'npm') return 'npx @piterprog/agents-view@latest';
   const repo = trimSlashes(hostRepo);
-  return repo ? `cd ${shellQuotePath(repo)} && git pull && sh start.sh` : 'git pull && sh start.sh';
+  // update.sh, like Update now: the newest release tag (not whatever is on main), refuses local changes, restarts
+  return repo ? `cd ${shellQuotePath(repo)} && sh helper/update.sh` : 'sh helper/update.sh';
 }
 
 /** ~/.agents-view/update.json from helper/update.sh, checked field by field (it is a file on the host) */

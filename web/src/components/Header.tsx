@@ -87,7 +87,7 @@ export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = f
             const row = (k: string, x?: { usedPct: number; resetsAt: number }) => { if (!x) return null; const p = Math.min(100, Math.max(0, live(x)));
               return <span key={k} className="lrow"><span className="ln">{k}</span><span className={`lbm ${p >= 95 ? 'hot' : p >= 80 ? 'warn' : ''}`} aria-hidden="true"><span style={{ width: `${p}%` }} /></span> <span className="lv">{x.resetsAt > now ? `${pctShown(x.usedPct)}%` : 'reset'}</span></span>; };
             const rows = [row('5h', l.fiveHour), row('wk', l.sevenDay)].filter(Boolean);
-            return <div className="kpi kpi-lim"><button className={`limchip ${top >= 95 ? 'hot' : top >= 80 ? 'warn' : ''} ${l.stale ? 'stale' : ''}`} onClick={() => onTab('usage')} aria-label={`Plan limits: ${txt}`} title={`${full}\n— the same numbers as /usage${l.stale ? ' (not updated for a while)' : ''}`}>{rows.map((r, i) => <Fragment key={i}>{i > 0 && <span className="lsep"> · </span>}{r}</Fragment>)}</button></div>;
+            return <div className="kpi kpi-lim"><button className={`limchip ${top >= 95 ? 'hot' : top >= 80 ? 'warn' : ''} ${l.stale ? 'stale' : ''}`} onClick={() => onTab('analysis')} aria-label={`Plan limits: ${txt}`} title={`${full}\n— the same numbers as /usage${l.stale ? ' (not updated for a while)' : ''}`}>{rows.map((r, i) => <Fragment key={i}>{i > 0 && <span className="lsep"> · </span>}{r}</Fragment>)}</button></div>;
           })()}
       </div>
       {update && <button className="updbtn" onClick={update.onOpen} title="A newer Agent Monitor release is out — see what changed"><span aria-hidden="true">⬆ </span>Update to v{update.version}</button>}

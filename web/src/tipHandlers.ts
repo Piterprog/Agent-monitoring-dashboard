@@ -1,3 +1,4 @@
+import { bridgeCmd } from './installCmd';
 import { useCallback, useMemo, useState } from 'react';
 import type { Tip } from '@av/shared';
 import { api } from './api';
@@ -18,7 +19,7 @@ export interface TipHandlers {
 export function askBlocked(status: ChatStatus | null): string | undefined {
   if (!status) return 'Checking whether the chat helper is running… (Copy works now)';
   if (status.available) return undefined;
-  return 'The chat helper is not running on this computer: start it with sh helper/bridge.sh, or copy the prompt instead';
+  return `The chat helper is not running on this computer: start it with ${bridgeCmd()}, or copy the prompt instead`;
 }
 
 /** App-level tip actions: the server keeps the choice and pushes a fresh snapshot. */

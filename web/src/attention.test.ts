@@ -73,3 +73,18 @@ describe('clearing the bell', () => {
     expect(notDismissed(items, new Set(['a:turn:1']))).toEqual([items[1]]);
   });
 });
+
+describe('chimeOnce (one sound per event, not one per open tab)', () => {
+  it('the first tab to claim an event plays it; another tab with the same event stays quiet; a hidden tab waits its turn', async () => {
+    const { chimeOnce } = await import('./attention');
+    localStorage.clear();
+    const play = vi.fn(), later: (() => void)[] = [];
+    chimeOnce('approval', 'S:approval:1', true, play);
+    chimeOnce('approval', 'S:approval:1', true, play); // the same event in a second tab
+    expect(play).toHaveBeenCalledTimes(1);
+    chimeOnce('turn', 'S:turn:2', false, play, fn => later.push(fn)); // hidden: not at once
+    expect(play).toHaveBeenCalledTimes(1);
+    later.forEach(f => f());
+    expect(play).toHaveBeenCalledTimes(2); // nobody else took it: the hidden tab plays it
+  });
+});

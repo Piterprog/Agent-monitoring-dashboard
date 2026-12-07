@@ -60,6 +60,12 @@ describe('Header limits chip', () => {
     expect(chip.textContent).toBe('5h 42% · wk 18%');
     expect(chip.getAttribute('title')).toBe('Current session: 42% used\nCurrent week (all models): 18% used\nCurrent week (Sonnet only): 12% used\nCurrent week (Opus): 3% used\n— the same numbers as /usage');
   });
+  it('the limits chip opens Analysis, where Plan & limits live', () => {
+    const onTab = vi.fn();
+    render(<Header tab="graph" onTab={onTab} snap={snap(lim) as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    fireEvent.click(document.querySelector('.limchip')!);
+    expect(onTab).toHaveBeenCalledWith('analysis');
+  });
   it('no limits, or billed per token: no chip', () => {
     expect(h(snap(null)).container.querySelector('.limchip')!.textContent).toBe('Enable'); // on a plan: a way to turn them on (label: Plan limits)
     expect(h(snap(lim), true).container.querySelector('.limchip')).toBeNull();

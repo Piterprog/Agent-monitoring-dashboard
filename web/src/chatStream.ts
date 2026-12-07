@@ -1,3 +1,4 @@
+import { bridgeCmd } from './installCmd';
 /** a question Claude asks you (AskUserQuestion): pick one option (or several), or write your own */
 export interface AskQuestion { question: string; header?: string; multiSelect?: boolean; options: { label: string; description?: string }[] }
 export type ChatPart = { kind: 'text' | 'tool' | 'denied'; text: string } | { kind: 'ask'; text: string; detail?: string; requestId: string; state: 'pending' | 'allowed' | 'denied'; /** the answer did not reach Claude: why */ failed?: string;
@@ -72,7 +73,7 @@ export function chatReduce(s: ChatState, l: any): ChatState {
 export function sendWhy(raw: string): string {
   const m = raw.replace(/^\d{3} /, '').slice(0, 400);
   if (/failed to fetch|networkerror|load failed/i.test(m)) return 'The dashboard server is not answering — is Docker running? Your message is back in the box.';
-  if (/chat helper is not running/i.test(m)) return 'The chat helper is not running, so the message was not sent. Start it with sh helper/bridge.sh (more in Settings → Connections).';
+  if (/chat helper is not running/i.test(m)) return `The chat helper is not running, so the message was not sent. Start it with ${bridgeCmd()} (more in Settings → Connections).`;
   if (/already running|session is busy/i.test(m)) return 'Claude is still working in this session. Your message is back in the box — send it when it finishes.';
   if (/update is running/i.test(m)) return 'The dashboard is updating. Send again in a minute.';
   if (/session not found/i.test(m)) return 'This session is not known to the dashboard any more.';

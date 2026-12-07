@@ -113,7 +113,7 @@ header .kpis .kpi.kpi-lim .limchip{flex-direction:row;align-items:center;gap:16p
 header .kpis .kpi.kpi-lim .lrow{grid-template-columns:auto 48px auto;column-gap:8px}
 header .kpis .kpi.kpi-lim .ln{width:auto;font-size:var(--fs-sm);font-weight:500;color:var(--mut)}
 header .kpis .kpi.kpi-lim .lv{min-width:0;text-align:left}
-@media (max-width:1180px){header .kpis .kpi.inl i{display:none}}
+@media (max-width:1180px){header .kpis .kpi.inl:not(.kpi-sess) i{display:none}}
 /* one-line KPIs are wider: Tokens / min gives way below 2100px, the limit bars are a little shorter */
 @media (max-width:2100px){header .kpis .kpi-tpm{display:none}}
 header .kpis .kpi.kpi-lim .limchip{gap:14px}

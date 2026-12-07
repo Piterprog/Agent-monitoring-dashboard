@@ -363,7 +363,7 @@ function ClaudeHelpers({ limits }: { limits?: Limits | null }) {
   const limitsAt = Math.max(h?.limits ?? 0, limits?.ts ?? 0) || null;
   const part = (name: string, at: number | null) => at ? `${name} · last report ${agoShort(Date.now() - at)}` : `${name} · nothing yet`;
   return (
-    <div className="fld setsec"><small><b>2 · Limits, live permission mode and prompts</b> — your plan limits (the same numbers as <code>/usage</code>), each session's permission mode the moment it changes and, only if you turn it on in 1, a terminal permission prompt you can answer here, through Claude Code's statusline and a hook.</small>
+    <div className="fld setsec"><small><b>2 · Limits, live permission mode and prompts</b> — your plan limits (the same numbers as <code>/usage</code>), each session's permission mode the moment it changes and (on by default, switch in 1) a terminal permission prompt you can answer here, through Claude Code's statusline and a hook.</small>
       {on && !silent && <ul className="conn-parts"><li className={limitsAt ? 'ok' : undefined}>{part('Limits', limitsAt)}</li><li className={h?.modes ? 'ok' : undefined}>{part('Permission modes', h?.modes ?? null)}</li></ul>}
       <small className={on && silent ? 'warnc' : undefined}>{on
         ? silent
@@ -408,7 +408,7 @@ function ChatHelper() {
   const fix = firewallFix(host);
   const state = !status ? 'checking…' : status.available ? (status.outdated ? 'running · from an older version' : 'running') : status.reason === 'server' ? 'unknown — the dashboard server does not answer' : status.reason === 'bad-token' ? 'running, but it does not accept the dashboard\'s key' : status.reason === 'no-answer' ? (fix ? 'no answer — a firewall may block it, or it is not running' : 'no answer — restart it') : 'not running';
   const good = !!status?.available && !status.outdated;
-  // answering terminal prompts here: off unless you turned it on (the helper keeps the choice); a change shows at once
+  // answering terminal prompts here: on by default, off once you turn it off (the helper keeps the choice); a change shows at once
   const [approvals, setApprovals] = useState<boolean | null>(null);
   const [apErr, setApErr] = useState<string | null>(null);
   const approvalsOn = approvals ?? (status?.available === true && status.approvals === true);

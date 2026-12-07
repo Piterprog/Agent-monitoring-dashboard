@@ -62,12 +62,12 @@ const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contN
     <tr className={`r ${picked ? 'picked' : ''}`} tabIndex={0} onClick={() => onOpen(s.id)} onKeyDown={e => { if (e.key === 'Enter' || (e.key === ' ' && e.target === e.currentTarget)) { e.preventDefault(); onOpen(s.id); } }}>
       <td className="ck" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${s.name}`} checked={picked} onChange={() => onToggle(s.id)} /></td>
       <td>{stKey ? <span className={`spill ${stKey}`}><i />{stLabel}</span> : <span className="spill closed"><i />Closed</span>}</td>
-      <td className="tnum" title={fmtWhen(s.startedAt, Date.now(), true)}>{fmtWhen(s.startedAt)}</td>
+      <td className="tnum hstart" title={fmtWhen(s.startedAt, Date.now(), true)}>{fmtWhen(s.startedAt)}</td>
       <td className="tnum" title={fmtWhen(s.lastEventAt, Date.now(), true)}>{last}</td>
       <td className="sname" title={s.name}><bdi>{s.name}</bdi>{br.length > 0 && <> <button type="button" className="forkbadge brchip hbrchip" aria-expanded={showBranches} title={branchesTitle(br, showCost)}
         onClick={e => { e.stopPropagation(); setShowBranches(v => !v); }} onKeyDown={e => e.stopPropagation()}>⑂ {br.length}</button></>}{forkName !== undefined && <> <ForkBadge of={forkName} /></>}{contName !== undefined && <> <span className="forkbadge" title={contTitle}>↪ continues {contName}</span></>}
         {showBranches && <div className="hbranches mono" title="">{br.map(b => <div key={b.id}>⑂ {branchLine(b, showCost)}</div>)}</div>}</td>
-      <td className="hproj" title={folderOf(s)}><bdi>{project(s)}</bdi></td><td className="mono hbranch" title={s.branch || undefined}><bdi>{s.branch || '—'}</bdi></td>{showSource && <td><span className="src">{s.source}</span></td>}
+      <td className="hproj" title={folderOf(s)}><bdi>{project(s)}</bdi></td><td className="mono hbranch" title={s.branch || undefined}><bdi>{s.branch || '—'}</bdi></td>{showSource && <td className="hsrc"><span className="src">{s.source}</span></td>}
       <td className="tnum">{dur(s)}</td><td className="num">{s.agents}</td><td className="num" title={tokTitle(s)}>{ktok(s.tokens)}</td>{showCost && <td className="num" title={`${usd(periodCost(s))} in this period · ${usd(s.costUsd)} over the whole session`}>{usd(periodCost(s))}</td>}
     </tr>);
 });
@@ -230,7 +230,7 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
             : <><h3>No sessions {period}</h3>{range < Math.max(1, ...ranges) ? 'Try a longer range.' : 'Sessions show up here once Claude Code has run.'}</>}
       </div></div> : (
         <div className="card hcard" style={{ padding: 0 }}>
-          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th className="hbranch">Branch</th>{showSource && <th>Source</th>}{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
+          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started', 'hstart')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th className="hbranch">Branch</th>{showSource && <th className="hsrc">Source</th>}{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
             <tbody>{list.map(s => {
               const st = stateOf(s), c = s.continuesFrom;
               return <Row key={s.id} s={s} stKey={st?.key} stLabel={st?.label} picked={sel.has(s.id)} last={lastActive(s.lastEventAt, now)} forkName={s.forkOf ? nameOf(s.forkOf) : undefined}

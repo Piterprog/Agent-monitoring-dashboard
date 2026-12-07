@@ -1,3 +1,4 @@
+import { bridgeCmd } from './installCmd';
 import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
 import { useChatStatus } from './components/SessionChat';
@@ -28,7 +29,8 @@ import type { TipHandlers } from './tipHandlers';
 export interface ViewProps {
   tab: Tab; live: ReturnType<typeof useLive>; settings: Settings; patch: (p: Partial<Settings>) => Promise<Settings>;
   focusAgent: Focus | null; setFocusAgent: (f: Focus | null) => void;
-  onSettings?: () => void;
+  /** open Settings: on the plan (default) or on Connections (where the limits helper is installed) */
+  onSettings?: (focus?: 'limits' | 'connections') => void;
   /** the plan detected from the account (the default when none is chosen); null while the account is unknown */
   detected?: PlanId | null;
   /** a Team seat read from the account: prices the plan until one is typed */
@@ -45,7 +47,7 @@ export interface Focus { sessionId: string; agentId: string; eventId?: string; p
 /** why a scheduled task cannot be stopped from here, or nothing */
 function stopWhy(st: ReturnType<typeof useChatStatus>): string | undefined {
   if (!st) return undefined;
-  if (!st.available) return 'Start the chat helper (sh helper/bridge.sh) to stop tasks from here';
+  if (!st.available) return `Start the chat helper (${bridgeCmd()}) to stop tasks from here`;
   return st.stops ? undefined : 'The installed hook cannot stop tasks yet: run the install command in Settings → Connections again';
 }
 
@@ -118,10 +120,10 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         {tab === 'history' && (historyId ? <HistorySession key={historyAt ? `${historyId}@${historyAt.key}` : historyId} api={api} id={historyId} at={historyAt?.at} onBack={() => { setHistoryId(null); setHistoryAt(undefined); }} live={all.find(x => x.id === historyId)} retentionDays={settings.retentionDays} onReply={reply} /> : <History api={api} retentionDays={settings.retentionDays} onOpen={setHistoryId} live={all} />)}
       </section>
       <section className={`view ${tab === 'usage' ? 'on' : ''}`} id="vU">
-        {tab === 'usage' && <Usage load={days => api.get<UsageReport>(usageUrl(days))} limits={live.snapshot?.limits} budget={settings.dailyBudgetUsd} onBudget={v => void patch({ dailyBudgetUsd: v })} retentionDays={settings.retentionDays} onSettings={onSettings} plan={plan} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+        {tab === 'usage' && <Usage load={days => api.get<UsageReport>(usageUrl(days))} limits={live.snapshot?.limits} budget={settings.dailyBudgetUsd} onBudget={v => void patch({ dailyBudgetUsd: v })} retentionDays={settings.retentionDays} onSettings={() => onSettings?.()} onEnableLimits={() => onSettings?.('connections')} plan={plan} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
       <section className={`view ${tab === 'analysis' ? 'on' : ''}`} id="vA">
-        {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={onSettings} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+        {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={() => onSettings?.()} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
         {tab === 'toolkit' && <Toolkit tips={live.snapshot?.tips} tipHandlers={tipHandlers} loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}

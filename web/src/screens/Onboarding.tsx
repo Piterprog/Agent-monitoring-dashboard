@@ -70,8 +70,12 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
     return () => window.removeEventListener('keydown', k);
   }, [step, onCancel, busy]);
 
-  const submit = async (choose: boolean) => {
+  // a replay that keeps fewer days deletes history at once (as in Settings): ask first
+  const [shrink, setShrink] = useState<boolean | null>(null);
+  const submit = async (choose: boolean, sure = false) => {
     if (!name.trim() || busy) return;
+    if (!sure && initial && ret < initial.retentionDays) { setShrink(choose); return; }
+    setShrink(null);
     setBusy(true); setErr('');
     try {
       await api.setProfile(name.trim());
@@ -133,6 +137,11 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
           <small className="onb-note">{initial ? 'Your saved plan' : 'Picked from your account'} — change it if it is not right. Limits are read from Claude Code itself; the plan sets how costs are shown.</small>
           <PlanPicker detected={detected} value={plan} onChange={setPlan} />
           {err && <div className="onb-err" role="alert">{err}</div>}
+          {shrink !== null && initial && <div className="confirmbar" role="alert">
+            <span>Delete history older than {ret} day{ret === 1 ? '' : 's'} now? This cannot be undone.</span>
+            <button type="button" className="btn danger" onClick={() => void submit(shrink, true)}>Delete and continue</button>
+            <button type="button" className="btn" onClick={() => { setRet(initial.retentionDays); setShrink(null); }}>Keep {initial.retentionDays} days</button>
+          </div>}
           <button type="submit" className="onb-go" ref={go} disabled={busy}>Let's go <span>▸</span></button>
           <button type="button" className="linkbtn" onClick={() => void submit(false)} style={{ alignSelf: 'center' }}>{initial ? 'Skip — keep my plan' : 'Skip — keep the detected plan'}</button>
         </form>
