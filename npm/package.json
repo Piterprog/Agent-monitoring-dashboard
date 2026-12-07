@@ -1,6 +1,6 @@
 {
   "name": "@piterprog/agents-view",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "description": "Agent Monitor: a local live dashboard for Claude Code sessions, agents, usage and chat (runs in Docker, localhost only)",
   "license": "Apache-2.0",
   "type": "module",
