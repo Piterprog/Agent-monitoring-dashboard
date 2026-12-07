@@ -59,6 +59,32 @@ export function projectsOf(sessions: LiveSession[], q: string): Project[] {
 
 const newIn = (cwd?: string) => window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: cwd ? { cwd } : {} }));
 
+const LIST_W_KEY = 'av.chats.listW';
+/** the chat list moves a little, never far: between these widths (px) */
+const LIST_MIN = 260, LIST_MAX = 420; // under 260 the search box shrinks to a few letters
+const clampListW = (w: number) => Math.round(Math.max(LIST_MIN, Math.min(LIST_MAX, w)));
+
+/** the chat list's width: dragged by its right edge (arrow keys too), remembered, double-click back to the default */
+function useListWidth() {
+  const ref = useRef<HTMLElement>(null);
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  const [width, setWidthState] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(LIST_W_KEY)); return v > 0 ? clampListW(v) : null; } catch { return null; } });
+  const setWidth = (w: number | null) => { setWidthState(w); try { if (w) localStorage.setItem(LIST_W_KEY, String(w)); else localStorage.removeItem(LIST_W_KEY); } catch { /* private mode */ } };
+  const endDrag = () => { drag.current = null; document.body.classList.remove('dragging-x'); };
+  // a zoomed page: pointer moves are in screen px, widths in layout px
+  const zoom = () => { const n = ref.current; const r = n?.getBoundingClientRect().width ?? 0; return n && n.offsetWidth > 0 && r > 0 ? r / n.offsetWidth : 1; };
+  const at = (x: number) => clampListW(drag.current!.w + (x - drag.current!.x) / zoom());
+  const grip = <div className="ch-grip" role="separator" aria-orientation="vertical" aria-label="Resize the chat list" tabIndex={0}
+    aria-valuemin={LIST_MIN} aria-valuemax={LIST_MAX} aria-valuenow={width ?? undefined} title="Drag to resize · double-click to reset"
+    onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width ?? ref.current?.offsetWidth ?? 280 }; document.body.classList.add('dragging-x'); }}
+    onPointerMove={e => { if (drag.current) setWidthState(at(e.clientX)); }}
+    onPointerUp={e => { if (!drag.current) return; const w = at(e.clientX); endDrag(); setWidth(w); }}
+    onPointerCancel={endDrag} onLostPointerCapture={endDrag}
+    onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const cur = width ?? ref.current?.offsetWidth ?? 280; setWidth(clampListW(cur + (e.key === 'ArrowRight' ? 24 : -24))); }}
+    onDoubleClick={() => setWidth(null)} />;
+  return { ref, width, grip };
+}
+
 function useWide() {
   const mq = useMemo(() => (typeof window !== 'undefined' && typeof window.matchMedia === 'function' ? window.matchMedia(WIDE) : null), []);
   const [wide, setWide] = useState(() => mq?.matches ?? true);
@@ -203,6 +229,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
   const [sidePref, setSidePref] = useState(() => { try { return localStorage.getItem(SIDE_KEY) === 'on'; } catch { return false; } });
   const [listOpen, setListOpen] = useState(() => { try { return localStorage.getItem(LIST_KEY) !== 'off'; } catch { return true; } });
   const toggleList = () => setListOpen(v => { try { localStorage.setItem(LIST_KEY, v ? 'off' : 'on'); } catch { /* private mode */ } return !v; });
+  const list = useListWidth();
   const wide = useWide();
   const [fold, setFold] = useState<ChatFolders>({ folders: [], items: {} });
   const [err, setErr] = useState<string | null>(null);
@@ -271,7 +298,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
   } : {};
 
   return (
-    <div className={`chats${listOpen ? '' : ' folded'}`}>
+    <div className={`chats${listOpen ? '' : ' folded'}`} style={listOpen && list.width ? { '--chlw': `${list.width}px` } as React.CSSProperties : undefined}>
       {!listOpen ? <nav className="ch-list ch-strip" aria-label="Chats">
         <button type="button" className="ch-plus ch-tog" aria-label="Show chat list" title="Show the chat list" aria-expanded="false" onClick={toggleList}>»</button>
         <button type="button" className="ch-plus" aria-label="New session" title="New session: start Claude Code in a folder of yours (N)" onClick={() => newIn()}>+</button>
@@ -279,7 +306,8 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
           title={`Needs you: ${needsYou.map(s => s.name).join(', ')}`} onClick={() => onFocus({ sessionId: needsYou[0].id, agentId: 'main', pane: 'chat' })}>{needsYou.length}</button>}
         {working.map(s => <button key={s.id} type="button" className="ch-plus ch-mini" aria-label={`${s.name} — Working`} title={`${s.name} — Working`} aria-current={open?.id === s.id ? 'true' : undefined}
           onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })}>{(s.name.trim()[0] ?? '·').toUpperCase()}<i className="ch-mdot" aria-hidden /></button>)}
-      </nav> : <nav className="ch-list" aria-label="Chats">
+      </nav> : <nav ref={list.ref} className="ch-list" aria-label="Chats">
+        {list.grip}
         <div className="ch-top">
           <button type="button" className="ch-plus ch-tog" aria-label="Hide chat list" title="Hide the chat list" aria-expanded="true" onClick={toggleList}>«</button>
           <input type="search" className="ch-q" data-search aria-label="Search chats" placeholder="Search chats…  /" value={q} onChange={e => setQ(e.target.value)} />

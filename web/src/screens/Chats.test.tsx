@@ -103,6 +103,37 @@ describe('Chats screen', () => {
     render(<Chats {...base} sessions={list.filter(s => s.status !== 'waiting')} focus={null} onFocus={() => {}} />);
     expect(screen.queryByRole('list', { name: 'Needs you' })).toBeNull();
   });
+  it('the chat list can be made a little wider or narrower by its right edge, within fixed bounds; remembered; double-click resets', () => {
+    const { container, unmount } = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    const page = container.querySelector('.chats') as HTMLElement;
+    const nav = screen.getByRole('navigation', { name: 'Chats' });
+    const grip = screen.getByRole('separator', { name: 'Resize the chat list' });
+    expect(page.style.getPropertyValue('--chlw')).toBe(''); // the default width until you drag
+    Object.defineProperty(nav, 'offsetWidth', { value: 280, configurable: true });
+    fireEvent.pointerDown(grip, { button: 0, clientX: 280 });
+    fireEvent.pointerMove(grip, { clientX: 320 });
+    fireEvent.pointerUp(grip, { clientX: 340 });
+    expect(page.style.getPropertyValue('--chlw')).toBe('340px');
+    expect(localStorage.getItem('av.chats.listW')).toBe('340');
+    fireEvent.keyDown(grip, { key: 'ArrowRight' });
+    expect(page.style.getPropertyValue('--chlw')).toBe('364px');
+    fireEvent.pointerDown(grip, { button: 0, clientX: 300 });
+    fireEvent.pointerUp(grip, { clientX: 2000 }); // never wider than 420
+    expect(page.style.getPropertyValue('--chlw')).toBe('420px');
+    fireEvent.pointerDown(grip, { button: 0, clientX: 300 });
+    fireEvent.pointerUp(grip, { clientX: -2000 }); // never narrower than 260 (the search box keeps room)
+    expect(page.style.getPropertyValue('--chlw')).toBe('260px');
+    expect(grip.getAttribute('aria-valuemin')).toBe('260');
+    expect(grip.getAttribute('aria-valuemax')).toBe('420');
+    unmount();
+    const again = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
+    expect((again.container.querySelector('.chats') as HTMLElement).style.getPropertyValue('--chlw')).toBe('260px');
+    fireEvent.doubleClick(screen.getByRole('separator', { name: 'Resize the chat list' }));
+    expect((again.container.querySelector('.chats') as HTMLElement).style.getPropertyValue('--chlw')).toBe('');
+    expect(localStorage.getItem('av.chats.listW')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide chat list' }));
+    expect(screen.queryByRole('separator', { name: 'Resize the chat list' })).toBeNull(); // the folded strip has a fixed width
+  });
   it('the folded strip still says how many chats need you, and opens the first', () => {
     const onFocus = vi.fn();
     render(<Chats {...base} sessions={list} focus={null} onFocus={onFocus} />);
