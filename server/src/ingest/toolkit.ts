@@ -63,8 +63,13 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
   const m = (k: string) => mcp.get(k) ?? mcp.set(k, { calls: 0, errors: 0, denied: 0, lat: [], sessions: new Set(), last: null, statusAt: null, mention: 0, fails: new Map() }).get(k)!;
   // the latest session start per project folder: a failure that later starts there no longer report is stale
   const startAt = new Map<string, number>();
-  // 'pending' is only a start-up state: it never replaces a status a session actually reached
-  const setStatus = (k: string, st: McpStatus, ts: number) => { const e = m(k); e.mention = Math.max(e.mention, ts); if (st === 'connected') e.everConnected = true; if (st === 'pending' && e.status && e.status !== 'pending') return; if (e.statusAt === null || ts >= e.statusAt || e.status === 'pending') { e.status = st; e.statusAt = ts; } };
+  // each session's own latest status of each server: one session can fail (an old token) while another works
+  const bySess = new Map<string, Map<string, { st: McpStatus; ts: number }>>();
+  let curSid = '';
+  const setStatus = (k: string, st: McpStatus, ts: number) => {
+    if (curSid && (st === 'connected' || st === 'failed')) { const ss = bySess.get(k) ?? bySess.set(k, new Map()).get(k)!; const prev = ss.get(curSid); if (!prev || ts >= prev.ts) ss.set(curSid, { st, ts }); }
+    // 'pending' is only a start-up state: it never replaces a status a session actually reached
+    const e = m(k); e.mention = Math.max(e.mention, ts); if (st === 'connected') e.everConnected = true; if (st === 'pending' && e.status && e.status !== 'pending') return; if (e.statusAt === null || ts >= e.statusAt || e.status === 'pending') { e.status = st; e.statusAt = ts; } };
   const skills = new Map<string, { n: number; sessions: Set<string>; last: number }>();
   const avail = new Set<string>(), agents = new Set<string>();
   const hooks = new Map<string, { n: number; fail: number; ms: number; timedOut: number; timeoutMs?: number; exitCode?: number; command?: string }>();
@@ -94,6 +99,7 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
   dated.sort((a, b) => a.mt - b.mt);
   for (const { f, sid, dir, sub } of dated) {
     let started = sub, cwd: string | null = null;
+    curSid = sid;
     const pending = new Map<string, { srv: string; ts: number }>();
     const rl = readline.createInterface({ input: fss.createReadStream(f, { encoding: 'utf8' }), crlfDelay: Infinity });
     for await (const line of rl) {
@@ -186,6 +192,12 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
     for (const [p, pv] of Object.entries<any>(j.projects ?? {})) for (const [k, v] of Object.entries<any>(pv?.mcpServers ?? {})) if (!cfg.has(k)) cfg.set(k, { source: `project:${p.replace(/\/+$/, '').split('/').pop()}`, type: v?.type ?? (v?.command ? 'stdio' : null) });
     needsAuth = parseList(j.mcpNeedsAuthNoticed).map(normServer);
   } catch { /* no claude.json */ }
+  curSid = '';
+  // the newest record says failed, but another session reached it within the two hours before: it works there (the failing
+  // sessions stay listed under failures)
+  for (const [k, e] of mcp) if (e.status === 'failed' && e.statusAt !== null) {
+    for (const v of bySess.get(k)?.values() ?? []) if (v.st === 'connected' && v.ts >= e.statusAt - 2 * 3_600_000) { e.status = 'connected'; break; }
+  }
   for (const n of needsAuth) { const e = m(n); if (e.status !== 'connected') { e.status = 'needs auth'; } }
   for (const k of cfg.keys()) m(k);
   for (const e of mcp.values()) if (e.status === 'failed' && e.failDir !== undefined && (startAt.get(e.failDir) ?? 0) > e.mention) e.status = 'configured';
