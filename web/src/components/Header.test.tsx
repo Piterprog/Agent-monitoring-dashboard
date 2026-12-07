@@ -167,7 +167,7 @@ describe('tab names', () => {
   });
 });
 
-import { REPO_URL } from '../repo';
+import { REPO_URL, NPM_URL } from '../repo';
 describe('left rail: project link', () => {
   it('ends with a GitHub link that opens the project in a new tab (safe rel)', () => {
     const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
@@ -177,6 +177,16 @@ describe('left rail: project link', () => {
     expect(a.rel).toBe('noopener noreferrer');
     expect(a.getAttribute('aria-label')).toBe('Agent Monitor on GitHub');
     expect(a.querySelector('svg')).not.toBeNull();
+  });
+  it('next to it, the npm package (it is public): a box that opens on hover', () => {
+    const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const a = container.querySelector('nav.rail a.railnpm') as HTMLAnchorElement;
+    expect(NPM_URL).toBe('https://www.npmjs.com/package/@piterprog/agents-view');
+    expect(a.href).toBe(NPM_URL);
+    expect(a.target).toBe('_blank');
+    expect(a.rel).toBe('noopener noreferrer');
+    expect(a.getAttribute('aria-label')).toBe('Agent Monitor on npm');
+    expect(a.querySelector('.p-lid')).not.toBeNull();
   });
   it('an Update button shows only when a newer release is offered, and opens the dialog', () => {
     const onOpen = vi.fn();

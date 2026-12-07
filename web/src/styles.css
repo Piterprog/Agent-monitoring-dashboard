@@ -1131,7 +1131,15 @@ nav.tabs.rail .railgh:hover svg{animation:rail-wave .7s cubic-bezier(.2,.8,.2,1)
 nav.tabs.rail .railgh::after{content:attr(data-label) / "";position:absolute;left:calc(100% + 10px);top:50%;transform:translate(-4px,-50%);opacity:0;pointer-events:none;white-space:nowrap;
   font:500 var(--fs-xs)/1 var(--sans);color:var(--bg);background:var(--txt);padding:6px 9px;border-radius:6px;transition:opacity .15s ease,transform .15s ease;z-index:9}
 nav.tabs.rail .railgh:hover::after,nav.tabs.rail .railgh:focus-visible::after{opacity:1;transform:translate(0,-50%)}
-@media (prefers-reduced-motion:reduce){nav.tabs.rail .railgh:hover svg{animation:none}}
+/* the npm package under it: the box hops and its lid lifts open */
+nav.tabs.rail .railnpm{margin-top:2px}
+nav.tabs.rail .railnpm svg{width:20px;height:20px}
+nav.tabs.rail .railnpm .p-lid{transform-box:fill-box;transform-origin:0% 100%}
+nav.tabs.rail .railnpm:hover svg{animation:rail-hop .55s cubic-bezier(.2,.8,.2,1)}
+nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2,1)}
+@keyframes rail-hop{35%{transform:translateY(-2px)}70%{transform:translateY(.5px)}100%{transform:none}}
+@keyframes rail-lid{35%{transform:translateY(-2.5px) rotate(-14deg)}70%{transform:translateY(-1px) rotate(-6deg)}100%{transform:none}}
+@media (prefers-reduced-motion:reduce){nav.tabs.rail .railgh:hover svg,nav.tabs.rail .railnpm:hover .p-lid{animation:none}}
 
 /* all available skills fill their card instead of a small scroll box */
 .card:has(>.skillcloud){display:flex;flex-direction:column}
