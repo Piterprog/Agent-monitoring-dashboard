@@ -794,3 +794,99 @@ describe('HelperOff', () => {
     expect(container.textContent).toMatch(/Chat helper is not running/);
   });
 });
+
+describe('ChatBox: the queue, the mode and pictures follow the session', () => {
+  const type = (v: string) => fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: v } });
+  const enter = () => fireEvent.keyDown(screen.getByLabelText('Message to this session'), { key: 'Enter' });
+  const done = () => streamOf([{ type: 'result', is_error: false }]);
+  const bgS = (p: Partial<LiveSession> = {}) => sess({ kind: 'bg', pid: 42, ...p });
+
+  it('a session stopped while you queued (Stop session): the queue comes back into the box, it does not start the session again', async () => {
+    const send = vi.fn().mockResolvedValue(done());
+    const { rerender } = render(<ChatBox session={sess({ id: 'E1', status: 'running', pid: 9, kind: 'interactive' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('also update the docs'); enter();
+    rerender(<ChatBox session={sess({ id: 'E1', status: 'ended' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    await new Promise(r => setTimeout(r, 20));
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('also update the docs');
+  });
+
+  it('the mode follows the session (a Shift+Tab in its terminal) until you pick one here', () => {
+    const send = vi.fn().mockResolvedValue(done());
+    const { rerender } = render(<ChatBox session={sess({ id: 'M1', permissionMode: 'default' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Permissions')).toHaveValue('ask');
+    rerender(<ChatBox session={sess({ id: 'M1', permissionMode: 'plan' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Permissions')).toHaveValue('plan');
+    type('go'); enter();
+    expect(send.mock.calls[0][0].mode).toBe('plan');
+    fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'edits' } });
+    rerender(<ChatBox session={sess({ id: 'M1', permissionMode: 'auto' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    expect(screen.getByLabelText('Permissions')).toHaveValue('edits');
+  });
+
+  it('a picture in the box survives switching chats, as the text does', async () => {
+    const a = render(<ChatBox session={sess({ id: 'P1' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const f = new File(['x'], 'shot.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Attach pictures'), { target: { files: [f] } });
+    await screen.findByAltText('Picture 1');
+    a.unmount();
+    render(<ChatBox session={sess({ id: 'P1' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    expect(screen.getByAltText('Picture 1')).toBeInTheDocument();
+  });
+
+  it('a picture for a background session says it goes to a copy (pictures cannot continue the session itself)', async () => {
+    render(<ChatBox session={bgS({ id: 'P2' })} status={{ available: true, background: true }} models={models} send={vi.fn()} stop={vi.fn()} docked composeInto={document.body} />);
+    expect(screen.getByText('In the background — this continues the same session')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Attach pictures'), { target: { files: [new File(['x'], 'a.png', { type: 'image/png' })] } });
+    expect(await screen.findByText(/Pictures go to a copy of this chat/)).toBeInTheDocument();
+  });
+
+  it('after a background hand-over the queue waits until Claude has worked on the message and finished', async () => {
+    const send = vi.fn().mockResolvedValueOnce(streamOf([{ type: 'bridge_bg', sessionId: 'H1', copy: false }])).mockResolvedValue(done());
+    const { rerender } = render(<ChatBox session={bgS({ id: 'H1', status: 'idle' })} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} />);
+    type('first'); enter();
+    await screen.findByText(/Claude works on it as a Claude Code background session/);
+    type('second'); enter();
+    expect(screen.getByRole('list', { name: 'Queued messages' })).toBeInTheDocument();
+    await new Promise(r => setTimeout(r, 20));
+    expect(send).toHaveBeenCalledTimes(1); // the new process does not read as busy yet: the queue still waits
+    rerender(<ChatBox session={bgS({ id: 'H1', status: 'running' })} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} />);
+    rerender(<ChatBox session={bgS({ id: 'H1', status: 'idle' })} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} />);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+    expect(send.mock.calls[1][0].message).toBe('second');
+  });
+
+  it('a background session at work has a Stop by the box (Ctrl+C to that process); what you queued comes back into the box', async () => {
+    const stopSession = vi.fn().mockResolvedValue({});
+    render(<ChatBox session={bgS({ id: 'B1', status: 'running' })} status={{ available: true, background: true }} models={models} send={vi.fn()} stop={vi.fn()} stopSession={stopSession} />);
+    type('and this'); enter();
+    fireEvent.click(screen.getByRole('button', { name: /Stop Claude/ }));
+    expect(stopSession).toHaveBeenCalledWith('B1');
+    expect(screen.getByLabelText('Message to this session')).toHaveValue('and this');
+    expect(await screen.findByText('Stopping…')).toBeInTheDocument();
+  });
+
+  it('no box Stop for a session open in a terminal (that would close the terminal), nor while a hand-over runs', () => {
+    render(<ChatBox session={sess({ id: 'B2', status: 'running', pid: 7, kind: 'interactive' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} stopSession={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: /Stop Claude/ })).toBeNull();
+  });
+});
+
+describe('ChatBox: a background hand-over cannot be stopped half-way', () => {
+  it('while a message is handed to a background session there is no ■ Stop that would only pretend to stop it', async () => {
+    const send = vi.fn().mockResolvedValue(new ReadableStream({ start() { /* the hand-over takes a while */ } }));
+    render(<ChatBox session={sess({ id: 'HS', kind: 'bg', pid: 4 })} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'go' } });
+    fireEvent.keyDown(screen.getByLabelText('Message to this session'), { key: 'Enter' });
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: /■ Stop/ })).toBeNull();
+    expect(screen.getByText(/Handing it to the background session/)).toBeInTheDocument();
+  });
+  it('a chat run (pictures, or no background sessions) keeps its ■ Stop', async () => {
+    const send = vi.fn().mockResolvedValue(new ReadableStream({ start() {} }));
+    render(<ChatBox session={sess({ id: 'HS2' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'go' } });
+    fireEvent.keyDown(screen.getByLabelText('Message to this session'), { key: 'Enter' });
+    expect(await screen.findByRole('button', { name: /■ Stop/ })).toBeInTheDocument();
+  });
+});
