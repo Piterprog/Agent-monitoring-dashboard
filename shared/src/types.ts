@@ -103,7 +103,10 @@ export interface AvEvent {
   output?: string;
   callId?: string;
   sched?: ScheduleEventInfo;
+  /** pull requests a command made or touched (Claude Code's gitOperation record) or printed: a URL, a number, what was done */
+  prs?: PrRef[];
 }
+export interface PrRef { url?: string; number?: number; action?: 'created' | 'edited' | 'merged' | 'closed' | 'reopened' | 'commented' }
 
 export interface UsageRec {
   key: string;

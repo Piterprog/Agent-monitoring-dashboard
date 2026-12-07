@@ -78,6 +78,17 @@ describe('linksOf', () => {
     expect(l.map(x => x.url)).toEqual(['https://github.com/acme/app/pull/42', 'https://news.example.org/x', 'https://example.com/docs/page', 'https://example.com/a']);
     expect(l[0]).toMatchObject({ pr: true, label: '#42 · acme/app' });
   });
+  it('pull requests a command made or printed count too, with what was last done to them (a merge names only the number)', () => {
+    const l = linksOf(newestFirst([
+      ev({ kind: 'tool_result', prs: [{ url: 'https://github.com/acme/app/pull/89', number: 89, action: 'created' }] }),
+      ev({ kind: 'tool_result', prs: [{ url: 'https://github.com/acme/app/pull/90', number: 90, action: 'created' }] }),
+      ev({ kind: 'tool_result', prs: [{ url: 'https://gitlab.example.com/g/p/-/merge_requests/3' }] }),
+      ev({ kind: 'tool_result', prs: [{ number: 89, action: 'merged' }] }),
+    ]));
+    expect(l.map(x => [x.label, x.state])).toEqual([
+      ['!3 · g/p', undefined], ['#90 · acme/app', 'created'], ['#89 · acme/app', 'merged'],
+    ]);
+  });
   it('GitLab merge requests in nested groups count as pull requests; links that differ only by query keep it in the label', () => {
     const l = linksOf([ev({ kind: 'narration', snippet: 'MR https://gitlab.com/acme/ops/tools/app/-/merge_requests/48 and http://localhost:8080/?q=a and http://localhost:8080/?q=b' })]);
     expect(l[0]).toMatchObject({ pr: true, label: '!48 · tools/app' });
@@ -159,6 +170,17 @@ describe('SidePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
     fireEvent.click(screen.getByRole('button', { name: 'Links, 1' }));
     expect([...document.querySelectorAll('.sp-body a')].map(a => a.getAttribute('href'))).toEqual(['https://docs.example.com/guide']);
+  });
+  it('a pull request a command made shows without Claude naming it, with its state ("opened here", "merged")', () => {
+    const events = newestFirst([
+      ev({ kind: 'tool_result', prs: [{ url: 'https://github.com/acme/app/pull/89', number: 89, action: 'created' }] }),
+      ev({ kind: 'tool_result', prs: [{ url: 'https://github.com/acme/app/pull/90', number: 90, action: 'created' }] }),
+      ev({ kind: 'tool_result', prs: [{ number: 89, action: 'merged' }] }),
+    ]);
+    render(<SidePanel session={session} agent={agent} events={events} details={null} changes={null} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pull requests, 2' }));
+    const rows = [...document.querySelectorAll('.sp-body a')].map(a => a.textContent);
+    expect(rows).toEqual(['#90 · acme/appopened here', '#89 · acme/appmerged']); // newest first
   });
   it('no pull requests yet: a "Pull requests" chip under Nothing yet', async () => {
     render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} />);

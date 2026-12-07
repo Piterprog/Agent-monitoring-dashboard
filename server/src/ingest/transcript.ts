@@ -1,6 +1,6 @@
 import { scriptMeta } from './workflows.js';
 import { createHash } from 'node:crypto';
-import { MAIN, type AvEvent, type Source, type UsageRec } from '@av/shared';
+import { MAIN, type AvEvent, type PrRef, type Source, type UsageRec } from '@av/shared';
 import { redact, redactUrl, truncate } from './redact.js';
 import { fileCallOf, fileResultOf, type FileCall, type FileResult } from './fileChanges.js';
 
@@ -200,6 +200,31 @@ function outputOf(text: string, r: J): string | undefined {
   return head.join('\n').slice(0, 700) + (lines.length > 6 ? `\n… +${lines.length - 6} lines` : '');
 }
 
+/** a GitHub pull request or a GitLab merge request (nested groups), nothing after its number */
+const PR_URL = /https:\/\/(?:github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d{1,9}|gitlab\.[\w.-]+\/(?:[\w.-]+\/){2,8}-\/merge_requests\/\d{1,9})(?![\w/])/;
+const PR_ACTIONS = new Set(['created', 'edited', 'merged', 'closed', 'reopened', 'commented']);
+/** Pull requests in a command's result: Claude Code's own record of what it did (gitOperation.pr) and the PR links the
+ *  command printed on a line of their own (its stdout only: a file that was read never counts). Kept only when redacting changes nothing. */
+function prsOf(r: J): PrRef[] | undefined {
+  const out: PrRef[] = [];
+  const urlOk = (u: unknown): u is string => typeof u === 'string' && u.length <= 300 && new RegExp(`^(?:${PR_URL.source})$`).test(u) && redact(u) === u;
+  const g = r.gitOperation?.pr;
+  if (g && typeof g === 'object') {
+    const ref: PrRef = {};
+    if (urlOk(g.url)) ref.url = g.url;
+    if (Number.isInteger(g.number) && g.number > 0 && g.number < 1e9) ref.number = g.number;
+    if (PR_ACTIONS.has(g.action)) ref.action = g.action;
+    if (ref.url || (ref.number && ref.action)) out.push(ref);
+  }
+  // a link on a line of its own, as gh pr create / glab mr create print it (one inside other text is a grep or a file's content)
+  if (typeof r.stdout === 'string') for (const line of r.stdout.slice(0, 200_000).split('\n')) {
+    if (out.length >= 20) break;
+    const u = line.trim();
+    if (urlOk(u) && !out.some(x => x.url === u)) out.push({ url: u });
+  }
+  return out.length ? out : undefined;
+}
+
 /** a command's output without its tags and terminal colors, secrets redacted, at most 8000 characters */
 function commandOutput(raw: string): string {
   const parts = [...raw.matchAll(/<local-command-std(?:out|err)>([\s\S]*?)<\/local-command-std(?:out|err)>/g)].map(m => m[1]);
@@ -342,6 +367,8 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       // a Write that creates a file has no patch: all of its lines are new
       if (r.type === 'create' && typeof r.content === 'string' && !(ev.added ?? 0)) { ev.added = r.content.split('\n').filter((l: string, i: number, a: string[]) => l !== '' || i < a.length - 1).length; ev.removed = 0; }
       if (!c.is_error) { const o = outputOf(text, r); if (o) ev.output = o; }
+      const prs = prsOf(r);
+      if (prs) ev.prs = prs;
       if (c.is_error) {
         const err = (typeof r.stderr === 'string' && r.stderr.trim()) || text;
         if (err) ev.snippet = truncate(redact(err.trim().replace(/\s+/g, ' ')), 300);

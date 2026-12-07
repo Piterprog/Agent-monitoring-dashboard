@@ -3,7 +3,7 @@ import { currentPhase, RUN_STATUS, runTip } from '../workflows';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEscape } from '../escStack';
 import { api } from '../api';
-import type { AvEvent, FileChangesResponse, GitChangesResponse, LiveAgent, LiveSession } from '@av/shared';
+import type { AvEvent, FileChangesResponse, PrRef, GitChangesResponse, LiveAgent, LiveSession } from '@av/shared';
 import { GitChanges } from './GitChanges';
 import { copyText } from '../clipboard';
 import { Icon } from './icons';
@@ -62,7 +62,7 @@ export function plansOf(events: AvEvent[]): { id: string; ts: number; text: stri
   return events.filter(e => e.tool === 'ExitPlanMode' && e.snippet).map(e => ({ id: e.id, ts: e.ts, text: e.snippet! }));
 }
 
-export interface LinkItem { url: string; label: string; pr?: boolean; ts: number }
+export interface LinkItem { url: string; label: string; pr?: boolean; ts: number; /** what was last done to a pull request in this conversation */ state?: NonNullable<PrRef['action']> }
 const URL_RE = /\bhttps?:\/\/[^\s<>[\]{}"'`|\\^]+/g;
 /** A link's end as people write it: sentence punctuation and an unpaired ")" (prose, a markdown link) are not part of it;
  *  a trailing "_" or "~" is, unless the link was wrapped in it (_https://…_). */
@@ -99,9 +99,24 @@ export function linksOf(events: AvEvent[]): LinkItem[] {
       seen.set(url, { url, ts: e.ts, label: pr ?? label, ...(pr ? { pr: true } : {}) });
     }
   }
-  const all = [...seen.values()];
+  // pull requests a command made or printed, and what was last done to them (Claude Code names a merged or closed one
+  // by its number only)
+  const acts: { url?: string; number?: number; action: NonNullable<PrRef['action']>; ts: number }[] = [];
+  for (const e of events) for (const p of e.kind === 'tool_result' ? e.prs ?? [] : []) {
+    if (p.url && !seen.has(p.url) && seen.size < 100) { const label = prLabel(p.url); if (label) seen.set(p.url, { url: p.url, ts: e.ts, label, pr: true }); }
+    if (p.action) acts.push({ url: p.url, number: p.number, action: p.action, ts: e.ts });
+  }
+  const all = [...seen.values()].sort((a, b) => b.ts - a.ts);
+  for (const l of all) if (l.pr) {
+    const n = Number(/\/(?:pull|merge_requests)\/(\d+)/.exec(l.url)?.[1]);
+    const last = acts.filter(a => (a.url ? a.url === l.url : a.number === n)).sort((a, b) => b.ts - a.ts)[0];
+    if (last) l.state = last.action;
+  }
   return [...all.filter(l => l.pr), ...all.filter(l => !l.pr)];
 }
+
+/** what was last done to a pull request, as its row says it (an edit or a comment says nothing new) */
+const PR_STATE: Partial<Record<NonNullable<PrRef['action']>, string>> = { created: 'opened here', merged: 'merged', closed: 'closed', reopened: 'reopened' };
 
 const TERM_NOTE = 'Paste it into a terminal: the same conversation opens there, with its whole history.';
 function termOf(session: LiveSession): { cmd: string; note: string } | null {
@@ -347,7 +362,7 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
           {cur.v === 'prs' && (prs.length
             ? <ul className="sp-links" aria-label="Pull requests">
               {prs.map(l => <li key={l.url}><a href={l.url} target="_blank" rel="noreferrer noopener" title={l.url} className="pr">
-                <Icon name="branch" /><span>{l.label}</span></a></li>)}
+                <Icon name="branch" /><span>{l.label}</span>{l.state && PR_STATE[l.state] && <em className={`sp-prst ${l.state}`}>{PR_STATE[l.state]}</em>}</a></li>)}
             </ul>
             : <Empty icon="branch" title="No pull requests yet" text={cur.empty} loading={!loaded} />)}
           {cur.v === 'links' && (pages.length
