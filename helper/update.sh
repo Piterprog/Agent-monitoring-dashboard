@@ -4,6 +4,8 @@
 #   no local changes and Docker answers → fetch → switch to main if on another branch or a detached HEAD
 #   (that branch is kept as it is; a missing main is made at the release tag) → fast-forward main to the
 #   newest release tag (vX.Y.Z) → sh start.sh
+# An install made with `npx agents-view` (~/.agents-view/app, no git, a .npm file) asks npm for the newest release
+# and runs `npx agents-view@<that version> start`.
 # Anything else (edited files, Docker that needs sudo, a move that is not a fast-forward, another update running)
 # changes nothing. Progress goes to ~/.agents-view/update.json; the console is update.log (the bridge's output file).
 set -u
@@ -40,15 +42,39 @@ step() { STEP=$1; echo "▸ $2"; record running "$2" "$(version)"; }
 fail() { record failed "$1" "$(version)"; echo "✗ $1" >&2; exit 1; }
 
 step 1 "Checking"
-git rev-parse --git-dir >/dev/null 2>&1 || fail "not a git checkout - install with git clone (see the README)"
-# your edits are never stashed or thrown away: an update with local changes stops here
-[ -z "$(git status --porcelain --untracked-files=no)" ] || fail "you have local changes - commit or stash them first"
 command -v docker >/dev/null 2>&1 || fail "docker not found - install Docker first"
-if ! docker info >/dev/null 2>&1; then
+docker_ok() {
+  docker info >/dev/null 2>&1 && return 0
   echo "  Docker does not answer for this user. On Linux: sudo usermod -aG docker \$USER, log out and in, then update again." >&2
   echo "  Otherwise start Docker (Docker Desktop) and try again." >&2
   fail "docker is not running or needs sudo - see the console"
+}
+
+# installed with npx agents-view (~/.agents-view/app, the .npm file): the newest release comes from npm, not git
+# (the marker decides, never git: a home folder kept in git would otherwise look like a checkout from here)
+if [ -f .npm ]; then
+  docker_ok
+  { command -v npm && command -v npx; } >/dev/null 2>&1 || fail "npm not found - install Node.js, or update with: npx agents-view@latest"
+  step 2 "Downloading the new version"
+  latest=$(npm view agents-view version 2>/dev/null | tr -cd '0-9.')
+  case "$latest" in [0-9]*.[0-9]*.[0-9]*) ;; *) fail "could not ask npm for the newest version - check the network" ;; esac
+  echo "release: v$latest"
+  if [ "$latest" = "$(version)" ]; then
+    STEP=$TOTAL; record ok "Installed" "$(version)"; echo "✓ v$latest is already the newest"; exit 0
+  fi
+  step 3 "Building and restarting"
+  # the new package copies itself over this folder (each file by rename: this script keeps reading its own copy) and runs start.sh
+  npx -y "agents-view@$latest" start --no-helpers </dev/null || fail "npx agents-view@$latest failed - see the console above"
+  STEP=$TOTAL
+  record ok "Installed" "$(version)"
+  echo "✓ Installed v$(version)"
+  exit 0
 fi
+
+git rev-parse --git-dir >/dev/null 2>&1 || fail "not a git checkout - install with git clone (see the README)"
+# your edits are never stashed or thrown away: an update with local changes stops here
+[ -z "$(git status --porcelain --untracked-files=no)" ] || fail "you have local changes - commit or stash them first"
+docker_ok
 
 step 2 "Downloading the new version"
 git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --tags origin || fail "could not download from GitHub - check the network"

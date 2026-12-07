@@ -12,3 +12,8 @@ __pycache__/
 
 # personal Claude Code instructions (not shared)
 CLAUDE.local.md
+
+# the npm package is built from start.sh and helper/ (npm/build.mjs, before npm publish)
+npm/app/
+npm/LICENSE
+npm/*.tgz

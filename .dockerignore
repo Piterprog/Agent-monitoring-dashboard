@@ -6,3 +6,4 @@ data
 .git
 docs
 *.log
+npm

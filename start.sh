@@ -20,6 +20,9 @@ and starts the chat bridge.
 USAGE
 }
 
+# how you started it, for the hints: installed with npx agents-view (~/.agents-view/app has a .npm file) or a git clone
+SELF="sh start.sh"; [ -f .npm ] && SELF="npx agents-view"
+
 die() { printf '\n✗ %s\n' "$1" >&2; shift; for l in "$@"; do printf '  %s\n' "$l" >&2; done; exit 1; }
 
 # the port: --port, else the one remembered in .env, else 7420
@@ -34,12 +37,12 @@ while [ $# -gt 0 ]; do
     --no-helpers) HELPERS=0 ;;
     --no-bridge) BRIDGE=0 ;;
     --notify) NOTIFY=1 ;;
-    *) die "Unknown option: $1" "See: sh start.sh --help" ;;
+    *) die "Unknown option: $1" "See: $SELF --help" ;;
   esac
   shift
 done
 if [ -n "$SET_PORT" ]; then
-  case "$SET_PORT" in ''|*[!0-9]*) die "--port needs a number, for example: sh start.sh --port 7430" ;; esac
+  case "$SET_PORT" in ''|*[!0-9]*) die "--port needs a number, for example: $SELF --port 7430" ;; esac
   [ "$SET_PORT" -ge 1024 ] && [ "$SET_PORT" -le 65535 ] || die "--port needs a number from 1024 to 65535."
   PORT=$SET_PORT
 fi
@@ -51,7 +54,7 @@ WSL=0; grep -qi microsoft /proc/version 2>/dev/null && WSL=1
 
 # --- running as root (sudo) would read root's ~/.claude, not yours
 if [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ]; then
-  die "Do not run start.sh with sudo." \
+  die "Do not run $SELF with sudo." \
       "It would look for Claude Code data in $HOME instead of your home folder." \
       "Linux: let your user run Docker instead: sudo usermod -aG docker $SUDO_USER (then log out and in)."
 fi
@@ -78,7 +81,7 @@ if ! err=$(docker info 2>&1 >/dev/null); then
   case "$err" in
     *"permission denied"*|*"Permission denied"*)
       die "Docker is installed, but your user may not use it." \
-          "Linux: sudo usermod -aG docker \$USER, then log out and in (do not run start.sh with sudo)." ;;
+          "Linux: sudo usermod -aG docker \$USER, then log out and in (do not run $SELF with sudo)." ;;
     *)
       if [ "$OS" = Darwin ]; then
         die "Docker is not running." "Start Docker Desktop (open -a Docker), wait until it says it is running, then try again."
@@ -106,7 +109,7 @@ if [ -z "$ours" ]; then
   if [ "$busy" = 1 ]; then
     if [ "$OS" = Darwin ]; then how="lsof -nP -iTCP:$PORT -sTCP:LISTEN"; else how="ss -ltnp 'sport = :$PORT'  (or: lsof -nP -iTCP:$PORT -sTCP:LISTEN)"; fi
     die "Port $PORT is already in use by another program." "See which one: $how" \
-        "Stop it, or use another port: sh start.sh --port 7430"
+        "Stop it, or use another port: $SELF --port 7430"
   fi
 fi
 
@@ -119,7 +122,12 @@ if [ "$PORT" != 7420 ] || grep -q '^AV_PORT=' .env 2>/dev/null; then
 fi
 export AV_PORT=$PORT
 
-echo "Building and starting Agent Monitor on $URL (the first build takes a few minutes)…"
+# an npm install runs the released image (no build: section): docker compose downloads it
+if grep -q '^ *build:' docker-compose.yml; then
+  echo "Building and starting Agent Monitor on $URL (the first build takes a few minutes)…"
+else
+  echo "Downloading and starting Agent Monitor on ${URL}…"
+fi
 if ! docker compose up -d --build; then
   if [ "$OS" = Darwin ]; then die "docker compose failed — see the messages above." "Docker Desktop: make sure your home folder is shared (Settings → Resources → File sharing)."; fi
   die "docker compose failed — see the messages above."
@@ -162,13 +170,13 @@ elif [ "$HELPERS" = 1 ] && grep -q agents-view-hook "$SETTINGS" 2>/dev/null; the
   if [ "$rc" = 3 ]; then
     echo ""
     if [ -t 0 ]; then echo "Your Agent Monitor helpers need a small update in $SETTINGS:"; sh helper/install.sh || true
-    else echo "  Your Agent Monitor helpers need a small update in $SETTINGS — run: sh helper/install.sh"; fi
+    else echo "  Your Agent Monitor helpers need a small update in $SETTINGS — run: sh $(pwd)/helper/install.sh"; fi
   fi
 fi
 
 # chat with sessions from the dashboard: a tiny helper that runs your own `claude` CLI (localhost only, token)
 if [ "$BRIDGE" = 1 ]; then
-  sh helper/bridge.sh || echo "  (the dashboard works without the chat bridge; start it later with: sh helper/bridge.sh)"
+  sh helper/bridge.sh || echo "  (the dashboard works without the chat bridge; start it later with: sh $(pwd)/helper/bridge.sh)"
   if [ "$OS" = Linux ] && [ "$WSL" = 0 ]; then
     echo "  Linux: if the chat still says the helper is not running, see README → Linux (firewall, user id)."
   fi
@@ -177,7 +185,7 @@ fi
 if [ "$NOTIFY" = 1 ]; then
   AV_URL="http://127.0.0.1:$PORT" sh helper/notify.sh start || true
 elif ! sh helper/notify.sh status >/dev/null 2>&1; then
-  echo "  Optional: native alerts for stuck or long-waiting agents, also with the dashboard tab closed: sh start.sh --notify"
+  echo "  Optional: native alerts for stuck or long-waiting agents, also with the dashboard tab closed: $SELF --notify"
 fi
 
 echo ""

@@ -44,7 +44,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - 🖥 **Installable app** — its own window with a launcher icon, light and dim themes, kiosk mode, keyboard shortcuts.
 - 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only, secrets redacted before anything is stored.
 - ⬆️ **Updates in one click** — a check for new releases (Agent Monitor and Claude Code), release notes, and **Update now** with live progress (Settings → About shows your version).
-- 🐳 **One command** — `sh start.sh` builds and starts it; prebuilt images for amd64 and arm64 on ghcr.io.
+- 🐳 **One command** — `sh start.sh` builds and starts it, or `npx agents-view` without git; prebuilt images for amd64 and arm64 on ghcr.io.
 
 ## Quick start
 
@@ -54,6 +54,15 @@ sh start.sh    # checks what it needs, builds and starts (the first build takes 
 ```
 
 Then open **http://localhost:7420**. Works on macOS and Linux (Windows: inside WSL, see below).
+
+Or **with npm**, no git and nothing to build (needs Node.js 18+): it puts `start.sh` and the helpers in
+`~/.agents-view/app` and runs the released image.
+
+```sh
+npx agents-view            # install or start · npx agents-view@latest updates · npx agents-view stop
+```
+
+Both ways run the same dashboard in the same container; use one at a time.
 
 > [!NOTE]
 > Needs **Claude Code** (run at least once) and **Docker** with Compose v2. The dashboard listens on `127.0.0.1`
@@ -324,6 +333,7 @@ sh start.sh --notify            # also turn on native desktop notifications
 | **Everything**: live limits and permission modes, chat, desktop alerts | `sh start.sh --notify` and answer *yes* to the helpers |
 | Only the **Docker** part, by hand | `mkdir -p ~/.agents-view && docker compose up -d --build` (port: `AV_PORT=7430 docker compose up -d`) |
 | A **prebuilt image** instead of building | in `docker-compose.yml` replace the two lines `build: .` and `image: agents-view:local` with `image: ghcr.io/piterprog/agent-monitoring-dashboard:latest` (newest release) or `:edge` (newest `main`), then `docker compose up -d` |
+| **Installed with npm** | the same options: `npx agents-view --port 7430 --no-bridge` … |
 | **Develop** on it | see [Development](#development-without-docker) |
 
 The helpers can be added or removed at any time: `sh helper/install.sh` / `sh helper/install.sh --uninstall`.
@@ -335,6 +345,7 @@ of the below and shows its progress. By hand:
 
 ```sh
 git pull && sh start.sh         # rebuilds, refreshes the helper copies and restarts the chat helper; history is kept
+npx agents-view@latest          # installed with npm: the newest release, the same way
 ```
 
 ## Uninstall
@@ -350,6 +361,10 @@ docker image rm agents-view:local
 rm -rf ~/.agents-view              # helper copies, limits / modes files, bridge token, logs
 cd .. && rm -rf Agent-monitoring-dashboard   # this folder
 ```
+
+Installed with npm: the same, from its folder — `sh ~/.agents-view/app/helper/install.sh --uninstall`,
+`npx agents-view stop`, `docker volume rm agents-view-data`,
+`docker image rm ghcr.io/piterprog/agent-monitoring-dashboard:<version>`, then `rm -rf ~/.agents-view`.
 
 `install.sh` also left a backup next to your settings (`~/.claude/settings.json.agents-view-backup-<time>`); delete it
 when you no longer need it.
@@ -367,6 +382,12 @@ The dashboard works the same. Differences:
   hand it over once: `docker run --rm -v agents-view-data:/data alpine chown -R <your uid>:<your gid> /data`.
 - SELinux (Fedora, RHEL): the container cannot read the bind mounts until they are labelled: in each
   `bind: { … }` of `docker-compose.yml` add `selinux: z` (for example `bind: { create_host_path: false, selinux: z }`).
+- **Installed with npm** (`npx agents-view`): every start and update writes `~/.agents-view/app/docker-compose.yml`
+  anew, so put the `user:` / `selinux: z` changes above in `~/.agents-view/app/docker-compose.override.yml` instead —
+  Compose merges it by itself and the npm install never touches it (nor `.env`, the remembered port). For example:
+  `services: { agents-view: { user: "1001:1001" } }`. The npm path needs Node.js 18 or newer: Ubuntu 22.04's own
+  `nodejs` package is too old — use NodeSource or nvm. Everything below (chat helper, firewall) works the same; the
+  helpers run from `~/.agents-view/app/helper/`.
 - **Chat:** on Linux the container cannot reach the host's `127.0.0.1`, so `sh helper/bridge.sh` listens on the
   Docker bridge address (`docker0`, usually `172.17.0.1`) by itself and says so. It is still reachable only from this
   computer and its containers and still needs the token; the helper refuses `0.0.0.0`. Another address:
