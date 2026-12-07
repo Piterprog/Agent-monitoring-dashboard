@@ -308,3 +308,20 @@ describe('SidePanel', () => {
     expect(onClose).toHaveBeenCalled();
   });
 });
+
+describe('SidePanel: Workflow', () => {
+  beforeEach(() => { localStorage.clear(); });
+  it('a conversation with a Workflow run gets a Workflow row (name, phase, agents) that opens its phases', async () => {
+    const get = vi.fn().mockResolvedValue({ events: [] });
+    const run = { id: 'wf_1', name: 'audit', status: 'running', startedAt: 1, agents: 3, agentsDone: 1, tokens: 10, toolCalls: 1,
+      phases: [{ title: 'Find', total: 1, done: 1, running: 0 }, { title: 'Verify', total: 2, done: 0, running: 2 }] };
+    render(<SidePanel session={{ ...session, workflows: [run] } as unknown as LiveSession} agent={agent} events={[]} details={null} changes={null} get={get as never} />);
+    expect(screen.getByRole('button', { name: /Workflow/ }).textContent).toContain('audit · phase 2/2 · 1/3 agents');
+    fireEvent.click(screen.getByRole('button', { name: /Workflow/ }));
+    expect(await screen.findByRole('region', { name: 'Workflow audit' })).toBeTruthy();
+  });
+  it('no run → no Workflow row (not even as an empty chip)', () => {
+    render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} get={vi.fn().mockResolvedValue({ events: [] }) as never} />);
+    expect(screen.queryByText('Workflow')).toBeNull();
+  });
+});

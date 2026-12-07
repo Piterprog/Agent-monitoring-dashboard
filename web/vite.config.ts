@@ -51,7 +51,7 @@ function avPwa(): Plugin {
 
 export default defineConfig({
   plugins: [react(), avPwa()],
-  server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:7420', '/ws': { target: 'ws://127.0.0.1:7420', ws: true } } },
+  server: { port: 5173, proxy: { '/api': `http://127.0.0.1:${process.env.AV_API_PORT ?? 7420}`, '/ws': { target: `ws://127.0.0.1:${process.env.AV_API_PORT ?? 7420}`, ws: true } } },
   test: { globals: true, environment: 'jsdom', include: ['src/**/*.test.{ts,tsx}'], setupFiles: ['src/test-setup.ts'], // CI runners are several times slower than a laptop
     testTimeout: process.env.CI ? 30_000 : 5_000 },
 });

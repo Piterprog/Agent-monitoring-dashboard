@@ -64,6 +64,7 @@ function buildTree(s: LiveSession, collapsed: Set<string>, showDone: Set<string>
   const kids = new Map<string, LiveAgent[]>();
   for (const a of s.agents) {
     if (a === main) continue;
+    if (a.workflowRun) continue; // a Workflow run's agents are one chip on the card (and listed by phase in the panel), not a swarm
     const p = a.parentId && byId.has(a.parentId) ? a.parentId : main.id;
     (kids.get(p) ?? kids.set(p, []).get(p)!).push(a);
   }

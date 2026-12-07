@@ -1,3 +1,4 @@
+import { WorkflowRuns } from './WorkflowRuns';
 import { copyText } from '../clipboard';
 import { Md } from './Markdown';
 import { useEscape } from '../escStack';
@@ -299,6 +300,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       {agent.id === 'main' && <CostSplit sessionId={session.id} />}
       {agent.id === 'main' && session.branches?.length ? <ChatBranches session={session} now={now} /> : null}
       {agent.id === 'main' && session.schedules?.length ? <Schedules list={session.schedules} now={now} /> : null}
+      {agent.id === 'main' && <WorkflowRuns session={session} now={now} {...(onOpenAgent ? { onOpenAgent } : {})} />}
       {agent.id === 'main' && session.recap && session.status !== 'running' && <div className="recap"><i>Recap · {agoShort(now - session.recap.ts)}</i>{session.recap.text}</div>}
       {(() => { // the main agent speaks for the whole session (its sub-agents' skills and servers too), as the card does
         const sk = agent.id === 'main' ? session.skills ?? agent.skills : agent.skills, mc = agent.id === 'main' ? session.mcpServers ?? agent.mcpServers : agent.mcpServers;
@@ -347,7 +349,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       })()}
       {/* the side panel runs the full height beside the header and the chat, as in Claude Desktop; it slides in and out */}
       {page && sideShown && <SidePanel session={session} agent={agent} events={events} now={now} details={sideDetails} activity={sideActivity} leaving={!sideOpen} opening={opening} focusOnOpen={opening && sideOver} resizable={!sideOver}
-        changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={toggleSide}
+        onOpenAgent={onOpenAgent} changes={<FileChanges sessionId={agent.sessionId ?? session.id} defaultOpen {...(agent.id !== 'main' ? { agentId: agent.id } : {})} />} onClose={toggleSide}
         /* Ask Claude to commit / open a PR: into the chat box beside it; a panel over the chat steps aside so the box shows */
         onDraft={canWrite && !inWindow ? text => { setReuse({ id: `git@${Date.now()}`, text }); if (sideOver) toggleSide(); } : undefined} />}
     </Root>

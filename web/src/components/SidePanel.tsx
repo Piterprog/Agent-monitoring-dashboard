@@ -1,3 +1,5 @@
+import { WorkflowRuns } from './WorkflowRuns';
+import { currentPhase, RUN_STATUS, runTip } from '../workflows';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEscape } from '../escStack';
 import { api } from '../api';
@@ -14,12 +16,12 @@ import '../styles/sidepanel.css';
 /** The column beside the chat on the Chats screen, like Claude Desktop's: a menu of what this conversation made
  *  (changes, tasks, plan, links) and how to open it in a terminal. Only what the dashboard already reads from the
  *  transcript, plus Changes → Uncommitted (git through the chat helper, never stored); no file contents. */
-export type SideView = 'details' | 'activity' | 'changes' | 'tasks' | 'plan' | 'prs' | 'links' | 'terminal';
+export type SideView = 'details' | 'activity' | 'changes' | 'workflow' | 'tasks' | 'plan' | 'prs' | 'links' | 'terminal';
 const VIEW_KEY = 'av.chats.sideView';
 const W_KEY = 'av.chats.sideW';
 /** the panel's width: at least 320 px, at most 70% of the window, and the chat beside it keeps at least 420 px (`room` = the page's width) */
 const clampSideW = (w: number, room = 0) => Math.round(Math.max(320, Math.min(w, window.innerWidth * 0.7, room > 0 ? room - 420 : Infinity)));
-const VIEWS: SideView[] = ['details', 'activity', 'changes', 'tasks', 'plan', 'prs', 'links', 'terminal'];
+const VIEWS: SideView[] = ['details', 'activity', 'changes', 'workflow', 'tasks', 'plan', 'prs', 'links', 'terminal'];
 
 export type TaskStatus = 'pending' | 'in_progress' | 'completed';
 export interface TaskItem { text: string; status: TaskStatus }
@@ -150,9 +152,11 @@ interface Props {
   git?: (sessionId: string) => Promise<GitChangesResponse>;
   /** Changes → Ask Claude to commit / open a PR: a draft for the chat box (only when the session can chat) */
   onDraft?: (text: string) => void;
+  /** a Workflow agent's row opens that agent */
+  onOpenAgent?: (agentId: string) => void;
 }
 
-export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, resizable = false, now = Date.now(), get = api.get, git = api.gitChanges, onDraft }: Props) {
+export function SidePanel({ session, agent, events: live, details, activity, changes, onClose, opening = false, focusOnOpen = false, leaving = false, resizable = false, now = Date.now(), get = api.get, git = api.gitChanges, onDraft, onOpenAgent }: Props) {
   // its width: the default (CSS) until you drag its left edge; remembered per browser
   const [width, setWidthState] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(W_KEY)); return v > 0 ? v : null; } catch { return null; } });
   const asideRef = useRef<HTMLElement>(null);
@@ -251,6 +255,10 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
     files.length || gitN
       ? { v: 'changes', icon: 'edit', label: 'Changes', ...(files.length ? { n: files.length } : {}), title: files.join('\n'), hint: <>{gitN ? `${gitN} uncommitted${files.length ? ' · ' : ''}` : ''}<span className="mono">{files.slice(0, 3).map(base).join(' · ')}{files.length > 3 ? ` +${files.length - 3}` : ''}</span></> }
       : { v: 'changes', icon: 'edit', label: 'Changes', hint: '', empty: 'Files Claude edits, and what git shows as uncommitted, show here with their diffs.' },
+    // Workflow runs (Claude Code's multi-agent tool): only for a conversation that started one
+    ...(agent.id === 'main' && session.workflows?.length ? [(() => { const r = session.workflows![0], ph = currentPhase(r);
+      return { v: 'workflow' as const, icon: 'graph', label: 'Workflow', ...(session.workflows!.length > 1 ? { n: session.workflows!.length } : {}), title: runTip(r),
+        hint: <><span className="sp-mini" aria-hidden="true"><i style={{ width: `${r.agents ? (r.agentsDone / r.agents) * 100 : 0}%` }} /></span>{r.name} · {r.status === 'running' ? `${ph ? `phase ${ph.index + 1}/${r.phases.length} · ` : ''}${r.agentsDone}/${r.agents} agents` : RUN_STATUS[r.status].toLowerCase()}</> }; })()] : []),
     tasks.items.length
       ? { v: 'tasks', icon: 'tasks', label: 'Tasks', hint: <><span className="sp-mini" aria-hidden="true"><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></span>{done}/{tasks.items.length} done{doing ? ` · ${doing.text}` : ''}</> }
       : { v: 'tasks', icon: 'tasks', label: 'Tasks', hint: '', empty: 'When Claude works from a to-do list, its steps and progress show here.' },
@@ -317,6 +325,7 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
               <div role="tabpanel" id="sp-ch-panel" aria-labelledby={`sp-ch-${tab}`}>{tab === 'git' ? <GitChanges sessionId={evSession} load={git} onCount={setGitN} onDraft={onDraft} /> : byClaude}</div>
             </>;
           })()}
+          {cur.v === 'workflow' && <WorkflowRuns session={session} now={now} {...(onOpenAgent ? { onOpenAgent } : {})} />}
           {cur.v === 'tasks' && (tasks.items.length
             ? <>
               <div className="sp-prog" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={tasks.items.length} aria-valuenow={done} aria-valuetext={`${done} of ${tasks.items.length} done`}><i style={{ width: `${(done / tasks.items.length) * 100}%` }} /></div>
