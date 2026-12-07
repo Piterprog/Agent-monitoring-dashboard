@@ -15,7 +15,7 @@ import { typingIn } from '../escStack';
 import { noteBgChat } from '../bgChats';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
-export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[] }
+export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[]; /** Write into this session: close Claude Code in its terminal and continue the session itself, not a copy */ takeOver?: boolean }
 /** a picture in the box: what is sent, and its data URL to show it */
 interface Pic { mediaType: string; data: string; url: string }
 const PIC_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -77,6 +77,8 @@ export function withDraft(current: string, draft: string | undefined): string {
   if (current.includes(draft.trim())) return current;
   return `${current.trimEnd()}\n\n${draft}`;
 }
+
+const TAKE_OVER_KEY = 'av.chat.takeOver';
 
 export function ChatBox({ session, status, models, send, stop, stopSession, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
@@ -147,7 +149,8 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   useEffect(() => { asksFn.current?.(asks); }, [asks]);
   // the server sends each message to the newest part of this conversation (the original or a dashboard chat branch);
   // the browser always talks to the card's id — runs, answers and reconnects are keyed by it
-  const branch = [...turns].reverse().find(t => t.reply.sessionId && t.reply.sessionId !== session.id)?.reply.sessionId;
+  const lastTo = [...turns].reverse().find(t => t.reply.sessionId)?.reply.sessionId;
+  const branch = lastTo && lastTo !== session.id ? lastTo : undefined;
   // a background job that asked in its reply ("Needs you"; not a permission prompt): your next message answers it, as
   // Claude Code's own background session (a helper too old for that cannot reach it — it is answered in the job)
   const jobQ = session.job?.state === 'blocked' && session.status === 'waiting' && !session.permissionAsk && !!status?.available && !status.outdated;
@@ -263,7 +266,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
     const ac = new AbortController(); abort.current = ac; handed.current = false;
     let started = false;
     try {
-      const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
+      const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(taking && !withPics.length ? { takeOver: true } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
       chatStarted(); started = true;
       let finished = false;
       try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
@@ -299,7 +302,14 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   // the message runs as Claude Code's background session: its Allow / Deny and questions come here only through the hook
   const appr = !!status?.available && !(status as { approvals?: boolean }).approvals && !busy && !running && !status.running?.includes(session.id) && session.hasConversation !== false;
   const helperCmds = useHelperCmds();
+  // Write into this session: a session open in a terminal can take the message itself — the helper closes Claude Code there
+  // first (one Ctrl+C) and continues the session under its own id. Your choice, remembered in this browser.
+  const [takeOver, setTakeOverState] = useState(() => { try { return localStorage.getItem(TAKE_OVER_KEY) === '1'; } catch { return false; } });
+  const setTakeOver = (v: boolean) => { setTakeOverState(v); try { if (v) localStorage.setItem(TAKE_OVER_KEY, '1'); else localStorage.removeItem(TAKE_OVER_KEY); } catch { /* private mode */ } };
+  const canTake = !!status?.available && !!status.background && !!session.pid && session.kind === 'interactive' && session.hasConversation !== false && !pics.length && !running && !status.running?.includes(session.id);
+  const taking = canTake && takeOver;
   const hint = !status || !status.available ? null
+    : taking ? `Your message goes into this session itself: Claude Code in its terminal closes first (as Ctrl+C), then the session continues here under the same id. Open it in a terminal again with ${attachCommand(session.id)}.`
     : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
     : branch ? `⑂ Continued in this chat’s own copy (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
     : session.resumeId ? `Your message continues this chat’s own copy (${session.resumeId.slice(0, 8)}) — the newest part of this conversation.`
@@ -314,6 +324,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   // docked in the panel: the same hint in one short line (the whole explanation is its tooltip)
   const where = session.kind === 'bg' ? 'background session' : 'terminal';
   const shortHint = !hint ? null
+    : taking ? '↪ Goes into this session — Claude Code in the terminal closes first'
     : branch ? `⑂ Goes to this chat’s own copy — the ${where} is left as it is`
     : session.resumeId && hint.startsWith('Your message continues') ? '⑂ Goes to this chat’s own copy of the session, with the whole history'
     : session.pid && session.kind === 'bg' && pics.length > 0 ? 'Pictures go to a copy of this chat — the background session won’t see them'
@@ -324,7 +335,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   const outdated = status?.available && status.outdated ? <small className="chat-hint warnc">The chat helper was started from an older version of Agent Monitor — restart it so new features work: <code>{helperCmds.bridge}</code></small> : null;
   const bottom = <>
       {outdated}
-      {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
+      {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}{canTake && <> · <button type="button" className="linkbtn chat-take" aria-pressed={taking} title={taking ? 'Send to a copy of this chat instead — the terminal is left as it is' : 'Close Claude Code in its terminal (as Ctrl+C) and continue this very session here — no copy'} onClick={() => setTakeOver(!taking)}>{taking ? 'Use a copy instead' : 'Write into this session'}</button></>}</small>}
       {appr && <small className="chat-hint appr" title={APPR_FULL}>{docked ? 'Claude’s questions wait in the session — answer them here: Settings → Connections' : APPR_FULL}</small>}
       {jobAsks ? (
         <div className="chat-compose answer" role="status">

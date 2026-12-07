@@ -842,6 +842,32 @@ describe('ChatBox: the queue, the mode and pictures follow the session', () => {
     expect(await screen.findByText(/Pictures go to a copy of this chat/)).toBeInTheDocument();
   });
 
+  it('Write into this session: a session open in a terminal can take the message itself (the terminal closes); the choice is remembered', async () => {
+    localStorage.removeItem('av.chat.takeOver');
+    const send = vi.fn().mockResolvedValue(streamOf([{ type: 'bridge_bg', sessionId: 'T1', copy: false }]));
+    const term = sess({ id: 'T1', pid: 42, kind: 'interactive' });
+    const a = render(<ChatBox session={term} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} docked composeInto={document.body} />);
+    expect(screen.getByText(/Open in a terminal — this goes to a copy/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Write into this session' }));
+    expect(screen.getByText(/Goes into this session — Claude Code in the terminal closes first/)).toBeInTheDocument();
+    expect(localStorage.getItem('av.chat.takeOver')).toBe('1');
+    type('go on'); enter();
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0][0]).toMatchObject({ sessionId: 'T1', message: 'go on', takeOver: true });
+    a.unmount();
+    // remembered; a background session or a closed one never offers it (the message goes into it anyway)
+    const b = render(<ChatBox session={sess({ id: 'T2', pid: 43, kind: 'interactive' })} status={{ available: true, background: true }} models={models} send={vi.fn()} stop={vi.fn()} docked composeInto={document.body} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Use a copy instead' }));
+    expect(localStorage.getItem('av.chat.takeOver')).toBeNull();
+    b.unmount();
+    render(<ChatBox session={bgS({ id: 'T3' })} status={{ available: true, background: true }} models={models} send={vi.fn()} stop={vi.fn()} docked composeInto={document.body} />);
+    expect(screen.queryByRole('button', { name: 'Write into this session' })).toBeNull();
+  });
+  it('Write into this session is not offered without background sessions (an older helper) — the copy way is all there is', () => {
+    render(<ChatBox session={sess({ id: 'T4', pid: 42, kind: 'interactive' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} docked composeInto={document.body} />);
+    expect(screen.queryByRole('button', { name: 'Write into this session' })).toBeNull();
+  });
+
   it('after a background hand-over the queue waits until Claude has worked on the message and finished', async () => {
     const send = vi.fn().mockResolvedValueOnce(streamOf([{ type: 'bridge_bg', sessionId: 'H1', copy: false }])).mockResolvedValue(done());
     const { rerender } = render(<ChatBox session={bgS({ id: 'H1', status: 'idle' })} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} />);

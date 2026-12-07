@@ -152,9 +152,10 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     try { const h = await (await call('/health', { signal: AbortSignal.timeout(3000) })).json() as { approvals?: boolean }; return h.approvals === true; } catch { return false; }
   };
   app.post('/api/chat', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
-    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown; background?: unknown };
+    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown; background?: unknown; takeOver?: unknown };
     if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
     if (typeof b.sessionId !== 'string') return reply.code(400).send({ error: 'bad sessionId' });
+    if (b.takeOver !== undefined && typeof b.takeOver !== 'boolean') return reply.code(400).send({ error: 'bad takeOver' });
     if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
     // one conversation = the original and its dashboard chat branches (copies); the message goes to its newest part:
     // in place when nothing has it open, else into a new copy (two processes appending to one transcript split it)
@@ -168,9 +169,12 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     // as Claude Code's own background session (listed in claude agents and /resume); pictures still go the chat way.
     // A helper too old to know it answers "not found": the chat way, as before.
     if (b.background === true && !b.images && !active.has(t.root) && (live.answersJob(card?.id ?? '') || await bgAnswerable())) {
+      // Write into this session (the person chose it): the session open in its terminal itself, not a copy — the helper
+      // closes Claude Code there first (one Ctrl+C) and continues it under its own id
+      const takeOver = b.takeOver === true && live.inTerminal(t.root);
       let bg: Response;
       try {
-        bg = await call('/bg/message', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined }) });
+        bg = await call('/bg/message', { method: 'POST', body: JSON.stringify({ sessionId: takeOver ? t.root : t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(takeOver ? { takeOver: true } : {}) }) });
       } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
       const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string; copy?: boolean };
       if (bg.ok && typeof o.sessionId === 'string') {

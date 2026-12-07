@@ -798,6 +798,35 @@ describe('background sessions (claude --bg): the dashboard starts real Claude Co
     expect(f.calls.map(c => c.args[0])).toEqual(['--resume']);
     expect(fs.existsSync(path.join(cd, 'jobs', 'abcdef12'))).toBe(true);
   });
+  it('takeOver (Write into this session): Claude Code in the terminal is closed with one Ctrl+C, then the same session continues — no copy', async () => {
+    transcript(FULL);
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const stops: string[] = [];
+    // the terminal's Claude Code exits on Ctrl+C: its registry entry goes away
+    const stop = (b: { sessionId: string }) => { stops.push(b.sessionId); for (const n of fs.readdirSync(path.join(cd, 'sessions'))) fs.rmSync(path.join(cd, 'sessions', n)); return { code: 200 }; };
+    const f = fake();
+    expect(await bgMessage({ sessionId: FULL, cwd: proj, message: 'go on', takeOver: true }, { claudeDir: cd, run: f.run, stop, waitMs: 2000 })).toEqual({ code: 200, sessionId: FULL, copy: false });
+    expect(stops).toEqual([FULL]);
+    expect(f.calls.map(c => c.args[0])).toEqual(['--resume']);
+  });
+  it('takeOver refused when the terminal would not close, when it is busy, or open in two terminals — nothing is sent', async () => {
+    transcript(FULL);
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const f = fake();
+    const r = await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: true }, { claudeDir: cd, run: f.run, stop: () => ({ code: 200 }), waitMs: 300 });
+    expect(r).toMatchObject({ code: 409, error: expect.stringMatching(/did not close/) });
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: true }, { claudeDir: cd, run: f.run, stop: () => ({ code: 409, error: 'that process is not Claude Code any more' }) }))).toMatchObject({ code: 409, error: 'that process is not Claude Code any more' });
+    reg(process.ppid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const stops: string[] = [];
+    const count = (b: { sessionId: string }) => { stops.push(b.sessionId); return { code: 200 }; };
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: true }, { claudeDir: cd, run: f.run, stop: count }))).toMatchObject({ code: 409, error: expect.stringMatching(/more than one terminal/) });
+    fs.rmSync(path.join(cd, 'sessions', `${process.ppid}.json`));
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive', status: 'busy' });
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: true }, { claudeDir: cd, run: f.run, stop: count })).code).toBe(409);
+    expect(stops).toEqual([]);
+    expect(f.calls).toEqual([]);
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: 'yes' }, { claudeDir: cd, run: f.run })).code).toBe(400);
+  });
   it('taken off the list but the resume failed: the error says so and how to continue it', async () => {
     transcript(FULL); job('abcdef12', {});
     const r = await bgMessage({ sessionId: FULL, cwd: proj, message: 'x' }, { claudeDir: cd, run: fake({ fail: 'Not logged in' }).run });

@@ -624,6 +624,17 @@ describe('background sessions: what the dashboard starts or continues is a real 
     live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'waiting', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 }]); // a permission prompt
     expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true })).statusCode).toBe(409);
   });
+  it('Write into this session (takeOver): the message goes to the session open in the terminal itself, never to its copy', async () => {
+    const COPY = '44444444-2222-3333-4444-555555555555';
+    live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'idle', kind: 'interactive', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 } as never]);
+    live.setForkOf(COPY, SID);
+    live.applyEvents([{ id: 'cp1', ts: NOW - 1000, sessionId: COPY, agentId: 'main', kind: 'prompt', snippet: 'earlier, in the copy' }]);
+    expect(live.chatTarget(SID)?.resume).toBe(COPY);
+    const r = await chat({ sessionId: SID, message: 'go on', mode: 'auto', background: true, takeOver: true });
+    expect(r.statusCode).toBe(200);
+    expect(bgArgs().slice(0, 2)).toEqual(['--resume', SID]);
+    expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true, takeOver: 'yes' })).statusCode).toBe(400);
+  });
   it('busy is still refused', async () => {
     live.setChat(SID, true, NOW);
     expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true })).statusCode).toBe(409);

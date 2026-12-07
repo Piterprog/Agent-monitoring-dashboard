@@ -664,6 +664,12 @@ export class LiveState {
    * chat branch). Open in a terminal / the background → a new copy of it (two processes appending to one transcript fork
    * the conversation inside the file); otherwise it is continued in place.
    */
+  /** the session itself is open in a terminal right now (Claude Code's interactive process, not a background one) */
+  inTerminal(id: string): boolean {
+    const s = this.sessions.get(id);
+    return !!s?.pid && s.kind === 'interactive';
+  }
+
   chatTarget(id: string): { root: string; resume: string; fork: boolean } | null {
     if (!this.sessions.has(id)) return null;
     const root = this.rootOf(id);

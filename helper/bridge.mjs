@@ -476,17 +476,32 @@ export async function bgStart(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a
 /** A message from the dashboard to a session, as Claude Code's own background session: an idle background session is stopped
  *  and continued under the same id (`claude --resume <id> --bg`); a closed one just continues; one open in a terminal is never
  *  touched — Claude Code continues it in a copy (`copy: true`). A busy one is refused (the dashboard queues the message). */
-export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => runCli(a, c), waitMs = 15000 } = {}) {
+export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => runCli(a, c), stop = x => stopTerminal(x, { claudeDir }), waitMs = 15000 } = {}) {
   if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
   if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return { code: 400, error: 'bad model' };
   if (b.mode !== undefined && !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
   if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
   if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
+  if (b.takeOver !== undefined && typeof b.takeOver !== 'boolean') return { code: 400, error: 'bad takeOver' };
   if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`)) || !fs.existsSync(b.cwd)) return { code: 404, error: 'no such session in that folder' };
-  const open = registryOf(claudeDir, id => id === b.sessionId).filter(e => e.pid > 1 && alive(e.pid));
+  const openNow = () => registryOf(claudeDir, id => id === b.sessionId).filter(e => e.pid > 1 && alive(e.pid));
+  let open = openNow();
   const bg = open.find(e => e.kind === 'bg');
   if (open.some(e => e.status === 'busy' || e.status === 'waiting')) return { code: 409, error: 'the session is busy - wait until it is your turn' };
+  // Write into this session (the person chose it): close Claude Code in its terminal (one Ctrl+C, as Stop session does —
+  // only that very process) and continue the same session here, instead of a copy. Only for an idle terminal (checked above).
+  const terms = open.filter(e => e.kind === 'interactive');
+  if (b.takeOver === true && terms.length) {
+    if (terms.length > 1 || open.some(e => e.kind !== 'interactive' && e.kind !== 'bg')) return { code: 409, error: 'the session is open in more than one terminal - close the others first' };
+    const s = stop({ sessionId: b.sessionId });
+    if (s.code !== 200) return { code: 409, error: s.error ?? 'could not close Claude Code in the terminal' };
+    for (const end = Date.now() + waitMs; openNow().some(e => e.kind === 'interactive');) {
+      if (Date.now() > end) return { code: 409, error: 'Claude Code in the terminal did not close - close it there (Ctrl+C) and send again' };
+      await sleep(200);
+    }
+    open = openNow();
+  }
   if (bg) {
     // an idle background session: stop it first, or Claude Code would start a copy
     await run(['stop', b.sessionId.slice(0, 8)], b.cwd);
