@@ -420,7 +420,7 @@ function ChatHelper() {
     } catch (e) { setApprovals(!on); setApErr(e instanceof Error ? e.message : 'could not save'); }
   };
   return (
-    <div className="fld setsec"><small><b>1 · Chat helper</b> — chat with sessions, answer Allow / Deny and start new sessions from the dashboard. It runs your own <code>claude</code>, listens only on this computer and needs a private key the browser never sees.</small>
+    <div className="fld setsec"><small><b>1 · Chat helper</b> — chat with sessions, answer Allow / Deny and start new sessions from the dashboard, and change Claude Code's own settings, memory, MCP servers, plugins, skills and agents on the <b>Claude Code</b> screen (each change shown before it is saved, the old file kept as a backup). It runs your own <code>claude</code>, listens only on this computer and needs a private key the browser never sees.</small>
       <small className={`conn-state ${good ? 'ok' : status ? 'warnc' : ''}`} role="status">Chat helper · {state}</small>
       {status?.available && status.outdated && <small>It was started from an older version of Agent Monitor — restart it so new features work (a running chat is not cut off: it refuses until the chat ends).</small>}
       {status?.available && !status.outdated && <>

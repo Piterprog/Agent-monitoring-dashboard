@@ -606,6 +606,16 @@ describe('Claude Code → Memory (CLAUDE.md files through the chat helper)', () 
 });
 
 describe('Claude Code → Agents & skills (through the chat helper)', () => {
+  it('your own commands and skills are in the chat\'s / list at once (read from ~/.claude, no chat needed first)', async () => {
+    fs.mkdirSync(path.join(dir, '.claude', 'commands'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude', 'commands', 'standup.md'), 'x');
+    fs.writeFileSync(path.join(dir, '.claude', 'commands', 'notes.txt'), 'x');
+    fs.mkdirSync(path.join(dir, '.claude', 'skills', 'deploy'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude', 'skills', 'deploy', 'SKILL.md'), 'x');
+    const names = (await app.inject({ method: 'GET', url: '/api/chat/commands' })).json().names as string[];
+    expect(names).toEqual(expect.arrayContaining(['standup', 'deploy']));
+    expect(names).not.toContain('notes');
+  });
   it('creates, lists, reads and deletes your agent; anything else is refused; other sites too', async () => {
     const p = path.join(dir, 'claude', 'agents', 'tester.md');
     const o = { origin: 'http://localhost:7420' };

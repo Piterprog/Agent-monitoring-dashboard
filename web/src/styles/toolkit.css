@@ -44,3 +44,7 @@
 .tk-hours span{text-align:center;font-size:var(--fs-2xs);color:var(--mut);font-family:var(--mono);font-variant-numeric:tabular-nums}
 /* a relative time in a table column: sans, digits aligned, quieter than the data */
 #vT .tbl td.when{color:var(--mut);font-variant-numeric:tabular-nums}
+/* a list here links to where you change it (Claude Code screen) */
+.tk-manage{margin-left:auto;font-size:var(--fs-xs);font-weight:500;white-space:nowrap;text-decoration:none;color:var(--brand-ink)}
+.tk-manage:hover{text-decoration:underline}
+h4 .tk-manage{float:right;margin-left:10px}

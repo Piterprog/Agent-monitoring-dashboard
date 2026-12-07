@@ -2,6 +2,7 @@ import { appVersion } from '../update/updateCheck.js';
 import { HOOK_STOPS, HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
 import { PassThrough, Readable, Transform, pipeline } from 'node:stream';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Config } from '../config.js';
@@ -42,7 +43,15 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
 
   /** the slash commands Claude Code reported at the start of the last chat (names only), for the message box's / list */
   let slash: string[] = [];
-  app.get('/api/chat/commands', async () => ({ names: slash }));
+  /** your own slash commands and skills, read from ~/.claude (read-only): a new one made in Claude Code → Agents & skills
+   *  is in the list at once, before any chat reports it */
+  const ownCommands = (): string[] => {
+    const out: string[] = [];
+    try { for (const n of fs.readdirSync(path.join(cfg.claudeDir, 'commands'))) if (/^[A-Za-z0-9_][\w.-]{0,63}\.md$/.test(n)) out.push(n.slice(0, -3)); } catch { /* none */ }
+    try { for (const n of fs.readdirSync(path.join(cfg.claudeDir, 'skills'))) if (/^[a-z0-9][a-z0-9-]{0,63}$/.test(n) && fs.existsSync(path.join(cfg.claudeDir, 'skills', n, 'SKILL.md'))) out.push(n); } catch { /* none */ }
+    return out;
+  };
+  app.get('/api/chat/commands', async () => ({ names: [...new Set([...slash, ...ownCommands()])] }));
 
   app.get('/api/chat/status', async () => {
     const t = token();

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SCOPE_LABEL } from '../ccScopes';
 
 /** Claude Code → MCP: the MCP servers in Claude Code's own config, by scope; add one or remove one through Claude Code's
  *  own `claude mcp add | remove` (run by the chat helper). Env variables and headers are shown by name only: their values
@@ -13,9 +14,9 @@ export interface McpApi {
 }
 
 const SCOPE: Record<McpScope, [string, string]> = {
-  user: ['You · every project', 'In ~/.claude.json — every session on this computer'],
-  local: ['This project · only you', 'In ~/.claude.json, for this folder only'],
-  project: ['This project · shared', 'In the folder’s .mcp.json — commit it to share with your team'],
+  user: [SCOPE_LABEL.user, 'In ~/.claude.json — every session on this computer'],
+  local: [SCOPE_LABEL.local, 'In ~/.claude.json, for this folder only'],
+  project: [SCOPE_LABEL.project, 'In the folder’s .mcp.json — commit it to share with your team'],
 };
 const APPROVAL = { on: 'approved', off: 'turned off', ask: 'asks at start' } as const;
 const NAME_OK = /^[A-Za-z0-9][\w.-]{0,63}$/;
@@ -45,7 +46,7 @@ export function ClaudeMcp({ api, cwd }: { api: McpApi; cwd?: string }) {
   return (
     <div className="cmcp">
       <div className="cmcp-top">
-        <small className="sub">The tools Claude can use in a session. Status, calls and errors per server are in Extensions. New servers start in the next session.</small>
+        <small className="sub">The tools Claude can use in a session. Status, calls and errors per server are in <a href="#/extensions">Extensions</a>. New servers start in the next session.</small>
         <button type="button" className="btn pri" onClick={() => { setAdding(a => !a); setNote(''); }} aria-expanded={adding}>{adding ? 'Close' : '+ Add server'}</button>
       </div>
       {adding && <AddForm cwd={cwd} onAdd={async b => { await api.mcpAdd(b); setAdding(false); setNote(`Added ${b.name} — Claude Code uses it from its next session.`); setReload(n => n + 1); }} />}
@@ -103,9 +104,9 @@ function AddForm({ cwd, onAdd }: { cwd?: string; onAdd: (b: McpAdd) => Promise<v
       <div className="cmcp-grid">
         <label>Name <input value={name} onChange={e => setName(e.target.value)} placeholder="github" spellCheck={false} aria-invalid={name !== '' && !NAME_OK.test(name)} /></label>
         <label>Where <select value={scope} onChange={e => setScope(e.target.value as McpScope)}>
-          <option value="user">You · every project</option>
-          <option value="local" disabled={!cwd}>This project · only you</option>
-          <option value="project" disabled={!cwd}>This project · shared (.mcp.json)</option></select></label>
+          <option value="user">{SCOPE_LABEL.user}</option>
+          <option value="local" disabled={!cwd}>{SCOPE_LABEL.local}</option>
+          <option value="project" disabled={!cwd}>{SCOPE_LABEL.project} (.mcp.json)</option></select></label>
         <label>Type <select value={transport} onChange={e => setTransport(e.target.value as 'stdio' | 'http' | 'sse')}><option value="stdio">Local command (stdio)</option><option value="http">Remote (HTTP)</option><option value="sse">Remote (SSE, older)</option></select></label>
       </div>
       {stdio ? <div className="cmcp-grid">

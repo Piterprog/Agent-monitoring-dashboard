@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SCOPE_LABEL } from '../ccScopes';
 import { Md } from './Markdown';
 
 /** Claude Code → Memory: the instructions Claude reads at the start of a session — your CLAUDE.md and rules, one project's
@@ -21,7 +22,7 @@ const ABOUT: Record<MemKind, string> = {
   'project-rule': 'A project rule (.claude/rules) — with paths: in its front matter, only when Claude works on matching files.',
   auto: 'Claude’s own notes for this project (auto memory). MEMORY.md is loaded at the start of a session.',
 };
-const GROUPS: [string, MemKind[]][] = [['You · every project', ['user', 'user-rule']], ['This project', ['project', 'local', 'project-rule']], ['Auto memory', ['auto']]];
+const GROUPS: [string, MemKind[]][] = [[SCOPE_LABEL.user, ['user', 'user-rule']], ['This project', ['project', 'local', 'project-rule']], ['Auto memory', ['auto']]];
 const NAME_OK = /^[A-Za-z0-9_][\w.-]{0,116}$/;
 
 /** lines added / removed between two texts (a quick count, by line, not a full diff) */
@@ -35,12 +36,16 @@ export function lineDelta(a: string, b: string): { add: number; rem: number } {
   return { add, rem };
 }
 
+const memDrafts = new Map<string, string>();
+
 export function ClaudeMemory({ api, cwd }: { api: MemoryApi; cwd?: string }) {
   const [files, setFiles] = useState<MemFile[] | null>(null);
   const [dirs, setDirs] = useState<{ user: string; project?: string }>({ user: '' });
   const [sel, setSel] = useState<string>('');
   const [doc, setDoc] = useState<MemDoc | null>(null);
-  const [drafts, setDrafts] = useState<Map<string, string>>(new Map());
+  const [drafts, setDraftsState] = useState<Map<string, string>>(() => new Map(memDrafts));
+  // unsaved text outlives this section (another section, another screen) until saved or discarded
+  const setDrafts = (f: (m: Map<string, string>) => Map<string, string>) => setDraftsState(m => { const n = f(m); memDrafts.clear(); for (const [k, v] of n) memDrafts.set(k, v); return n; });
   const [view, setView] = useState<'edit' | 'preview'>('edit');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);

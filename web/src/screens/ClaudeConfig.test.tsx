@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
-import { ClaudeConfig, type CCFile, type ConfigApi } from './ClaudeConfig';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { ClaudeConfig, forgetConfigDrafts, type CCFile, type ConfigApi } from './ClaudeConfig';
 
 const file = (o: Partial<CCFile> = {}): CCFile => ({ file: '/home/me/.claude/settings.json', exists: true, plain: true, hash: 'h1', values: { model: 'sonnet', permissions: { allow: ['Read'], defaultMode: 'acceptEdits' } }, otherKeys: ['env', 'hooks'], ...o });
 const mk = (o: Partial<ConfigApi> = {}): ConfigApi => ({
@@ -12,7 +12,7 @@ const mk = (o: Partial<ConfigApi> = {}): ConfigApi => ({
   ...o,
 });
 
-beforeEach(() => sessionStorage.clear());
+beforeEach(() => { sessionStorage.clear(); forgetConfigDrafts(); });
 
 describe('Claude Code → the chat helper', () => {
   it('without the chat helper: one notice with what to do, and no section asks for anything', async () => {
@@ -111,5 +111,41 @@ describe('Claude Code → Settings, as Claude Code reads them', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Local' }));
     await screen.findByDisplayValue('sonnet');
     expect((screen.getByRole('option', { name: 'Auto — only in User settings' }) as HTMLOptionElement).disabled).toBe(true);
+  });
+});
+
+describe('Claude Code → unsaved work is kept while you look elsewhere', () => {
+  it('a Settings change survives going to another section and back; the project you picked is remembered', async () => {
+    const api = mk();
+    const { unmount } = render(<ClaudeConfig api={api} />);
+    await screen.findByDisplayValue('sonnet');
+    fireEvent.change(screen.getByLabelText('Model'), { target: { value: 'opus' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'MCP servers' }));
+    fireEvent.change(await screen.findByLabelText('Project folder'), { target: { value: '/home/me/api' } });
+    fireEvent.click(screen.getByRole('tab', { name: 'Settings' }));
+    expect(await screen.findByDisplayValue('opus')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Changes to apply' }).textContent).toMatch(/Model: sonnet → opus/);
+    unmount();
+    render(<ClaudeConfig api={api} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'MCP servers' }));
+    expect(await screen.findByDisplayValue(/api — \/home\/me\/api/)).toBeInTheDocument();
+  });
+});
+
+describe('Claude Code → opened by a link to one section', () => {
+  it('#/claude-code/defs/skill opens Agents & skills on Skills', async () => {
+    window.location.hash = '#/claude-code/defs/skill';
+    render(<ClaudeConfig api={mk()} />);
+    expect(screen.getByRole('tab', { name: 'Agents & skills' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: /^Skills/ })).toHaveAttribute('aria-selected', 'true');
+    window.location.hash = '';
+  });
+  it('a link followed while the screen is open (Ctrl K → Output styles) switches it there too', async () => {
+    window.location.hash = '#/claude-code';
+    render(<ClaudeConfig api={mk()} />);
+    act(() => { window.location.hash = '#/claude-code/defs/style'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    expect(screen.getByRole('tab', { name: 'Agents & skills' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: /^Output styles/ })).toHaveAttribute('aria-selected', 'true');
+    window.location.hash = '';
   });
 });

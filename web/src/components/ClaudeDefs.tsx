@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SCOPE_LABEL, SCOPE_SHORT } from '../ccScopes';
 import { Md } from './Markdown';
 import { lineDelta } from './ClaudeMemory';
 import { fieldOf, simpleFields, splitDoc, withBody, withField } from '../frontMatter';
@@ -57,7 +58,9 @@ const TYPES: Record<DefType, { tab: string; one: string; about: string; use: (n:
   },
 };
 const ORDER: DefType[] = ['agent', 'skill', 'command', 'style'];
-const SCOPES: [DefScope, string][] = [['user', 'You · every project'], ['project', 'This project · shared']];
+const SCOPES: [DefScope, string][] = [['user', SCOPE_LABEL.user], ['project', SCOPE_LABEL.project]];
+
+const defDrafts = new Map<string, string>();
 
 export function ClaudeDefs({ api, cwd }: { api: DefsApi; cwd?: string }) {
   const [type, setTypeState] = useState<DefType>(() => { try { const v = sessionStorage.getItem('av.config.defType'); return ORDER.includes(v as DefType) ? v as DefType : 'agent'; } catch { return 'agent'; } });
@@ -66,7 +69,9 @@ export function ClaudeDefs({ api, cwd }: { api: DefsApi; cwd?: string }) {
   const [dirs, setDirs] = useState<Partial<Record<DefType, { user: string; project?: string }>>>({});
   const [sel, setSel] = useState('');
   const [doc, setDoc] = useState<DefDoc | null>(null);
-  const [drafts, setDrafts] = useState<Map<string, string>>(new Map());
+  const [drafts, setDraftsState] = useState<Map<string, string>>(() => new Map(defDrafts));
+  // unsaved text outlives this section (another section, another screen) until saved or dropped
+  const setDrafts = (f: (m: Map<string, string>) => Map<string, string>) => setDraftsState(m => { const n = f(m); defDrafts.clear(); for (const [k, v] of n) defDrafts.set(k, v); return n; });
   const [view, setView] = useState<'form' | 'text' | 'preview'>('form');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -162,7 +167,7 @@ export function ClaudeDefs({ api, cwd }: { api: DefsApi; cwd?: string }) {
           {stale && <div className="ccfg-err" role="alert">This file changed since you opened it. <button type="button" className="btn tiny" onClick={() => { if (doc) drop(doc.path); setErr(''); setReload(n => n + 1); }}>Reload</button> — your unsaved text is dropped.</div>}
           {!sel && items && <div className="sub cdefs-empty">{note ? <span className="ccfg-ok" role="status">✓ {note}</span> : `No ${T.tab.toLowerCase()} here yet — + New ${T.one} makes one from a template.`}</div>}
           {cur && <div className="cmem-h">
-            <div><b className="mono">{type === 'command' ? `/${cur.name}` : cur.name}</b> <span className="cmcp-t">{cur.scope === 'user' ? 'You' : 'This project'}</span><div className="sub mono cdefs-path">{cur.path}</div></div>
+            <div><b className="mono">{type === 'command' ? `/${cur.name}` : cur.name}</b> <span className="cmcp-t">{SCOPE_SHORT[cur.scope]}</span><div className="sub mono cdefs-path">{cur.path}</div></div>
             <div className="seg" role="radiogroup" aria-label="View">{(['form', 'text', 'preview'] as const).map(v => <button key={v} type="button" role="radio" aria-checked={view === v} className={view === v ? 'on' : ''} onClick={() => setView(v)}>{{ form: 'Form', text: 'Text', preview: 'Preview' }[v]}</button>)}</div>
           </div>}
           {cur && !doc && !err && <div className="card skel" style={{ height: 300 }} />}

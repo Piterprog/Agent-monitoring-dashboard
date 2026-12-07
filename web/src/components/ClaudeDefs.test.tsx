@@ -48,7 +48,7 @@ describe('Claude Code → Agents & skills', () => {
     const api = mk();
     render(<ClaudeDefs api={api} cwd="/home/me/app" />);
     fireEvent.click(await screen.findByRole('tab', { name: /Commands/ }));
-    const proj = await screen.findByText('This project · shared');
+    const proj = await screen.findByText('Project · shared');
     expect(within(proj.parentElement!).getByText('/fix-issue')).toBeInTheDocument();
     fireEvent.click(within(proj.parentElement!).getByRole('button', { name: '+ New command' }));
     fireEvent.change(screen.getByLabelText('New command name'), { target: { value: 'bad name' } });
@@ -87,5 +87,18 @@ describe('Claude Code → Agents & skills', () => {
     fireEvent.click(within(screen.getByText(/Delete reviewer\?/)).getByRole('button', { name: 'Delete' }));
     await screen.findByText(/Deleted reviewer/);
     expect(api.defDelete).toHaveBeenCalledWith({ path: `${U}/agents/reviewer.md`, cwd: '/home/me/app', hash: 'h1' });
+  });
+});
+
+describe('Claude Code → Agents & skills keeps your unsaved text', () => {
+  it('an edit is still there after the section was closed and opened again', async () => {
+    sessionStorage.clear();
+    const api = mk();
+    const { unmount } = render(<ClaudeDefs api={api} cwd="/home/me/app" />);
+    fireEvent.change(await screen.findByLabelText('Body'), { target: { value: 'Draft text\n' } });
+    unmount();
+    render(<ClaudeDefs api={api} cwd="/home/me/app" />);
+    expect(await screen.findByDisplayValue('Draft text')).toBeInTheDocument();
+    expect(screen.getByText(/Unsaved/)).toBeInTheDocument();
   });
 });

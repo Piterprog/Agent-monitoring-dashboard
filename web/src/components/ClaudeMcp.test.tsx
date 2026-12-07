@@ -12,11 +12,11 @@ const mk = (o: Partial<McpApi> = {}): McpApi => ({ mcpList: vi.fn().mockResolved
 describe('Claude Code → MCP servers', () => {
   it('groups the servers by where they live, with env and header names only', async () => {
     render(<ClaudeMcp api={mk()} cwd="/home/me/app" />);
-    const user = await screen.findByRole('region', { name: 'You · every project' });
+    const user = await screen.findByRole('region', { name: 'User · every project' });
     expect(within(user).getByText('jenkins')).toBeInTheDocument();
     expect(within(user).getByText('Authorization:')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'This project · only you' })).getByText('npx -y drawio-mcp')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'This project · shared' })).getByText('turned off')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Local · only you' })).getByText('npx -y drawio-mcp')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'Project · shared' })).getByText('turned off')).toBeInTheDocument();
   });
   it('remove asks once, then runs for that scope and folder', async () => {
     const api = mk();

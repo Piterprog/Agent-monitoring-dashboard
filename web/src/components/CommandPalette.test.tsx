@@ -58,6 +58,16 @@ describe('searchPalette', () => {
     const g = searchPalette(idx(), 'usage', []);
     expect(g[0].items[0].label).toBe('Usage');
   });
+  it('each part of the Claude Code screen is one search away: mcp, plugin, skill, agent, command, output style, memory', () => {
+    const first = (q: string) => searchPalette(idx(), q, [])[0].items[0];
+    expect(first('mcp').run).toEqual({ kind: 'link', hash: '#/claude-code/mcp' });
+    expect(first('plugin').run).toEqual({ kind: 'link', hash: '#/claude-code/plugins' });
+    expect(first('skill').run).toEqual({ kind: 'link', hash: '#/claude-code/defs/skill' });
+    expect(first('custom agent').run).toEqual({ kind: 'link', hash: '#/claude-code/defs/agent' });
+    expect(first('slash command').run).toEqual({ kind: 'link', hash: '#/claude-code/defs/command' });
+    expect(first('output style').run).toEqual({ kind: 'link', hash: '#/claude-code/defs/style' });
+    expect(first('claude.md').run).toEqual({ kind: 'link', hash: '#/claude-code/memory' });
+  });
   it('finds a live session by name, folder, branch and id prefix', () => {
     for (const q of ['login bug', 'web-app', 'feat/login', 'aaaa1111']) {
       const g = searchPalette(idx(), q, []);

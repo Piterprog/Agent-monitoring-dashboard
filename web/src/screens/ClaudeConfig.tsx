@@ -74,12 +74,36 @@ type Section = 'settings' | 'memory' | 'defs' | 'mcp' | 'plugins';
  *  the same as the chat's) and asks for nothing; `notice` alone (ok) is a warning, e.g. a helper started from an older version */
 export interface HelperState { ok: boolean; notice?: ReactNode }
 
+/** unsaved Settings changes per file (scope + folder), kept while you look at another section; dropped if the file changed */
+const keptDrafts = new Map<string, { hash: string; draft: Flat }>();
+const CWD_KEY = 'av.config.cwd';
+/** tests: start from nothing kept */
+export const forgetConfigDrafts = () => keptDrafts.clear();
+
+/** #/claude-code/<section>[/<kind>] → that section (kept for the tab, with the kind for Agents & skills); else null */
+function fromLink(): Section | null {
+  const m = /^#\/(?:claude-code|config)\/(settings|memory|defs|mcp|plugins)(?:\/(agent|skill|command|style))?/.exec(typeof location === 'undefined' ? '' : location.hash);
+  if (!m) return null;
+  try { sessionStorage.setItem('av.config.section', m[1]!); if (m[2]) sessionStorage.setItem('av.config.defType', m[2]); } catch { /* private mode */ }
+  return m[1] as Section;
+}
+
 export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperState }) {
   const off = !!helper && !helper.ok;
-  const [section, setSectionState] = useState<Section>(() => { try { const v = sessionStorage.getItem('av.config.section'); return v === 'memory' || v === 'defs' || v === 'mcp' || v === 'plugins' ? v : 'settings'; } catch { return 'settings'; } });
+  const [section, setSectionState] = useState<Section>(() => {
+    // a link to one section (#/claude-code/defs/skill, from Extensions) wins over the one you had open
+    const m = fromLink();
+    if (m) return m;
+    try { const v = sessionStorage.getItem('av.config.section'); return v === 'memory' || v === 'defs' || v === 'mcp' || v === 'plugins' ? v : 'settings'; } catch { return 'settings'; } });
   const setSection = (v: Section) => { setSectionState(v); try { sessionStorage.setItem('av.config.section', v); } catch { /* private mode */ } };
+  const [linkN, setLinkN] = useState(0); // a link followed while open (Ctrl K) opens its part too
+  useEffect(() => {
+    const h = () => { const m = fromLink(); if (m) { setSectionState(m); setLinkN(n => n + 1); } };
+    window.addEventListener('hashchange', h); return () => window.removeEventListener('hashchange', h);
+  }, []);
   const [scope, setScope] = useState<CCScope['scope']>('user');
-  const [cwd, setCwd] = useState('');
+  const [cwd, setCwdState] = useState(() => { try { return sessionStorage.getItem(CWD_KEY) ?? ''; } catch { return ''; } });
+  const setCwd = (v: string | ((c: string) => string)) => setCwdState(c => { const n = typeof v === 'function' ? v(c) : v; try { sessionStorage.setItem(CWD_KEY, n); } catch { /* private mode */ } return n; });
   const [folders, setFolders] = useState<{ cwd: string; name: string }[]>([]);
   const [styles, setStyles] = useState<string[]>([]);
   const [file, setFile] = useState<CCFile | null>(null);
@@ -93,17 +117,18 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
 
   // your own output styles (Agents & skills) are offered next to Claude Code's built-in ones
   useEffect(() => { if (off || section !== 'settings') return; api.defsList(cwd || undefined).then(r => setStyles(r.items.filter(i => i.type === 'style').map(i => i.name))).catch(() => {}); }, [api, cwd, off, section]);
-  useEffect(() => { api.folders().then(f => { setFolders(f); setCwd(c => c || f[0]?.cwd || ''); }).catch(() => setFolders([])); }, [api]);
+  useEffect(() => { api.folders().then(f => { setFolders(f); setCwd(c => (c && f.some(x => x.cwd === c) ? c : f[0]?.cwd || '')); }).catch(() => setFolders([])); }, [api]);
   useEffect(() => {
     if (!target || off) { setFile(null); return; }
     let live = true;
     setErr(''); setFile(null);
-    api.readSettings(target).then(f => { if (live) { setFile(f); setDraft(flat(f.values)); } }).catch(e => { if (live) setErr(String((e as Error).message || e)); });
+    api.readSettings(target).then(f => { if (live) { const k = keptDrafts.get(tkey); setFile(f); setDraft(k && k.hash === f.hash ? k.draft : flat(f.values)); } }).catch(e => { if (live) setErr(String((e as Error).message || e)); });
     return () => { live = false; };
   }, [api, tkey, reload, off]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const orig = useMemo(() => (file ? flat(file.values) : {}), [file]);
   const changes = KEYS.filter(k => !same(orig[k], draft[k]));
+  useEffect(() => { if (!file) return; if (changes.length) keptDrafts.set(tkey, { hash: file.hash, draft }); else keptDrafts.delete(tkey); }, [draft, file]); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k: Key, v: unknown) => { setSaved(false); setDraft(d => { const n = { ...d }; if (v === undefined || v === '' || (Array.isArray(v) && !v.length && orig[k] === undefined)) delete n[k]; else n[k] = v; return n; }); };
   const readOnly = !!file && !file.plain;
 
@@ -126,7 +151,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
       {helper?.notice && <div className="ccfg-helper">{off && <p className="sub">Claude Code’s files are read and written on this computer by the chat helper — the dashboard in Docker only reads them. This section opens as soon as it runs.</p>}{helper.notice}</div>}
       {off ? null : section === 'defs' ? <>
         <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}</div>
-        <ClaudeDefs api={api} cwd={cwd || undefined} />
+        <ClaudeDefs key={linkN} api={api} cwd={cwd || undefined} />
       </> : section === 'plugins' ? <>
         <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}
           <small className="sub ccfg-tip">Plugins bring skills, agents, commands, hooks and MCP servers in one package. Everything here runs Claude Code’s own <code>claude plugin</code>.</small></div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SCOPE_LABEL, SCOPE_SHORT } from '../ccScopes';
 
 /** Claude Code → Plugins: what is installed (turn on / off, update, uninstall), the plugins your marketplaces offer (install
  *  for you, one project or one project only for you), and the marketplaces — all through Claude Code's own `claude plugin`.
@@ -14,7 +15,7 @@ export interface PluginsApi {
   marketplaceAction: (b: { action: 'add' | 'update' | 'remove'; source?: string; name?: string }) => Promise<void>;
 }
 
-const SCOPE_NAME: Record<PluginScope, string> = { user: 'You', project: 'Project · shared', local: 'Project · only you' };
+const SCOPE_NAME: Record<PluginScope, string> = SCOPE_SHORT;
 const PAGE = 40;
 /** a chat helper from before plugins answers "not found": say what to do instead of showing it raw */
 const why = (e: unknown) => { const m = String((e as Error)?.message || e); return /^(not found|HTTP 404)$/i.test(m.trim()) ? 'The chat helper is too old for plugins — restart it (sh helper/bridge.sh) and open this again.' : m; };
@@ -95,7 +96,7 @@ export function ClaudePlugins({ api, cwd }: { api: PluginsApi; cwd?: string }) {
           <div className="cplug-find">
             <input type="search" aria-label="Search plugins" placeholder="Search by name or what it does" value={q} onChange={e => { setQ(e.target.value); setMore(PAGE); }} />
             <select aria-label="Marketplace" value={market} onChange={e => { setMarket(e.target.value); setMore(PAGE); }}><option value="">All marketplaces</option>{data.marketplaces.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}</select>
-            <label className="ccfg-folder">Install for <select aria-label="Install for" value={scopeFor} onChange={e => setScopeFor(e.target.value as PluginScope)}><option value="user">You · every project</option><option value="project" disabled={!cwd}>This project · shared</option><option value="local" disabled={!cwd}>This project · only you</option></select></label>
+            <label className="ccfg-folder">Install for <select aria-label="Install for" value={scopeFor} onChange={e => setScopeFor(e.target.value as PluginScope)}><option value="user">{SCOPE_LABEL.user}</option><option value="project" disabled={!cwd}>{SCOPE_LABEL.project}</option><option value="local" disabled={!cwd}>{SCOPE_LABEL.local}</option></select></label>
           </div>
           {!found.length ? <div className="sub">{q ? 'Nothing matches.' : 'Nothing more to install.'}</div> : <ul className="cplug-list">{found.slice(0, more).map(p => <li key={p.id}>
             <div className="cplug-main"><b>{p.name}</b> <span className="sub">@{p.marketplace}</span>{p.installs !== undefined && <span className="sub cplug-v">{p.installs.toLocaleString('en-US')} installs</span>}<div className="sub cplug-desc">{p.description}</div></div>

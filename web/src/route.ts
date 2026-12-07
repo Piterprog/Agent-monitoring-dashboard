@@ -7,6 +7,7 @@ const TABS: Tab[] = ['graph', 'chats', 'scheduled', 'tips', 'usage', 'analysis',
 export function tabFromHash(hash: string): Tab | null {
   const t = hash.replace(/^#\/?/, '');
   if (t.startsWith('tips/')) return 'tips';
+  if (/^(claude-code|config)\//.test(t)) return 'config'; // #/claude-code/<section>[/<kind>]: one section of the Claude Code screen
   if (t === 'wall') return 'graph';
   const alias = ALIAS[t];
   if (alias) return alias;
