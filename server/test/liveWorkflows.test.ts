@@ -43,6 +43,25 @@ describe('LiveState: Workflow runs', () => {
     l.applyAgent('A', { id: 'f1', parentId: 'main', type: 'workflow', description: 'f1', task: '', startedAt: NOW - 20 * 60_000, finished: false, workflowRun: RUN, workflowPhase: 'Find' });
     expect(l.snapshot(NOW).sessions[0].workflows![0].startedAt).toBe(NOW - 20 * 60_000);
   });
+  it('a killed run: an agent that never handed back is "ended", not done; its phase is not counted done', () => {
+    const l = new LiveState(600_000);
+    l.applySession({ id: 'A', name: 'A', cwd: '/w', branch: 'main', source: 'cli', startedAt: NOW - 1e6, lastEventAt: NOW - 1000 });
+    l.applyRegistry([reg('busy')]);
+    l.applyWorkflow('A', { id: RUN, name: 'fix', status: 'killed', startedAt: NOW - 60_000, endedAt: NOW - 50_000, phases: ['Backend', 'Areas'], agents: { b1: { label: 'fix:backend', phase: 'Backend', done: false } } });
+    l.applyAgent('A', { id: 'b1', parentId: 'main', type: 'workflow', description: 'fix:backend', task: '', startedAt: NOW - 58_000, endedAt: NOW - 50_000, finished: true, workflowRun: RUN, workflowPhase: 'Backend' });
+    const s = l.snapshot(NOW).sessions[0];
+    expect(s.agents.find(a => a.id === 'b1')!.status).toBe('ended');
+    expect(s.workflows![0]).toMatchObject({ agentsDone: 0, phases: [{ title: 'Backend', total: 1, done: 0, running: 0 }, { title: 'Areas', total: 0, done: 0, running: 0 }] });
+  });
+  it('a run that ended with its session ends at its agents\' last activity (its time stops)', () => {
+    const l = mk();
+    l.applyRegistry([]);
+    const r = l.snapshot(NOW + 3_600_000).sessions[0].workflows![0];
+    expect(r.status).toBe('stopped');
+    expect(r.endedAt).toBeDefined();
+    expect(r.endedAt!).toBeLessThanOrEqual(NOW);
+    expect(r.agentsDone).toBe(2); // f1 and f2 handed back; v1 did not
+  });
   it('a run whose session is gone without finishing reads "stopped"', () => {
     const l = mk();
     l.applyRegistry([]);

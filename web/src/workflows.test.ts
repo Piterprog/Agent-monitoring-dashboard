@@ -10,6 +10,12 @@ describe('workflow runs on a card', () => {
     expect(currentPhase(run())).toEqual({ index: 1, title: 'Verify' });
     expect(currentPhase(run({ phases: [] }))).toBeNull();
   });
+  it('a declared phase that was skipped (no agents) is never the current one while a later phase runs', () => {
+    const r = run({ phases: [{ title: 'Audit', total: 3, done: 3, running: 0 }, { title: 'Fix', total: 0, done: 0, running: 0 }, { title: 'Verify', total: 2, done: 0, running: 2 }] });
+    expect(currentPhase(r)).toEqual({ index: 2, title: 'Verify' });
+    // between phases (nothing started after a finished one): the next declared one
+    expect(currentPhase(run({ phases: [{ title: 'Audit', total: 3, done: 3, running: 0 }, { title: 'Fix', total: 0, done: 0, running: 0 }] }))).toEqual({ index: 1, title: 'Fix' });
+  });
   it('a running run: name, phase n/m and agents done; a finished one: a mark', () => {
     expect(runChip(run()).chip).toBe('◇ audit · 2/3 Verify · 5/7');
     expect(runChip(run({ status: 'completed' })).chip).toBe('◇ audit ✓');

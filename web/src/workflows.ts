@@ -9,8 +9,13 @@ export const RUN_STATUS: Record<WorkflowRun['status'], string> = { running: 'Run
 /** the phase a run is in: the first one not done yet (else the last) */
 export function currentPhase(r: WorkflowRun): { index: number; title: string } | null {
   if (!r.phases.length) return null;
-  const i = r.phases.findIndex(p => p.total === 0 || p.done < p.total);
-  const index = i === -1 ? r.phases.length - 1 : i;
+  // the first phase with agents still at work; a declared phase that was skipped (no agents) never counts as current
+  let index = r.phases.findIndex(p => p.total > 0 && p.done < p.total);
+  if (index === -1) {
+    // all started phases are through: the next declared one (about to start), else the last one
+    let last = -1; r.phases.forEach((p, i) => { if (p.total > 0) last = i; });
+    index = Math.min(last + 1, r.phases.length - 1);
+  }
   return { index, title: r.phases[index].title };
 }
 
