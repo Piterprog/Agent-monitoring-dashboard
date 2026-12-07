@@ -62,12 +62,12 @@ const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contN
     <tr className={`r ${picked ? 'picked' : ''}`} tabIndex={0} onClick={() => onOpen(s.id)} onKeyDown={e => { if (e.key === 'Enter' || (e.key === ' ' && e.target === e.currentTarget)) { e.preventDefault(); onOpen(s.id); } }}>
       <td className="ck" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${s.name}`} checked={picked} onChange={() => onToggle(s.id)} /></td>
       <td>{stKey ? <span className={`spill ${stKey}`}><i />{stLabel}</span> : <span className="spill closed"><i />Closed</span>}</td>
-      <td className="tnum" title={fmtWhen(s.startedAt, Date.now(), true)}>{fmtWhen(s.startedAt)}</td>
+      <td className="tnum hstart" title={fmtWhen(s.startedAt, Date.now(), true)}>{fmtWhen(s.startedAt)}</td>
       <td className="tnum" title={fmtWhen(s.lastEventAt, Date.now(), true)}>{last}</td>
       <td className="sname" title={s.name}><bdi>{s.name}</bdi>{br.length > 0 && <> <button type="button" className="forkbadge brchip hbrchip" aria-expanded={showBranches} title={branchesTitle(br, showCost)}
         onClick={e => { e.stopPropagation(); setShowBranches(v => !v); }} onKeyDown={e => e.stopPropagation()}>⑂ {br.length}</button></>}{forkName !== undefined && <> <ForkBadge of={forkName} /></>}{contName !== undefined && <> <span className="forkbadge" title={contTitle}>↪ continues {contName}</span></>}
         {showBranches && <div className="hbranches mono" title="">{br.map(b => <div key={b.id}>⑂ {branchLine(b, showCost)}</div>)}</div>}</td>
-      <td className="hproj" title={folderOf(s)}><bdi>{project(s)}</bdi></td><td className="mono hbranch" title={s.branch || undefined}><bdi>{s.branch || '—'}</bdi></td>{showSource && <td><span className="src">{s.source}</span></td>}
+      <td className="hproj" title={folderOf(s)}><bdi>{project(s)}</bdi></td><td className="mono hbranch" title={s.branch || undefined}><bdi>{s.branch || '—'}</bdi></td>{showSource && <td className="hsrc"><span className="src">{s.source}</span></td>}
       <td className="tnum">{dur(s)}</td><td className="num">{s.agents}</td><td className="num" title={tokTitle(s)}>{ktok(s.tokens)}</td>{showCost && <td className="num" title={`${usd(periodCost(s))} in this period · ${usd(s.costUsd)} over the whole session`}>{usd(periodCost(s))}</td>}
     </tr>);
 });
@@ -104,18 +104,21 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
     const y = kept.scroll;
     if (y) requestAnimationFrame(() => { const v = document.getElementById('vH'); if (v) v.scrollTop = y; });
   }, [rows, restored, kept.scroll]);
+  const [loadErr, setLoadErr] = useState(false), [retry, setRetry] = useState(0);
   useEffect(() => {
     let on = true;
     const load = async () => {
       const tz = new Date().getTimezoneOffset();
       // Usage first, then the sessions: a session still running only adds cost in between, so the gap never overstates removed sessions
-      const u = api.get ? await api.get<{ byDay: { costUsd: number }[] }>(`/api/usage?days=${range}&tz=${tz}`).catch(() => null) : null;
+      // (only while $ is shown: the total is used for nothing else)
+      const u = api.get && showCost ? await api.get<{ byDay: { costUsd: number }[] }>(`/api/usage?days=${range}&tz=${tz}`).catch(() => null) : null;
       const r = await api.sessions({ from: periodStart(range, Date.now(), tz), limit: LIMIT }).catch(() => null);
-      if (!on || !r) return;
-      setRows(r); setUsageTotal(u ? u.byDay.reduce((a, d) => a + d.costUsd, 0) : null);
+      if (!on) return;
+      if (!r) { setLoadErr(true); return; } // the last good list stays; with none yet, the page says so
+      setLoadErr(false); setRows(r); setUsageTotal(u ? u.byDay.reduce((a, d) => a + d.costUsd, 0) : null);
     };
     void load(); const t = setInterval(() => void load(), 10_000); return () => { on = false; clearInterval(t); };
-  }, [api, range]);
+  }, [api, range, showCost, retry]);
   useTick(15_000); // status pills and "last active" are coarse: a 1 s tick would re-render up to 1000 rows every second
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [confirm, setConfirm] = useState(false);
@@ -209,13 +212,13 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
         <input type="search" data-search aria-label="Search sessions" placeholder="Search name, branch, folder or id" value={q} onChange={e => setQ(e.target.value)} />
         <label className="htiny"><input type="checkbox" checked={hideTiny} onChange={e => setHideTiny(e.target.checked)} />Hide sessions under 1 min</label>
       </div>
-      <p className="hsummary" aria-live="polite">
+      {rows && <p className="hsummary" aria-live="polite">
         {filtered ? `${list.length} of ${allCount} session${allCount === 1 ? '' : 's'} ${period} match the filters` : `${list.length} session${list.length === 1 ? '' : 's'} ${period}`}
         {list.length > 0 && tinyHidden > 0 && <> · <button type="button" className="linkbtn" onClick={() => setHideTiny(false)} title="Sessions shorter than 1 minute are hidden — show them">{tinyHidden} short hidden</button></>}
         {showCost && <> · <span className="hcost" title={`${costName} ${period}, counted inside the period only${filtered || tinyHidden ? ' — of the sessions shown' : ''}`}>{usd(total)} {perToken ? 'spent' : 'API-equivalent cost'}</span></>}
         {truncated && <span className="hremoved" title={`More than ${LIMIT} sessions were active ${period}. Pick a shorter range to see the rest.`}>. Showing the {LIMIT} most recent</span>}
         {showCost && removedCost >= 0.01 && usageTotal !== null && <span className="hremoved" title={`Usage counts ${usd(usageTotal)} for the same days. Removed sessions keep their cost in Usage, but they are no longer listed here.`}>. Usage also counts {usd(removedCost)} from sessions removed from the dashboard</span>}
-      </p>
+      </p>}
 
       {api.get && <DaySummary get={api.get} onOpen={onOpen} />}
       {removeErr && <div className="confirmbar" role="alert"><div>{removeErr}</div><button className="btn" onClick={() => setRemoveErr('')}>OK</button></div>}
@@ -227,14 +230,16 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
             : <><h3>No sessions {period}</h3>{range < Math.max(1, ...ranges) ? 'Try a longer range.' : 'Sessions show up here once Claude Code has run.'}</>}
       </div></div> : (
         <div className="card hcard" style={{ padding: 0 }}>
-          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th className="hbranch">Branch</th>{showSource && <th>Source</th>}{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
+          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started', 'hstart')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th className="hbranch">Branch</th>{showSource && <th className="hsrc">Source</th>}{th('dur', 'Duration', '', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
             <tbody>{list.map(s => {
               const st = stateOf(s), c = s.continuesFrom;
               return <Row key={s.id} s={s} stKey={st?.key} stLabel={st?.label} picked={sel.has(s.id)} last={lastActive(s.lastEventAt, now)} forkName={s.forkOf ? nameOf(s.forkOf) : undefined}
                 contName={c ? nameOf(c) : undefined} contTitle={c ? `Same conversation, continued under a new id (it continues ${linked.get(c) === null ? `session ${c}, no longer in the dashboard` : nameOf(c)})` : undefined} onOpen={onOpen} onToggle={toggleSel} showCost={showCost} showSource={showSource} />;
             })}</tbody></table>
         </div>)}
-      {!rows && <div className="sub" style={{ padding: 20 }}>Loading…</div>}
+      {!rows && (loadErr
+        ? <div className="sub" role="alert" style={{ padding: 20 }}>Could not load sessions. <button type="button" className="btn" onClick={() => setRetry(n => n + 1)}>Retry</button></div>
+        : <div className="sub" style={{ padding: 20 }}>Loading…</div>)}
       {/* room under the last row for the floating bar */}
       {picked.length > 0 && <div className="selbar-space" aria-hidden="true" />}
       {picked.length > 0 && (

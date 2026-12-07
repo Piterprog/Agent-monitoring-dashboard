@@ -12,6 +12,16 @@ const SHOWN = planDisplay({ plan: null, planPriceUsd: null, showCost: true }, nu
 
 const report = { byDay: [{ day: '2026-11-30', input: 0, output: 1, cacheWrite: 0, cacheRead: 9, costUsd: 3, costByType: { input: 0, output: 2, cacheWrite: 1, cacheRead: 0 } }], byProject: [['alpha', 3]], bySession: [{ id: 'S', name: 'One', costUsd: 3 }], byAgentType: [['main', 10]], byModel: [{ model: 'claude-opus-5-5', requests: 1, tokens: 10, costUsd: 3, last: 1 }], topTools: [['Bash', 4]], cacheSavedUsd: 7, totals: { today: { costUsd: 3, tokens: 10 }, d7: { costUsd: 3, tokens: 10 }, d30: { costUsd: 3, tokens: 10 } }, tokenMix: { input: 0, output: 1, cacheWrite: 0, cacheRead: 9 } };
 
+describe('Usage load errors', () => {
+  it('a failed report says so with Retry instead of loading forever', async () => {
+    const load = vi.fn().mockRejectedValueOnce(new Error('500')).mockResolvedValue(report);
+    render(<Usage plan={SHOWN} load={load} limits={null} budget={null} onBudget={() => {}} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/Could not load usage/)).toBeNull());
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('Usage', () => {
   it('shows totals, budget and the enable-limits hint when no limits', async () => {
     render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(report)} limits={null} budget={40} onBudget={() => {}} />);

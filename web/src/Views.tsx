@@ -1,3 +1,4 @@
+import { bridgeCmd } from './installCmd';
 import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
 import { useChatStatus } from './components/SessionChat';
@@ -28,7 +29,8 @@ import type { TipHandlers } from './tipHandlers';
 export interface ViewProps {
   tab: Tab; live: ReturnType<typeof useLive>; settings: Settings; patch: (p: Partial<Settings>) => Promise<Settings>;
   focusAgent: Focus | null; setFocusAgent: (f: Focus | null) => void;
-  onSettings?: () => void;
+  /** open Settings: on the plan (default) or on Connections (where the limits helper is installed) */
+  onSettings?: (focus?: 'limits' | 'connections') => void;
   /** the plan detected from the account (the default when none is chosen); null while the account is unknown */
   detected?: PlanId | null;
   /** a Team seat read from the account: prices the plan until one is typed */
@@ -45,8 +47,13 @@ export interface Focus { sessionId: string; agentId: string; eventId?: string; p
 /** why a scheduled task cannot be stopped from here, or nothing */
 function stopWhy(st: ReturnType<typeof useChatStatus>): string | undefined {
   if (!st) return undefined;
-  if (!st.available) return 'Start the chat helper (sh helper/bridge.sh) to stop tasks from here';
+  if (!st.available) return `Start the chat helper (${bridgeCmd()}) to stop tasks from here`;
   return st.stops ? undefined : 'The installed hook cannot stop tasks yet: run the install command in Settings → Connections again';
+}
+
+/** before the first live snapshot (page load, or the server not reachable yet) */
+function Connecting() {
+  return <div className="view-empty" role="status"><div><h3>Connecting to Agent Monitor…</h3>Sessions show up as soon as the live connection is open.</div></div>;
 }
 
 export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, seat = null, onTab, tipHandlers }: ViewProps) {
@@ -54,6 +61,8 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
   const plan = planDisplay(settings, detected, seat);
   const all = live.snapshot?.sessions ?? [];
+  /** no snapshot yet: the live screens wait instead of saying there is nothing */
+  const connecting = !live.snapshot;
   const [q, setQ] = useState('');
   // filtered once per content change (not per socket message): the graph's layout memo keys on this array
   const quarter = Math.floor(Date.now() / 15_000), allKey = JSON.stringify(all);
@@ -93,16 +102,16 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
           <div className="sbar"><SessionFilter sessions={all} query={q} value={settings.sessionFilter} onChange={v => void patch({ sessionFilter: v })} /><SessionSearch value={q} onChange={setQ} /></div>
           {q && !sessions.length && <NoMatch q={q} filter={settings.sessionFilter} inAll={filterSessions(all, 'all', Date.now(), q).length} onAll={() => void patch({ sessionFilter: 'all' })} onClear={() => setQ('')} />}
           {!q && !sessions.length && all.length > 0 && <EmptyFilter filter={settings.sessionFilter} counts={counts} onPick={f => void patch({ sessionFilter: f })} />}
-          {!(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} tips={live.snapshot?.tips} onTip={t => t.sessionId && setFocusAgent({ sessionId: t.sessionId, agentId: 'main', pane: 'details' })} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
+          {connecting ? <Connecting /> : !(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} tips={live.snapshot?.tips} onTip={t => t.sessionId && setFocusAgent({ sessionId: t.sessionId, agentId: 'main', pane: 'details' })} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
             onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} onChat={openChatWindow} />}
         </>}
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
-        {tab === 'chats' && <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />}
+        {tab === 'chats' && (connecting ? <Connecting /> : <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />)}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
-        {tab === 'scheduled' && <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }}
-          onStop={api.stopSchedule} stopWhy={stopWhy(schedSt)} />}
+        {tab === 'scheduled' && (connecting ? <Connecting /> : <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }}
+          onStop={api.stopSchedule} stopWhy={stopWhy(schedSt)} />)}
       </section>
       <section className={`view ${tab === 'tips' ? 'on' : ''}`} id="vT">
         {tab === 'tips' && tipHandlers && <Tips tips={live.snapshot?.tips} sessions={all} handlers={tipHandlers} onOpenSession={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'details' }); }} />}
@@ -111,10 +120,10 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         {tab === 'history' && (historyId ? <HistorySession key={historyAt ? `${historyId}@${historyAt.key}` : historyId} api={api} id={historyId} at={historyAt?.at} onBack={() => { setHistoryId(null); setHistoryAt(undefined); }} live={all.find(x => x.id === historyId)} retentionDays={settings.retentionDays} onReply={reply} /> : <History api={api} retentionDays={settings.retentionDays} onOpen={setHistoryId} live={all} />)}
       </section>
       <section className={`view ${tab === 'usage' ? 'on' : ''}`} id="vU">
-        {tab === 'usage' && <Usage load={days => api.get<UsageReport>(usageUrl(days))} limits={live.snapshot?.limits} budget={settings.dailyBudgetUsd} onBudget={v => void patch({ dailyBudgetUsd: v })} retentionDays={settings.retentionDays} onSettings={onSettings} plan={plan} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+        {tab === 'usage' && <Usage load={days => api.get<UsageReport>(usageUrl(days))} limits={live.snapshot?.limits} budget={settings.dailyBudgetUsd} onBudget={v => void patch({ dailyBudgetUsd: v })} retentionDays={settings.retentionDays} onSettings={() => onSettings?.()} onEnableLimits={() => onSettings?.('connections')} plan={plan} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
       <section className={`view ${tab === 'analysis' ? 'on' : ''}`} id="vA">
-        {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={onSettings} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
+        {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={() => onSettings?.()} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
         {tab === 'toolkit' && <Toolkit tips={live.snapshot?.tips} tipHandlers={tipHandlers} loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}

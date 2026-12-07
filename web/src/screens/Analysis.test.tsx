@@ -38,6 +38,19 @@ const EMPTY: Record<string, unknown> = {
 };
 const loader = (data: Record<string, unknown>) => vi.fn(async (url: string) => data[/\/api\/analysis\/(\w+)/.exec(url)![1]] as never);
 
+describe('Analysis load errors', () => {
+  it('charts that cannot load say so once, with Retry, instead of Loading… forever', async () => {
+    let fail = true;
+    const ok = loader(FULL);
+    const load = vi.fn(async (url: string) => { if (fail) throw new Error('500'); return ok(url); });
+    render(<Analysis load={load} retentionDays={30} />);
+    expect(await screen.findByText(/Some charts could not load/)).toBeTruthy();
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.queryByText(/Some charts could not load/)).toBeNull());
+  });
+});
+
 describe('analysisUrl', () => {
   it('names the chart, the period and the viewer\'s zone', () => {
     const u = analysisUrl('models', 30);

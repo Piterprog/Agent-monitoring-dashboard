@@ -1,3 +1,4 @@
+import { bridgeCmd } from '../installCmd';
 import { helpFor } from '../chatStream';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import type { ChatEffort, LiveSession, SessionSummary } from '@av/shared';
@@ -74,7 +75,7 @@ const WHY: Record<string, string> = {
   'home folder': 'That is your whole home folder. Pick a project folder inside it.',
   'not a folder': 'That path is a file, not a folder.',
   'session folder no longer exists': 'There is no folder at that path.',
-  'chat helper is not running': 'The chat helper is not running. Start it with sh helper/bridge.sh',
+  get 'chat helper is not running'() { return `The chat helper is not running. Start it with ${bridgeCmd()}`; },
 };
 
 /** home first (as ~), then each folder down to `p` */
@@ -238,7 +239,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
       <div className="modal ns" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
         <h3 id={`${id}-h`}>New session</h3>
         {off && <div className="ns-off" role="note"><b>Start the chat helper first.</b> It runs Claude Code and sees your folders on this computer (localhost only):
-          <code className="mono">sh helper/bridge.sh</code></div>}
+          <code className="mono">{bridgeCmd()}</code></div>}
         {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>
           <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
         <div className="ns-box">

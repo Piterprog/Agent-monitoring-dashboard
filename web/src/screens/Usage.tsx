@@ -199,10 +199,10 @@ export const agentTypeRow = ([key, v]: [string, number]): Row => key === 'sub-ag
 
 /** plan: how the plan in force is shown (planDisplay); left out = the account is still unknown (a plan, never a bill). */
 /** onOpenSession: open a session (By task, the planner's biggest users); left out = names are plain text. */
-interface Props { load: (days: number) => Promise<UsageReport>; limits: Limits | null | undefined; budget: number | null; onBudget: (v: number | null) => void; retentionDays?: number; onSettings?: () => void; plan?: PlanDisplay; onOpenSession?: (id: string) => void }
+interface Props { load: (days: number) => Promise<UsageReport>; limits: Limits | null | undefined; budget: number | null; onBudget: (v: number | null) => void; retentionDays?: number; onSettings?: () => void; /** Settings → Connections, where the limits helper is installed */ onEnableLimits?: () => void; plan?: PlanDisplay; onOpenSession?: (id: string) => void }
 const UNKNOWN = planDisplay({ plan: null, planPriceUsd: null }, null);
 
-export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSettings, plan = UNKNOWN, onOpenSession }: Props) {
+export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSettings, onEnableLimits = onSettings, plan = UNKNOWN, onOpenSession }: Props) {
   const perToken = plan.perToken;
   // $ only with an API key or when asked for (Settings → Show API-equivalent cost); else shares of usage and limits
   const showCost = plan.showCost;
@@ -210,8 +210,15 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
   const span = Math.min(30, retentionDays);
   const [r, setR] = useState<UsageReport | null>(null);
   useTick(1000);
-  useEffect(() => { let on = true; const go = () => void load(span).then(x => on && setR(x)); go(); const t = setInterval(go, 15_000); return () => { on = false; clearInterval(t); }; }, [load, span]);
-  if (!r) return <div className="sub" style={{ padding: 20 }}>Loading…</div>;
+  const [failed, setFailed] = useState(false), [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let on = true;
+    const go = () => void load(span).then(x => { if (on) { setR(x); setFailed(false); } }, () => { if (on) setFailed(true); });
+    go(); const t = setInterval(go, 15_000); return () => { on = false; clearInterval(t); };
+  }, [load, span, retry]);
+  if (!r) return failed
+    ? <div className="sub" role="alert" style={{ padding: 20 }}>Could not load usage. <button type="button" className="btn" onClick={() => setRetry(n => n + 1)}>Retry</button></div>
+    : <div className="sub" style={{ padding: 20 }}>Loading…</div>;
   const label = plan.cost.long;
   const tokTotal = (m: UsageReport['tokenMix']) => m.input + m.output + m.cacheWrite + m.cacheRead;
   // a window the dashboard does not keep is never shown, and the same window is never shown twice
@@ -229,7 +236,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             ? <>What you use is your plan's limits; lists show shares of usage; for dollars at API prices, turn on <i>Show API-equivalent cost</i> in ⚙ Settings.</>
             : perToken
             ? <>With an API key these dollars are charged. The exact bill is in the Anthropic Console (Usage / Cost); Claude Code's <code>/cost</code> runs about 5–15% higher than here, because background calls (titles, summaries, auto-mode checks) are not written to transcripts.</>
-            : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown in Analysis.' : <>{onSettings ? <button className="linkbtn" onClick={onSettings}>enable limits</button> : 'enable limits in Settings'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
+            : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown in Analysis.' : <>{onEnableLimits ? <button className="linkbtn" onClick={onEnableLimits}>enable limits</button> : 'enable limits in Settings → Connections'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
         <button className="btn" onClick={exportCsv}>⬇ Export CSV</button><button className="btn" onClick={() => download('agents-view-usage.json', JSON.stringify(r, null, 2), 'application/json')}>⬇ Export JSON</button></div>
       <div className="ugrid">
         <div className={`card ktiles n${tiles.length + 1}`} style={{ gridColumn: 'span 12' }}>

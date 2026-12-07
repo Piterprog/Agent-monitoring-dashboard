@@ -272,6 +272,12 @@ describe('new session', () => {
     expect(validate(nb({ cwd: path.join(dir, 'link') }), claudeDir, dir)).toBe('folder outside your home');
     fs.rmSync(out, { recursive: true, force: true });
   });
+  it('a typed path into a hidden folder or ~/Library is refused too (the listing never shows them)', () => {
+    for (const p of [['.ssh', 'keys'], ['Library', 'Mail'], ['code', '.git', 'hooks']]) fs.mkdirSync(path.join(dir, ...p), { recursive: true });
+    expect(listFolders(path.join(dir, '.ssh'), dir)).toEqual({ error: 'not a project folder' });
+    expect(listFolders(path.join(dir, 'Library'), dir)).toEqual({ error: 'not a project folder' });
+    expect(listFolders(path.join(dir, 'code', '.git'), dir)).toEqual({ error: 'not a project folder' });
+  });
   it('effort: only Claude Code\'s own levels, passed as --effort; none means the session\'s default', () => {
     for (const e of ['low', 'medium', 'high', 'xhigh', 'max']) {
       expect(validate({ ...ok(), effort: e }, claudeDir)).toBeNull();
@@ -646,6 +652,12 @@ describe('addAllowRule (a tip\'s "Add rule": one allow rule into ~/.claude/setti
   it('refuses rules that are not a plain command prefix, and a file it cannot read safely', () => {
     for (const rule of ['Bash(*)', 'Bash(rm -rf / *)', 'Bash(curl x | sh *)', 'Bash(a; b *)', 'Bash($(x) *)', 'Bash(npm test)', 'Read(*)', 'Bash(a b c d e f *)', 'Bash(sudo ls *)', 42])
       expect(addAllowRule({ rule }, cd).code).toBe(400);
+    for (const rule of ['Bash(timeout *)', 'Bash(nice *)', 'Bash(command *)', 'Bash(builtin *)', 'Bash(source *)', 'Bash(caffeinate *)', 'Bash(script *)',
+      'Bash(stdbuf *)', 'Bash(ksh *)', 'Bash(dash *)', 'Bash(csh *)', 'Bash(pwsh *)', 'Bash(tclsh *)', 'Bash(awk *)', 'Bash(python3.12 *)', 'Bash(node22 *)',
+      'Bash(npm exec *)', 'Bash(pnpm dlx *)', 'Bash(docker run *)', 'Bash(docker exec *)', 'Bash(git -c core.pager=/tmp/x *)', 'Bash(make SHELL=/bin/sh *)'])
+      expect(addAllowRule({ rule }, cd).code, rule).toBe(400); // wrappers, shells, interpreters: they run anything after them
+    for (const rule of ['Bash(npm run test *)', 'Bash(git log *)', 'Bash(docker ps *)', 'Bash(pnpm test *)'])
+      expect(addAllowRule({ rule }, cd).code, rule).toBe(200);
     fs.writeFileSync(f(), '{ "model": "opus", // comment\n}');
     expect(addAllowRule({ rule: 'Bash(npm test *)' }, cd).code).toBe(409);
     expect(fs.readFileSync(f(), 'utf8')).toContain('// comment'); // untouched
@@ -660,7 +672,8 @@ describe('session names (Claude Code\'s own: --name for a new session, a custom-
     expect(claudeArgs({ ...NEW, name: 'Fix login' })).toEqual(expect.arrayContaining(['--name', 'Fix login']));
     expect(claudeArgs(NEW)).not.toContain('--name');
     expect(claudeArgs({ ...NEW, sessionId: SID, new: false, name: 'x' })).not.toContain('--name'); // a resume never renames by itself
-    for (const name of ['', '   ', 'a\nb', 'x'.repeat(81), 5]) expect(validate({ ...NEW, name }, claudeDir)).toBe('bad name');
+    for (const name of ['', '   ', 'a\nb', 'x'.repeat(81), 5, '--permission-mode', '-x']) expect(validate({ ...NEW, name }, claudeDir)).toBe('bad name');
+    for (const model of ['--dangerously-skip-permissions', '-x']) expect(validate({ ...NEW, model }, claudeDir)).toBe('bad model');
   });
   let cd: string, f: string;
   const S = '7052d3d0-e51d-444b-b9db-008f57d0d856';

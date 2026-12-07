@@ -25,10 +25,11 @@ describe('Header counts', () => {
       ses('B', 'idle', [ag('main', 'idle')]),
       ses('C', 'idle', [ag('main', 'idle'), ag('z', 'done')]),
       ses('D', 'ended', [ag('main', 'ended')]),
+      ses('E', 'running', [ag('main', 'stale')]), // "No response": still in the Working group and tab, so counted here too
     ] };
     const { container } = render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const kpis = [...container.querySelectorAll('.kpi')].map(k => k.textContent);
-    expect(kpis[0]).toBe('Working1 / 3 open'); // label first in the DOM too, so a screen reader says it in the order you see
+    expect(kpis[0]).toBe('Working2 / 4 open'); // label first in the DOM too, so a screen reader says it in the order you see
     expect(document.querySelector('.kpi-sess.on')).not.toBeNull(); // an orange dot while anything works, like the Working filter
     expect(kpis[1]).toBe('Sub-agents2');
   });
@@ -58,6 +59,12 @@ describe('Header limits chip', () => {
     const chip = h(snap(l)).container.querySelector('.limchip')!;
     expect(chip.textContent).toBe('5h 42% · wk 18%');
     expect(chip.getAttribute('title')).toBe('Current session: 42% used\nCurrent week (all models): 18% used\nCurrent week (Sonnet only): 12% used\nCurrent week (Opus): 3% used\n— the same numbers as /usage');
+  });
+  it('the limits chip opens Analysis, where Plan & limits live', () => {
+    const onTab = vi.fn();
+    render(<Header tab="graph" onTab={onTab} snap={snap(lim) as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    fireEvent.click(document.querySelector('.limchip')!);
+    expect(onTab).toHaveBeenCalledWith('analysis');
   });
   it('no limits, or billed per token: no chip', () => {
     expect(h(snap(null)).container.querySelector('.limchip')!.textContent).toBe('Enable'); // on a plan: a way to turn them on (label: Plan limits)

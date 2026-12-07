@@ -36,6 +36,8 @@ services:
       AV_BRIDGE_URL: "http://host.docker.internal:7421"
       # this project's folder on the host, so the dashboard can show commands with their full path
       AV_HOST_REPO: "${PWD}"
+      # the port the browser uses (the Origin check compares with it)
+      AV_PUBLIC_PORT: "${AV_PORT:-7420}"
     restart: unless-stopped
 volumes:
   # a fixed name, so the history survives renaming or moving this folder

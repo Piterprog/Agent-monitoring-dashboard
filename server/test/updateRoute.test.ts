@@ -96,9 +96,9 @@ describe('update routes', () => {
   });
 
   it('the update command cds into the project folder, quoted when the path has spaces', () => {
-    expect(updateCommand('/Users/me/Agent-monitoring-dashboard')).toBe('cd /Users/me/Agent-monitoring-dashboard && git pull && sh start.sh');
-    expect(updateCommand("/Users/me/My Projects/it's/")).toBe(`cd '/Users/me/My Projects/it'\\''s' && git pull && sh start.sh`);
-    expect(updateCommand('')).toBe('git pull && sh start.sh');
+    expect(updateCommand('/Users/me/Agent-monitoring-dashboard')).toBe('cd /Users/me/Agent-monitoring-dashboard && sh helper/update.sh');
+    expect(updateCommand("/Users/me/My Projects/it's/")).toBe(`cd '/Users/me/My Projects/it'\\''s' && sh helper/update.sh`);
+    expect(updateCommand('')).toBe('sh helper/update.sh');
     // installed with `npx @piterprog/agents-view` (docker-compose passes AV_INSTALL=npm): npm, wherever its folder is
     expect(updateCommand('/Users/me/.agents-view/app', 'npm')).toBe('npx @piterprog/agents-view@latest');
     expect(loadConfig({ AV_INSTALL: 'npm' } as NodeJS.ProcessEnv).install).toBe('npm');
@@ -193,7 +193,7 @@ describe('update routes', () => {
   });
   it('updateCommand stays fast on a path of many slashes (no regular expression backtracking)', () => {
     const t = performance.now();
-    expect(updateCommand('/a' + '/'.repeat(20000))).toBe('cd /a && git pull && sh start.sh');
+    expect(updateCommand('/a' + '/'.repeat(20000))).toBe('cd /a && sh helper/update.sh');
     expect(performance.now() - t).toBeLessThan(50);
   });
 });
