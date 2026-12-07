@@ -153,6 +153,14 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const models = useChatModels(canWrite);
   const inWindow = useChatWindows().some(w => w.id === session.id);
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
+  // on the Chats page the message box owns the bottom: floating nudges and the tip toast sit above it (shell.css reads this height)
+  useEffect(() => {
+    if (!slot || layout !== 'page' || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const ro = new ResizeObserver(() => root.style.setProperty('--av-compose-h', `${Math.round(slot.getBoundingClientRect().height)}px`));
+    ro.observe(slot);
+    return () => { ro.disconnect(); root.style.removeProperty('--av-compose-h'); };
+  }, [slot, layout]);
   const seen = (msg: string, at: number) => seenIn(jrows, msg, at);
   // the chat opens at its newest message; every new message, step or answer takes you back down to it, even after you
   // scrolled up (between them you can read back); while you read at the end, anything that grows it keeps you there
