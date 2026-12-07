@@ -354,6 +354,13 @@ describe('Chats screen: your folders', () => {
     expect(onFocus).toHaveBeenCalledWith(null);
   });
 
+  it('from the keyboard: Archive chat moves focus to Yes, archive (it is not lost to the page)', () => {
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Per-tenant rate limits' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Archive chat/ }));
+    expect(screen.getByRole('menuitem', { name: 'Yes, archive' })).toHaveFocus();
+  });
+
   it('right-click on a chat opens its menu too', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={vi.fn()} />);
     fireEvent.contextMenu(screen.getByRole('button', { name: /^Refactor cart store/ }));
@@ -442,6 +449,17 @@ describe('Chats screen: rename a chat (Claude Code\'s own name)', () => {
     expect(screen.getByText('/rename New one')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
     expect(rename).not.toHaveBeenCalled();
+  });
+  it('a background session has no terminal: the form says to attach first, with both commands to copy', () => {
+    const open = list.map(x => (x.id === 'a1' ? { ...x, pid: 42, kind: 'bg' } : x));
+    render(<Chats {...base} sessions={open} focus={null} onFocus={() => {}} onArchive={async () => {}} rename={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Rename/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'New name for Refactor cart store' }), { target: { value: 'New one' } });
+    expect(screen.queryByText(/open in a terminal/i)).toBeNull();
+    expect(screen.getByText(/runs in the background/i)).toBeInTheDocument();
+    expect(screen.getByText('claude attach a1')).toBeInTheDocument();
+    expect(screen.getByText('/rename New one')).toBeInTheDocument();
   });
   it('a refusal is shown in words; Esc / Cancel leaves the name alone', async () => {
     const rename = vi.fn().mockRejectedValue(new Error('a reply is running - rename it when it finishes'));
