@@ -21,8 +21,6 @@
 .fld small.warnc{color:var(--wait-ink)}
 
 /* on the Chats page the message box owns the bottom: the nudges sit under the header instead of on top of it */
-body:has(.chats .dcompose) .nudges,body:has(.chats .dcompose) .tiptoast{bottom:calc(var(--av-compose-h,140px) + 12px)}
-/* a tip toast (bottom right) and the nudges (bottom centre) side by side: on a narrower window the nudges move left, out of its way */
-@media (max-width:1280px){body:has(.tiptoast) .nudges{left:72px;transform:none;align-items:flex-start;max-width:calc(calc(100 * var(--vw)) - 72px - 440px)}}
+body:has(.chats .dcompose) .nudges{bottom:calc(var(--av-compose-h,140px) + 12px)}
 /* an API error in a replayed session: named as one, in the error ink */
 .ll.bad .lt{color:var(--err-ink)}
