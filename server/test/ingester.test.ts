@@ -55,6 +55,13 @@ describe('Ingester.scanOnce', () => {
     expect(s).toMatchObject({ id: 'S1', name: 'My session', cwd: '/tmp/proj_with_underscore', branch: 'main', source: 'cli' });
   });
 
+  it('Claude Code\'s recap (away_summary), written while you are away, is no activity: the session\'s last activity stays its turn', async () => {
+    fs.appendFileSync(path.join(proj, 'S1.jsonl'), JSON.stringify({ type: 'system', subtype: 'away_summary', uuid: 'aw1', timestamp: iso(25 * 60_000), content: 'You asked me to research.' }) + '\n');
+    const metas: any[] = []; ing.on('session', m => metas.push(m));
+    await ing.scanOnce();
+    expect(metas.filter(m => m.id === 'S1').at(-1).lastEventAt).toBe(NOW - 27 * 60_000); // its newest real line (a sub-agent's), not the recap at 25 min
+  });
+
   it('a session keeps the folder it started in when it later cd\'s into a subfolder (the project heading does not move)', async () => {
     await ing.scanOnce();
     fs.appendFileSync(path.join(proj, 'S1.jsonl'), JSON.stringify({ type: 'user', uuid: 'cd1', timestamp: iso(10_000), cwd: '/tmp/proj_with_underscore/helm/deep/collector', message: { role: 'user', content: 'go on' } }) + '\n');
