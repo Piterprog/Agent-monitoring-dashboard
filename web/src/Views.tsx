@@ -26,6 +26,7 @@ const configApi: ConfigApi = {
   memoryList: cwd => api.claudeMemory(cwd), memoryRead: (p, cwd) => api.claudeMemoryFile(p, cwd), memoryWrite: b => api.writeClaudeMemoryFile(b),
   mcpList: cwd => api.claudeMcp(cwd), mcpAdd: b => api.addClaudeMcp(b), mcpRemove: b => api.removeClaudeMcp(b),
   pluginList: cwd => api.claudePlugins(cwd), pluginAction: b => api.claudePluginAction(b), marketplaceAction: b => api.claudeMarketplace(b),
+  defsList: cwd => api.claudeDefs(cwd), defRead: (p, cwd) => api.claudeDef(p, cwd), defWrite: b => api.writeClaudeDef(b), defDelete: b => api.deleteClaudeDef(b),
 };
 import { Analysis } from './screens/Analysis';
 import { HistorySession } from './screens/HistorySession';
@@ -134,7 +135,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
       <section className={`view ${tab === 'analysis' ? 'on' : ''}`} id="vA">
         {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={() => onSettings?.()} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
-      <section className={`view ${tab === 'config' ? 'on' : ''}`} id="vC">
+      <section className={`view ${tab === 'config' ? 'on' : ''}`} id="vCfg">
         {tab === 'config' && <ClaudeConfig api={configApi} />}
       </section>
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
