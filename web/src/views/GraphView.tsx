@@ -93,9 +93,10 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
   // real width of the canvas (shrinks when the side panel is docked) — decides how many cards fit per row
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1400);
+  const [boxH, setBoxH] = useState(0); // a taller or shorter window alone changes what is below the fold
   useEffect(() => {
     const el = box.current; if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(([e]) => setWidth(Math.round(e.contentRect.width)));
+    const ro = new ResizeObserver(([e]) => { setWidth(Math.round(e.contentRect.width)); setBoxH(Math.round(e.contentRect.height)); });
     ro.observe(el); return () => ro.disconnect();
   }, [sessions.length > 0]);
   const L = useMemo(() => layoutSessions(sessions, collapsed, showDone, measureTitle, minute * 60_000, width, statusSections, tipped), [sessions, collapsed, showDone, minute, width, tipped]);
@@ -147,7 +148,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
   // what is below the visible part: a pill at the bottom says so (nothing that runs gets missed) and scrolls to it
   const [fold, setFold] = useState({ top: 0, h: 0 });
   const readFold = () => { const el = box.current; if (el) setFold(f => (f.top === el.scrollTop && f.h === el.clientHeight ? f : { top: el.scrollTop, h: el.clientHeight })); };
-  useEffect(readFold, [width, L.H]);
+  useEffect(readFold, [width, boxH, L.H]);
   const below = fold.h ? belowFold(L.nodes.filter(n => n.root), fold.top, fold.h, id => { const x = sess.get(id); return x ? sessionState(x, now).key : 'closed'; }) : null;
   const moreText = below && below.count ? [`↓ ${below.count} more below`, ...(below.working ? [`${below.working} working`] : []), ...(below.needs ? [`${below.needs} needs you`] : [])].join(' · ') : '';
   // the next card lands with its folder label above it (and room for the page zoom)

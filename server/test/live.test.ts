@@ -212,6 +212,25 @@ describe('LiveState', () => {
     expect(s('A')).toMatchObject({ status: 'running', job: { state: 'working' } });
   });
 
+  it('a closed background job keeps no question on its card (nothing can answer it); an answered one is no reason for a later prompt', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('C', NOW - 60_000));
+    l.applyJobs([{ sessionId: 'C', name: 'C', cwd: '/w', state: 'blocked', needs: 'Which env?', suggestedReply: 'prod', createdAt: NOW - 1e5, updatedAt: NOW - 50_000 } as never]);
+    l.applyRegistry([]); // its process ended
+    const c = l.snapshot(NOW).sessions.find(x => x.id === 'C')!;
+    expect(c.status).toBe('ended');
+    expect(c.job?.state).not.toBe('blocked');
+    expect(c.job?.needs).toBeUndefined();
+    expect(c.waitingFor).toBeUndefined();
+    // open again, the question answered (a prompt after the file), then a permission prompt: that prompt is the reason
+    const l2 = new LiveState(600_000);
+    l2.applySession(sess('Q', NOW - 60_000));
+    l2.applyJobs([{ sessionId: 'Q', name: 'Q', cwd: '/w', state: 'blocked', needs: 'Which env?', createdAt: NOW - 1e5, updatedAt: NOW - 50_000 } as never]);
+    l2.applyEvents([{ id: 'p', ts: NOW - 40_000, sessionId: 'Q', agentId: 'main', kind: 'prompt', target: 'prod' }]);
+    l2.applyRegistry([{ ...reg('Q', 'waiting'), waitingFor: 'approve Bash' } as never]);
+    expect(l2.snapshot(NOW).sessions.find(x => x.id === 'Q')!.waitingFor).toBe('approve Bash');
+  });
+
   it('a job file that still says "blocked" after the session moved on (you answered in the terminal) is not "Needs you"', () => {
     const l = new LiveState(600_000);
     l.applyJobs([{ sessionId: 'S', name: 'S', cwd: '/w', state: 'blocked', tempo: 'blocked', needs: 'reply yes to push', detail: 'awaiting yes', createdAt: NOW - 3 * 86_400_000, updatedAt: NOW - 2 * 86_400_000 }]);

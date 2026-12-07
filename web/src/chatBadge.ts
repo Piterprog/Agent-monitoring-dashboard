@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LiveSession } from '@av/shared';
 import { useChatStatus } from './components/SessionChat';
+import { bgChats } from './bgChats';
+export { bgChats, noteBgChat } from './bgChats';
 
 /** What the Chats button in the rail shows: who waits for you (always), and what runs or finished while you are elsewhere. */
 export interface ChatBadge { running: number; needs: number; done: number }
@@ -19,9 +21,16 @@ export function nextDoneUnseen(prevRunning: string[], running: string[], onChats
   return out;
 }
 
+/** what runs from the dashboard: the helper's own chat runs, and the background sessions it handed a message to while they work */
+export function runningFromHere(helper: string[], sessions: Pick<LiveSession, 'id' | 'status'>[], bg: Set<string>): string[] {
+  const out = [...helper];
+  for (const x of sessions) if (bg.has(x.id) && x.status === 'running' && !out.includes(x.id)) out.push(x.id);
+  return out;
+}
+
 export function useChatBadge(onChats: boolean, sessions: LiveSession[] | undefined): ChatBadge {
   const st = useChatStatus(true);
-  const running = st && st.available ? st.running ?? [] : [];
+  const running = runningFromHere(st && st.available ? st.running ?? [] : [], sessions ?? [], bgChats());
   const key = running.join(',');
   const prev = useRef<string[]>([]);
   const [done, setDone] = useState<string[]>([]);

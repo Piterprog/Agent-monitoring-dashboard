@@ -1,4 +1,5 @@
 import type { ChatFolder, ChatFolderColor, ChatFolders } from '@av/shared';
+import { noteBgChat } from './bgChats';
 import type { AvEvent, ClaudeCodeNews, LibraryReport, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
@@ -53,7 +54,9 @@ export const api = {
     // a real Claude Code background session; trusting a folder for the dashboard only (Start here only) runs it from here
     const r = await fetch('/api/sessions/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...b, ...(b.trust ? {} : { background: true }) }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
-    return r.json() as Promise<{ sessionId: string }>;
+    const o = await r.json() as { sessionId: string; background?: boolean };
+    if (o.background) noteBgChat(o.sessionId); // the Chats button counts it as running from here while it works
+    return o;
   },
   /** New session's folder browser (through the chat helper); rejects with the helper's reason */
   browseFolders: async (path?: string) => {
