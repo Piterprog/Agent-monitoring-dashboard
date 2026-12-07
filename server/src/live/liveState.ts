@@ -314,7 +314,8 @@ export class LiveState {
         const ps = mine.filter(a => a.workflowPhase === title);
         return { title, total: ps.length, done: ps.filter(isDone).length, running: ps.filter(a => a.status === 'running').length };
       });
-      const startedAt = r.startedAt ?? Math.min(...mine.map(a => a.startedAt), Infinity);
+      // its files can be newer than its first agent (a journal written later, a resumed run): the earliest wins
+      const startedAt = Math.min(r.startedAt ?? Infinity, ...mine.map(a => a.startedAt));
       const status: WorkflowRun['status'] = r.status === 'running' && ended ? 'stopped' : r.status;
       out.push({
         id: r.id, name: r.name, status, startedAt: Number.isFinite(startedAt) ? startedAt : 0, ...(r.endedAt ? { endedAt: r.endedAt } : {}),
