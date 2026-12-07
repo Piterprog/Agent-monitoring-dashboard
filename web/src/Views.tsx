@@ -21,7 +21,10 @@ import { Toolkit, type ToolkitData, type AccountData } from './screens/Toolkit';
 import { ClaudeConfig, type ConfigApi } from './screens/ClaudeConfig';
 
 /** Claude Code → Settings: through the chat helper (the server proxies) */
-const configApi: ConfigApi = { readSettings: s => api.claudeSettings(s), writeSettings: b => api.writeClaudeSettings(b), folders: () => api.folders() };
+const configApi: ConfigApi = {
+  readSettings: s => api.claudeSettings(s), writeSettings: b => api.writeClaudeSettings(b), folders: () => api.folders(),
+  memoryList: cwd => api.claudeMemory(cwd), memoryRead: (p, cwd) => api.claudeMemoryFile(p, cwd), memoryWrite: b => api.writeClaudeMemoryFile(b),
+};
 import { Analysis } from './screens/Analysis';
 import { HistorySession } from './screens/HistorySession';
 import { AgentDrawer } from './components/AgentDrawer';

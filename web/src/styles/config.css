@@ -31,3 +31,29 @@
 .ccfg-diff li{overflow-wrap:anywhere}
 .ccfg-ok{color:var(--ok-ink);font-size:var(--fs-sm)}
 @media (max-width:1100px){.ccfg-grid{grid-template-columns:minmax(0,1fr)}.ccfg-rules{grid-template-columns:minmax(0,1fr)}}
+/* Claude Code → Memory (components/ClaudeMemory.tsx) */
+.ccfg-sec{align-self:flex-start}
+.cmem{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;min-height:480px}
+.cmem-list{display:flex;flex-direction:column;gap:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);align-self:start}
+.cmem-gh{font-size:var(--fs-xs);color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.cmem-g ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.cmem-f{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:none;color:var(--txt);padding:5px 8px;border-radius:6px;cursor:pointer;font-size:var(--fs-sm);min-width:0}
+.cmem-f .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmem-f:hover,.cmem-f:focus-visible{background:var(--panel2)}
+.cmem-f[aria-current="true"]{background:var(--panel2);box-shadow:inset 2px 0 0 var(--brand)}
+.cmem-f.new{color:var(--mut)}
+.cmem-f small{margin-left:auto;font-size:var(--fs-2xs);color:var(--dim)}
+.cmem-f.dirty .mono::after{content:" •";color:var(--wait-ink)}
+.cmem-none{font-size:var(--fs-xs);padding:2px 8px}
+.cmem-add{font-size:var(--fs-xs);margin:4px 8px 0}
+.cmem-new{display:flex;align-items:center;gap:4px;margin-top:4px}
+.cmem-new input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:3px 6px;font:inherit;font-size:var(--fs-xs)}
+.cmem-doc{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cmem-h{display:flex;align-items:flex-start;gap:12px}.cmem-h>div:first-child{flex:1;min-width:0}
+.cmem-h b{font-size:var(--fs-sm);overflow-wrap:anywhere}
+.cmem-text{width:100%;min-height:420px;flex:1;resize:vertical;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:12px 14px;font-size:var(--fs-sm);line-height:1.55;tab-size:2}
+.cmem-text:focus{outline:2px solid color-mix(in srgb,var(--brand) 40%,transparent);outline-offset:0}
+.cmem-prev{min-height:420px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:auto}
+.cmem-bar{display:flex;align-items:center;gap:10px}.cmem-bar>span:first-child{margin-right:auto}
+.cmem-add-n{color:var(--ok-ink)}.cmem-rem-n{color:var(--err-ink)}
+@media (max-width:900px){.cmem{grid-template-columns:minmax(0,1fr)}}

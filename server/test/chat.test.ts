@@ -543,6 +543,23 @@ describe('Claude Code → Settings (settings.json through the chat helper)', () 
   });
 });
 
+describe('Claude Code → Memory (CLAUDE.md files through the chat helper)', () => {
+  it('lists, reads and writes your CLAUDE.md; anything else is refused; other sites too', async () => {
+    const list = await app.inject({ method: 'GET', url: '/api/claude/memory' });
+    expect(list.statusCode).toBe(200);
+    const f = path.join(dir, 'claude', 'CLAUDE.md');
+    expect(list.json().files).toEqual([expect.objectContaining({ path: f, kind: 'user', exists: false })]);
+    const w = await app.inject({ method: 'POST', url: '/api/claude/memory/file', payload: { path: f, hash: 'none', text: '# Me\n' }, headers: { origin: 'http://localhost:7420' } });
+    expect(w.statusCode).toBe(200);
+    expect(fs.readFileSync(f, 'utf8')).toBe('# Me\n');
+    const r = await app.inject({ method: 'GET', url: `/api/claude/memory/file?path=${encodeURIComponent(f)}` });
+    expect(r.json()).toMatchObject({ text: '# Me\n', exists: true });
+    expect((await app.inject({ method: 'GET', url: `/api/claude/memory/file?path=${encodeURIComponent(path.join(dir, 'claude', 'settings.json'))}` })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/memory/file', payload: { path: f, hash: r.json().hash, text: 'x' }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/api/claude/memory?cwd=relative' })).statusCode).toBe(400);
+  });
+});
+
 describe('Rename (a custom-title line through the chat helper)', () => {
   const ren = (sid: string, name: unknown, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/rename`, payload: { name }, headers: { origin } });
   it('renames a session that is not open anywhere; the reason when it cannot', async () => {

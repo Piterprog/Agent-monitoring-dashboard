@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import '../styles/config.css';
+import { ClaudeMemory, type MemoryApi } from '../components/ClaudeMemory';
 
 /** Claude Code → Settings: Claude Code's own settings.json, edited here and written to its file only on Apply (by the chat
  *  helper on your computer; the old file is kept as <file>.agents-view.bak). Only these keys are read or written; anything
@@ -10,7 +11,7 @@ export interface CCValues {
 }
 export interface CCFile { file: string; exists: boolean; plain: boolean; hash: string; values: CCValues; otherKeys: string[] }
 export type CCScope = { scope: 'user' } | { scope: 'project' | 'local'; cwd: string };
-export interface ConfigApi {
+export interface ConfigApi extends MemoryApi {
   readSettings: (s: CCScope) => Promise<CCFile>;
   writeSettings: (s: CCScope & { hash: string; set: Record<string, unknown> }) => Promise<CCFile>;
   folders: () => Promise<{ cwd: string; name: string }[]>;
@@ -62,6 +63,8 @@ function changeText(k: Key, a: unknown, b: unknown): string {
 }
 
 export function ClaudeConfig({ api }: { api: ConfigApi }) {
+  const [section, setSectionState] = useState<'settings' | 'memory'>(() => { try { return sessionStorage.getItem('av.config.section') === 'memory' ? 'memory' : 'settings'; } catch { return 'settings'; } });
+  const setSection = (v: 'settings' | 'memory') => { setSectionState(v); try { sessionStorage.setItem('av.config.section', v); } catch { /* private mode */ } };
   const [scope, setScope] = useState<CCScope['scope']>('user');
   const [cwd, setCwd] = useState('');
   const [folders, setFolders] = useState<{ cwd: string; name: string }[]>([]);
@@ -103,6 +106,12 @@ export function ClaudeConfig({ api }: { api: ConfigApi }) {
     <div className="ccfg">
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Claude Code</h2>
         <div className="psub">Claude Code’s own settings — every session reads them. Changes are written to its file when you press Apply (the old file is kept as a backup); Claude Code picks them up in its next session.</div></div></div>
+      <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
+      {section === 'memory' ? <>
+        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => { setCwd(e.target.value); setSaved(false); }}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : <span className="sub">No project folders yet — your own files are below; start a session in a project to see its files.</span>}
+          <small className="sub ccfg-tip">What Claude reads at the start of every session: your CLAUDE.md and rules, this project’s, and Claude’s own notes for it. <code>@path</code> imports another file.</small></div>
+        <ClaudeMemory api={api} cwd={cwd || undefined} />
+      </> : <>
       <div className="ccfg-scope">
         <div className="seg" role="radiogroup" aria-label="Where the settings apply">{SCOPES.map(([id, name, tip]) => <button key={id} type="button" role="radio" aria-checked={scope === id} className={scope === id ? 'on' : ''} title={tip} onClick={() => { setScope(id); setSaved(false); }}>{name}</button>)}</div>
         {scope !== 'user' && (folders.length
@@ -159,6 +168,7 @@ export function ClaudeConfig({ api }: { api: ConfigApi }) {
             <RuleList k="permissions.additionalDirectories" title="Extra folders" hint="Folders outside the project Claude may read and edit" placeholder="~/shared or /opt/data" check={dirOk} value={draft['permissions.additionalDirectories'] as string[] | undefined} onChange={v => set('permissions.additionalDirectories', v)} />
           </section>
         </fieldset>
+      </>}
       </>}
     </div>
   );

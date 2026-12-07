@@ -7,6 +7,8 @@ const mk = (o: Partial<ConfigApi> = {}): ConfigApi => ({
   readSettings: vi.fn().mockResolvedValue(file()),
   writeSettings: vi.fn(async b => file({ hash: 'h2', values: { ...file().values, model: (b.set.model as string) ?? 'sonnet' } })),
   folders: vi.fn().mockResolvedValue([{ cwd: '/home/me/app', name: 'app' }, { cwd: '/home/me/api', name: 'api' }]),
+  memoryList: vi.fn().mockResolvedValue({ files: [], ruleDirs: { user: '/home/me/.claude/rules' } }),
+  memoryRead: vi.fn(), memoryWrite: vi.fn(),
   ...o,
 });
 
