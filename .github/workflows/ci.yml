@@ -4,17 +4,24 @@ name: CI
 #   pull request         → type-check + tests, and the Docker image must build
 #   push to main         → tests once, then release-please, then publish the image
 #                          (:edge and :sha-<short>; on a release also :X.Y.Z, :X.Y and :latest, amd64 + arm64)
-#   workflow_dispatch    → tests only (release-please starts it on its own release PR, see below)
+#   workflow_dispatch    → tests only (release-please starts it on its own release PR, see below);
+#                          with "publish_npm" on (Actions → CI → Run workflow) it also publishes the npm package of the
+#                          newest release (the first version, or a release whose npm step failed)
 #
 # Releases: release-please keeps an open "chore: release X.Y.Z" pull request built from the conventional commits
 # (feat: → minor, fix: → patch while we are below 1.0). Merging it tags vX.Y.Z, creates the GitHub Release with the
-# CHANGELOG section, and this same run publishes the versioned image and then the npm package (npx agents-view).
+# CHANGELOG section, and this same run publishes the versioned image and then the npm package (npx @piterprog/agents-view).
 # Do not push v* tags by hand.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_npm:
+        description: Publish the npm package (agents-view) of the newest release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -179,26 +186,36 @@ jobs:
 
           ---
           **Run this version:** in \`docker-compose.yml\` replace the two lines \`build: .\` and \`image: agents-view:local\` with \`image: $image\`, then \`docker compose up -d\`
-          — or \`git checkout $TAG && sh start.sh\`, or without git: \`npx agents-view@$VERSION\`.
+          — or \`git checkout $TAG && sh start.sh\`, or without git: \`npx @piterprog/agents-view@$VERSION\`.
           NOTES
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Agent Monitor $TAG" --notes-file notes.md
 
-  # npx agents-view: published after the image it runs exists. Trusted publishing (OIDC, no token): npmjs.com →
-  # agents-view → Settings → Trusted publisher = this repository, workflow ci.yml. The first version was published by hand.
+  # npx @piterprog/agents-view: published after the image it runs exists, by trusted publishing (OIDC, no token): npmjs.com →
+  # agents-view → Settings → Trusted publisher = this repository, workflow ci.yml. Trusted publishing works only for a package
+  # that exists, so the very first version used a short-lived repository secret NPM_TOKEN (a granular token with "bypass
+  # 2FA"); with that secret removed, OIDC is the only way in.
   npm:
     name: Publish npm package
-    if: needs.release-please.outputs.release_created == 'true'
+    if: ${{ !cancelled() && (needs.release-please.outputs.release_created == 'true' || (github.event_name == 'workflow_dispatch' && inputs.publish_npm)) }}
     needs: [release-please, image]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
-    env:
-      VERSION: ${{ needs.release-please.outputs.version }}
     steps:
+      # a release: its tag; by hand: the newest vX.Y.Z tag (never unreleased main)
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.release-please.outputs.tag_name }}
+          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
+          fetch-depth: 0
+      - name: The release to publish
+        run: |
+          tag="${{ needs.release-please.outputs.tag_name }}"
+          [ -n "$tag" ] || tag=$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
+          [ -n "$tag" ] || { echo "no release tag"; exit 1; }
+          git checkout -q "$tag"
+          echo "VERSION=${tag#v}" >> "$GITHUB_ENV"
+          echo "publishing $tag"
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
@@ -207,8 +224,12 @@ jobs:
       - run: npm install -g npm@^11.5.1
       - name: Publish (a re-run skips a version that is already there)
         working-directory: npm
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           v=$(node -p "require('./package.json').version")
           [ "$v" = "$VERSION" ] || { echo "release $VERSION does not match npm/package.json version $v"; exit 1; }
-          if npm view "agents-view@$v" version >/dev/null 2>&1; then echo "agents-view@$v is already published"; exit 0; fi
+          if npm view "@piterprog/agents-view@$v" version >/dev/null 2>&1; then echo "@piterprog/agents-view@$v is already published"; exit 0; fi
+          # the first version only: a token while the package does not exist yet (trusted publishing needs it to exist)
+          if [ -n "$NPM_TOKEN" ]; then export NODE_AUTH_TOKEN="$NPM_TOKEN"; echo "using the NPM_TOKEN secret (remove it once the trusted publisher is set)"; fi
           npm publish --provenance --access public

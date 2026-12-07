@@ -20,8 +20,8 @@ and starts the chat bridge.
 USAGE
 }
 
-# how you started it, for the hints: installed with npx agents-view (~/.agents-view/app has a .npm file) or a git clone
-SELF="sh start.sh"; [ -f .npm ] && SELF="npx agents-view"
+# how you started it, for the hints: installed with npx @piterprog/agents-view (~/.agents-view/app has a .npm file) or a git clone
+SELF="sh start.sh"; [ -f .npm ] && SELF="npx @piterprog/agents-view"
 
 die() { printf '\n✗ %s\n' "$1" >&2; shift; for l in "$@"; do printf '  %s\n' "$l" >&2; done; exit 1; }
 

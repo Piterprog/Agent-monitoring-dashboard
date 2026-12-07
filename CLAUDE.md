@@ -16,10 +16,10 @@ helper/   Runs on the host, outside Docker:
           install.sh + av_install.py   adds the statusline helper + permission-mode hook to ~/.claude/settings.json (asks first)
           agents-view-hook.sh       hook: writes ~/.agents-view/modes/<session>.json; holds a terminal's permission prompt for the dashboard's Allow / Deny (see below)
           agents-view-statusline.sh statusline: writes ~/.agents-view/limits.json
-npm/      the npm package `agents-view` (npx agents-view): cli.mjs copies npm/app (built by build.mjs before publish: start.sh,
+npm/      the npm package `@piterprog/agents-view` (npx @piterprog/agents-view): cli.mjs copies npm/app (built by build.mjs before publish: start.sh,
           helper/, a docker-compose.yml with the ghcr release image and AV_INSTALL=npm) to ~/.agents-view/app (each file by
           rename; .env kept; a .npm marker) and runs start.sh; refuses while a git install's container runs. The .npm marker
-          makes update.sh / the bridge's Update now take npm (`npm view` + `npx agents-view@<v> start`), never git.
+          makes update.sh / the bridge's Update now take npm (`npm view` + `npx @piterprog/agents-view@<v> start`), never git.
           CI publishes it after the image (trusted publishing, OIDC)
 docs/     research, spec, plan, build ledger, QA notes
 ```
