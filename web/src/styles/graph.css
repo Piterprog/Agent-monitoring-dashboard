@@ -62,8 +62,8 @@
 .canvas .node.agtile .ago{flex:none;font:500 var(--fs-2xs)/1 var(--mono);color:var(--dim)}
 .canvas .node.agtile .tl2{display:flex;align-items:center;gap:6px;min-width:0;padding-left:0;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap}
 /* the type (plain grey text) gives way first (full type in its tooltip); the action always keeps room for a few words */
-.canvas .node.agtile .tl2 .tg{flex:0 1 auto!important;min-width:0;max-width:64px;overflow:hidden;text-overflow:ellipsis;margin:0;font:500 var(--fs-2xs)/16px var(--sans);padding:0;border:0;color:var(--mut)}
-.canvas .node.agtile .tl2 .prose{flex:1 1 0;min-width:72px;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.agtile .tl2 .tg{flex:0 3 auto!important;min-width:40px;max-width:150px;overflow:hidden;text-overflow:ellipsis;margin:0;font:500 var(--fs-2xs)/16px var(--sans);padding:0;border:0;color:var(--mut)}
+.canvas .node.agtile .tl2 .prose{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.canvas .node.agtile .tl2 .prose:empty{display:none}
 .canvas .node.agtile .tl2 .toolico{flex:none}
 .canvas .node.agtile.done .tmark,.canvas .node.agtile.ended .tmark{color:var(--ok-ink);background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .canvas .node.agtile.waiting .tmark{color:var(--wait-ink);background:color-mix(in srgb,var(--wait) 16%,transparent)}
