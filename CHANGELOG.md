@@ -4,6 +4,19 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.11.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.10.1...v0.11.0) (2026-12-07)
+
+
+### Added
+
+* show Claude Code's Workflow runs (phases, agents, progress) ([#90](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/90)) ([af91a64](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/af91a64a8cfba480320029d496ab2ce75d4e7efe))
+
+
+### Fixed
+
+* a calmer Stop session button that matches the panel toggle ([#92](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/92)) ([25be976](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/25be976136d493e31ecb8606d54f075dafe61861))
+* audit sweep — safety checks, honest loading/error states, header and settings fixes ([#89](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/89)) ([2fed9dd](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/2fed9ddae7e912f6938183254ae6535068712f0d))
+
 ## [0.10.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.10.0...v0.10.1) (2026-12-07)
 
 
