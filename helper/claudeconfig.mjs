@@ -36,9 +36,43 @@ export function settingsFile(b, { claudeDir, folderError }) {
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { error: 'bad cwd' };
   const err = folderError(b.cwd);
   if (err) return { error: err };
-  return { file: path.join(fs.realpathSync(b.cwd), '.claude', b.scope === 'project' ? 'settings.json' : 'settings.local.json') };
+  const real = fs.realpathSync(b.cwd);
+  const file = path.join(real, '.claude', b.scope === 'project' ? 'settings.json' : 'settings.local.json');
+  if (!linkFree(real, file)) return { error: 'this project’s .claude folder is a link — change its settings where it points' };
+  // a project's own settings file as a link: never followed (a repo could point it anywhere)
+  try { if (fs.lstatSync(file).isSymbolicLink()) return { error: `${path.basename(file)} in this project is a link — change it where it points`, code: 409 }; } catch { /* none yet */ }
+  return { file };
 }
 
+/** true when no folder between `base` and the file is a link (or not a folder): a write lands only where it says.
+ *  `base` itself may be a link (~/.claude kept in dotfiles); folders that do not exist yet are made as real folders. */
+function linkFree(base, p) {
+  const rel = path.relative(base, path.dirname(p));
+  if (rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  let cur = base;
+  for (const part of rel ? rel.split(path.sep) : []) {
+    cur = path.join(cur, part);
+    let st;
+    try { st = fs.lstatSync(cur); } catch { return true; }
+    if (!st.isDirectory()) return false;
+  }
+  return true;
+}
+/** a file's text, only when it is a plain file (never a device or a FIFO, which would never end) and not too large */
+function readPlain(file, max) {
+  let st;
+  try { st = fs.statSync(file); } catch (e) { return e.code === 'ENOENT' ? { text: null } : { error: `cannot read ${file}` }; }
+  if (!st.isFile()) return { error: `${file} is not a plain file` };
+  if (st.size > max) return { error: `${file} is too large to edit here` };
+  try { return { text: fs.readFileSync(file, 'utf8') }; } catch { return { error: `cannot read ${file}` }; }
+}
+/** write next to the file under a fresh name (never through something planted there), then swap it in at once */
+function swapIn(file, text, mode) {
+  const tmp = `${file}.${process.pid}.${crypto.randomBytes(6).toString('hex')}.agents-view.tmp`;
+  fs.writeFileSync(tmp, text, { mode, flag: 'wx' });
+  try { fs.renameSync(tmp, file); } catch (e) { fs.rmSync(tmp, { force: true }); throw e; }
+}
+const SETTINGS_MAX = 1_000_000;
 const hashOf = text => (text === null ? 'none' : crypto.createHash('sha256').update(text).digest('hex'));
 /** the old text before a write: in the helper's own backups folder when it has one (never inside a project, where it would
  *  show up in git), the last 5 per file; else next to the file as <file>.agents-view.bak */
@@ -55,8 +89,9 @@ function backup(file, text, deps) {
 const get = (o, k) => k.split('.').reduce((x, p) => (x && typeof x === 'object' && !Array.isArray(x) ? x[p] : undefined), o);
 
 function load(file) {
-  let text = null;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') return { error: `cannot read ${file}` }; }
+  const r = readPlain(file, SETTINGS_MAX);
+  if (r.error) return { error: r.error };
+  const text = r.text;
   let obj = {}, isPlain = true;
   if (text !== null && text.trim()) {
     try { obj = JSON.parse(text); } catch { isPlain = false; obj = {}; }
@@ -79,7 +114,7 @@ function view(file, l) {
 
 export function readSettings(b, deps) {
   const f = settingsFile(b, deps);
-  if (f.error) return { code: 400, error: f.error };
+  if (f.error) return { code: f.code ?? 400, error: f.error };
   const l = load(f.file);
   if (l.error) return { code: 409, error: l.error };
   return view(f.file, l);
@@ -89,7 +124,7 @@ export function readSettings(b, deps) {
  *  was read (hash), or is not plain JSON. The old file is kept as <file>.agents-view.bak; the new one replaces it at once. */
 export function writeSettings(b, deps) {
   const f = settingsFile(b, deps);
-  if (f.error) return { code: 400, error: f.error };
+  if (f.error) return { code: f.code ?? 400, error: f.error };
   const set = b.set;
   if (!set || typeof set !== 'object' || Array.isArray(set) || !Object.keys(set).length) return { code: 400, error: 'nothing to change' };
   for (const [k, v] of Object.entries(set)) {
@@ -116,10 +151,10 @@ export function writeSettings(b, deps) {
   try {
     fs.mkdirSync(path.dirname(f.file), { recursive: true });
     if (l.text !== null) backup(f.file, l.text, deps);
-    const tmp = `${f.file}.${process.pid}.agents-view.tmp`;
+    // your settings.json kept as a link (dotfiles): the file it points to is written, the link stays
+    const to = l.text !== null && fs.lstatSync(f.file).isSymbolicLink() ? fs.realpathSync(f.file) : f.file;
     const out = JSON.stringify(next, null, 2) + '\n';
-    fs.writeFileSync(tmp, out, { mode });
-    fs.renameSync(tmp, f.file);
+    swapIn(to, out, mode);
     return view(f.file, { text: out, obj: next, isPlain: true });
   } catch (e) { return { code: 500, error: `could not write ${f.file}: ${e.message}` }; }
 }
@@ -145,7 +180,7 @@ function memoryPlaces(b, { claudeDir, folderError, encodeCwd }) {
     ruleDirs.project = path.join(real, '.claude', 'rules');
     for (const c of new Set([real, b.cwd])) dirs.push([path.join(claudeDir, 'projects', encodeCwd(c), 'memory'), 'auto']);
   }
-  return { fixed, dirs, ruleDirs };
+  return { fixed, dirs, ruleDirs, real: b.cwd !== undefined ? fs.realpathSync(b.cwd) : null };
 }
 const isFile = p => { try { return fs.lstatSync(p).isFile(); } catch { return false; } };
 const exists = p => { try { fs.lstatSync(p); return true; } catch { return false; } };
@@ -161,7 +196,8 @@ export function memoryFiles(b, deps) {
   }
   for (const [d, kind] of pl.dirs) {
     let names = [];
-    try { names = fs.readdirSync(d).filter(n => MD_NAME.test(n) && isFile(path.join(d, n))).sort(); } catch { /* none */ }
+    const base = d.startsWith(deps.claudeDir + path.sep) ? deps.claudeDir : pl.real;
+    if (base && linkFree(base, path.join(d, 'x'))) try { names = fs.readdirSync(d).filter(n => MD_NAME.test(n) && isFile(path.join(d, n))).sort(); } catch { /* none */ }
     for (const n of names) if (!files.some(f => f.path === path.join(d, n))) files.push({ path: path.join(d, n), kind, name: n, exists: true, size: fs.statSync(path.join(d, n)).size });
   }
   return { code: 200, files, ruleDirs: pl.ruleDirs };
@@ -176,6 +212,7 @@ function memoryKind(p, b, deps) {
   if (!kind && MD_NAME.test(path.basename(p))) kind = pl.dirs.find(([d]) => d === path.dirname(p))?.[1] ?? null;
   if (!kind) return null;
   if (exists(p) && !isFile(p)) return null; // a link or a folder: never followed
+  if (!linkFree(p.startsWith(deps.claudeDir + path.sep) ? deps.claudeDir : pl.real, p)) return null; // nor a linked folder on the way
   return kind;
 }
 
@@ -183,9 +220,9 @@ export function readMemory(b, deps) {
   const kind = memoryKind(b?.path, b ?? {}, deps);
   if (!kind) return { code: 400, error: 'not a memory file of yours' };
   if (!isFile(b.path)) return { code: 200, path: b.path, kind, exists: false, text: '', hash: 'none' };
-  if (fs.statSync(b.path).size > MEM_MAX) return { code: 409, error: 'this file is too large to edit here' };
-  const text = fs.readFileSync(b.path, 'utf8');
-  return { code: 200, path: b.path, kind, exists: true, text, hash: hashOf(text) };
+  const r = readPlain(b.path, MEM_MAX);
+  if (r.error) return { code: 409, error: r.error };
+  return { code: 200, path: b.path, kind, exists: true, text: r.text, hash: hashOf(r.text) };
 }
 
 export function writeMemory(b, deps) {
@@ -199,9 +236,7 @@ export function writeMemory(b, deps) {
   try {
     fs.mkdirSync(path.dirname(b.path), { recursive: true });
     if (cur !== null) backup(b.path, cur, deps);
-    const tmp = `${b.path}.${process.pid}.agents-view.tmp`;
-    fs.writeFileSync(tmp, b.text, { mode: cur !== null ? fs.statSync(b.path).mode & 0o777 : 0o644 });
-    fs.renameSync(tmp, b.path);
+    swapIn(b.path, b.text, cur !== null ? fs.statSync(b.path).mode & 0o777 : 0o644);
   } catch (e) { return { code: 500, error: `could not write ${b.path}: ${e.message}` }; }
   return { code: 200, path: b.path, kind, exists: true, text: b.text, hash: hashOf(b.text) };
 }
@@ -214,12 +249,13 @@ const DEF_DIRS = { agent: 'agents', skill: 'skills', command: 'commands', style:
 const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 function defPlaces(b, { claudeDir, folderError }) {
-  const roots = [['user', claudeDir]];
+  const roots = [['user', claudeDir, claudeDir]]; // scope, its .claude, the folder no link may lie below
   if (b.cwd !== undefined) {
     if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { error: 'bad cwd' };
     const err = folderError(b.cwd);
     if (err) return { error: err };
-    roots.push(['project', path.join(fs.realpathSync(b.cwd), '.claude')]);
+    const real = fs.realpathSync(b.cwd);
+    roots.push(['project', path.join(real, '.claude'), real]);
   }
   return { roots };
 }
@@ -243,11 +279,11 @@ export function defsList(b, deps) {
   const items = [], dirs = {};
   for (const [type, dir] of Object.entries(DEF_DIRS)) {
     dirs[type] = {};
-    for (const [scope, root] of pl.roots) {
+    for (const [scope, root, base] of pl.roots) {
       const d = path.join(root, dir);
       dirs[type][scope] = d;
       let names = [];
-      try { names = fs.readdirSync(d).sort(); } catch { /* none */ }
+      if (linkFree(base, path.join(d, 'x'))) try { names = fs.readdirSync(d).sort(); } catch { /* none */ }
       for (const n of names) {
         let p, name;
         if (type === 'skill') { if (!SKILL_NAME.test(n) || !isDir(path.join(d, n))) continue; p = path.join(d, n, 'SKILL.md'); name = n; }
@@ -266,7 +302,7 @@ function defKind(p, b, deps) {
   if (typeof p !== 'string' || !path.isAbsolute(p) || p.includes('\0') || path.normalize(p) !== p) return null;
   const pl = defPlaces(b, deps);
   if (pl.error) return null;
-  for (const [scope, root] of pl.roots) for (const [type, dir] of Object.entries(DEF_DIRS)) {
+  for (const [scope, root, base] of pl.roots) for (const [type, dir] of Object.entries(DEF_DIRS)) {
     const d = path.join(root, dir);
     if (type === 'skill') {
       if (path.basename(p) !== 'SKILL.md' || path.dirname(path.dirname(p)) !== d || !SKILL_NAME.test(path.basename(path.dirname(p)))) continue;
@@ -274,6 +310,7 @@ function defKind(p, b, deps) {
       if (exists(sd) && !isDir(sd)) return null; // a linked skill folder
     } else if (path.dirname(p) !== d || !MD_NAME.test(path.basename(p))) continue;
     if (exists(p) && !isFile(p)) return null;
+    if (!linkFree(base, p)) return null; // a linked .claude, agents/ or skill folder on the way
     return { type, scope };
   }
   return null;
@@ -283,9 +320,9 @@ export function defRead(b, deps) {
   const k = defKind(b?.path, b ?? {}, deps);
   if (!k) return { code: 400, error: 'not one of your agents, skills, commands or output styles' };
   if (!isFile(b.path)) return { code: 200, path: b.path, ...k, exists: false, text: '', hash: 'none' };
-  if (fs.statSync(b.path).size > MEM_MAX) return { code: 409, error: 'this file is too large to edit here' };
-  const text = fs.readFileSync(b.path, 'utf8');
-  return { code: 200, path: b.path, ...k, exists: true, text, hash: hashOf(text) };
+  const r = readPlain(b.path, MEM_MAX);
+  if (r.error) return { code: 409, error: r.error };
+  return { code: 200, path: b.path, ...k, exists: true, text: r.text, hash: hashOf(r.text) };
 }
 
 export function defWrite(b, deps) {
@@ -298,9 +335,7 @@ export function defWrite(b, deps) {
   try {
     fs.mkdirSync(path.dirname(b.path), { recursive: true });
     if (cur !== null) backup(b.path, cur, deps);
-    const tmp = `${b.path}.${process.pid}.agents-view.tmp`;
-    fs.writeFileSync(tmp, b.text, { mode: cur !== null ? fs.statSync(b.path).mode & 0o777 : 0o644 });
-    fs.renameSync(tmp, b.path);
+    swapIn(b.path, b.text, cur !== null ? fs.statSync(b.path).mode & 0o777 : 0o644);
   } catch (e) { return { code: 500, error: `could not write ${b.path}: ${e.message}` }; }
   return { code: 200, path: b.path, ...k, exists: true, text: b.text, hash: hashOf(b.text) };
 }
@@ -328,7 +363,7 @@ const MCP_NAME = /^[A-Za-z0-9][\w.-]{0,63}$/;
 const ENV_KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const HEADER = /^[A-Za-z0-9-]{1,128}$/;
 const strs = (a, max, each) => Array.isArray(a) && a.length <= max && a.every(x => typeof x === 'string' && x.length <= each && !x.includes('\0'));
-const readJson = f => { try { const o = JSON.parse(fs.readFileSync(f, 'utf8')); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; } };
+const readJson = (f, max = 64_000_000) => { try { const r = readPlain(f, max); if (r.text == null) return null; const o = JSON.parse(r.text); return o && typeof o === 'object' && !Array.isArray(o) ? o : null; } catch { return null; } };
 
 function shapeServer(name, scope, c) {
   if (!c || typeof c !== 'object') return null;
@@ -359,7 +394,7 @@ export function mcpServers(b, deps) {
     const p = cj.projects?.[f.real] ?? {};
     for (const [n, c] of Object.entries(p.mcpServers ?? {})) { const s = shapeServer(n, 'local', c); if (s) out.push(s); }
     const off = Array.isArray(p.disabledMcpjsonServers) ? p.disabledMcpjsonServers : [], on = Array.isArray(p.enabledMcpjsonServers) ? p.enabledMcpjsonServers : [];
-    for (const [n, c] of Object.entries(readJson(path.join(f.real, '.mcp.json'))?.mcpServers ?? {})) {
+    for (const [n, c] of Object.entries(readJson(path.join(f.real, '.mcp.json'), SETTINGS_MAX)?.mcpServers ?? {})) {
       const s = shapeServer(n, 'project', c);
       if (s) out.push({ ...s, approval: off.includes(n) ? 'off' : on.includes(n) || p.enableAllProjectMcpServers === true ? 'on' : 'ask' });
     }
