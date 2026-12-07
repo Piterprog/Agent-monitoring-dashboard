@@ -3,6 +3,7 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import type { LiveSession } from '@av/shared';
 import { ChatBox, HelperOff } from './ChatBox';
 import { CostVisibleContext } from '../plan';
+import { bgChats } from '../bgChats';
 
 const sess = (p: Partial<LiveSession> = {}): LiveSession => ({ id: 'S', name: 'n', cwd: '/w', branch: '', source: 'cli', status: 'idle', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0, agents: [], model: 'claude-opus-5-5', ...p });
 const models = [{ id: 'claude-opus-5-5', label: 'Opus 5.5' }, { id: 'claude-haiku-5-5', label: 'Haiku 5.5' }];
@@ -846,6 +847,7 @@ describe('ChatBox: the queue, the mode and pictures follow the session', () => {
     const { rerender } = render(<ChatBox session={bgS({ id: 'H1', status: 'idle' })} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} />);
     type('first'); enter();
     await screen.findByText(/Claude works on it as a Claude Code background session/);
+    expect(bgChats().has('H1')).toBe(true); // the Chats button counts it as running from here while it works
     type('second'); enter();
     expect(screen.getByRole('list', { name: 'Queued messages' })).toBeInTheDocument();
     await new Promise(r => setTimeout(r, 20));

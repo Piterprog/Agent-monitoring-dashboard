@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { chatBadge, nextDoneUnseen } from './chatBadge';
+import { chatBadge, nextDoneUnseen, runningFromHere, noteBgChat, bgChats } from './chatBadge';
 
 const s = (id: string, status: string) => ({ id, status, agents: [{ id: 'main', status }] }) as never;
 
@@ -26,5 +26,17 @@ describe('nextDoneUnseen', () => {
   });
   it('a chat that starts again is no longer "done"', () => {
     expect(nextDoneUnseen([], ['A'], false, ['A'])).toEqual([]);
+  });
+});
+
+describe('chats handed to Claude Code background sessions (the default way a message runs)', () => {
+  it('count as running from the dashboard while their session works, as a chat run of the helper does', () => {
+    expect(runningFromHere(['H'], [s('B', 'running'), s('C', 'idle'), s('T', 'running')], new Set(['B', 'C']))).toEqual(['H', 'B']);
+    // so one that finishes while you are elsewhere gets the finished dot
+    expect(nextDoneUnseen(['B'], runningFromHere([], [s('B', 'idle')], new Set(['B'])), false, [])).toEqual(['B']);
+  });
+  it('the dashboard remembers the sessions it handed a message to (this tab, also after a reload)', () => {
+    noteBgChat('S1'); noteBgChat('S2'); noteBgChat('S1');
+    expect([...bgChats()]).toEqual(['S2', 'S1']); // once each, newest last
   });
 });
