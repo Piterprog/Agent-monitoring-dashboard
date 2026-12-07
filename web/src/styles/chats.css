@@ -1,11 +1,16 @@
 /* Chats screen (#/chats): projects and their chats on the left, the open one (the side panel as a page) on the rest */
 #vC{overflow:hidden}
-.chats{display:grid;grid-template-columns:clamp(220px,calc(22 * var(--vw)),300px) minmax(0,1fr);height:100%;min-height:0}
+.chats{display:grid;grid-template-columns:var(--chlw,clamp(220px,calc(22 * var(--vw)),300px)) minmax(0,1fr);height:100%;min-height:0}
 .chats.empty{display:block}
 .chats.empty p{margin:4px 0 14px}
 
 /* the list */
-.ch-list{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--hdr)}
+.ch-list{position:relative;display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line);background:var(--hdr)}
+/* its right edge resizes it a little (260–420 px), like the side panel's left edge */
+.ch-grip{position:absolute;right:-4px;top:0;bottom:0;width:8px;cursor:ew-resize;z-index:6;touch-action:none}
+.ch-grip::after{content:"";position:absolute;left:2px;top:50%;width:3px;height:44px;margin-top:-22px;border-radius:2px;background:transparent;transition:background-color .15s ease}
+.ch-grip:hover::after,.ch-grip:focus-visible::after,body.dragging-x .ch-grip:active::after{background:var(--run)}
+.ch-grip:focus-visible{outline:none}
 .ch-top{display:flex;gap:8px;padding:12px 12px 10px;border-bottom:1px solid var(--line2)}
 .ch-q{flex:1;min-width:0;font:inherit;font-size:var(--fs-sm);color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
 .ch-q:focus{outline:2px solid color-mix(in srgb,var(--brand) 60%,transparent);outline-offset:0;border-color:var(--brand)}
@@ -59,7 +64,7 @@
 .drawer.page .dchat .dscroll>*,.drawer.page .dcompose>*{width:100%;max-width:860px;margin-left:auto;margin-right:auto}
 .drawer.page .dside{width:clamp(280px,calc(26 * var(--vw)),360px);flex:none;border-left:1px solid var(--line);background:var(--drawer)}
 .drawer.page .dside .stats{grid-template-columns:repeat(2,1fr)}
-@media (max-width:760px){.chats{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:760px){.chats{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}.ch-grip{display:none}}
 /* the header stays short: name, status and two quiet buttons on one line, the badges under it */
 .drawer.page .dacts{order:2;margin-left:auto}
 /* the Details column: what the chat does not already show (the last prompt is right there in the chat) */
@@ -242,6 +247,8 @@ ul.cs-l{list-style:none;margin:6px 0 2px 10px;padding:0 0 0 12px;border-left:2px
 .cb-act:focus-visible{outline:2px solid var(--run);outline-offset:1px}
 /* your bubbles sit on the right with room on their left: the bar goes there, never over the "You · 13:50" line above a short one */
 .cg.me .cb-acts{top:0;right:100%;margin-right:-2px}
+/* the panel's `.drawer *{max-width:100%}` would cap the bar at the bubble's width: beside "ok" its buttons spilled over the text */
+.drawer .cb-acts{max-width:none}
 @media (hover:none){.cb-acts{opacity:1}}
 .md-code{position:relative}
 .md-copy{position:absolute;top:6px;right:6px;border:1px solid var(--line2);background:var(--panel);color:var(--mut);border-radius:6px;padding:1px 7px;font:inherit;font-size:var(--fs-2xs);cursor:pointer;opacity:0;transition:opacity .15s}

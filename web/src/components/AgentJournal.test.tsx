@@ -416,6 +416,10 @@ describe('the chat reads like Claude Code: thinking, step output, compaction', (
     expect(screen.getAllByRole('button', { name: 'Use again' })).toHaveLength(1);
     const css = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles/chats.css'), 'utf8');
     expect(css).toMatch(/\.cg\.me \.cb-acts\{[^}]*right:100%/);
+    // the panel's `.drawer *{max-width:100%}` caps the bar at a short bubble's width, and Copy / Use again spill over the text
+    const base = require('node:fs').readFileSync(require('node:path').join(__dirname, '../styles.css'), 'utf8');
+    expect(base).toMatch(/\.drawer,\.drawer \*\{max-width:100%\}/);
+    expect(css).toMatch(/\.drawer \.cb-acts\{[^}]*max-width:none/);
   });
 
   it('while it thinks, the live line says so with the newest line of its thinking', () => {
