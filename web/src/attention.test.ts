@@ -88,3 +88,20 @@ describe('chimeOnce (one sound per event, not one per open tab)', () => {
     expect(play).toHaveBeenCalledTimes(2); // nobody else took it: the hidden tab plays it
   });
 });
+
+import { noteText } from './attention';
+describe('noteText: a notification says what the session needs, as its card does', () => {
+  const base = { sessionId: 'S', name: 'Deploy', kind: 'approval' as const, reminder: false, since: 1 };
+  const s = (p: Partial<LiveSession>) => ({ id: 'S', status: 'waiting', ...p }) as LiveSession;
+  it('a permission prompt: needs your approval, with what it wants to do', () => {
+    expect(noteText(base, s({ waitingFor: 'Bash · npm test' }))).toEqual({ title: '◆ Deploy needs your approval', body: 'Bash · npm test' });
+  });
+  it('a question (AskUserQuestion) or a background job\'s question: needs you, with the question', () => {
+    expect(noteText(base, s({ permissionAsk: { tool: 'AskUserQuestion', target: 'Which env?' } as never }))).toEqual({ title: '◆ Deploy asks you a question', body: 'Click to open Agent Monitor' });
+    expect(noteText(base, s({ job: { state: 'blocked', needs: 'Which env?' }, waitingFor: 'Which env?' }))).toEqual({ title: '◆ Deploy needs you', body: 'Which env?' });
+  });
+  it('a reminder says so; a finished turn keeps its words', () => {
+    expect(noteText({ ...base, reminder: true }, s({})).body).toBe('Still waiting — reminder from Agent Monitor');
+    expect(noteText({ ...base, kind: 'turn' }, s({ status: 'idle' }))).toEqual({ title: '↩ Deploy completed — waiting for your next message', body: 'Click to open Agent Monitor' });
+  });
+});

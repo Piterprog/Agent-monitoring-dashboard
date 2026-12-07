@@ -28,7 +28,7 @@ import { SessionPicker } from './components/SessionPicker';
 import { ShortcutHelp } from './components/ShortcutHelp';
 import { CommandPalette, REPLAY_EVENT } from './components/CommandPalette';
 import { KioskIdle, setFavicon, shortcutFor, titleFor } from './kiosk';
-import { alertChanges, alertTitle, attentionChanges, attentionList, notDismissed, chime, chimeOnce, presenceReport, sendPresence } from './attention';
+import { alertChanges, alertTitle, attentionChanges, attentionList, notDismissed, noteText, chime, chimeOnce, presenceReport, sendPresence } from './attention';
 import { AttentionPanel, attKey } from './components/AttentionPanel';
 import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
@@ -162,8 +162,8 @@ export default function App() {
     for (const n of notes) {
       if (settings.notifySound) chimeOnce(n.kind, `${n.sessionId}:${n.kind}:${n.since}:${n.reminder ? Math.floor(Date.now() / 60_000) : ''}`); // one tab chimes, not every open one
       if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-        const title = n.kind === 'approval' ? `◆ ${n.name} needs your approval` : `↩ ${n.name} completed — waiting for your next message`;
-        const note = new Notification(title, { body: n.reminder ? 'Still waiting — reminder from Agent Monitor' : 'Click to open Agent Monitor', tag: `av-${n.sessionId}-${n.kind}`, icon: '/favicon.svg', requireInteraction: n.kind === 'approval' } as NotificationOptions);
+        const { title, body } = noteText(n, live.snapshot.sessions.find(x => x.id === n.sessionId));
+        const note = new Notification(title, { body, tag: `av-${n.sessionId}-${n.kind}`, icon: '/favicon.svg', requireInteraction: n.kind === 'approval' } as NotificationOptions);
         note.onclick = () => { window.focus(); setFocusAgent({ sessionId: n.sessionId, agentId: 'main' }); setTab('graph'); note.close(); };
       }
     }
