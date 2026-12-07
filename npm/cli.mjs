@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// npx agents-view — install and start Agent Monitor without git. The dashboard still runs in Docker (the released image,
+// npx @piterprog/agents-view — install and start Agent Monitor without git. The dashboard still runs in Docker (the released image,
 // ~/.claude mounted read-only); this command only puts start.sh and the host helpers in ~/.agents-view/app and runs them.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -12,9 +12,9 @@ const VERSION = JSON.parse(fs.readFileSync(path.join(HERE, 'package.json'), 'utf
 
 const HELP = `Agent Monitor ${VERSION} — a local dashboard for Claude Code (http://localhost:7420)
 
-  npx agents-view                 install or start it (Docker runs the dashboard; nothing is built)
-  npx agents-view@latest          update to the newest release
-  npx agents-view stop            stop the dashboard and the chat helper (your history is kept)
+  npx @piterprog/agents-view                 install or start it (Docker runs the dashboard; nothing is built)
+  npx @piterprog/agents-view@latest          update to the newest release
+  npx @piterprog/agents-view stop            stop the dashboard and the chat helper (your history is kept)
 
 Options for start (the same as sh start.sh):
   --port N        publish on 127.0.0.1:N instead of 7420 (remembered)
@@ -87,7 +87,7 @@ function main(argv) {
     if (!fs.existsSync(path.join(app, 'start.sh'))) { console.error(`Nothing to stop: ${app} not found.`); return 1; }
     const b = spawnSync('sh', [path.join(app, 'helper', 'bridge.sh'), 'stop'], { stdio: 'inherit' });
     const d = spawnSync('docker', ['compose', 'down'], { cwd: app, stdio: 'inherit' });
-    if (d.status === 0) console.log('Agent Monitor stopped. Your history is kept; start it again with: npx agents-view');
+    if (d.status === 0) console.log('Agent Monitor stopped. Your history is kept; start it again with: npx @piterprog/agents-view');
     return b.status || d.status || 0;
   }
   const other = otherInstall(app);

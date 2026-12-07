@@ -1,4 +1,4 @@
-// the npm package (npx agents-view): what it ships (build.mjs) and what the command does (cli.mjs) — in throw-away folders
+// the npm package (npx @piterprog/agents-view): what it ships (build.mjs) and what the command does (cli.mjs) — in throw-away folders
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -92,7 +92,7 @@ test('the command prints its help and version without touching anything', () => 
   const run = (...a) => spawnSync(process.execPath, [path.join(PKG, 'cli.mjs'), ...a], { encoding: 'utf8', env: { ...process.env, HOME: home } });
   const h = run('--help');
   assert.equal(h.status, 0);
-  assert.match(h.stdout, /npx agents-view@latest/);
+  assert.ok(h.stdout.includes('npx @piterprog/agents-view@latest'));
   assert.equal(run('--version').stdout.trim(), JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version);
   assert.equal(run('frobnicate').status, 2);
   assert.deepEqual(fs.readdirSync(home), []);

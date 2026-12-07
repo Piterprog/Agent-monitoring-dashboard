@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds npm/app/ (what `npx agents-view` installs) from this repo: start.sh, the host helpers and a docker-compose.yml
+// Builds npm/app/ (what `npx @piterprog/agents-view` installs) from this repo: start.sh, the host helpers and a docker-compose.yml
 // that runs the released image from ghcr instead of building one. Runs before `npm pack` / `npm publish` (prepack).
 import fs from 'node:fs';
 import path from 'node:path';
@@ -17,7 +17,7 @@ export function composeFor(text, version) {
   if (!build.test(text) || !env.test(text)) throw new Error('docker-compose.yml no longer has the lines build.mjs replaces — update npm/build.mjs');
   return text
     .replace(build, `    image: ${IMAGE}:${version}\n`)
-    // the dashboard then shows `npx agents-view@latest` as the way to update
+    // the dashboard then shows `npx @piterprog/agents-view@latest` as the way to update
     .replace(env, '    environment:\n      AV_INSTALL: npm\n');
 }
 

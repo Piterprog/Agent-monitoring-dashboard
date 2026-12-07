@@ -3,9 +3,9 @@
 A local live dashboard for [Claude Code](https://docs.claude.com/en/docs/claude-code): every session, its agents and sub-agents, who needs you, cost and limits, history, and a chat with any session. It runs in Docker on **http://localhost:7420**, localhost only.
 
 ```sh
-npx agents-view            # install or start
-npx agents-view@latest     # update to the newest release
-npx agents-view stop       # stop it (your history is kept)
+npx @piterprog/agents-view            # install or start
+npx @piterprog/agents-view@latest     # update to the newest release
+npx @piterprog/agents-view stop       # stop it (your history is kept)
 ```
 
 You need Docker (Docker Desktop on macOS), Claude Code (run it once first) and Node.js 18 or newer. macOS and Linux; on Windows run it inside WSL.

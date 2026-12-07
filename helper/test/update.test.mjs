@@ -191,9 +191,9 @@ function npmApp({ latest = '0.3.0', npmOk = true } = {}) {
   fs.writeFileSync(path.join(app, 'package.json'), '{"name":"agents-view","version":"0.2.0"}\n');
   fs.writeFileSync(path.join(app, '.npm'), '0.2.0\n');
   fs.writeFileSync(path.join(bin, 'docker'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
-  fs.writeFileSync(path.join(bin, 'npm'), npmOk ? `#!/bin/sh\n[ "$*" = "view agents-view version" ] && echo ${latest} && exit 0\nexit 9\n` : '#!/bin/sh\necho "npm error network" >&2\nexit 1\n', { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'npm'), npmOk ? `#!/bin/sh\n[ "$*" = "view @piterprog/agents-view version" ] && echo ${latest} && exit 0\nexit 9\n` : '#!/bin/sh\necho "npm error network" >&2\nexit 1\n', { mode: 0o755 });
   // the real npx installs the new version over the app (cli.mjs → install) and runs its start.sh
-  fs.writeFileSync(path.join(bin, 'npx'), `#!/bin/sh\necho "$*" > "${app}/npx.txt"\nv=\${2#agents-view@}\nprintf '{"name":"agents-view","version":"%s"}\\n' "$v" > "${app}/package.json"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'npx'), `#!/bin/sh\necho "$*" > "${app}/npx.txt"\nv=\${2#@piterprog/agents-view@}\nprintf '{"name":"agents-view","version":"%s"}\\n' "$v" > "${app}/package.json"\n`, { mode: 0o755 });
   const run = () => spawnSync('sh', [path.join(app, 'helper', 'update.sh')], { env: { ...process.env, HOME: home, PATH: `${bin}:${process.env.PATH}` }, encoding: 'utf8' });
   return { app, home, run };
 }
@@ -204,7 +204,7 @@ test('update.sh, npm install: asks npm for the newest release and runs exactly t
   git(path.dirname(a.app), 'init', '-q');
   const r = a.run();
   assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.equal(fs.readFileSync(path.join(a.app, 'npx.txt'), 'utf8').trim(), '-y agents-view@0.3.0 start --no-helpers');
+  assert.equal(fs.readFileSync(path.join(a.app, 'npx.txt'), 'utf8').trim(), '-y @piterprog/agents-view@0.3.0 start --no-helpers');
   assert.equal(state(a.home).state, 'ok');
   assert.equal(state(a.home).version, '0.3.0');
   assert.match(r.stdout, /▸ Checking[\s\S]*▸ Downloading[\s\S]*▸ Building and restarting[\s\S]*✓ Installed v0\.3\.0/);
