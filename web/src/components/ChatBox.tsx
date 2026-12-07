@@ -12,6 +12,7 @@ import { attachCommand } from '../resume';
 import { CopyButton } from './CopyButton';
 import { chatStarted } from '../chatStarted';
 import { typingIn } from '../escStack';
+import { noteBgChat } from '../bgChats';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
 export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[] }
@@ -188,7 +189,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
         let o: any; try { o = JSON.parse(l); } catch { continue; }
         if (o.type === 'bridge_attach') { update(t => ({ ...t, me: t.me || o.message })); continue; }
         if (o.type === 'result' || o.type === 'bridge_error' || o.type === 'bridge_bg') finished = true;
-        if (o.type === 'bridge_bg') handed.current = true;
+        if (o.type === 'bridge_bg') { handed.current = true; noteBgChat(session.id); }
         update(t => ({ ...t, reply: chatReduce(t.reply, o) }));
       }
     } } finally { readers.current.delete(rd); }

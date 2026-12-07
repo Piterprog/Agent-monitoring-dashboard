@@ -123,7 +123,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   const padX = width < 520 ? 12 : PAD_X;
   const nodes: GNode[] = [], edges: GEdge[] = [], labels: GLabel[] = [], groups: GGroup[] = [];
   let y = 16;
-  const rootH = (s: LiveSession) => RH + chipLines(s) * CHIP_LINE + (measure(cardTitle(s.name)) > titleRoom(s) ? TITLE_LINE : 0) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && s.agents.find(x => x.id === 'main')?.last ? JOB_LINE : 0) + (tipped.has(s.id) ? TIP_LINE : 0);
+  const rootH = (s: LiveSession) => RH + chipLines(s) * CHIP_LINE + (measure(cardTitle(s.name)) > titleRoom(s) ? TITLE_LINE : 0) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && (s.agents.find(x => x.id === 'main')?.last || s.recap) ? JOB_LINE : 0) /* the question over the activity (or recap) line, as GraphView draws it */ + (tipped.has(s.id) ? TIP_LINE : 0);
   const cols = Math.max(1, Math.floor((width - padX) / (RW + COL_GAP)));
 
   /** 4+ parallel sub-agents that have none of their own are drawn as small tiles, each with its own cord */

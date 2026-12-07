@@ -270,7 +270,9 @@ export class Ingester extends EventEmitter {
         if (p.source && agentId === MAIN) sa.source = p.source;
         if (p.permissionMode && agentId === MAIN) sa.perm = p.permissionMode;
         if (p.continuesFrom && agentId === MAIN && !sa.from) sa.from = p.continuesFrom;
-        if (p.ts && p.ts >= cutoff) {
+        // Claude Code's recap ("while you were away") is written minutes after the turn: no activity of the session
+        const recapOnly = !p.usage && p.events.length > 0 && p.events.every(e => e.kind === 'recap');
+        if (p.ts && p.ts >= cutoff && !recapOnly) {
           sa.first = Math.min(sa.first ?? p.ts, p.ts); sa.last = Math.max(sa.last ?? 0, p.ts);
           // a real exchange: a model reply or the user's own prompt (not hooks, system notes or a /resume stub)
           if (p.usage || p.events.some(e => e.kind === 'prompt')) sa.firstConv = Math.min(sa.firstConv ?? p.ts, p.ts);

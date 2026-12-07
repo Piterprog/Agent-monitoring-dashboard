@@ -53,6 +53,15 @@ export function alertChanges(seen: { ready: boolean; keys: Set<string> }, alerts
   return out;
 }
 
+/** a desktop notification's words: what the session needs, as its card says it (a question is not an approval) */
+export function noteText(n: AttNote, s?: LiveSession): { title: string; body: string } {
+  const open = 'Click to open Agent Monitor';
+  if (n.kind === 'turn') return { title: `↩ ${n.name} completed — waiting for your next message`, body: n.reminder ? 'Still waiting — reminder from Agent Monitor' : open };
+  const q = s?.job?.state === 'blocked', ask = s?.permissionAsk?.tool === 'AskUserQuestion';
+  const title = q ? `◆ ${n.name} needs you` : ask ? `◆ ${n.name} asks you a question` : `◆ ${n.name} needs your approval`;
+  return { title, body: n.reminder ? 'Still waiting — reminder from Agent Monitor' : (!ask && s?.waitingFor && s.waitingFor !== 'permission prompt' ? s.waitingFor : open) };
+}
+
 export const alertTitle = (a: LiveAlert) => (a.kind === 'stuck' ? '⚠ An agent seems stuck' : '⏱ Still waiting for you');
 
 /**
