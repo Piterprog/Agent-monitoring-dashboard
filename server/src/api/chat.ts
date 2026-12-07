@@ -388,12 +388,28 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   /** Claude Code → Settings: the editable keys of Claude Code's settings.json (user, project or local), read and written by
    *  the chat helper on the host (the container only reads ~/.claude). A write is the person's Apply, refused when the file
    *  changed since it was read. Nothing is stored here. */
+  /** an argument list as the browser may see it: each argument redacted, the value after a secret-named flag
+   *  (--api-key VALUE) and a secret-named --flag=VALUE masked whole */
+  const SECRET_FLAG = /^--?[\w-]*(?:pass|token|secret|key|auth|credential|cookie)[\w-]*$/i;
+  const maskArgs = (args: string[]) => args.map((a, i) => {
+    if (i > 0 && SECRET_FLAG.test(args[i - 1]!) && !a.startsWith('-')) return '[REDACTED]';
+    const kv = /^(--?[\w-]+)=/.exec(a);
+    if (kv && SECRET_FLAG.test(kv[1]!)) return `${kv[1]}=[REDACTED]`;
+    return redact(a);
+  });
   const configCall = async (route: string, body: object, reply: FastifyReply, timeoutMs = 8000) => {
     let r: Response;
-    try { r = await call(route, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    try { r = await call(route, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) }); } catch (e) {
+      // a slow claude is not a missing helper: say which, so nobody retries what is still running
+      if ((e as Error)?.name === 'TimeoutError') return reply.code(504).send({ error: 'Claude Code took too long to answer — it may still finish; look again in a moment' });
+      return reply.code(503).send({ error: 'chat helper is not running' });
+    }
     const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
-    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to change Claude Code settings from here' });
-    return reply.code(r.status === 401 ? 503 : r.status).header('cache-control', 'no-store').send(j);
+    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'The chat helper is older than this screen — restart it (Settings → Connections shows how)' });
+    if (r.status === 401) return reply.code(503).send({ error: 'The chat helper does not accept the dashboard’s key — restart it (Settings → Connections shows how)' });
+    // a refusal may quote what claude printed: mask anything secret-shaped before the browser sees it
+    if (typeof j.error === 'string') j.error = redact(j.error);
+    return reply.code(r.status).header('cache-control', 'no-store').send(j);
   };
   const scopeOf = (q: { scope?: unknown; cwd?: unknown }) => q.scope === 'user' ? { scope: 'user' }
     : (q.scope === 'project' || q.scope === 'local') && typeof q.cwd === 'string' && q.cwd.startsWith('/') && q.cwd.length < 4096 ? { scope: q.scope, cwd: q.cwd } : null;
@@ -419,20 +435,20 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string; servers?: { url?: string; command?: string; args?: string[] }[] };
     if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to manage MCP servers from here' });
     if (!r.ok) return reply.code(r.status === 401 ? 503 : r.status).send(j);
-    return reply.header('cache-control', 'no-store').send({ servers: (j.servers ?? []).map(s => ({ ...s, ...(s.url !== undefined ? { url: redactUrl(s.url) } : {}), ...(s.command !== undefined ? { command: redact(s.command) } : {}), ...(s.args ? { args: s.args.map(a => redact(a)) } : {}) })) });
+    return reply.header('cache-control', 'no-store').send({ servers: (j.servers ?? []).map(s => ({ ...s, ...(s.url !== undefined ? { url: redactUrl(s.url) } : {}), ...(s.command !== undefined ? { command: redact(s.command) } : {}), ...(s.args ? { args: maskArgs(s.args) } : {}) })) });
   });
   app.post('/api/claude/mcp', async (req, reply) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const c = cwdOf(b.cwd);
     if (!c) return reply.code(400).send({ error: 'bad cwd' });
     const { scope, name, transport, url, command, args, env, headers } = b;
-    return configCall('/config/mcp/add', { ...c, scope, name, transport, url, command, args, env, headers }, reply);
+    return configCall('/config/mcp/add', { ...c, scope, name, transport, url, command, args, env, headers }, reply, 70_000);
   });
   app.post('/api/claude/mcp/remove', async (req, reply) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const c = cwdOf(b.cwd);
     if (!c) return reply.code(400).send({ error: 'bad cwd' });
-    return configCall('/config/mcp/remove', { ...c, scope: b.scope, name: b.name }, reply);
+    return configCall('/config/mcp/remove', { ...c, scope: b.scope, name: b.name }, reply, 70_000);
   });
   // Claude Code → Plugins: installed and available plugins and the marketplaces, through claude plugin (it takes a while)
   app.get('/api/claude/plugins', async (req, reply) => {

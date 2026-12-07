@@ -428,7 +428,8 @@ export function renameSession(b, { claudeDir = CLAUDE_DIR, running = new Set() }
 function runCli(args, cwd, bin = CLAUDE, { timeout = 60_000, maxBuffer = 1_000_000 } = {}) {
   return new Promise(res => {
     execFile(bin, args, { cwd, env: process.env, timeout, maxBuffer }, (err, out, errOut) =>
-      res({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out ?? ''), err: String(errOut ?? '') || (err && !errOut ? err.message : '') }));
+      // never err.message: it is the whole command line, and an MCP server's -e / -H values are in it
+      res({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out ?? ''), err: String(errOut ?? '') || (err ? (err.killed ? 'claude took too long and was stopped' : `claude exited with ${typeof err.code === 'number' ? err.code : 'an error'}`) : '') }));
   });
 }
 /** the registry entries (~/.claude/sessions) of one session, or of the session whose id starts with `prefix` */

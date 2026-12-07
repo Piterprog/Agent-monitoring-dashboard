@@ -30,6 +30,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 if (process.argv[2] === 'stop') process.exit(0);
 if (process.argv[2] === 'plugin') { fs.appendFileSync(path.join(process.env.FAKE_REG, '..', '.pluginargs'), JSON.stringify(process.argv.slice(2)) + '\\n'); process.stdout.write(process.argv.includes('marketplace') ? '[{"name":"m","repo":"o/r"}]' : process.argv.includes('list') ? JSON.stringify({ installed: [{ id: 'a@m', version: '1', scope: 'user', enabled: true }], available: [] }) : '{"ok":true}'); process.exit(0); }
+if (process.argv[2] === 'mcp' && process.argv.includes('boom')) process.exit(3); // fails without a word
 if (process.argv[2] === 'mcp') { fs.writeFileSync(path.join(process.env.FAKE_REG, '..', '.mcpargs'), JSON.stringify(process.argv.slice(2))); process.exit(0); }
 if (process.argv.includes('--bg')) { // Claude Code's background session: registered at once, prints its short id, no stdin
   const a = process.argv.slice(2), r = a.indexOf('--resume');
@@ -559,6 +560,18 @@ describe('Claude Code → MCP (servers through the chat helper)', () => {
     expect(rm.statusCode).toBe(200);
     expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', '.mcpargs'), 'utf8'))).toEqual(['mcp', 'remove', '-s', 'local', 'fs']);
     expect((await app.inject({ method: 'POST', url: '/api/claude/mcp', payload: { scope: 'user', name: 'x', transport: 'http', url: 'https://x.example' }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+  });
+  it('a failed claude mcp add never echoes its command line (a secret value is in it)', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/claude/mcp', payload: { scope: 'user', name: 'boom', transport: 'stdio', command: 'npx', args: ['x'], env: [{ key: 'TOKEN', value: 'ghp_abcdefghijklmnopqrstuvwxyz0123456789' }] }, headers: { origin: 'http://localhost:7420' } });
+    expect(r.statusCode).toBe(409);
+    expect(r.body).not.toMatch(/ghp_|Command failed/);
+    expect(r.json().error).toMatch(/exited with 3/);
+  });
+  it('a secret passed as an argument is masked too: the value after --api-key / --token …, a --key=value, a header', async () => {
+    fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ mcpServers: { db: { command: 'npx', args: ['-y', 'db-mcp', '--api-key', 'hunter2hunter2', '--password=opensesame1', '--header', 'Authorization: Bearer xyzxyzxyz', '--port', '5432'] } } }));
+    const r = await app.inject({ method: 'GET', url: '/api/claude/mcp' });
+    expect(r.body).not.toMatch(/hunter2hunter2|opensesame1|xyzxyzxyz/);
+    expect(r.json().servers[0].args).toEqual(['-y', 'db-mcp', '--api-key', '[REDACTED]', '--password=[REDACTED]', '--header', 'Authorization: [REDACTED]', '--port', '5432']);
   });
 });
 

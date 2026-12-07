@@ -367,7 +367,7 @@ export function mcpServers(b, deps) {
   return { code: 200, servers: out };
 }
 
-const cliError = r => (r.err || r.out).trim().split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) || 'claude mcp failed';
+const cliError = r => ((r.err || r.out).trim().split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) || `claude exited with ${r.code}`);
 
 export async function mcpAdd(b, deps) {
   if (!b || typeof b !== 'object') return { code: 400, error: 'bad body' };
