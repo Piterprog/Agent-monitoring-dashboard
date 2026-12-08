@@ -189,6 +189,17 @@ describe('CommandPalette', () => {
     }
   });
 
+  it('closing gives focus back to what had it before it opened (the input is not mistaken for that)', () => {
+    const on = actions(), onClose = vi.fn(), loadHistory = vi.fn(async () => []);
+    const { rerender } = render(<><button type="button">gear</button><CommandPalette open={false} onClose={onClose} sessions={live} loadHistory={loadHistory} theme="light" on={on} /></>);
+    const gear = screen.getByRole('button', { name: 'gear' });
+    gear.focus();
+    rerender(<><button type="button">gear</button><CommandPalette open onClose={onClose} sessions={live} loadHistory={loadHistory} theme="light" on={on} /></>);
+    expect(input()).toHaveFocus();
+    rerender(<><button type="button">gear</button><CommandPalette open={false} onClose={onClose} sessions={live} loadHistory={loadHistory} theme="light" on={on} /></>);
+    expect(gear).toHaveFocus();
+  });
+
   it('a History session opens its replay (History is loaded lazily on open, then cached)', async () => {
     const { on, loadHistory, rerender, onClose } = setup();
     expect(loadHistory).toHaveBeenCalledTimes(1);

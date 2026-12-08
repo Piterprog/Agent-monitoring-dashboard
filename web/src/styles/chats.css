@@ -64,7 +64,7 @@
 .drawer.page .dchat .dscroll>*,.drawer.page .dcompose>*{width:100%;max-width:860px;margin-left:auto;margin-right:auto}
 .drawer.page .dside{width:clamp(280px,calc(26 * var(--vw)),360px);flex:none;border-left:1px solid var(--line);background:var(--drawer)}
 .drawer.page .dside .stats{grid-template-columns:repeat(2,1fr)}
-@media (max-width:760px){.chats{grid-template-columns:1fr;grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}.ch-grip{display:none}}
+@media (max-width:760px){.chats{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,38%) minmax(0,1fr)}.ch-list{border-right:0;border-bottom:1px solid var(--line)}.ch-grip{display:none}}
 /* the header stays short: name, status and two quiet buttons on one line, the badges under it */
 .drawer.page .dacts{order:2;margin-left:auto}
 /* the Details column: what the chat does not already show (the last prompt is right there in the chat) */

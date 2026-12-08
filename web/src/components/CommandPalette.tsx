@@ -248,7 +248,7 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
   // a fresh start on every open; History is fetched lazily and kept for a minute
   useEffect(() => {
     if (!open) return;
-    const back = document.activeElement as HTMLElement | null;
+    const back = document.activeElement as HTMLElement | null; // what had focus before (the input has no autoFocus, which would take it first)
     setQ(''); setActive(0); setStatus(null); setRecent(readRecent()); lastTarget.current = null;
     inputRef.current?.focus();
     if (Date.now() - histAt.current > HISTORY_TTL) {
@@ -338,7 +338,7 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
       <div className="cmdk" role="dialog" aria-modal="true" aria-label="Command palette">
         <div className="cmdk-in">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-          <input ref={inputRef} autoFocus role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-haspopup="listbox"
+          <input ref={inputRef} role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-haspopup="listbox"
             aria-activedescendant={cur ? optId(cur.id) : undefined} aria-label="Search sessions, agents, tabs and actions"
             placeholder="Search sessions, agents, past sessions, tabs, actions…" value={q} spellCheck={false} autoComplete="off"
             onChange={e => { setQ(e.target.value); setActive(0); setStatus(null); }} onKeyDown={onKey} />

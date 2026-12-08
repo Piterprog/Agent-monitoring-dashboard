@@ -15,6 +15,7 @@ import { api, type Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
+import { trapTab } from '../focusTrap';
 
 const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Connections'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
@@ -85,7 +86,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
   useEffect(() => { if (!settings.plan && detected) setPlanDraft(d => ({ ...d, plan: effectivePlan(settings, detected) })); }, [detected]);
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal setwin" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={dialogRef} onClick={e => e.stopPropagation()}>
+      <div className="modal setwin" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={dialogRef} onClick={e => e.stopPropagation()} onKeyDown={e => trapTab(e, e.currentTarget)}>
         <div className="modal-h"><h2>Settings</h2><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
         {err && <div className="save-err" role="alert">{err}</div>}
         <div className="setlayout">
