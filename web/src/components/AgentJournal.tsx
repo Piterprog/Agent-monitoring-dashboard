@@ -29,8 +29,10 @@ export type JRow = (
 /** an answer with nothing to read: blank, or Claude Code's "(no content)" placeholder (a turn of tool calls only) */
 export const blankAnswer = (e: AvEvent) => e.tool !== 'ApiError' && /^(?:\(no content\))?$/.test((e.snippet ?? '').trim());
 
-export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] {
+/** `forked`: this conversation is a fork you made — what comes before its own first line is the conversation it was forked from */
+export function buildJournal(events: AvEvent[], homeSessionId?: string, forked = false): JRow[] {
   const sorted = events.slice().sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id));
+  const ownFrom = forked && homeSessionId ? sorted.find(e => e.sessionId === homeSessionId)?.ts ?? Infinity : -Infinity;
   const results = new Map<string, AvEvent>();
   for (const e of sorted) if (e.kind === 'tool_result' && e.callId) results.set(e.callId, e);
   const rows: JRow[] = [];
@@ -50,7 +52,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
     else if (e.kind === 'permission_denied') rows.push({ type: 'denied', id: e.id, ts: e.ts, ...(e.snippet ? { text: e.snippet } : {}) });
     else if (e.kind === 'agent_done') rows.push({ type: 'done', id: e.id, ts: e.ts });
     else continue;
-    if (homeSessionId && e.sessionId !== homeSessionId) rows[rows.length - 1].chat = true;
+    if (homeSessionId && e.sessionId !== homeSessionId && e.ts >= ownFrom) rows[rows.length - 1].chat = true;
   }
   return rows;
 }
@@ -80,8 +82,8 @@ const ChatMark = ({ r }: { r: JRow }) => r.chat ? <span className="jchat" title=
 
 /** homeSessionId: rows from any other session id (a dashboard chat branch folded into this conversation) get a "⑂ chat" mark */
 /** view: the side panel shows the conversation ('chat') and the work ('activity') on tabs of their own; without it, both with a filter */
-export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working, turnTokens, onReuse, getChange }: { /** a file edit's diff (tests pass their own) */ getChange?: GetChange; events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** tokens Claude wrote this turn (the terminal's ↓ count) */ turnTokens?: number; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
-  const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
+export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, forked, view, working, turnTokens, onReuse, getChange }: { /** a fork you made (see buildJournal) */ forked?: boolean; /** a file edit's diff (tests pass their own) */ getChange?: GetChange; events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** tokens Claude wrote this turn (the terminal's ↓ count) */ turnTokens?: number; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
+  const rows = useMemo(() => buildJournal(events, homeSessionId, forked), [events, homeSessionId, forked]);
   // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
   const hasChat = view !== 'activity' && rows.some(r => r.type === 'prompt');
   // until you pick a tab it follows the events, which may load after the panel opens (Sessions, History)

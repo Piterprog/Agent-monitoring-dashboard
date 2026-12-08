@@ -36,9 +36,12 @@ export function ChatPage({ id, session, loaded, events }: { id: string; session:
   const ids = useMemo(() => new Set([id, ...(session?.branches ?? []).map(b => b.id)]), [id, session?.branches]);
   const conv = useMemo(() => {
     const seen = new Set<string>(); const out: AvEvent[] = [];
+    // the stored history comes from the server already scoped to this conversation (a fork you made: the original's
+    // lines up to the fork too); only the live feed, which carries every session, is filtered here
+    const fromHist = new Set(hist.map(e => e.id));
     for (const e of [...events, ...hist]) {
       const edit = e.kind === 'tool_call' && FILE_TOOLS.has(e.tool ?? '') && !!e.target; // file edits show as in the terminal
-      if (seen.has(e.id) || !ids.has(e.sessionId) || e.agentId !== 'main' || (e.kind !== 'prompt' && e.kind !== 'narration' && !edit) || (e.kind === 'narration' && blankAnswer(e))) continue;
+      if (seen.has(e.id) || (!ids.has(e.sessionId) && !fromHist.has(e.id)) || e.agentId !== 'main' || (e.kind !== 'prompt' && e.kind !== 'narration' && !edit) || (e.kind === 'narration' && blankAnswer(e))) continue;
       seen.add(e.id); out.push(e);
     }
     return out.sort((a, b) => a.ts - b.ts).slice(-RECENT);

@@ -61,4 +61,16 @@ describe('Repo: a fork made on purpose', () => {
     repo.hideSession('ORIG', NOW);
     expect(repo.listSessions({ limit: 50 }).map(r => r.id)).toEqual(['FORK']);
   });
+  // Claude Code copies the conversation into the fork with the same line ids, so those lines are stored once, under the
+  // original: the fork's chat reads them from there, up to the moment of the fork (verified with 2.1.339, 2026-12-08)
+  it("the fork's chat starts with the conversation it was forked from, up to the fork", () => {
+    const repo = mk();
+    const ev = (id: string, sessionId: string, ts: number, target: string) => ({ id, ts, sessionId, agentId: 'main', kind: 'prompt' as const, target });
+    repo.insertEvents([ev('o1', 'ORIG', NOW - 50_000, 'remember PINEAPPLE'), ev('f1', 'FORK', NOW - 10_000, 'which word?'), ev('o2', 'ORIG', NOW - 5_000, 'later, in the original')]);
+    const fork = repo.listEvents({ sessionId: 'FORK', limit: 50 }, { withBranches: true }).map(e => e.id);
+    expect(fork).toEqual(['f1', 'o1']);
+    expect(repo.listEvents({ sessionId: 'FORK', limit: 50, before: NOW - 10_000 }, { withBranches: true }).map(e => e.id)).toEqual(['o1']);
+    expect(repo.listEvents({ sessionId: 'FORK', limit: 50 }).map(e => e.id)).toEqual(['f1']);
+    expect(repo.listEvents({ sessionId: 'ORIG', limit: 50 }, { withBranches: true }).map(e => e.id)).toEqual(['o2', 'o1']);
+  });
 });

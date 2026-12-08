@@ -175,7 +175,21 @@ export class Repo {
     const where: string[] = [];
     const args: (string | number)[] = [];
     // a branch asked for by its own id is just that branch (its root is the original)
-    if (q.sessionId && opts.withBranches) { where.push(`(session_id = ? OR session_id IN (SELECT id FROM (${GROUPS}) g WHERE g.root = ?))`); args.push(q.sessionId, q.sessionId); }
+    if (q.sessionId && opts.withBranches) {
+      const own = `session_id = ? OR session_id IN (SELECT id FROM (${GROUPS}) g WHERE g.root = ?)`;
+      args.push(q.sessionId, q.sessionId);
+      // a fork you made: Claude Code copies the conversation into it with the same line ids, so those lines are stored
+      // under the original (once) — its journal starts with the original's conversation up to the fork (and so on up)
+      const up: string[] = [];
+      for (let id = q.sessionId, i = 0; i < 5; i++) {
+        const f = this.db.prepare('SELECT fork_of FROM session_forks WHERE id = ? AND own = 1').get(id) as Row | undefined;
+        const first = this.db.prepare('SELECT MIN(ts) AS t FROM events WHERE session_id = ?').get(id) as Row | undefined;
+        if (!f || first?.t == null) break;
+        up.push(`(session_id IN (SELECT id FROM (${GROUPS}) g WHERE g.root = ?) AND ts < ?)`); args.push(f.fork_of as string, Number(first.t));
+        id = f.fork_of as string;
+      }
+      where.push(`(${[own, ...up].join(' OR ')})`);
+    }
     else if (q.sessionId) { where.push('session_id = ?'); args.push(q.sessionId); }
     if (q.agentId) { where.push('agent_id = ?'); args.push(q.agentId); }
     if (q.kind) { where.push('kind = ?'); args.push(q.kind); }
