@@ -674,6 +674,9 @@ export class LiveState {
     return !!s?.pid && s.kind === 'interactive';
   }
 
+  /** a session's folder, also while it is not on a card (hidden as continued, or an old closed one still held) */
+  cwdOf(id: string): string | undefined { return this.sessions.get(id)?.meta.cwd || undefined; }
+
   chatTarget(id: string): { root: string; resume: string; fork: boolean } | null {
     if (!this.sessions.has(id)) return null;
     const root = this.rootOf(id);

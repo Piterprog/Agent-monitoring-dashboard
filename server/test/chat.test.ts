@@ -757,6 +757,15 @@ describe('background sessions: what the dashboard starts or continues is a real 
     expect(bgArgs().slice(0, 2)).toEqual(['--resume', COPY]);
     expect(repo.forks()).toContainEqual({ id: FORK, forkOf: SID, own: true });
   });
+  it('Fork and chat find the folder of a session that is not on a card (hidden as continued in the background)', async () => {
+    const NEXT = '55555555-2222-3333-4444-555555555555';
+    live.applySession({ id: NEXT, name: 'n', cwd, branch: 'm', source: 'cli', startedAt: NOW - 1e4, lastEventAt: NOW - 100, continuesFrom: SID });
+    live.applyRegistry([{ pid: 2, sessionId: NEXT, cwd, status: 'idle', startedAt: NOW - 1e4, updatedAt: NOW - 100, kind: 'bg' }]);
+    expect(live.snapshot(NOW).sessions.find(x => x.id === SID)).toBeUndefined();
+    const r = await fork({ message: 'go', mode: 'ask' });
+    expect(r.statusCode).toBe(200);
+    expect(bgArgs().slice(0, 2)).toEqual(['--resume', SID]);
+  });
   it('Fork needs a background session the dashboard can answer: otherwise 409 with what to run in a terminal', async () => {
     fs.rmSync(path.join(dir, 'state', 'approvals.on'));
     const r = await fork({ message: 'go', mode: 'ask' });

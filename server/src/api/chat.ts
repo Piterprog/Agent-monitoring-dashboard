@@ -172,7 +172,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const ht = lt ? null : repo?.chatTarget(b.sessionId) ?? null; // an older closed session known only from History
     const t = lt ?? (ht ? { root: ht.root, resume: ht.resume, fork: false } : null);
     const card = live.snapshot(now()).sessions.find(x => x.id === t?.root);
-    const cwd = card?.cwd ?? ht?.cwd;
+    const cwd = card?.cwd ?? (t ? live.cwdOf(t.root) : undefined) ?? ht?.cwd;
     if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
     if (card && (card.status === 'running' || card.status === 'waiting') && !(b.background === true && !b.images && card.status === 'waiting' && live.answersJob(card.id))) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
     // as Claude Code's own background session (listed in claude agents and /resume); pictures still go the chat way.
@@ -252,7 +252,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const lt = UUID_RE.test(id) ? live.chatTarget(id) : null;
     const ht = lt || !UUID_RE.test(id) ? null : repo?.chatTarget(id) ?? null;
     const t = lt ?? (ht ? { root: ht.root, resume: ht.resume } : null);
-    const cwd = live.snapshot(now()).sessions.find(x => x.id === t?.root)?.cwd ?? ht?.cwd;
+    const cwd = live.snapshot(now()).sessions.find(x => x.id === t?.root)?.cwd ?? (t ? live.cwdOf(t.root) : undefined) ?? ht?.cwd;
     if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
     const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : undefined;
     const terminal = { terminal: true, resume: t.resume, cwd };
