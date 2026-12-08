@@ -4,6 +4,7 @@ import { ClaudeMemory, type MemoryApi } from '../components/ClaudeMemory';
 import { ClaudeMcp, type McpApi } from '../components/ClaudeMcp';
 import { ClaudePlugins, type PluginsApi } from '../components/ClaudePlugins';
 import { ClaudeDefs, type DefsApi } from '../components/ClaudeDefs';
+import { ClaudeHooks, type HooksApi } from '../components/ClaudeHooks';
 
 /** Claude Code → Settings: Claude Code's own settings.json, edited here and written to its file only on Apply (by the chat
  *  helper on your computer; the old file is kept as <file>.agents-view.bak). Only these keys are read or written; anything
@@ -14,7 +15,7 @@ export interface CCValues {
 }
 export interface CCFile { file: string; exists: boolean; plain: boolean; hash: string; values: CCValues; otherKeys: string[] }
 export type CCScope = { scope: 'user' } | { scope: 'project' | 'local'; cwd: string };
-export interface ConfigApi extends MemoryApi, McpApi, PluginsApi, DefsApi {
+export interface ConfigApi extends MemoryApi, McpApi, PluginsApi, DefsApi, HooksApi {
   readSettings: (s: CCScope) => Promise<CCFile>;
   writeSettings: (s: CCScope & { hash: string; set: Record<string, unknown> }) => Promise<CCFile>;
   folders: () => Promise<{ cwd: string; name: string }[]>;
@@ -68,7 +69,7 @@ function changeText(k: Key, a: unknown, b: unknown): string {
   return `${LABEL[k]}: ${show(k, a)} → ${show(k, b)}`;
 }
 
-type Section = 'settings' | 'memory' | 'defs' | 'mcp' | 'plugins';
+type Section = 'settings' | 'memory' | 'defs' | 'hooks' | 'mcp' | 'plugins';
 
 /** the chat helper on this computer reads and writes Claude Code's files: without it the screen says what to do (one notice,
  *  the same as the chat's) and asks for nothing; `notice` alone (ok) is a warning, e.g. a helper started from an older version */
@@ -82,7 +83,7 @@ export const forgetConfigDrafts = () => keptDrafts.clear();
 
 /** #/claude-code/<section>[/<kind>] → that section (kept for the tab, with the kind for Agents & skills); else null */
 function fromLink(): Section | null {
-  const m = /^#\/(?:claude-code|config)\/(settings|memory|defs|mcp|plugins)(?:\/(agent|skill|command|style))?/.exec(typeof location === 'undefined' ? '' : location.hash);
+  const m = /^#\/(?:claude-code|config)\/(settings|memory|defs|hooks|mcp|plugins)(?:\/(agent|skill|command|style))?/.exec(typeof location === 'undefined' ? '' : location.hash);
   if (!m) return null;
   try { sessionStorage.setItem('av.config.section', m[1]!); if (m[2]) sessionStorage.setItem('av.config.defType', m[2]); } catch { /* private mode */ }
   return m[1] as Section;
@@ -94,7 +95,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
     // a link to one section (#/claude-code/defs/skill, from Extensions) wins over the one you had open
     const m = fromLink();
     if (m) return m;
-    try { const v = sessionStorage.getItem('av.config.section'); return v === 'memory' || v === 'defs' || v === 'mcp' || v === 'plugins' ? v : 'settings'; } catch { return 'settings'; } });
+    try { const v = sessionStorage.getItem('av.config.section'); return v === 'memory' || v === 'defs' || v === 'hooks' || v === 'mcp' || v === 'plugins' ? v : 'settings'; } catch { return 'settings'; } });
   const setSection = (v: Section) => { setSectionState(v); try { sessionStorage.setItem('av.config.section', v); } catch { /* private mode */ } };
   const [linkN, setLinkN] = useState(0); // a link followed while open (Ctrl K) opens its part too
   useEffect(() => {
@@ -143,15 +144,28 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
   const stale = /changed since you opened it/.test(err);
   const mode = draft['permissions.defaultMode'] as string | undefined;
 
+  const scopeBar = (
+      <div className="ccfg-scope">
+      <div className="seg" role="radiogroup" aria-label="Where the settings apply">{SCOPES.map(([id, name, tip]) => <button key={id} type="button" role="radio" aria-checked={scope === id} className={scope === id ? 'on' : ''} title={tip} onClick={() => { setScope(id); setSaved(false); }}>{name}</button>)}</div>
+      {scope !== 'user' && (folders.length
+        ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => { setCwd(e.target.value); setSaved(false); }}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label>
+        : <span className="sub">No project folders yet — start a session in one first.</span>)}
+      <small className="sub ccfg-tip">{SCOPES.find(s => s[0] === scope)![2]}. {section === 'hooks' ? 'Hooks from user, project and local files all run.' : 'Project and local settings win over user settings; rule lists add up.'}</small>
+    </div>
+  );
+
   return (
     <div className="ccfg">
       <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Claude Code</h2>
-        <div className="psub">Claude Code’s own config — the same files its /config, /memory, /agents, /mcp and /plugin change. The chat helper writes them on this computer and keeps the old version as a backup; most changes reach running sessions at once, the rest the next session.</div></div></div>
-      <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory'], ['defs', 'Agents & skills'], ['mcp', 'MCP servers'], ['plugins', 'Plugins']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
+        <div className="psub">Claude Code’s own config — the same files its /config, /memory, /agents, /hooks, /mcp and /plugin change. The chat helper writes them on this computer and keeps the old version as a backup; most changes reach running sessions at once, the rest the next session.</div></div></div>
+      <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory'], ['defs', 'Agents & skills'], ['hooks', 'Hooks'], ['mcp', 'MCP servers'], ['plugins', 'Plugins']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
       {helper?.notice && <div className="ccfg-helper">{off && <p className="sub">Claude Code’s files are read and written on this computer by the chat helper — the dashboard in Docker only reads them. This section opens as soon as it runs.</p>}{helper.notice}</div>}
       {off ? null : section === 'defs' ? <>
         <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}</div>
         <ClaudeDefs key={linkN} api={api} cwd={cwd || undefined} />
+      </> : section === 'hooks' ? <>
+        {scopeBar}
+        {target && <ClaudeHooks api={api} target={target} where={scope === 'user' ? '~/.claude/settings.json' : `.claude/${scope === 'project' ? 'settings.json' : 'settings.local.json'}`} />}
       </> : section === 'plugins' ? <>
         <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}
           <small className="sub ccfg-tip">Plugins bring skills, agents, commands, hooks and MCP servers in one package. Everything here runs Claude Code’s own <code>claude plugin</code>.</small></div>
@@ -164,13 +178,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
           <small className="sub ccfg-tip">What Claude reads at the start of every session: your CLAUDE.md and rules, this project’s, and Claude’s own notes for it. <code>@path</code> imports another file.</small></div>
         <ClaudeMemory api={api} cwd={cwd || undefined} />
       </> : <>
-      <div className="ccfg-scope">
-        <div className="seg" role="radiogroup" aria-label="Where the settings apply">{SCOPES.map(([id, name, tip]) => <button key={id} type="button" role="radio" aria-checked={scope === id} className={scope === id ? 'on' : ''} title={tip} onClick={() => { setScope(id); setSaved(false); }}>{name}</button>)}</div>
-        {scope !== 'user' && (folders.length
-          ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => { setCwd(e.target.value); setSaved(false); }}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label>
-          : <span className="sub">No project folders yet — start a session in one first.</span>)}
-        <small className="sub ccfg-tip">{SCOPES.find(s => s[0] === scope)![2]}. Project and local settings win over user settings; rule lists add up.</small>
-      </div>
+      {scopeBar}
       {err && !stale && <div className="ccfg-err" role="alert">{err}</div>}
       {stale && <div className="ccfg-err" role="alert">The file changed since you opened it (Claude Code or an editor wrote it). <button type="button" className="btn tiny" onClick={() => setReload(n => n + 1)}>Reload</button> — your unsaved changes are dropped.</div>}
       {file && (changes.length > 0 || saved) && <div className="ccfg-bar" role="region" aria-label="Changes to apply">

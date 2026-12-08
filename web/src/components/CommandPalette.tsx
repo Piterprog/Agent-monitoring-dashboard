@@ -158,6 +158,7 @@ export function buildIndex({ sessions, history, theme, now }: { sessions: LiveSe
     cc('defs/skill', 'Skills', 'claude code skill create edit', 6), cc('defs/agent', 'Custom agents', 'claude code subagent agent definition create', 6),
     cc('defs/command', 'Slash commands', 'claude code command slash custom', 6), cc('defs/style', 'Output styles', 'claude code output style', 6),
     cc('memory', 'Memory (CLAUDE.md)', 'claude code memory claude.md rules instructions', 6),
+    cc('hooks', 'Hooks & statusline', 'claude code hook hooks statusline status line pretooluse posttooluse', 6),
   );
   items.push({ id: 't:settings', group: 'tabs', label: 'Settings', fields: [{ t: 'settings', w: 1, fuzzy: true }, { t: 'preferences notifications name retention', w: 0.8, fuzzy: false }], rank: 6, run: { kind: 'settings' } });
   const next = theme === 'dim' ? 'light' : 'dim';

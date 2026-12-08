@@ -22,6 +22,7 @@ export const SETTINGS_KEYS = {
   effortLevel: v => EFFORTS.includes(v),
   outputStyle: v => plain(v, 64),
   alwaysThinkingEnabled: v => typeof v === 'boolean',
+  disableAllHooks: v => typeof v === 'boolean',
   autoMemoryEnabled: v => typeof v === 'boolean',
   language: v => plain(v, 64),
   cleanupPeriodDays: v => Number.isInteger(v) && v >= 1 && v <= 3650,
@@ -185,6 +186,150 @@ export function writeSettings(b, deps) {
     const out = JSON.stringify(next, null, 2) + '\n';
     swapIn(to, out, mode);
     return view(f.file, { text: out, obj: next, isPlain: true });
+  } catch (e) { return { code: 500, error: `could not write ${f.file}: ${e.message}` }; }
+}
+
+// ---- Hooks and statusline (Claude Code → Hooks) ----
+// Both run commands on this computer, so the dashboard shows each one whole (masked in the server where it looks secret)
+// and changes one hook at a time, after you confirm. Agent Monitor's own hook and statusline (install.sh) are never
+// changed here; when its statusline wraps yours, yours is the part after AV_WRAPPED_STATUSLINE= and is edited in place.
+/** an event name as Claude Code spells them (PreToolUse, SessionStart …): it has more than 30 and adds new ones */
+const eventOk = e => typeof e === 'string' && /^[A-Z][A-Za-z]{2,40}$/.test(e);
+const MARK_HOOK = 'agents-view-hook', MARK_LINE = 'agents-view-statusline';
+const cmdOk = c => typeof c === 'string' && c.trim().length > 0 && c.length <= 4000 && !/[\u0000-\u0008\u000b-\u001f\u007f]/.test(c);
+const matcherOk = m => m === undefined || m === '' || plain(m, 500);
+const timeoutOk = t => t === undefined || (Number.isInteger(t) && t >= 1 && t <= 3600);
+const isObj = o => !!o && typeof o === 'object' && !Array.isArray(o);
+const oursHook = h => isObj(h) && typeof h.command === 'string' && h.command.includes(MARK_HOOK);
+
+/** POSIX shell quoting as Python's shlex.quote writes it (install.sh), and one word read back from the start of a line */
+export const shQuote = s => (/^[\w@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'"'"'`)}'`);
+export function shWord(s) {
+  let out = '', i = 0;
+  while (i < s.length && s[i] !== ' ' && s[i] !== '\t') {
+    const ch = s[i];
+    if (ch === "'") { const j = s.indexOf("'", i + 1); if (j < 0) return null; out += s.slice(i + 1, j); i = j + 1; }
+    else if (ch === '"') {
+      i++;
+      for (; i < s.length && s[i] !== '"'; i++) { if (s[i] === '\\' && /["\\$`]/.test(s[i + 1] ?? '')) i++; out += s[i]; }
+      if (i >= s.length) return null; i++;
+    } else if (ch === '\\') { out += s[i + 1] ?? ''; i += 2; } else { out += ch; i++; }
+  }
+  return { word: out, rest: s.slice(i).replace(/^[ \t]+/, '') };
+}
+/** Agent Monitor's statusline: { yours: the command it wraps (or null), tail: its own part } — or null when not ours */
+function splitLine(cmd) {
+  if (typeof cmd !== 'string' || !cmd.includes(MARK_LINE)) return null;
+  const P = 'AV_WRAPPED_STATUSLINE=';
+  if (!cmd.startsWith(P)) return { yours: null, tail: cmd };
+  const w = shWord(cmd.slice(P.length));
+  return w && w.rest.includes(MARK_LINE) ? { yours: w.word, tail: w.rest } : null;
+}
+
+function hooksView(file, l) {
+  const base = { code: 200, file, exists: l.text !== null, plain: l.isPlain, hash: hashOf(l.text) };
+  const raw = l.obj.hooks, events = {};
+  let odd = raw !== undefined && !isObj(raw);
+  for (const [ev, groups] of Object.entries(isObj(raw) ? raw : {})) {
+    if (!Array.isArray(groups)) { odd = true; continue; }
+    events[ev] = groups.map(g => {
+      if (!isObj(g) || !Array.isArray(g.hooks)) { odd = true; return { odd: true, hooks: [] }; }
+      return { ...(typeof g.matcher === 'string' ? { matcher: g.matcher } : {}), hooks: g.hooks.map(h => !isObj(h) ? { type: 'unknown' } : {
+        type: typeof h.type === 'string' ? h.type.slice(0, 20) : 'unknown',
+        ...(h.type === 'command' && typeof h.command === 'string' ? { command: h.command } : {}),
+        ...(Number.isInteger(h.timeout) ? { timeout: h.timeout } : {}), ...(h.async === true ? { async: true } : {}),
+        ...(oursHook(h) ? { ours: true } : {}) }) };
+    });
+  }
+  const sl = l.obj.statusLine;
+  let statusLine = null;
+  if (isObj(sl)) {
+    const ours = splitLine(sl.command);
+    statusLine = ours ? { ours: true, ...(ours.yours ? { command: ours.yours } : {}) } : { ...(typeof sl.command === 'string' ? { command: sl.command } : {}), ...(sl.type !== 'command' ? { odd: true } : {}) };
+    if (Number.isInteger(sl.padding)) statusLine.padding = sl.padding;
+  } else if (sl !== undefined) statusLine = { odd: true };
+  return { ...base, hooks: events, ...(odd ? { odd: true } : {}), statusLine, disableAllHooks: l.obj.disableAllHooks === true };
+}
+
+export function readHooks(b, deps) {
+  const f = settingsFile(b, deps);
+  if (f.error) return { code: f.code ?? 400, error: f.error };
+  const l = load(f.file);
+  if (l.error) return { code: 409, error: l.error };
+  return hooksView(f.file, l);
+}
+
+/** One change: { op: 'add', event, matcher?, command, timeout? } · { op: 'edit', event, group, hook, matcher?, command, timeout? }
+ *  · { op: 'remove', event, group, hook } · { op: 'statusline', command (null removes yours), padding? } */
+export function writeHooks(b, deps) {
+  const f = settingsFile(b, deps);
+  if (f.error) return { code: f.code ?? 400, error: f.error };
+  const o = b.change;
+  if (!isObj(o)) return { code: 400, error: 'nothing to change' };
+  if (typeof b.hash !== 'string') return { code: 400, error: 'bad hash' };
+  const hookOp = o.op === 'add' || o.op === 'edit' || o.op === 'remove';
+  if (!hookOp && o.op !== 'statusline') return { code: 400, error: 'bad change' };
+  if (hookOp && !eventOk(o.event)) return { code: 400, error: 'bad event' };
+  if ((o.op === 'add' || o.op === 'edit') && (!cmdOk(o.command) || !matcherOk(o.matcher) || !timeoutOk(o.timeout))) return { code: 400, error: 'bad hook' };
+  if (o.op === 'statusline' && ((o.command !== null && !cmdOk(o.command)) || (o.padding !== undefined && !(Number.isInteger(o.padding) && o.padding >= 0 && o.padding <= 10)))) return { code: 400, error: 'bad statusline' };
+  if ((o.command ?? '').includes(MARK_HOOK) || (o.command ?? '').includes(MARK_LINE)) return { code: 400, error: 'Agent Monitor’s own hook and statusline are set by its installer (sh helper/install.sh)' };
+  const l = load(f.file);
+  if (l.error) return { code: 409, error: l.error };
+  if (hashOf(l.text) !== b.hash) return { code: 409, error: 'the file changed since you opened it — reload and try again' };
+  if (!l.isPlain) return { code: 409, error: 'this settings file is not plain JSON — change it in Claude Code (/hooks)' };
+  const next = structuredClone(l.obj);
+  let prevLine; // Agent Monitor's installer restores this one on uninstall: keep it in step with yours
+  if (hookOp) {
+    if (next.hooks !== undefined && !isObj(next.hooks)) return { code: 409, error: 'the hooks block looks unusual — change it in Claude Code (/hooks)' };
+    const hooks = next.hooks ??= {};
+    if (hooks[o.event] !== undefined && !Array.isArray(hooks[o.event])) return { code: 409, error: `the ${o.event} hooks look unusual — change them in Claude Code (/hooks)` };
+    const groups = hooks[o.event] ??= [];
+    const entry = () => ({ type: 'command', command: o.command, ...(o.timeout !== undefined ? { timeout: o.timeout } : {}) });
+    const place = (h, matcher) => {
+      const m = matcher || undefined;
+      const g = groups.find(x => isObj(x) && Array.isArray(x.hooks) && (x.matcher || undefined) === m && !x.hooks.some(oursHook));
+      if (g) g.hooks.push(h); else groups.push({ ...(m !== undefined ? { matcher: m } : {}), hooks: [h] });
+    };
+    if (o.op === 'add') place(entry(), o.matcher);
+    else {
+      const g = groups[o.group], h = isObj(g) && Array.isArray(g.hooks) ? g.hooks[o.hook] : undefined;
+      if (!Number.isInteger(o.group) || !Number.isInteger(o.hook) || !isObj(h)) return { code: 409, error: 'that hook is gone — reload and try again' };
+      if (oursHook(h)) return { code: 400, error: 'Agent Monitor’s own hook is set by its installer (sh helper/install.sh)' };
+      if (o.op === 'edit' && h.type !== 'command') return { code: 400, error: `a ${String(h.type)} hook is changed in Claude Code (/hooks)` };
+      if (o.op === 'edit' && (o.matcher || undefined) === (g.matcher || undefined)) {
+        g.hooks[o.hook] = { ...h, command: o.command, ...(o.timeout !== undefined ? { timeout: o.timeout } : {}) };
+        if (o.timeout === undefined) delete g.hooks[o.hook].timeout;
+      } else {
+        g.hooks.splice(o.hook, 1);
+        if (o.op === 'edit') { const kept = { ...h, command: o.command }; delete kept.timeout; if (o.timeout !== undefined) kept.timeout = o.timeout; place(kept, o.matcher); }
+        if (!g.hooks.length) groups.splice(groups.indexOf(g), 1);
+      }
+    }
+    if (!groups.length) delete hooks[o.event];
+    if (!Object.keys(hooks).length) delete next.hooks;
+  } else {
+    const cur = next.statusLine;
+    if (cur !== undefined && !isObj(cur)) return { code: 409, error: 'the statusLine block looks unusual — change it in Claude Code' };
+    const ours = isObj(cur) ? splitLine(cur.command) : null;
+    if (ours) {
+      next.statusLine = { ...cur, command: (o.command !== null ? `AV_WRAPPED_STATUSLINE=${shQuote(o.command)} ` : '') + ours.tail };
+      prevLine = o.command !== null ? { type: 'command', command: o.command, ...(o.padding !== undefined ? { padding: o.padding } : {}) } : null;
+    } else if (o.command === null) delete next.statusLine;
+    else next.statusLine = { ...(isObj(cur) ? cur : {}), type: 'command', command: o.command };
+    if (next.statusLine && o.padding !== undefined) next.statusLine.padding = o.padding;
+  }
+  let mode = 0o600;
+  try { mode = fs.statSync(f.file).mode & 0o777; } catch { /* new file */ }
+  try {
+    fs.mkdirSync(path.dirname(f.file), { recursive: true });
+    if (l.text !== null) backup(f.file, l.text, deps);
+    const to = l.text !== null && fs.lstatSync(f.file).isSymbolicLink() ? fs.realpathSync(f.file) : f.file;
+    const out = JSON.stringify(next, null, 2) + '\n';
+    swapIn(to, out, mode);
+    if (prevLine !== undefined && deps.prevLineFile) {
+      if (prevLine) fs.writeFileSync(deps.prevLineFile, JSON.stringify(prevLine), { mode: 0o600 }); else fs.rmSync(deps.prevLineFile, { force: true });
+    }
+    return hooksView(f.file, { text: out, obj: next, isPlain: true });
   } catch (e) { return { code: 500, error: `could not write ${f.file}: ${e.message}` }; }
 }
 

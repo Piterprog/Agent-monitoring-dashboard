@@ -9,6 +9,7 @@ const mk = (o: Partial<ConfigApi> = {}): ConfigApi => ({
   folders: vi.fn().mockResolvedValue([{ cwd: '/home/me/app', name: 'app' }, { cwd: '/home/me/api', name: 'api' }]),
   memoryList: vi.fn().mockResolvedValue({ files: [], ruleDirs: { user: '/home/me/.claude/rules' } }),
   memoryRead: vi.fn(), memoryWrite: vi.fn(), mcpList: vi.fn().mockResolvedValue([]), mcpAdd: vi.fn(), mcpRemove: vi.fn(), pluginList: vi.fn().mockResolvedValue({ installed: [], available: [], marketplaces: [] }), pluginAction: vi.fn(), marketplaceAction: vi.fn(), defsList: vi.fn().mockResolvedValue({ items: [], dirs: {} }), defRead: vi.fn(), defWrite: vi.fn(), defDelete: vi.fn(),
+  readHooks: vi.fn().mockResolvedValue({ file: '/home/me/app/.claude/settings.local.json', exists: false, plain: true, hash: 'none', hooks: {}, statusLine: null, disableAllHooks: false }), writeHooks: vi.fn(),
   ...o,
 });
 
@@ -133,6 +134,17 @@ describe('Claude Code → unsaved work is kept while you look elsewhere', () => 
 });
 
 describe('Claude Code → opened by a link to one section', () => {
+  it('#/claude-code/hooks opens Hooks with the same User / Project / Local choice as Settings', async () => {
+    window.location.hash = '#/claude-code/hooks';
+    const api = mk();
+    render(<ClaudeConfig api={api} />);
+    expect(screen.getByRole('tab', { name: 'Hooks' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByText(/Hooks run commands on this computer/)).toBeInTheDocument();
+    expect(api.readHooks).toHaveBeenCalledWith({ scope: 'user' });
+    fireEvent.click(screen.getByRole('radio', { name: 'Local' }));
+    await vi.waitFor(() => expect(api.readHooks).toHaveBeenLastCalledWith({ scope: 'local', cwd: '/home/me/app' }));
+    window.location.hash = '';
+  });
   it('#/claude-code/defs/skill opens Agents & skills on Skills', async () => {
     window.location.hash = '#/claude-code/defs/skill';
     render(<ClaudeConfig api={mk()} />);

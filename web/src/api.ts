@@ -1,5 +1,6 @@
 import type { ChatFolder, ChatFolderColor, ChatFolders } from '@av/shared';
 import { noteBgChat } from './bgChats';
+import type { HooksFile, HookChange } from './components/ClaudeHooks';
 import type { AvEvent, ClaudeCodeNews, LibraryReport, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
@@ -58,6 +59,8 @@ export const api = {
   restoreSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/restore`, { method: 'POST' }).then(() => undefined),
   /** Claude Code → Settings: its own settings.json (user / project / local), through the chat helper; rejects with the reason */
   claudeSettings: (s: { scope: string; cwd?: string }) => cfgJ<ClaudeSettingsFile>(`/api/claude/settings?${qs(s)}`),
+  claudeHooks: (s: { scope: string; cwd?: string }) => cfgJ<HooksFile>(`/api/claude/hooks?${qs(s)}`),
+  writeClaudeHooks: (b: { scope: string; cwd?: string; hash: string; change: HookChange }) => cfgJ<HooksFile>('/api/claude/hooks', { method: 'POST', body: JSON.stringify(b) }),
   writeClaudeSettings: (b: { scope: string; cwd?: string; hash: string; set: Record<string, unknown> }) => cfgJ<ClaudeSettingsFile>('/api/claude/settings', { method: 'POST', body: JSON.stringify(b) }),
   /** Claude Code → Memory: CLAUDE.md files, rules and auto memory (yours, and one project's) */
   claudeMemory: (cwd?: string) => cfgJ<{ files: MemFile[]; ruleDirs: { user: string; project?: string } }>(`/api/claude/memory?${qs({ cwd })}`),

@@ -406,7 +406,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (kv && SECRET_FLAG.test(kv[1]!)) return `${kv[1]}=[REDACTED]`;
     return redact(a);
   });
-  const configCall = async (route: string, body: object, reply: FastifyReply, timeoutMs = 8000) => {
+  const configCall = async (route: string, body: object, reply: FastifyReply, timeoutMs = 8000, shape?: (j: Record<string, unknown>) => void) => {
     let r: Response;
     try { r = await call(route, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) }); } catch (e) {
       // a slow claude is not a missing helper: say which, so nobody retries what is still running
@@ -418,6 +418,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (r.status === 401) return reply.code(503).send({ error: 'The chat helper does not accept the dashboard’s key — restart it (Settings → Connections shows how)' });
     // a refusal may quote what claude printed: mask anything secret-shaped before the browser sees it
     if (typeof j.error === 'string') j.error = redact(j.error);
+    if (r.ok && shape) shape(j as Record<string, unknown>);
     return reply.code(r.status).header('cache-control', 'no-store').send(j);
   };
   const scopeOf = (q: { scope?: unknown; cwd?: unknown }) => q.scope === 'user' ? { scope: 'user' }
@@ -433,6 +434,30 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (!s) return reply.code(400).send({ error: 'bad scope' });
     if (typeof b.hash !== 'string' || !b.set || typeof b.set !== 'object' || Array.isArray(b.set)) return reply.code(400).send({ error: 'bad body' });
     return configCall('/config/settings/write', { ...s, hash: b.hash, set: b.set }, reply);
+  });
+  // Claude Code → Hooks: the hooks and statusline of one settings file. A command that looks like it holds a secret is masked
+  // here and marked `masked` (the browser can remove it, never edit it: the secret would be lost); other handler kinds
+  // (http, prompt …) come by type only, never their URL, headers or prompt
+  type HookCmd = { command?: string; masked?: boolean };
+  const maskCmd = (h: HookCmd) => { if (typeof h.command === 'string') { const m = redact(h.command); if (m !== h.command) { h.command = m; h.masked = true; } } };
+  const shapeHooks = (j: Record<string, unknown>) => {
+    for (const groups of Object.values((j.hooks ?? {}) as Record<string, { hooks?: HookCmd[] }[]>)) for (const g of groups) for (const h of g.hooks ?? []) maskCmd(h);
+    if (j.statusLine) maskCmd(j.statusLine as HookCmd);
+  };
+  app.get('/api/claude/hooks', async (req, reply) => {
+    const s = scopeOf(req.query as { scope?: unknown; cwd?: unknown });
+    if (!s) return reply.code(400).send({ error: 'bad scope' });
+    return configCall('/config/hooks/read', s, reply, 8000, shapeHooks);
+  });
+  app.post('/api/claude/hooks', async (req, reply) => {
+    const b = (req.body ?? {}) as { scope?: unknown; cwd?: unknown; hash?: unknown; change?: unknown };
+    const s = scopeOf(b);
+    if (!s) return reply.code(400).send({ error: 'bad scope' });
+    if (typeof b.hash !== 'string' || !b.change || typeof b.change !== 'object' || Array.isArray(b.change)) return reply.code(400).send({ error: 'bad body' });
+    const c = b.change as { command?: unknown };
+    // a masked command shown to you is never written back as text
+    if (typeof c.command === 'string' && c.command.includes('[REDACTED]')) return reply.code(400).send({ error: 'this command holds a hidden secret — write it out in full, or change it in the file' });
+    return configCall('/config/hooks/write', { ...s, hash: b.hash, change: b.change }, reply, 8000, shapeHooks);
   });
   // Claude Code → MCP: the servers in Claude Code's config (names of env variables and headers only, never their values);
   // what could still hold a secret (a URL's query, an argument) is masked here before the browser sees it

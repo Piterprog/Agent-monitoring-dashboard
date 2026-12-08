@@ -128,3 +128,27 @@
 .ccfg-helper .chat-off b{display:block;margin-bottom:4px}
 .ccfg-helper .cmdrow{display:flex;align-items:center;gap:8px;margin:10px 0 6px}
 .ccfg-helper .chat-off small{display:block;color:var(--mut)}
+
+/* Claude Code → Hooks: a plain warning first, then hooks by event, each command shown whole */
+.chooks{display:flex;flex-direction:column;gap:12px}
+.chooks-warn{padding:10px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--wait) 45%,var(--line));background:color-mix(in srgb,var(--wait) 8%,var(--panel));font-size:var(--fs-sm);line-height:var(--lh-body,1.5)}
+.chooks-card{display:flex;flex-direction:column;gap:10px}
+.chooks-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.chooks-head h4{margin:0;margin-right:auto}
+.chooks-head h4 .sub{font-weight:400;margin-left:6px}
+.chooks-all{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--soft);cursor:pointer}
+.chooks-ev{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.chooks-evh b{font-family:var(--mono);font-size:var(--fs-sm)}
+.chooks-h{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:8px;background:var(--panel2)}
+.chooks-h.ours{opacity:.85}
+.chooks-meta{display:flex;flex-wrap:wrap;gap:6px}
+.chooks-meta .chip.brand{color:var(--brand-ink);background:color-mix(in srgb,var(--brand) 12%,var(--panel2))}
+.chooks-meta .chip.warn{color:var(--wait-ink);background:color-mix(in srgb,var(--wait) 14%,var(--panel2))}
+.chooks-cmd{margin:0;padding:8px 10px;border-radius:7px;background:var(--panel);border:1px solid var(--line);font:var(--fs-xs)/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
+.chooks-act{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.chooks-form{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
+.chooks-form select,.chooks-form input,.chooks-form textarea{flex:1;min-width:0}
+.chooks-form textarea{font:var(--fs-xs)/1.5 var(--mono);background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:8px 10px;resize:vertical}
+.chooks-cmdrow{align-items:flex-start}
+.chooks-review{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--wait) 45%,var(--line));background:var(--panel)}
+.chooks-btns{display:flex;gap:8px;justify-content:flex-end}

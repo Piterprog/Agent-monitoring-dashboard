@@ -605,6 +605,26 @@ describe('Claude Code → Memory (CLAUDE.md files through the chat helper)', () 
   });
 });
 
+describe('Claude Code → Hooks (through the chat helper)', () => {
+  const o = { origin: 'http://localhost:7420' };
+  it('a command holding a secret is masked and marked; it is never written back masked; a new hook lands in the file', async () => {
+    const f = path.join(dir, 'claude', 'settings.json');
+    fs.writeFileSync(f, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'curl -H "Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789" https://x' }] }] } }));
+    const r = await app.inject({ method: 'GET', url: '/api/claude/hooks?scope=user' });
+    expect(r.statusCode).toBe(200);
+    const h = r.json().hooks.Stop[0].hooks[0];
+    expect(h.masked).toBe(true);
+    expect(r.body).not.toContain('sk-ant-api03');
+    const back = await app.inject({ method: 'POST', url: '/api/claude/hooks', headers: o, payload: { scope: 'user', hash: r.json().hash, change: { op: 'edit', event: 'Stop', group: 0, hook: 0, command: h.command } } });
+    expect(back.statusCode).toBe(400);
+    const add = await app.inject({ method: 'POST', url: '/api/claude/hooks', headers: o, payload: { scope: 'user', hash: r.json().hash, change: { op: 'add', event: 'PostToolUse', matcher: 'Edit|Write', command: 'npx prettier --write .' } } });
+    expect(add.statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(f, 'utf8')).hooks.PostToolUse).toEqual([{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: 'npx prettier --write .' }] }]);
+    expect(add.body).not.toContain('sk-ant-api03');
+    expect((await app.inject({ method: 'POST', url: '/api/claude/hooks', headers: { origin: 'http://evil.example' }, payload: { scope: 'user', hash: 'x', change: {} } })).statusCode).toBe(403);
+  });
+});
+
 describe('Claude Code → Agents & skills (through the chat helper)', () => {
   it('your own commands and skills are in the chat\'s / list at once (read from ~/.claude, no chat needed first)', async () => {
     fs.mkdirSync(path.join(dir, '.claude', 'commands'), { recursive: true });

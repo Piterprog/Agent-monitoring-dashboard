@@ -67,6 +67,7 @@ describe('searchPalette', () => {
     expect(first('slash command').run).toEqual({ kind: 'link', hash: '#/claude-code/defs/command' });
     expect(first('output style').run).toEqual({ kind: 'link', hash: '#/claude-code/defs/style' });
     expect(first('claude.md').run).toEqual({ kind: 'link', hash: '#/claude-code/memory' });
+    expect(first('statusline').run).toEqual({ kind: 'link', hash: '#/claude-code/hooks' });
   });
   it('finds a live session by name, folder, branch and id prefix', () => {
     for (const q of ['login bug', 'web-app', 'feat/login', 'aaaa1111']) {
