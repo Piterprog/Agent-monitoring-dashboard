@@ -20,7 +20,8 @@
 /* a helper that stopped reporting (Settings) */
 .fld small.warnc{color:var(--wait-ink)}
 
-/* on the Chats page the message box owns the bottom: the nudges sit under the header instead of on top of it */
-body:has(.chats .dcompose) .nudges{bottom:calc(var(--av-compose-h,140px) + 12px)}
+/* on the Chats page the bottom is the live part (the "Thinking…" line, then the message box):
+   the nudges sit at the top instead, under the app header and the conversation's own header */
+body:has(.chats .dcompose) .nudges{top:calc(56px + 64px);bottom:auto;left:auto;right:24px;transform:none;align-items:flex-end;max-width:min(760px,calc(100 * var(--vw) - 420px))}
 /* an API error in a replayed session: named as one, in the error ink */
 .ll.bad .lt{color:var(--err-ink)}

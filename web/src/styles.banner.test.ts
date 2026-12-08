@@ -18,4 +18,9 @@ describe('banner animation', () => {
     expect(rule).toContain('transform:none');
     expect(rule).toMatch(/animation(-name)?:fadein/);
   });
+  it('on Chats the nudges sit at the top, under the headers, never over the live "Thinking…" line above the message box', () => {
+    const rule = /body:has\(\.chats \.dcompose\) \.nudges\{([^}]*)\}/.exec(shell)?.[1] ?? '';
+    expect(rule).toMatch(/top:calc\(/);
+    expect(rule).toContain('bottom:auto');
+  });
 });
