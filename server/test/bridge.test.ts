@@ -40,6 +40,13 @@ const post = (p: string, body: object, headers: Record<string, string> = { autho
 const ok = () => ({ sessionId: SID, cwd, message: 'hello there', model: 'claude-haiku-5-5', mode: 'ask' });
 
 describe('chat bridge', () => {
+  it('a memory file up to its 512 KB limit can be saved (the body cap of the config routes is not smaller)', async () => {
+    const f = path.join(claudeDir, 'CLAUDE.md');
+    expect(fs.existsSync(f)).toBe(false);
+    const r = await post('/config/memory/write', { path: f, text: 'x'.repeat(300_000), hash: 'none' });
+    expect(r.status).toBe(200);
+    expect(fs.statSync(f).size).toBe(300_000);
+  });
   it('creates a private token once', () => {
     const d = path.join(dir, 'av');
     const t = loadToken(d);
@@ -75,6 +82,21 @@ describe('chat bridge', () => {
     expect(validate({ ...ok(), fork: 'yes' }, claudeDir)).toMatch(/fork/);
   });
 
+  it("Claude's long answer in a non-Latin script reaches the dashboard whole (no character split between two chunks)", async () => {
+    const big = path.join(dir, 'big-claude.mjs');
+    fs.writeFileSync(big, `#!/usr/bin/env node
+process.stdin.once('data', () => { process.stdout.write(JSON.stringify({ type: 'assistant', text: 'x' + '\u00e9'.repeat(200000) }) + '\\n'); process.stdout.write(JSON.stringify({ type: 'result' }) + '\\n'); });
+`, { mode: 0o755 });
+    const s2 = createBridge({ token: 'T0K', claudeDir, bin: big });
+    await new Promise<void>(r => s2.listen(0, '127.0.0.1', r));
+    try {
+      const r = await fetch(`http://127.0.0.1:${(s2.address() as AddressInfo).port}/chat`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer T0K' }, body: JSON.stringify(ok()) });
+      const text = await r.text();
+      const ans = text.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(o => o.type === 'assistant');
+      expect(ans.text.length).toBe(200001);
+      expect(ans.text.includes('\ufffd')).toBe(false);
+    } finally { s2.close(); }
+  });
   it('runs claude in the session folder, relays a permission question and our answer', async () => {
     const r = await post('/chat', ok());
     expect(r.status).toBe(200);
@@ -600,6 +622,15 @@ describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or
     const kill: [number, string][] = [];
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill: (p: number, sig: string) => kill.push([p, sig]) })).toEqual({ code: 200 });
     expect(kill).toEqual([[4242, 'SIGINT']]);
+  });
+  it('with a pid (Write into this session): only that process, even when a newer background entry of the session exists', () => {
+    reg(4242, { updatedAt: 1 }); reg(5151, { kind: 'bg', updatedAt: 9 });
+    const kill: number[] = [];
+    const both = (pid: number) => (pid === 4242 || pid === 5151 ? { args: 'claude', start: 'Sun Dec  6 06:04:08 2026' } : null);
+    expect(stopTerminal({ sessionId: S, pid: 4242 }, { claudeDir: cd, ps: both, kill: (p: number) => { kill.push(p); } }).code).toBe(200);
+    expect(kill).toEqual([4242]);
+    expect(stopTerminal({ sessionId: S, pid: 999 }, { claudeDir: cd, ps: both, kill: (p: number) => { kill.push(p); } }).code).toBe(404);
+    expect(kill).toEqual([4242]);
   });
   it('Linux: procStart is the start time in clock ticks since boot (/proc/<pid>/stat field 22), compared as such', () => {
     reg(4242, { procStart: '169489' });

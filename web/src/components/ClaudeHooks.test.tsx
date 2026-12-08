@@ -72,6 +72,18 @@ describe('Claude Code → Hooks', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save hook' }));
     await vi.waitFor(() => expect(api.writeHooks).toHaveBeenCalledWith(expect.objectContaining({ change: { op: 'edit', event: 'PostToolUse', group: 0, hook: 0, matcher: 'Edit', command: 'fmt --all', timeout: 5 } })));
   });
+  it('editing a hook of an event this screen does not describe keeps its matcher (and it can be changed)', async () => {
+    const api = mk(file({ hooks: { FileChanged: [{ matcher: '*.ts', hooks: [{ type: 'command', command: 'tsc' }] }], Stop: [{ matcher: 'x', hooks: [{ type: 'command', command: 'say done' }] }] } }));
+    view(api);
+    const edits = await screen.findAllByRole('button', { name: 'Edit' });
+    fireEvent.click(edits.find(b => b.closest('.chooks-h')?.textContent?.includes('tsc'))!);
+    expect(screen.getByLabelText('Command')).toHaveValue('tsc');
+    expect(screen.getByLabelText('Matcher')).toHaveValue('*.ts');
+    fireEvent.change(screen.getByLabelText('Command'), { target: { value: 'tsc -b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Review…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save hook' }));
+    await vi.waitFor(() => expect(api.writeHooks).toHaveBeenCalledWith(expect.objectContaining({ change: { op: 'edit', event: 'FileChanged', group: 0, hook: 0, matcher: '*.ts', command: 'tsc -b' } })));
+  });
   it('turning all hooks off writes disableAllHooks; the statusline wrapped by Agent Monitor says so', async () => {
     const api = mk(file({ statusLine: { ours: true, command: 'my-line.sh' } }));
     view(api);

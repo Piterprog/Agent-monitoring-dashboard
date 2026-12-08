@@ -425,7 +425,7 @@ export function writeMemory(b, deps) {
   if (typeof b.text !== 'string' || b.text.length > MEM_MAX || b.text.includes('\0')) return { code: 400, error: 'bad text' };
   if (typeof b.hash !== 'string') return { code: 400, error: 'bad hash' };
   let cur = null;
-  if (isFile(b.path)) cur = fs.readFileSync(b.path, 'utf8');
+  if (isFile(b.path)) { const r = readPlain(b.path, Infinity); if (r.error) return { code: 500, error: r.error }; cur = r.text; }
   if (hashOf(cur) !== b.hash) return { code: 409, error: 'the file changed since you opened it — reload and try again' };
   try {
     fs.mkdirSync(path.dirname(b.path), { recursive: true });
@@ -524,7 +524,8 @@ export function defWrite(b, deps) {
   if (!k) return { code: 400, error: 'not one of your agents, skills, commands or output styles' };
   if (typeof b.text !== 'string' || b.text.length > MEM_MAX || b.text.includes('\0')) return { code: 400, error: 'bad text' };
   if (typeof b.hash !== 'string') return { code: 400, error: 'bad hash' };
-  const cur = isFile(b.path) ? fs.readFileSync(b.path, 'utf8') : null;
+  let cur = null;
+  if (isFile(b.path)) { const r = readPlain(b.path, Infinity); if (r.error) return { code: 500, error: r.error }; cur = r.text; }
   if (hashOf(cur) !== b.hash) return { code: 409, error: 'the file changed since you opened it — reload and try again' };
   try {
     fs.mkdirSync(path.dirname(b.path), { recursive: true });
@@ -539,7 +540,9 @@ export function defDelete(b, deps) {
   const k = defKind(b?.path, b ?? {}, deps);
   if (!k) return { code: 400, error: 'not one of your agents, skills, commands or output styles' };
   if (!isFile(b.path)) return { code: 404, error: 'it is gone already' };
-  const cur = fs.readFileSync(b.path, 'utf8');
+  const rd = readPlain(b.path, Infinity);
+  if (rd.error || rd.text === null) return { code: 500, error: rd.error ?? `cannot read ${b.path}` };
+  const cur = rd.text;
   if (typeof b.hash !== 'string' || hashOf(cur) !== b.hash) return { code: 409, error: 'the file changed since you opened it — reload and try again' };
   try {
     backup(b.path, cur, deps);

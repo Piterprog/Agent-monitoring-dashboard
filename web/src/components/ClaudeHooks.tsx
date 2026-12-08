@@ -42,6 +42,9 @@ const cmdOk = (c: string) => c.trim().length > 0 && c.length <= 4000 && !/[\u000
 
 type Draft = { at?: { event: string; group: number; hook: number }; event: string; matcher: string; command: string; timeout: string };
 const blank = (): Draft => ({ event: 'PostToolUse', matcher: '', command: '', timeout: '' });
+/** a matcher is asked for when the event has one, when this screen does not know the event (Claude Code has 30+), and
+ *  always when the hook already has one — an edit never drops it */
+const takesMatcher = (d: Draft) => { const ev = eventOf(d.event); return !ev || !!ev.m || d.matcher.trim() !== ''; };
 
 export function ClaudeHooks({ api, target, where }: { api: HooksApi; target: CCScope; where: string }) {
   const [f, setF] = useState<HooksFile | null>(null);
@@ -85,7 +88,7 @@ export function ClaudeHooks({ api, target, where }: { api: HooksApi; target: CCS
   const tOk = !t || (/^\d+$/.test(t) && +t >= 1 && +t <= 3600);
   const draftOk = !!draft && cmdOk(draft.command) && tOk && !draft.command.includes('[REDACTED]') && draft.matcher.length <= 500;
   const change = (d: Draft): HookChange => {
-    const base = { event: d.event, command: d.command, ...(ev?.m && d.matcher.trim() ? { matcher: d.matcher.trim() } : {}), ...(t ? { timeout: +t } : {}) };
+    const base = { event: d.event, command: d.command, ...(takesMatcher(d) && d.matcher.trim() ? { matcher: d.matcher.trim() } : {}), ...(t ? { timeout: +t } : {}) };
     return d.at ? { op: 'edit', group: d.at.group, hook: d.at.hook, ...base } : { op: 'add', ...base };
   };
 
@@ -140,16 +143,16 @@ function HookForm({ draft, setDraft, ok, tOk, busy, review, where, onReview, onC
   draft: Draft; setDraft: (d: Draft) => void; ok: boolean; tOk: boolean; busy: boolean; review: boolean; where: string; onReview: () => void; onCancel: () => void; onConfirm: () => void;
 }) {
   const ev = eventOf(draft.event);
-  const matcher = ev?.m ? draft.matcher.trim() : '';
+  const matcher = takesMatcher(draft) ? draft.matcher.trim() : '';
   return (
     <form className="chooks-form" aria-label={draft.at ? 'Edit hook' : 'New hook'} onSubmit={e => { e.preventDefault(); if (ok) onReview(); }}>
       <label className="ccfg-row"><span>When</span>
-        <select aria-label="Event" value={draft.event} disabled={!!draft.at} onChange={e => setDraft({ ...draft, event: e.target.value })}>
+        <select aria-label="Event" value={draft.event} disabled={!!draft.at} onChange={e => setDraft({ ...draft, event: e.target.value, ...(eventOf(e.target.value)?.m ? {} : { matcher: '' }) })}>
           {EVENTS.map(x => <option key={x.id} value={x.id}>{x.id} — {x.when}</option>)}
           {!ev && <option value={draft.event}>{draft.event}</option>}
         </select></label>
-      {ev?.m && <label className="ccfg-row"><span>Only for</span>
-        <input aria-label="Matcher" value={draft.matcher} placeholder={`every ${ev.m} — or e.g. ${ev.eg}`} spellCheck={false} onChange={e => setDraft({ ...draft, matcher: e.target.value })} /></label>}
+      {takesMatcher(draft) && <label className="ccfg-row"><span>Only for</span>
+        <input aria-label="Matcher" value={draft.matcher} placeholder={ev?.m ? `every ${ev.m} — or e.g. ${ev.eg}` : 'what it matches (optional)'} spellCheck={false} onChange={e => setDraft({ ...draft, matcher: e.target.value })} /></label>}
       <label className="ccfg-row chooks-cmdrow"><span>Command</span>
         <textarea aria-label="Command" rows={3} value={draft.command} spellCheck={false} placeholder={'e.g. npx prettier --write "$CLAUDE_PROJECT_DIR"'} onChange={e => setDraft({ ...draft, command: e.target.value })} /></label>
       <label className="ccfg-row"><span>Time limit</span>

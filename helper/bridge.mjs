@@ -232,7 +232,8 @@ export function stopTerminal(b, { claudeDir = CLAUDE_DIR, ps = psInfo, kill = (p
   for (const n of names) {
     try {
       const e = JSON.parse(fs.readFileSync(path.join(claudeDir, 'sessions', n), 'utf8'));
-      if (e?.sessionId === b.sessionId && Number.isInteger(e.pid) && e.pid > 1 && e.pid === Number(n.slice(0, -5)) && ['interactive', 'bg'].includes(e.kind)) entries.push(e);
+      if (e?.sessionId === b.sessionId && Number.isInteger(e.pid) && e.pid > 1 && e.pid === Number(n.slice(0, -5)) && ['interactive', 'bg'].includes(e.kind)
+        && (b.pid === undefined || e.pid === b.pid)) entries.push(e); // a pid given: that process only (Write into this session)
     } catch { /* half-written */ }
   }
   if (!entries.length) return { code: 404, error: 'that session is not open in a terminal' };
@@ -496,7 +497,7 @@ export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => run
   const terms = open.filter(e => e.kind === 'interactive');
   if (b.takeOver === true && terms.length) {
     if (terms.length > 1 || open.some(e => e.kind !== 'interactive' && e.kind !== 'bg')) return { code: 409, error: 'the session is open in more than one terminal - close the others first' };
-    const s = stop({ sessionId: b.sessionId });
+    const s = stop({ sessionId: b.sessionId, pid: terms[0].pid }); // the terminal, never the session's background process
     if (s.code !== 200) return { code: 409, error: s.error ?? 'could not close Claude Code in the terminal' };
     for (const end = Date.now() + waitMs; openNow().some(e => e.kind === 'interactive');) {
       if (Date.now() > end) return { code: 409, error: 'Claude Code in the terminal did not close - close it there (Ctrl+C) and send again' };
@@ -607,9 +608,10 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
   };
   // pictures: 5 × 5 MB on a chat; every other route gets a small body. Past the cap the request is dropped, not read on.
   const body = (req, cap = 40_000_000) => new Promise((res, rej) => {
-    let d = '', over = false;
-    req.on('data', c => { if (over) return; d += c; if (d.length > cap) { over = true; d = ''; rej(new Error('too big')); req.destroy(); } });
-    req.on('end', () => { if (over) return; try { res(JSON.parse(d || '{}')); } catch (e) { rej(e); } });
+    // bytes first, text once at the end: a character split between two chunks must not turn into \ufffd
+    const parts = []; let n = 0, over = false;
+    req.on('data', c => { if (over) return; parts.push(c); n += c.length; if (n > cap) { over = true; parts.length = 0; rej(new Error('too big')); req.destroy(); } });
+    req.on('end', () => { if (over) return; try { const d = Buffer.concat(parts).toString('utf8'); res(JSON.parse(d || '{}')); } catch (e) { rej(e); } });
   });
   /** a dropped connection never stops the run (a long task goes on with nobody watching) */
   const follow = (run, res) => {
@@ -647,7 +649,9 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       return;
     }
     const big = req.url === '/chat' || req.url === '/bg/start' || req.url === '/bg/message' || req.url === '/bg/fork'; // the only routes that carry pictures
-    let b; try { b = await body(req, big ? 40_000_000 : 256_000); } catch { return send(res, 400, { error: 'bad json' }); }
+    // a memory or agent / skill file of up to 512 K characters (escaped in JSON: up to 6 bytes each)
+    const file = req.url === '/config/memory/write' || req.url === '/config/defs/write';
+    let b; try { b = await body(req, big ? 40_000_000 : file ? 3_200_000 : 256_000); } catch { return send(res, 400, { error: 'bad json' }); }
     if (req.method === 'POST' && req.url === '/folders/startable') {
       if (!Array.isArray(b?.paths) || b.paths.length > 200) return send(res, 400, { error: 'bad paths' });
       return send(res, 200, { paths: startableFolders(b.paths, home) });
@@ -715,7 +719,9 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     if (req.method === 'POST' && Object.hasOwn(CFG, req.url)) {
       const deps = { claudeDir, encodeCwd, home, folderError: c => folderError(c, home, true), backupDir: path.join(stateDir, 'backups'), prevLineFile: path.join(stateDir, 'previous-statusline.json'),
         claudeJson: process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'), run: (a, c, o) => runCli(a, c, bin, o) };
-      const { code, ...rest } = await CFG[req.url](b ?? {}, deps);
+      // one unexpected error (a file we may not read …) answers this request; it never takes the helper and its chats down
+      let out; try { out = await CFG[req.url](b ?? {}, deps); } catch (e) { return send(res, 500, { error: `could not do it: ${e?.code ?? 'error'}` }); }
+      const { code, ...rest } = out;
       return send(res, code, rest);
     }
     // Stop session for a terminal / background session (Ctrl+C); a dashboard chat stops with /stop
@@ -767,6 +773,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     run.emit = emit;
     run.watchQuestions = () => watchQuestions(run, emit);
     let buf = '';
+    p.stdout.setEncoding('utf8'); // a character split between two chunks stays whole
     p.stdout.on('data', c => {
       buf += c;
       let i;
@@ -780,6 +787,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       }
     });
     let errText = '';
+    p.stderr.setEncoding('utf8');
     p.stderr.on('data', c => { errText = (errText + c).slice(-4000); });
     p.on('error', e => { errText += String(e.message); });
     p.on('close', (code, signal) => {

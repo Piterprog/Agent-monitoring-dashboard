@@ -136,7 +136,8 @@ What is read (all **read-only**: `~/.claude` and `~/.claude.json` are mounted re
 container never writes to them). Claude Code's own files change only when you confirm a change on the **Claude Code**
 screen (or a tip's **Add rule**): the chat helper on your computer writes that one change and keeps the old file in
 `~/.agents-view/backups/`; MCP servers and plugins are changed by Claude Code's own `claude mcp` / `claude plugin`.
-Env values, MCP headers and secrets in hook commands are never shown:
+Env and MCP header values are never shown, and a hook command, permission rule or marketplace URL that looks like it
+holds a secret is shown masked:
 
 | Source | Used for |
 |---|---|

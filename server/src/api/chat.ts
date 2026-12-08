@@ -3,6 +3,7 @@ import { HOOK_STOPS, HOOK_VERSION, newestHookVersion } from '../ingest/hookVersi
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { PassThrough, Readable, Transform, pipeline } from 'node:stream';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Config } from '../config.js';
@@ -83,10 +84,11 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     onChange();
     // watch the stream: a new copy (fork) becomes a branch of the conversation; an Allow / Deny question makes the card "Approval needed"
     let seen = !t.fork, listed = false, buf = ''; // listed: the init's slash commands are read once, copy or not
+    const text = new StringDecoder('utf8'); // a character split between two chunks stays whole
     const tap = new Transform({
       transform(chunk, _enc, cb) {
         // only complete lines: a line cut in two by the network must not be missed
-        buf += chunk.toString();
+        buf += text.write(chunk);
         const end = buf.lastIndexOf('\n');
         if (end >= 0) {
           for (const line of buf.slice(0, end).split('\n')) {
@@ -454,17 +456,39 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   };
   const scopeOf = (q: { scope?: unknown; cwd?: unknown }) => q.scope === 'user' ? { scope: 'user' }
     : (q.scope === 'project' || q.scope === 'local') && typeof q.cwd === 'string' && q.cwd.startsWith('/') && q.cwd.length < 4096 ? { scope: q.scope, cwd: q.cwd } : null;
+  // a permission rule may hold a secret (Bash(curl -H "x-api-key: …")): the browser gets it masked; sent back unchanged it is
+  // put back from the file as it is now (the helper's hash check makes sure that is the file the browser saw)
+  const RULE_KEYS = ['allow', 'ask', 'deny'] as const;
+  const maskRules = (j: Record<string, unknown>) => {
+    const p = (j.values as { permissions?: Record<string, unknown> } | undefined)?.permissions;
+    for (const k of RULE_KEYS) if (Array.isArray(p?.[k])) p[k] = (p[k] as unknown[]).map(r => typeof r === 'string' ? redact(r) : r);
+  };
   app.get('/api/claude/settings', async (req, reply) => {
     const s = scopeOf(req.query as { scope?: unknown; cwd?: unknown });
     if (!s) return reply.code(400).send({ error: 'bad scope' });
-    return configCall('/config/settings/read', s, reply);
+    return configCall('/config/settings/read', s, reply, 8000, maskRules);
   });
   app.post('/api/claude/settings', async (req, reply) => {
     const b = (req.body ?? {}) as { scope?: unknown; cwd?: unknown; hash?: unknown; set?: unknown };
     const s = scopeOf(b);
     if (!s) return reply.code(400).send({ error: 'bad scope' });
     if (typeof b.hash !== 'string' || !b.set || typeof b.set !== 'object' || Array.isArray(b.set)) return reply.code(400).send({ error: 'bad body' });
-    return configCall('/config/settings/write', { ...s, hash: b.hash, set: b.set }, reply);
+    const set = { ...(b.set as Record<string, unknown>) };
+    const masked = RULE_KEYS.some(k => Array.isArray(set[`permissions.${k}`]) && (set[`permissions.${k}`] as unknown[]).some(r => typeof r === 'string' && r.includes('[REDACTED]')));
+    if (masked) {
+      let cur: { values?: { permissions?: Record<string, unknown> } };
+      try { cur = await (await call('/config/settings/read', { method: 'POST', body: JSON.stringify(s), signal: AbortSignal.timeout(8000) })).json(); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+      const orig = new Map<string, string>();
+      for (const k of RULE_KEYS) for (const r of (cur.values?.permissions?.[k] as unknown[] | undefined) ?? []) if (typeof r === 'string') orig.set(redact(r), r);
+      for (const k of RULE_KEYS) {
+        const v = set[`permissions.${k}`];
+        if (!Array.isArray(v)) continue;
+        const back = v.map(r => typeof r === 'string' && r.includes('[REDACTED]') ? orig.get(r) : r);
+        if (back.some(r => r === undefined)) return reply.code(400).send({ error: 'Write the rule out in full — [REDACTED] is only how a hidden secret is shown' });
+        set[`permissions.${k}`] = back;
+      }
+    }
+    return configCall('/config/settings/write', { ...s, hash: b.hash, set }, reply, 8000, maskRules);
   });
   // Claude Code → Hooks: the hooks and statusline of one settings file. A command that looks like it holds a secret is masked
   // here and marked `masked` (the browser can remove it, never edit it: the secret would be lost); other handler kinds
@@ -516,20 +540,24 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     return configCall('/config/mcp/remove', { ...c, scope: b.scope, name: b.name }, reply, 70_000);
   });
   // Claude Code → Plugins: installed and available plugins and the marketplaces, through claude plugin (it takes a while)
+  // a marketplace added from a URL with a token in it: never shown back (user:password and the query go)
+  const maskSources = (j: Record<string, unknown>) => {
+    if (Array.isArray(j.marketplaces)) for (const m of j.marketplaces as { source?: unknown }[]) if (typeof m?.source === 'string') m.source = /^[a-z][a-z0-9+.-]*:\/\//i.test(m.source) ? redactUrl(m.source) : redact(m.source);
+  };
   app.get('/api/claude/plugins', async (req, reply) => {
     const c = cwdOf((req.query as { cwd?: unknown }).cwd);
     if (!c) return reply.code(400).send({ error: 'bad cwd' });
-    return configCall('/config/plugins/list', c, reply, 120_000);
+    return configCall('/config/plugins/list', c, reply, 120_000, maskSources);
   });
   app.post('/api/claude/plugins', async (req, reply) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
     const c = cwdOf(b.cwd);
     if (!c) return reply.code(400).send({ error: 'bad cwd' });
-    return configCall('/config/plugins/action', { ...c, action: b.action, id: b.id, scope: b.scope, ...(b.acceptCommand !== undefined ? { acceptCommand: b.acceptCommand } : {}) }, reply, 320_000);
+    return configCall('/config/plugins/action', { ...c, action: b.action, id: b.id, scope: b.scope, ...(b.acceptCommand !== undefined ? { acceptCommand: b.acceptCommand } : {}) }, reply, 320_000, maskSources);
   });
   app.post('/api/claude/marketplaces', async (req, reply) => {
     const b = (req.body ?? {}) as Record<string, unknown>;
-    return configCall('/config/marketplace/action', { action: b.action, source: b.source, name: b.name }, reply, 320_000);
+    return configCall('/config/marketplace/action', { action: b.action, source: b.source, name: b.name }, reply, 320_000, maskSources);
   });
   // Claude Code → Memory: CLAUDE.md, rules and auto memory (yours, and one project folder's)
   const cwdOf = (c: unknown) => (c === undefined || c === '' ? {} : typeof c === 'string' && c.startsWith('/') && c.length < 4096 ? { cwd: c } : null);
@@ -544,7 +572,9 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (!c || typeof q.path !== 'string' || q.path.length > 4096) return reply.code(400).send({ error: 'bad path' });
     return configCall('/config/memory/read', { ...c, path: q.path }, reply);
   });
-  app.post('/api/claude/memory/file', async (req, reply) => {
+  // a file of up to 512 K characters, 3 bytes each in some scripts (the helper checks the characters)
+  const FILE_BODY = 2_000_000;
+  app.post('/api/claude/memory/file', { bodyLimit: FILE_BODY }, async (req, reply) => {
     const b = (req.body ?? {}) as { cwd?: unknown; path?: unknown; hash?: unknown; text?: unknown };
     const c = cwdOf(b.cwd);
     if (!c || typeof b.path !== 'string' || typeof b.hash !== 'string' || typeof b.text !== 'string') return reply.code(400).send({ error: 'bad body' });
@@ -563,7 +593,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (!c || typeof q.path !== 'string' || q.path.length > 4096) return reply.code(400).send({ error: 'bad path' });
     return configCall('/config/defs/read', { ...c, path: q.path }, reply);
   });
-  app.post('/api/claude/defs/file', async (req, reply) => {
+  app.post('/api/claude/defs/file', { bodyLimit: FILE_BODY }, async (req, reply) => {
     const b = (req.body ?? {}) as { cwd?: unknown; path?: unknown; hash?: unknown; text?: unknown };
     const c = cwdOf(b.cwd);
     if (!c || typeof b.path !== 'string' || typeof b.hash !== 'string' || typeof b.text !== 'string') return reply.code(400).send({ error: 'bad body' });

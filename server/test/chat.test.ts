@@ -29,7 +29,7 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
 if (process.argv[2] === 'stop') process.exit(0);
-if (process.argv[2] === 'plugin') { fs.appendFileSync(path.join(process.env.FAKE_REG, '..', '.pluginargs'), JSON.stringify(process.argv.slice(2)) + '\\n'); process.stdout.write(process.argv.includes('marketplace') ? '[{"name":"m","repo":"o/r"}]' : process.argv.includes('list') ? JSON.stringify({ installed: [{ id: 'a@m', version: '1', scope: 'user', enabled: true }], available: [] }) : '{"ok":true}'); process.exit(0); }
+if (process.argv[2] === 'plugin') { fs.appendFileSync(path.join(process.env.FAKE_REG, '..', '.pluginargs'), JSON.stringify(process.argv.slice(2)) + '\\n'); process.stdout.write(process.argv.includes('marketplace') ? '[{"name":"m","repo":"o/r"},{"name":"priv","url":"https://me:ghp_SECRETTOKENabcdefghijklmnopqrstuvwxyz0123@git.example/r.git?token=QWERTY123456"}]' : process.argv.includes('list') ? JSON.stringify({ installed: [{ id: 'a@m', version: '1', scope: 'user', enabled: true }], available: [] }) : '{"ok":true}'); process.exit(0); }
 if (process.argv[2] === 'mcp' && process.argv.includes('boom')) process.exit(3); // fails without a word
 if (process.argv[2] === 'mcp') { fs.writeFileSync(path.join(process.env.FAKE_REG, '..', '.mcpargs'), JSON.stringify(process.argv.slice(2))); process.exit(0); }
 if (process.argv.includes('--bg')) { // Claude Code's background session: registered at once, prints its short id, no stdin
@@ -545,6 +545,20 @@ describe('Claude Code → Settings (settings.json through the chat helper)', () 
     expect((await read('scope=managed')).statusCode).toBe(400);
     expect((await read('scope=project')).statusCode).toBe(400);
   });
+  it('a rule that holds a secret is masked; sent back unchanged it is kept as it was, a masked rule of its own is refused', async () => {
+    const secret = 'Bash(curl -H "x-api-key: sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789" *)';
+    fs.writeFileSync(path.join(dir, 'claude', 'settings.json'), JSON.stringify({ permissions: { allow: [secret, 'Bash(ls *)'] } }));
+    const r = await read();
+    expect(r.body).not.toContain('sk-ant-api03-abcdef');
+    const shown = r.json().values.permissions.allow as string[];
+    expect(shown[0]).toContain('[REDACTED]');
+    const w = await write({ scope: 'user', hash: r.json().hash, set: { 'permissions.allow': [...shown, 'Bash(git status *)'] } });
+    expect(w.statusCode).toBe(200);
+    expect(w.body).not.toContain('sk-ant-api03-abcdef');
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', 'settings.json'), 'utf8')).permissions.allow).toEqual([secret, 'Bash(ls *)', 'Bash(git status *)']);
+    const bad = await write({ scope: 'user', hash: w.json().hash, set: { 'permissions.deny': ['Bash(echo [REDACTED])'] } });
+    expect(bad.statusCode).toBe(400);
+  });
 });
 
 describe('Claude Code → MCP (servers through the chat helper)', () => {
@@ -580,7 +594,9 @@ describe('Claude Code → Plugins (claude plugin through the chat helper)', () =
   it('lists plugins and marketplaces; installs with a scope; other sites refused', async () => {
     const r = await app.inject({ method: 'GET', url: '/api/claude/plugins' });
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toMatchObject({ installed: [{ id: 'a@m', enabled: true }], marketplaces: [{ name: 'm', source: 'o/r' }] });
+    expect(r.json()).toMatchObject({ installed: [{ id: 'a@m', enabled: true }], marketplaces: [{ name: 'm', source: 'o/r' }, { name: 'priv' }] });
+    expect(r.body).not.toMatch(/SECRETTOKEN|QWERTY123456/); // a marketplace added with a token in its URL
+    expect(r.json().marketplaces[1]).toEqual({ name: 'priv', source: 'https://git.example/r.git' });
     const i = await app.inject({ method: 'POST', url: '/api/claude/plugins', payload: { action: 'install', id: 'b@m', scope: 'user' }, headers: { origin: 'http://localhost:7420' } });
     expect(i.statusCode).toBe(200);
     expect(fs.readFileSync(path.join(dir, 'claude', '.pluginargs'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).at(-1)).toEqual(['plugin', 'install', 'b@m', '-s', 'user', '--json']);
@@ -590,6 +606,13 @@ describe('Claude Code → Plugins (claude plugin through the chat helper)', () =
 });
 
 describe('Claude Code → Memory (CLAUDE.md files through the chat helper)', () => {
+  it('a file up to the 512 K character limit is saved, also in a script of 3 bytes a character', async () => {
+    const f = path.join(dir, 'claude', 'CLAUDE.md');
+    const text = '\u4e2d'.repeat(400_000);
+    const w = await app.inject({ method: 'POST', url: '/api/claude/memory/file', payload: { path: f, hash: 'none', text }, headers: { origin: 'http://localhost:7420' } });
+    expect([w.statusCode, w.statusCode === 200 ? '' : w.body]).toEqual([200, '']);
+    const saved = fs.readFileSync(f, 'utf8'); expect([saved.length, saved.replace(/\u4e2d/g, '')]).toEqual([400_000, '']);
+  });
   it('lists, reads and writes your CLAUDE.md; anything else is refused; other sites too', async () => {
     const list = await app.inject({ method: 'GET', url: '/api/claude/memory' });
     expect(list.statusCode).toBe(200);

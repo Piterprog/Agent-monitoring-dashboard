@@ -77,3 +77,18 @@ describe('Claude Code memory from the dashboard (CLAUDE.md, rules, auto memory)'
     expect(readMemory({ path: path.join(cd, 'rules', 'evil.md') }, deps).code).toBe(400);
   });
 });
+
+describe('a file that cannot be read', () => {
+  it('saving it answers an error instead of throwing (the chat helper must not crash)', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'av-mem-ro-')); const cd = path.join(home, '.claude');
+    fs.mkdirSync(cd, { recursive: true });
+    const f = path.join(cd, 'CLAUDE.md'); fs.writeFileSync(f, '# Me\n'); fs.chmodSync(f, 0o000);
+    const deps = { claudeDir: cd, encodeCwd: enc, folderError: () => null };
+    try {
+      if (process.getuid?.() === 0) return; // root reads anything
+      let r: { code: number } | undefined;
+      expect(() => { r = writeMemory({ path: f, text: 'x', hash: 'none' }, deps); }).not.toThrow();
+      expect(r!.code).toBeGreaterThanOrEqual(400);
+    } finally { fs.chmodSync(f, 0o644); }
+  });
+});

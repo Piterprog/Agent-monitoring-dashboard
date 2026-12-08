@@ -3,7 +3,8 @@
 Agent Monitor runs only on your own computer: the dashboard listens on `127.0.0.1:7420`, the optional chat bridge on
 `127.0.0.1:7421` (token required, browsers refused), and the container reads `~/.claude` read-only. Claude Code's
 own files (settings, memory, agents and skills, hooks, MCP servers, plugins) are changed only by the bridge on your
-computer, one change at a time after you confirm it in the UI, with the old file kept in `~/.agents-view/backups/`.
+computer, one change at a time after you confirm it in the UI: a file it writes itself is kept in
+`~/.agents-view/backups/` first; MCP servers and plugins are changed by Claude Code's own `claude mcp` / `claude plugin`.
 See README → Privacy for exactly what is read, stored and written.
 
 ## Reporting a vulnerability
