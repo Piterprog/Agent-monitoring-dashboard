@@ -1,4 +1,5 @@
 import { Md } from './Markdown';
+import { liveTip, useDoingHabits } from '../liveTips';
 import '../styles/chat.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AvEvent, FileChange } from '@av/shared';
@@ -385,20 +386,6 @@ function StepItem({ s }: { s: Extract<StepRow, { type: 'tool' }> }) {
  * The end of the chat while Claude works, the way Claude Code's terminal says it: what it does and for how long since your
  * message; under it (⎿) the step it is on, or the newest line of its thinking.
  */
-/** one short tip under the live line, as Claude Code shows its own (those are not written anywhere the dashboard can read) */
-const TIPS = [
-  'Compact at a clean breakpoint: /compact keep the plan and open TODOs',
-  'Between unrelated tasks, /clear gives Claude a fresh context',
-  'Undo Claude’s last changes with /rewind',
-  'Plan first: pick “Plan only” under Permissions, or Shift+Tab in the terminal',
-  'See what fills the context with /context',
-  'Approve a command for good with /permissions',
-  'Put what Claude cannot find out by itself in CLAUDE.md — /init starts one',
-  'Pick the model per task: /model',
-  'Write while Claude works: your message waits and goes when it finishes',
-  'More in Library: guides and recipes for Claude Code',
-];
-const tipFor = (id: string) => TIPS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % TIPS.length];
 
 function Working({ rows, tokens }: { rows: ChatItem[]; tokens?: number }) {
   const now = useTick(1000);
@@ -407,12 +394,13 @@ function Working({ rows, tokens }: { rows: ChatItem[]; tokens?: number }) {
   const run = step?.type === 'tool' && step.ok === undefined ? step : undefined;
   const thought = step?.type === 'thought' ? step.text.split('\n').filter(l => l.trim()).at(-1) : undefined;
   const asked = [...rows].reverse().find(r => r.type === 'prompt');
+  const doing = useDoingHabits();
   const since = asked ? now - asked.ts : undefined;
   return <div className="cworking" role="status" aria-label="Claude is working">
     <div className="cw-1"><span className="ns-spin" aria-hidden="true" /><b>{run ? 'Working…' : 'Thinking…'}</b>{since !== undefined && since > 0 && <span className="mono sub" title={tokens ? 'How long this turn has run · tokens Claude wrote so far' : undefined}>({took(since)}{tokens ? ` · ↓ ${ktok(tokens)} tokens` : ''})</span>}</div>
     {run ? <div className="cw-2"><span aria-hidden="true">⎿</span><b>{toolLabel(run.tool)}</b>{run.target && <span className="mono cs-x">{run.target}</span>}<span className="mono sub">{took(now - run.ts)}</span></div>
       : thought ? <div className="cw-2 think"><span aria-hidden="true">⎿</span><span className="ct-1">{thought}</span></div> : null}
-    {asked && <div className="cw-2 cw-tip"><span aria-hidden="true">⎿</span><span>Tip: {tipFor(asked.id)}</span></div>}
+    {asked && <div className="cw-2 cw-tip"><span aria-hidden="true">⎿</span><span>Tip: {liveTip(asked.id, doing)}</span></div>}
   </div>;
 }
 

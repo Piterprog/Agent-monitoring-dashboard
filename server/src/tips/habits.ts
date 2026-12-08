@@ -63,7 +63,7 @@ export function habits(repo: Repo, now: number, retentionDays: number, tk: Toolk
   const typed = (id: string, names: string[]) => set(id, cmds(names), c => `You ran ${names[0]} ${plural(c, 'time')} ${span}`);
   typed('clear', ['/clear', '/reset', '/new']);
   typed('context', ['/context']);
-  typed('rewind', ['/rewind', '/checkpoint', '/undo']);
+  // no 'rewind': Esc Esc and /rewind leave no trace in the transcript, so the meter cannot see it either way
   { const r = cmds(['/resume', '/continue']), cont = n((db.prepare('SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND continues_from IS NOT NULL').get(from) as Row).c);
     set('resume', r + cont, () => r ? `You ran /resume ${plural(r, 'time')} ${span}` : `${plural(cont, 'session')} continued an earlier one ${span}`); }
   typed('usage', ['/usage', '/cost', '/stats']);

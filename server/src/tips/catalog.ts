@@ -98,7 +98,7 @@ export const LIBRARY: LibraryEntry[] = [
   g('rewind', 'basics', 'workflow', 'Undo with /rewind',
     'Every prompt makes a checkpoint. /rewind (or Esc twice on an empty prompt) restores the code, the conversation, or both, to that point.',
     ['Press Esc twice on an empty prompt, or run /rewind.', 'Pick the prompt to go back to.', 'Choose: restore code and conversation, only one of them, or summarise from there.', 'Know the limits: changes made by Bash commands and most sub-agent edits are not restored. Commit with git for real safety.'],
-    'checkpointing', { action: { kind: 'command', text: '/rewind' }, habit: 'rewind' }),
+    'checkpointing', { action: { kind: 'command', text: '/rewind' } }), // no habit: a rewind leaves no trace to see
   g('claude-md', 'basics', 'workflow', 'CLAUDE.md: only what Claude cannot find',
     'CLAUDE.md is read at the start of every session. Short and specific beats long: it should hold what Claude would not learn from the code.',
     ['Run /init to draft one (or to get suggestions for an existing one).', 'Keep: test and lint commands, misleading spots, decisions not written in the repo, anything you had to correct twice.', 'Drop: architecture tours, style Claude can read from the code, ALL CAPS warnings.', 'Keep each file under ~200 lines; your own rules for every project go in ~/.claude/CLAUDE.md.'],

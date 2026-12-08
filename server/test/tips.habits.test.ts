@@ -68,8 +68,10 @@ describe('habits', () => {
       ev({ kind: 'tool_call', tool: 'Edit', target: '/w/app/CLAUDE.md' })]);
     repo.upsertSession({ id: 's3', name: 'x', cwd: '/w', branch: '', source: 'cli', startedAt: NOW - DAY, lastEventAt: NOW - DAY, permissionMode: 'acceptEdits' } as never);
     const h = habits(repo, NOW, 14, null);
-    for (const id of ['clear', 'context', 'rewind', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, true]);
+    for (const id of ['clear', 'context', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, true]);
     expect(h['clear']!.evidence).toMatch(/\/clear 2 times/);
+    // a rewind (Esc Esc or /rewind) leaves no trace in the transcript: never tracked, so it never weighs on the meter
+    expect(h['rewind']).toBeUndefined();
   });
 
   it('background: a Claude Code background session (claude --bg, also the ones the dashboard starts) or /bg', () => {
@@ -83,7 +85,8 @@ describe('habits', () => {
 
   it('the basics not seen yet', () => {
     const h = habits(new Repo(openDb(':memory:')), NOW, 14, null);
-    for (const id of ['clear', 'context', 'rewind', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, false]);
+    for (const id of ['clear', 'context', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, false]);
+    expect(h['rewind']).toBeUndefined();
   });
 
   it('next signals: prompts per session and how often you stopped Claude', () => {
