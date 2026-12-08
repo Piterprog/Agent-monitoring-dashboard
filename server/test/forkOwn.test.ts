@@ -73,4 +73,33 @@ describe('Repo: a fork made on purpose', () => {
     expect(repo.listEvents({ sessionId: 'FORK', limit: 50 }).map(e => e.id)).toEqual(['f1']);
     expect(repo.listEvents({ sessionId: 'ORIG', limit: 50 }, { withBranches: true }).map(e => e.id)).toEqual(['o2', 'o1']);
   });
+  const ev = (id: string, sessionId: string, ts: number, target: string, extra: object = {}) => ({ id, ts, sessionId, agentId: 'main', kind: 'prompt' as const, target, ...extra });
+  it("archiving the original keeps the part the fork starts with (and drops the rest)", () => {
+    const repo = mk();
+    repo.insertEvents([ev('o1', 'ORIG', NOW - 50_000, 'remember PINEAPPLE'), ev('f1', 'FORK', NOW - 10_000, 'which word?'), ev('o2', 'ORIG', NOW - 5_000, 'later, in the original')]);
+    repo.hideSession('ORIG', NOW);
+    expect(repo.listEvents({ sessionId: 'FORK', limit: 50 }, { withBranches: true }).map(e => e.id)).toEqual(['f1', 'o1']);
+    expect(repo.listEvents({ sessionId: 'ORIG', limit: 50 }).map(e => e.id)).toEqual(['o1']);
+    // archiving the fork too: nothing needs the original's part any more
+    repo.hideSession('FORK', NOW + 1);
+    expect(repo.listEvents({ sessionId: 'ORIG', limit: 50 }).map(e => e.id)).toEqual([]);
+  });
+  it('archiving the original with no fork shown drops its whole journal (as before)', () => {
+    const repo = mk();
+    repo.insertEvents([ev('o1', 'ORIG', NOW - 50_000, 'a'), ev('f1', 'FORK', NOW - 10_000, 'b')]);
+    repo.hideSession('FORK', NOW);
+    repo.hideSession('ORIG', NOW + 1);
+    expect(repo.listEvents({ sessionId: 'ORIG', limit: 50 }).map(e => e.id)).toEqual([]);
+  });
+  it("the fork's side panel (tasks, plans, links) includes the conversation it was forked from", () => {
+    const repo = mk();
+    const call = (id: string, sessionId: string, ts: number, tool: string) => ({ id, ts, sessionId, agentId: 'main', kind: 'tool_call' as const, tool, target: tool });
+    repo.insertEvents([call('t1', 'ORIG', NOW - 50_000, 'TaskCreate'), call('p1', 'ORIG', NOW - 40_000, 'ExitPlanMode'), ev('f1', 'FORK', NOW - 10_000, 'go'), call('t2', 'ORIG', NOW - 5_000, 'TaskCreate')]);
+    const side = (r: Repo) => r.sideEvents(r.conversationIds('FORK'), 'main', 'FORK').map(e => e.id).sort();
+    expect(side(repo)).toEqual(['p1', 't1']);
+    repo.hideSession('ORIG', NOW);
+    expect(side(repo)).toEqual(['p1', 't1']);
+    // the original's own panel is not widened
+    expect(repo.sideEvents(['ORIG'], 'main').map(e => e.id).sort()).toEqual(['p1', 't1']);
+  });
 });

@@ -57,6 +57,8 @@ type Row = Record<string, any>;
  */
 const GROUPS = `SELECT s.id AS id, CASE WHEN f.fork_of IS NOT NULL AND f.own = 0 AND f.fork_of <> s.id AND EXISTS (SELECT 1 FROM sessions o WHERE o.id = f.fork_of)
     THEN f.fork_of ELSE s.id END AS root FROM sessions s LEFT JOIN session_forks f ON f.id = s.id`;
+/** an original's conversation (by its id) up to a time: the part a fork of yours starts with (args: root, before) */
+const INHERITED = `(session_id IN (SELECT id FROM (${GROUPS}) g WHERE g.root = ?) AND ts < ?)`;
 
 export class Repo {
   constructor(private db: Db) {}
@@ -178,17 +180,9 @@ export class Repo {
     if (q.sessionId && opts.withBranches) {
       const own = `session_id = ? OR session_id IN (SELECT id FROM (${GROUPS}) g WHERE g.root = ?)`;
       args.push(q.sessionId, q.sessionId);
-      // a fork you made: Claude Code copies the conversation into it with the same line ids, so those lines are stored
-      // under the original (once) — its journal starts with the original's conversation up to the fork (and so on up)
-      const up: string[] = [];
-      for (let id = q.sessionId, i = 0; i < 5; i++) {
-        const f = this.db.prepare('SELECT fork_of FROM session_forks WHERE id = ? AND own = 1').get(id) as Row | undefined;
-        const first = this.db.prepare('SELECT MIN(ts) AS t FROM events WHERE session_id = ?').get(id) as Row | undefined;
-        if (!f || first?.t == null) break;
-        up.push(`(session_id IN (SELECT id FROM (${GROUPS}) g WHERE g.root = ?) AND ts < ?)`); args.push(f.fork_of as string, Number(first.t));
-        id = f.fork_of as string;
-      }
-      where.push(`(${[own, ...up].join(' OR ')})`);
+      const up = this.inherited(q.sessionId);
+      for (const u of up) args.push(u.root, u.before);
+      where.push(`(${[own, ...up.map(() => INHERITED)].join(' OR ')})`);
     }
     else if (q.sessionId) { where.push('session_id = ?'); args.push(q.sessionId); }
     if (q.agentId) { where.push('agent_id = ?'); args.push(q.agentId); }
@@ -201,6 +195,44 @@ export class Repo {
     const sql = `SELECT * FROM events ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ts DESC, id DESC LIMIT ?`;
     args.push(Math.min(Math.max(q.limit, 1), 1000));
     return (this.db.prepare(sql).all(...args) as Row[]).map(rowToEvent);
+  }
+
+  /** A fork you made: Claude Code copies the conversation into it with the same line ids, so those lines are stored under
+   *  the original (once). The fork starts with each original's conversation up to the fork (and so on up, 5 levels). */
+  private inherited(id: string): { root: string; before: number }[] {
+    const out: { root: string; before: number }[] = [];
+    for (let x = id, i = 0; i < 5; i++) {
+      const f = this.db.prepare('SELECT fork_of FROM session_forks WHERE id = ? AND own = 1').get(x) as Row | undefined;
+      const t = this.firstTs(x);
+      if (!f || t == null) break;
+      out.push({ root: f.fork_of as string, before: t });
+      x = f.fork_of as string;
+    }
+    return out;
+  }
+
+  private firstTs(id: string): number | null {
+    const r = this.db.prepare('SELECT MIN(ts) AS t FROM events WHERE session_id = ?').get(id) as Row | undefined;
+    return r?.t == null ? null : Number(r.t);
+  }
+
+  /** Archived: hidden, with no activity since. */
+  private isHidden(id: string): boolean {
+    return !!this.db.prepare('SELECT 1 FROM hidden_sessions h JOIN sessions s ON s.id = h.id WHERE h.id = ? AND s.last_event_at <= h.hidden_at').get(id);
+  }
+
+  /** The events of `id` before this time are the start of a fork of yours that is still shown (or of a fork of it):
+   *  an archive keeps them. -Infinity when no shown fork needs them. */
+  private neededBefore(id: string, depth = 0): number {
+    let keep = -Infinity;
+    if (depth >= 5) return keep;
+    for (const r of this.db.prepare('SELECT id FROM session_forks WHERE fork_of = ? AND own = 1').all(id) as Row[]) {
+      const f = r.id as string;
+      const t = this.firstTs(f);
+      if (t == null) continue;
+      if (!this.isHidden(f) || this.neededBefore(f, depth + 1) > -Infinity) keep = Math.max(keep, t);
+    }
+    return keep;
   }
 
   /** One row per conversation: a dashboard chat copy is folded into its original (`fold: false` lists every session on its own). */
@@ -306,15 +338,37 @@ export class Repo {
   /** "Delete" from the dashboard: journal and agent tree go, usage stays so cost totals stay true. ~/.claude is never touched. */
   hideSession(id: string, at: number): void {
     // the whole conversation: its dashboard chat copies go with it (a fork of its own stays)
-    const ids = [id, ...(this.db.prepare('SELECT id FROM session_forks WHERE fork_of = ? AND own = 0').all(id) as Row[]).map(r => r.id as string)];
+    const ids = this.copiesOf(id);
     this.tx(() => {
       for (const x of ids) {
         this.db.prepare('INSERT OR REPLACE INTO hidden_sessions (id, hidden_at) VALUES (?, ?)').run(x, at);
-        this.db.prepare('DELETE FROM events WHERE session_id = ?').run(x);
         this.db.prepare('DELETE FROM agents WHERE session_id = ?').run(x);
         this.db.prepare('DELETE FROM file_changes WHERE session_id = ?').run(x);
       }
+      // the part a fork of yours starts with stays (its chat reads it from here); the rest of the journal goes
+      this.dropJournal(id);
+      // an archived original whose part was kept for this fork: kept only while a shown fork still needs it
+      for (let x = id, i = 0; i < 5; i++) {
+        const f = this.db.prepare('SELECT fork_of FROM session_forks WHERE id = ? AND own = 1').get(x) as Row | undefined;
+        if (!f) break;
+        x = f.fork_of as string;
+        if (this.isHidden(x)) this.dropJournal(x);
+      }
     });
+  }
+
+  /** a session and its dashboard chat copies (folded into it) */
+  private copiesOf(id: string): string[] {
+    return [id, ...(this.db.prepare('SELECT id FROM session_forks WHERE fork_of = ? AND own = 0').all(id) as Row[]).map(r => r.id as string)];
+  }
+
+  /** An archived conversation's journal goes, except the part a shown fork of yours starts with. */
+  private dropJournal(id: string): void {
+    const keep = this.neededBefore(id);
+    for (const x of this.copiesOf(id)) {
+      if (keep === -Infinity) this.db.prepare('DELETE FROM events WHERE session_id = ?').run(x);
+      else this.db.prepare('DELETE FROM events WHERE session_id = ? AND ts >= ?').run(x, keep);
+    }
   }
 
   /** `own`: a fork you made (a conversation of its own); else a chat copy, folded into its original */
@@ -571,10 +625,13 @@ export class Repo {
 
   /** For the chat's side panel, from the whole conversation (the journal loads only the newest 500): the latest task
    *  list, every TaskCreate (and the failed ones' results), the newest 2000 TaskUpdates, the last 5 plans, the newest
-   *  300 events with a link in them and the newest 300 command results with a pull request. */
-  sideEvents(sessionIds: string[], agentId = 'main'): AvEvent[] {
+   *  300 events with a link in them and the newest 300 command results with a pull request. `forkOf`: a fork of yours
+   *  (by its id) also has the conversation it was forked from, up to the fork. */
+  sideEvents(sessionIds: string[], agentId = 'main', forkOf?: string): AvEvent[] {
     if (!sessionIds.length) return [];
-    const inS = `session_id IN (${sessionIds.map(() => '?').join(',')}) AND agent_id = ?`, a = [...sessionIds, agentId];
+    const up = forkOf ? this.inherited(forkOf) : [];
+    const inS = `(session_id IN (${sessionIds.map(() => '?').join(',')})${up.map(() => ` OR ${INHERITED}`).join('')}) AND agent_id = ?`;
+    const a: (string | number)[] = [...sessionIds, ...up.flatMap(u => [u.root, u.before]), agentId];
     const q = (where: string, limit: number) => (this.db.prepare(`SELECT * FROM events WHERE ${inS} AND ${where} ORDER BY ts DESC, id DESC LIMIT ${limit}`).all(...a) as Row[]).map(rowToEvent);
     return [
       ...q("tool = 'TodoWrite'", 1),
