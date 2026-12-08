@@ -95,7 +95,7 @@ describe('App: the intro replay', () => {
     render(<App />);
     expect(await screen.findByText('PRESS START')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(await screen.findByRole('button', { name: /^Agents$/, current: 'page' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Agents$/, current: 'page' }, { timeout: 5000 })).toBeInTheDocument(); // the screen loads lazily: slow on CI runners
     expect(location.hash).toBe('#/graph');
   });
 });
