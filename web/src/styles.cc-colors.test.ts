@@ -38,7 +38,7 @@ describe('mode badge on the Agents cards', () => {
 
 describe('side panel title', () => {
   it('the title and its state pill never run under the close button', () => {
-    expect(css).toMatch(/\.drawer \.hd h3\{[^}]*padding-right:40px/);
+    expect(css).toMatch(/\.drawer \.hd h2\{[^}]*padding-right:40px/);
   });
 });
 

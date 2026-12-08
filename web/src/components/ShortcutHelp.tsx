@@ -11,7 +11,7 @@ export function ShortcutHelp({ onClose }: { onClose: () => void }) {
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onClick={e => e.stopPropagation()}>
-        <div className="modal-h"><h3>Keyboard shortcuts</h3><button ref={close} className="x" onClick={onClose} aria-label="Close">✕</button></div>
+        <div className="modal-h"><h2>Keyboard shortcuts</h2><button ref={close} className="x" onClick={onClose} aria-label="Close">✕</button></div>
         <ShortcutTable />
       </div>
     </div>

@@ -80,7 +80,7 @@ describe('Analysis tab', () => {
   it('six charts in order, each titled by its question with a line on how it is computed', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await screen.findByText(/Estimated split of the 42% used/);
-    const qs = [...container.querySelectorAll('.acard h3')].map(h => h.firstChild!.textContent);
+    const qs = [...container.querySelectorAll('.acard h2')].map(h => h.firstChild!.textContent);
     expect(qs).toEqual([
       'Will I run out before the reset?', 'Where did this week go?', 'Am I spending Opus on work a cheaper model could do?',
       'What does my rhythm look like?', 'Am I delegating more, or babysitting?', 'Which agents, skills and MCP servers actually do the work?', 'Where did my sessions get to?', 'Where does time go to problems?', 'Your Claude Code stats',

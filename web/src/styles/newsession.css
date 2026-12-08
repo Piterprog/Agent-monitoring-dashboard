@@ -1,6 +1,6 @@
 /* New session: start a Claude Code session from the dashboard */
 .modal.ns{width:min(600px,calc(calc(100 * var(--vw)) - 32px));gap:14px}
-.ns h3{margin:0}
+.ns h2{margin:0}
 .ns .sub{margin:-8px 0 0;color:var(--dim);font-size:var(--fs-sm,13px)}
 .ns-f{display:flex;flex-direction:column;gap:5px;min-width:0}
 .ns-f>span,.ns-f>label{font-size:var(--fs-xs);font-weight:600;color:var(--dim);letter-spacing:.02em}

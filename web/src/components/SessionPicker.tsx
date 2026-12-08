@@ -25,7 +25,7 @@ export function SessionPicker({ sessions, title, onPick, onNew, onClose, now = D
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal spick" role="dialog" aria-modal="true" aria-labelledby="spick-h" tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
-        <h3 id="spick-h">Which session should do it?</h3>
+        <h2 id="spick-h">Which session should do it?</h2>
         <p className="sub">{title}. The prompt goes into the session’s chat; you read it and press Send.</p>
         {open.length ? <ul className="spick-l">
           {open.map(s => <li key={s.id}><button type="button" className="spick-b" onClick={() => onPick(s.id)}>

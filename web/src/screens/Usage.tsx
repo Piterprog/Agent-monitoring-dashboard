@@ -232,7 +232,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
   const exportCsv = () => download('agents-view-usage.csv', 'day,input,output,cache_write,cache_read,cost_usd\n' + r.byDay.map(d => [d.day, d.input, d.output, d.cacheWrite, d.cacheRead, d.costUsd.toFixed(4)].map(csvCell).join(',')).join('\n'), 'text/csv');
   return (
     <>
-      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Usage</h2><div className="psub">{span === 1 ? 'today' : `last ${span} days`}{span < 30 ? ` (history is kept ${span === 1 ? '1 day' : `${span} days`} — change in ⚙ Settings)` : ''}{showCost ? <> · $ = {label}, priced per model from Claude Code's own price table (incl. 1-hour cache writes)</> : <> · % = share of usage: each part of the work weighted by API prices</>}</div>
+      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h1>Usage</h1><div className="psub">{span === 1 ? 'today' : `last ${span} days`}{span < 30 ? ` (history is kept ${span === 1 ? '1 day' : `${span} days`} — change in ⚙ Settings)` : ''}{showCost ? <> · $ = {label}, priced per model from Claude Code's own price table (incl. 1-hour cache writes)</> : <> · % = share of usage: each part of the work weighted by API prices</>}</div>
           <div className="psub usage-note">{!showCost
             ? <>What you use is your plan's limits; lists show shares of usage; for dollars at API prices, turn on <i>Show API-equivalent cost</i> in ⚙ Settings.</>
             : perToken
@@ -241,14 +241,14 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
         <button className="btn" onClick={exportCsv}>⬇ Export CSV</button><button className="btn" onClick={() => download('agents-view-usage.json', JSON.stringify(r, null, 2), 'application/json')}>⬇ Export JSON</button></div>
       <div className="ugrid">
         <div className={`card ktiles n${tiles.length + 1}`} style={{ gridColumn: 'span 12' }}>
-          {tiles.map(([h, t]) => <div key={h}><h4>{h}</h4>{showCost
+          {tiles.map(([h, t]) => <div key={h}><h3 aria-level={2}>{h}</h3>{showCost
             ? <><div className="big mono">{usd(t.costUsd)}</div><div className="sub tokline" title="New tokens: input + output + cache writes. Cache reads are the conversation re-read on every turn — usually most of the cost."><span className="qn">{ktok(t.tokens)}</span> new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>
             : <><div className="big mono" title="New tokens: input + output + cache writes">{ktok(t.tokens)}</div><div className="sub tokline" title="Cache reads are the conversation re-read on every turn — usually most of the usage.">new tokens{t.cacheRead ? <><br />+ <span className="qn">{ktok(t.cacheRead)}</span> cache reads</> : null}</div></>}</div>)}
-          {!showCost && limits?.sevenDay ? <div title="Your plan's weekly limit, from Claude Code — Analysis has every limit and the forecast"><h4>Weekly limit</h4>{limits.sevenDay.resetsAt > Date.now()
+          {!showCost && limits?.sevenDay ? <div title="Your plan's weekly limit, from Claude Code — Analysis has every limit and the forecast"><h3 aria-level={2}>Weekly limit</h3>{limits.sevenDay.resetsAt > Date.now()
             ? <><div className="big mono">{pctShown(limits.sevenDay.usedPct)}% used</div><div className="sub">{resetLabel(limits.sevenDay.resetsAt, true)}</div></>
             : <><div className="big mono">reset</div><div className="sub">waiting for a new reading from Claude Code</div></>}</div>
-          : !showCost ? <div title="Cache reads: the conversation re-read on every turn. Cheap per token, but most of the volume."><h4>Cache reads</h4><div className="big mono">{((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}%</div><div className="sub">of token volume ({span === 1 ? 'today' : `${span} days`})</div></div>
-          : <div title={`What the cache reads would have cost as fresh input at API prices, minus the extra paid to write the cache.${perToken ? ' With an API key this is money you did not pay.' : ' Not money you saved on a plan.'}`}><h4>Caching avoided</h4>{r.cacheSavedUsd > 0
+          : !showCost ? <div title="Cache reads: the conversation re-read on every turn. Cheap per token, but most of the volume."><h3 aria-level={2}>Cache reads</h3><div className="big mono">{((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}%</div><div className="sub">of token volume ({span === 1 ? 'today' : `${span} days`})</div></div>
+          : <div title={`What the cache reads would have cost as fresh input at API prices, minus the extra paid to write the cache.${perToken ? ' With an API key this is money you did not pay.' : ' Not money you saved on a plan.'}`}><h3 aria-level={2}>Caching avoided</h3>{r.cacheSavedUsd > 0
             ? <><div className="big mono" style={{ color: 'var(--ok-ink)' }}>{usd(r.cacheSavedUsd)}</div><div className="sub">at API prices · {((r.tokenMix.cacheRead / Math.max(1, tokTotal(r.tokenMix))) * 100).toFixed(1)}% of all tokens were cache reads</div></>
             : <><div className="big mono">{r.cacheSavedUsd < 0 ? `−${usd(-r.cacheSavedUsd)}` : usd(0)}</div><div className="sub">caching cost more than it saved at API prices</div></>}</div>}
         </div>
@@ -266,12 +266,12 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             {budget ? <div className={`lbar ${r.totals.today.costUsd > budget ? 'hot' : ''}`}><div style={{ width: `${Math.min(100, (r.totals.today.costUsd / budget) * 100)}%` }} /></div> : <div className="sub">not set</div>}
             <span className="mono sub">{usd(r.totals.today.costUsd)} / $<BudgetBox budget={budget} onBudget={onBudget} /></span></div>}
         </div>
-        <div className="card" style={{ gridColumn: 'span 12' }}><Stacked days={r.byDay} span={span} share={!showCost} title={showCost ? <h4>Cost by day</h4> : <h4>Usage by day <small>each day's share of the period's usage</small></h4>} /></div>
-        {r.byTask && <div className="card" style={{ gridColumn: 'span 12' }}><h4>By task <small>{showCost ? '$' : 'share of usage'} by ticket id in the session name or branch, else the git branch, else the project folder</small></h4><TaskCost byTask={r.byTask} span={span} onOpenSession={onOpenSession} showCost={showCost} /></div>}
-        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
-        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h4><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
-        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Most used tools <small>calls</small></h4><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
-        <div className="card" style={{ gridColumn: 'span 6' }}><h4>Token mix ({span}d) <small>{showCost ? '$' : 'share of usage'} · tokens in the tooltip</small></h4>
+        <div className="card" style={{ gridColumn: 'span 12' }}><Stacked days={r.byDay} span={span} share={!showCost} title={showCost ? <h3 aria-level={2}>Cost by day</h3> : <h3 aria-level={2}>Usage by day <small>each day's share of the period's usage</small></h3>} /></div>
+        {r.byTask && <div className="card" style={{ gridColumn: 'span 12' }}><h3 aria-level={2}>By task <small>{showCost ? '$' : 'share of usage'} by ticket id in the session name or branch, else the git branch, else the project folder</small></h3><TaskCost byTask={r.byTask} span={span} onOpenSession={onOpenSession} showCost={showCost} /></div>}
+        <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h3><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
+        <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h3><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
+        <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Most used tools <small>calls</small></h3><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
+        <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Token mix ({span}d) <small>{showCost ? '$' : 'share of usage'} · tokens in the tooltip</small></h3>
           {(() => {
             // the bars use the text's measure: each type's share of usage (weighted by API prices; $ when shown); tokens in the tooltip
             const c = r.costByType, mix = r.tokenMix, keys = [['output', 'output'], ['cache write', 'cacheWrite'], ['cache read', 'cacheRead'], ['input', 'input']] as const;

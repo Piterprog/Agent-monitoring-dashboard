@@ -24,8 +24,8 @@ describe('phone layout (≤ 600px)', () => {
     expect(block).toMatch(/header \.kpis \.kpi\.kpi-lim \.lbm\{display:none\}/);
   });
   it('card subtitles go under the title instead of squeezing it', () => {
-    expect(block).toMatch(/\.card h4\{[^}]*flex-wrap:wrap/);
-    expect(block).toMatch(/\.card h4 small\{[^}]*flex-basis:100%[^}]*text-align:left/);
+    expect(block).toMatch(/\.card h3\{[^}]*flex-wrap:wrap/);
+    expect(block).toMatch(/\.card h3 small\{[^}]*flex-basis:100%[^}]*text-align:left/);
   });
   it('KPI tiles two by two, legends never break a name, By task keeps Task and Share', () => {
     expect(block).toMatch(/\.ugrid>\.ktiles[^{]*\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);

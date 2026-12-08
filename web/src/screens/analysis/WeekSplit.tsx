@@ -14,7 +14,7 @@ function Bars({ title, hint, rows, usedPct, name, onOpen }: { title: string; /**
   };
   return (
     <section className="split" aria-label={title}>
-      <div className="split-h"><h4 className="subq">{title}</h4><span className="sub">{hint}</span><span className="sub unit">{usedPct !== null ? '% of limit' : '% of usage'}</span></div>
+      <div className="split-h"><h3 className="subq">{title}</h3><span className="sub">{hint}</span><span className="sub unit">{usedPct !== null ? '% of limit' : '% of usage'}</span></div>
       {!rows.length ? <div className="sub">Nothing used in this window.</div> : (
         <div ref={box} className="tipbox" onKeyDown={onKeyDown}>
           {rows.map(r => {

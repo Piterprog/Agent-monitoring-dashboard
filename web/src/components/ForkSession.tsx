@@ -58,7 +58,7 @@ export function ForkSession({ session, models, status, fork, onStarted, onClose 
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal ns fork" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
-        <h3 id={`${id}-h`}>Fork session</h3>
+        <h2 id={`${id}-h`}>Fork session</h2>
         <p className="fork-what">⑂ A new session that starts from the whole conversation so far and goes its own way, as Claude Code’s <code>/fork</code> makes it. <b>{session.name}</b> stays as it is.</p>
         {off && <div className="ns-off" role="note"><b>Start the chat helper first.</b> It runs Claude Code on this computer (localhost only): <code className="mono">{bridgeCmd()}</code></div>}
         <div className="ns-box">

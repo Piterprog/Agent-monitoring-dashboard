@@ -194,7 +194,7 @@ describe('Toolkit follows the plan', () => {
   const pd = (p: PlanId, price: number | null = null) => planDisplay({ plan: p, planPriceUsd: price }, null);
   const acct2 = { ...acct, models: [...acct.models, { id: 'claude-opus-5-5[1m]', label: 'Opus 5.5 (1M)', description: 'long context', access: 'plan', inUse: false, requests: 0, costUsd: 0, share: 0, lastUsed: null, prices: null, fast: null }] };
   const show = (plan: ReturnType<typeof pd>) => { forgetToolkitScan(); return render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct2)} plan={plan} />); };
-  const sub = (c: HTMLElement) => [...c.querySelectorAll('.card')].find(x => x.querySelector('h4')?.textContent === 'Plan')?.querySelector('.big + .sub')?.textContent ?? '';
+  const sub = (c: HTMLElement) => [...c.querySelectorAll('.card')].find(x => x.querySelector('h3')?.textContent === 'Plan')?.querySelector('.big + .sub')?.textContent ?? '';
 
   it.each([
     ['free', null, 'Free', null],
@@ -356,7 +356,7 @@ describe('Toolkit QA round 4', () => {
   it('all available skills fill their card (no small scroll box with empty space under it)', async () => {
     const { container } = show({});
     await screen.findByText('jenkins');
-    const cloud = [...container.querySelectorAll('.card h4')].find(h => h.textContent!.startsWith('All available skills'))!.parentElement!.querySelector('.chips') as HTMLElement;
+    const cloud = [...container.querySelectorAll('.card h3')].find(h => h.textContent!.startsWith('All available skills'))!.parentElement!.querySelector('.chips') as HTMLElement;
     expect(cloud.style.maxHeight).toBe('');
     expect(cloud.classList.contains('skillcloud')).toBe(true);
   });
@@ -437,7 +437,7 @@ describe('Extensions → Recommended for your work', () => {
     const tips = [plug('feature-dev'), plug('playwright')];
     render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
     const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
-    expect(within(rec).getAllByRole('heading', { level: 4 }).map(e => e.textContent)).toEqual(['Plugin: feature-dev', 'Plugin: playwright']);
+    expect(within(rec).getAllByRole('heading', { level: 3 }).map(e => e.textContent)).toEqual(['Plugin: feature-dev', 'Plugin: playwright']);
     expect(within(rec).queryByText('A plugin that fits your work')).toBeNull();
     expect(within(rec).getByText('feature-dev does things')).toBeInTheDocument();
   });

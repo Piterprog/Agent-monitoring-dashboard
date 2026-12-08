@@ -238,7 +238,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   return (
     <div className="modal-bg" onClick={() => (run ? onBackground(run.id, run.cwd) : onClose())}>
       <div className="modal ns" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
-        <h3 id={`${id}-h`}>New session</h3>
+        <h2 id={`${id}-h`}>New session</h2>
         {off && <div className="ns-off" role="note"><b>Start the chat helper first.</b> It runs Claude Code and sees your folders on this computer (localhost only):
           <code className="mono">{bridgeCmd()}</code></div>}
         {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>

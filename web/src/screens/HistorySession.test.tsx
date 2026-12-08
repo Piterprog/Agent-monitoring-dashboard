@@ -206,7 +206,7 @@ describe('HistorySession', () => {
     const a = { session: async () => ({ summary: { id: 'S', name: 'שגיאה 502 ב-acme', cwd: '/w', branch: '', source: 'cli', startedAt: 1, lastEventAt: 5000, endedAt: null, agents: 0, tokens: 1, costUsd: 0 }, agents: [] }),
       events: async () => [ev('p', 4000, { kind: 'prompt', target: 'למה יש שגיאה?' })] } as never;
     const { container } = render(<HistorySession api={a} id="S" onBack={() => {}} />);
-    await waitFor(() => expect(container.querySelector('.ptitle h2 bdi')?.textContent).toBe('שגיאה 502 ב-acme'));
+    await waitFor(() => expect(container.querySelector('.ptitle h1 bdi')?.textContent).toBe('שגיאה 502 ב-acme'));
     await waitFor(() => expect(container.querySelector('.lb .lx')?.getAttribute('dir')).toBe('auto'));
   });
   it('a live session that ran past one page between two looks starts over from the newest page (no silent gap)', async () => {

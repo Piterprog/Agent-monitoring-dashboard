@@ -17,12 +17,12 @@
 .acard.busy{opacity:.55}
 .acard .ahead{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap}
 .acard .aq{min-width:0;flex:1 1 320px}
-.acard h3{font:600 var(--fs-lg)/var(--lh-tight) var(--sans);color:var(--txt);margin:0 0 4px}
+.acard h2{font:600 var(--fs-lg)/var(--lh-tight) var(--sans);color:var(--txt);margin:0 0 4px}
 .acard .how{font-size:var(--fs-xs);color:var(--mut);line-height:var(--lh-ui);max-width:110ch;margin:0;text-wrap:pretty}
 .acard .atools,.acard .dtools{display:flex;gap:8px;flex-wrap:wrap}
 .acard .dtools{margin-bottom:8px}
-.acard h4.subq{font:600 var(--fs-sm)/var(--lh-tight) var(--sans);margin:14px 0 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-.acard h4.subq:first-child{margin-top:0}
+.acard h3.subq{font:600 var(--fs-sm)/var(--lh-tight) var(--sans);margin:14px 0 8px;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.acard h3.subq:first-child{margin-top:0}
 .acard .verdict{margin:2px 0 6px}
 .acard .anote{margin:0 0 8px}
 .aempty{padding:18px 14px;border:1px dashed var(--line);border-radius:8px;color:var(--mut);font-size:var(--fs-sm);line-height:var(--lh-ui);text-wrap:pretty}
@@ -109,7 +109,7 @@
 .gl.warn::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--wait)}
 .gl.warn .gl-s{color:var(--wait-ink)}
 /* how a chart is computed: behind an ⓘ next to its question */
-.acard h3{display:flex;align-items:center;gap:6px}
+.acard h2{display:flex;align-items:center;gap:6px}
 .ainfo{border:0;background:none;color:var(--dim);cursor:pointer;font-size:var(--fs-sm);line-height:1;padding:2px;border-radius:50%}
 .ainfo:hover,.ainfo[aria-expanded=true]{color:var(--txt)}
 .ainfo:focus-visible{outline:2px solid var(--run);outline-offset:1px}

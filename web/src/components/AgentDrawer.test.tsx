@@ -456,7 +456,7 @@ describe('AgentDrawer tabs: Chat · Details · Activity', () => {
     expect(within(pane()).getByText('Fix the flaky test')).toBeInTheDocument();
     expect(within(pane()).queryByText('Tool calls')).toBeNull();
     expect(within(pane()).queryByText('npm test')).toBeNull();
-    expect(container.querySelector('.dhead .hd h3')!.textContent).toContain('agents-view-system');
+    expect(container.querySelector('.dhead .hd h2')!.textContent).toContain('agents-view-system');
     expect(container.querySelector('.dhead [role="tablist"]')).not.toBeNull();
   });
 

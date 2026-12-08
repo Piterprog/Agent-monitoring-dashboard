@@ -27,7 +27,7 @@
 .hsess .lh .hcount{margin-left:8px}
 /* the time column widens when rows carry a date (events from before today) */
 .hsess .lb.dated .ll{grid-template-columns:112px 190px 230px 1fr!important}
-.hsess .ptitle h2 .forkbadge{font-size:var(--fs-2xs);vertical-align:middle;margin-left:6px}
+.hsess .ptitle h1 .forkbadge{font-size:var(--fs-2xs);vertical-align:middle;margin-left:6px}
 
 /* replay toolbar: narrow by kind, search the session, jump to a day */
 .hsess .hrbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 16px 8px}
@@ -37,12 +37,12 @@
 .hsess .hrbar input:focus-visible,.hsess .hrbar select:focus-visible{outline:2px solid var(--run);outline-offset:1px;border-color:transparent}
 .hsess .hrbar select{max-width:190px}
 /* names in any script: a right-to-left name keeps its own order and does not drag the badges after it */
-.htbl td bdi,.hsess .ptitle h2 bdi{unicode-bidi:isolate}
+.htbl td bdi,.hsess .ptitle h1 bdi{unicode-bidi:isolate}
 
 /* a conversation's dashboard chat branches: the chip opens the list under the name */
 .htbl .hbrchip{cursor:pointer;background:none;font:600 var(--fs-2xs) var(--mono);line-height:inherit}
 .htbl .hbranches{margin-top:4px;font-size:var(--fs-2xs);color:var(--soft);white-space:normal;display:flex;flex-direction:column;gap:2px}
-.hsess .ptitle h2 .brchip{font-size:var(--fs-2xs);vertical-align:middle;margin-left:6px}
+.hsess .ptitle h1 .brchip{font-size:var(--fs-2xs);vertical-align:middle;margin-left:6px}
 
 /* type scale on History: shared badges never drop below 11px here */
 .htbl .forkbadge{font-size:var(--fs-2xs)}

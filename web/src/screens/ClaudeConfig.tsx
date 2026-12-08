@@ -156,7 +156,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
 
   return (
     <div className="ccfg">
-      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Claude Code</h2>
+      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h1>Claude Code</h1>
         <div className="psub">Claude Code’s own config — the same files its /config, /memory, /agents, /hooks, /mcp and /plugin change. The chat helper writes them on this computer and keeps the old version as a backup; most changes reach running sessions at once, the rest the next session.</div></div></div>
       <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory'], ['defs', 'Agents & skills'], ['hooks', 'Hooks'], ['mcp', 'MCP servers'], ['plugins', 'Plugins']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
       {helper?.notice && <div className="ccfg-helper">{off && <p className="sub">Claude Code’s files are read and written on this computer by the chat helper — the dashboard in Docker only reads them. This section opens as soon as it runs.</p>}{helper.notice}</div>}
@@ -195,7 +195,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
           {file.otherKeys.length > 0 && <> · also in this file, left as they are: <span className="mono">{file.otherKeys.join(', ')}</span></>}</div>
         {readOnly && <div className="ccfg-err" role="status">This file is not plain JSON (comments or a typo), so it is shown read-only — fix it in an editor or with /config in Claude Code.</div>}
         <fieldset className="ccfg-grid" disabled={readOnly || busy}>
-          <section className="card"><h4>Model & thinking</h4>
+          <section className="card"><h3 aria-level={2}>Model & thinking</h3>
             <label className="ccfg-row"><span>Model</span>
               <input list="ccfg-models" value={(draft.model as string) ?? ''} placeholder="Claude Code’s default" onChange={e => set('model', e.target.value.trim())} aria-label="Model" spellCheck={false} />
               <datalist id="ccfg-models">{MODELS.map(m => <option key={m} value={m} />)}</datalist></label>
@@ -204,7 +204,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
             <label className="ccfg-row"><span>Thinking</span>
               <select aria-label="Thinking" value={draft.alwaysThinkingEnabled === undefined ? '' : draft.alwaysThinkingEnabled ? 'on' : 'off'} onChange={e => set('alwaysThinkingEnabled', e.target.value === '' ? undefined : e.target.value === 'on')}><option value="">Claude Code’s default</option><option value="on">Always on</option><option value="off">Off</option></select></label>
           </section>
-          <section className="card"><h4>Output & history</h4>
+          <section className="card"><h3 aria-level={2}>Output & history</h3>
             <label className="ccfg-row"><span>Output style</span>
               <input list="ccfg-styles" value={(draft.outputStyle as string) ?? ''} placeholder="Default" onChange={e => set('outputStyle', e.target.value.trim())} aria-label="Output style" spellCheck={false} />
               <datalist id="ccfg-styles">{[...STYLES, ...styles.filter(x => !STYLES.includes(x))].map(m => <option key={m} value={m} />)}</datalist></label>
@@ -216,7 +216,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
               <span className="ccfg-num"><input type="number" min={1} max={3650} aria-label="Keep transcripts (days)" value={(draft.cleanupPeriodDays as number) ?? ''} placeholder="30" onChange={e => { const n = Number(e.target.value); set('cleanupPeriodDays', e.target.value === '' ? undefined : Number.isInteger(n) && n >= 1 && n <= 3650 ? n : draft.cleanupPeriodDays); }} /> days</span></label>
             <small className="sub">Claude Code deletes older transcripts at start — sessions then leave this dashboard’s history too.</small>
           </section>
-          <section className="card ccfg-perm"><h4>Permissions</h4>
+          <section className="card ccfg-perm"><h3 aria-level={2}>Permissions</h3>
             <label className="ccfg-row"><span>Default mode</span>
               <select aria-label="Default mode" value={mode ?? ''} onChange={e => set('permissions.defaultMode', e.target.value || undefined)}>
                 <option value="">Claude Code’s default</option>

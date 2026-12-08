@@ -65,7 +65,7 @@ function stopWhy(st: ReturnType<typeof useChatStatus>): string | undefined {
 
 /** before the first live snapshot (page load, or the server not reachable yet) */
 function Connecting() {
-  return <div className="view-empty" role="status"><div><h3>Connecting to Agent Monitor…</h3>Sessions show up as soon as the live connection is open.</div></div>;
+  return <div className="view-empty" role="status"><div><h2>Connecting to Agent Monitor…</h2>Sessions show up as soon as the live connection is open.</div></div>;
 }
 
 export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, seat = null, onTab, tipHandlers }: ViewProps) {
@@ -116,6 +116,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
     <PerTokenContext.Provider value={plan.perToken}><CostVisibleContext.Provider value={plan.showCost}>
       <section className={`view ${tab === 'graph' ? 'on' : ''}`} id="vD" onClick={closeOnEmpty}>
         {tab === 'graph' && <>
+          <h1 className="sr-only">Agents</h1>
           <div className="sbar"><SessionFilter sessions={all} query={q} value={settings.sessionFilter} onChange={v => void patch({ sessionFilter: v })} /><SessionSearch value={q} onChange={setQ} /></div>
           {q && !sessions.length && <NoMatch q={q} filter={settings.sessionFilter} inAll={filterSessions(all, 'all', Date.now(), q).length} onAll={() => void patch({ sessionFilter: 'all' })} onClear={() => setQ('')} />}
           {!q && !sessions.length && all.length > 0 && <EmptyFilter filter={settings.sessionFilter} counts={counts} onPick={f => void patch({ sessionFilter: f })} />}
@@ -124,6 +125,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         </>}
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
+        {tab === 'chats' && <h1 className="sr-only">Chats</h1>}
         {tab === 'chats' && (connecting ? <Connecting /> : <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />)}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
@@ -160,7 +162,7 @@ const GROUP_NAME: Record<string, string> = Object.fromEntries([...BUCKETS.map(b 
 function NoMatch({ q, filter, inAll, onAll, onClear }: { q: string; filter: string; inAll: number; onAll: () => void; onClear: () => void }) {
   return (
     <div className="nomatch">
-      <h3>No session matches “{q}”{filter !== 'all' ? <> in {GROUP_NAME[filter]}</> : null}</h3>
+      <h2>No session matches “{q}”{filter !== 'all' ? <> in {GROUP_NAME[filter]}</> : null}</h2>
       <p>Search looks at the name, folder, branch and id.</p>
       <div className="nm-b">
         {filter !== 'all' && inAll > 0 && <button className="btn pri" onClick={onAll}>Show {inAll} match{inAll === 1 ? '' : 'es'} in All</button>}

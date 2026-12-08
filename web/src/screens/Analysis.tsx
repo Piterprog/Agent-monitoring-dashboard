@@ -121,7 +121,7 @@ export function Analysis({ load, retentionDays, onSettings, onOpenSession, limit
   return (
     <>
       <div className="hf">
-        <div className="ptitle" style={{ marginRight: 'auto' }}><h2>Analysis</h2>
+        <div className="ptitle" style={{ marginRight: 'auto' }}><h1>Analysis</h1>
           <div className="psub">How your Claude Code work goes: limits, models, rhythm, delegation and outcomes.</div></div>
         <div className="period" title="The charts marked with a period (“Last N days” or a custom range) follow this. The limit charts use your plan's own windows; Your Claude Code stats has its own switch."><span className="sub">Period</span><Seg label="Period" value={range ? -1 : days} options={opts} onChange={d => { setRange(null); setDays(d); }} /><CustomRange retentionDays={retentionDays} range={range} onApply={setRange} onClear={() => { setRange(null); setDays(Math.min(30, retentionDays)); }} /></div>
       </div>

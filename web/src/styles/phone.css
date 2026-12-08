@@ -14,8 +14,8 @@
   header .kpis .kpi.kpi-lim .lrow{grid-template-columns:auto auto}
   header .kpis>.kpi{padding:0 10px}
   /* card subtitles go under the title instead of squeezing it into a narrow column */
-  .card h4{flex-wrap:wrap;row-gap:2px}
-  .card h4 small{flex-basis:100%;text-align:left}
+  .card h3{flex-wrap:wrap;row-gap:2px}
+  .card h3 small{flex-basis:100%;text-align:left}
   /* Usage: KPI tiles two by two; a legend never breaks a model name; By task keeps Task and Share */
   .ugrid>.ktiles,.ugrid>.ktiles.n3,.ugrid>.ktiles.n2{grid-template-columns:repeat(2,minmax(0,1fr))}
   .legend span{white-space:nowrap}

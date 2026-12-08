@@ -295,7 +295,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
   if (!sessions.length) return (
     <div className="chats empty">
       <div className="view-empty"><div>
-        <h3>No chats yet</h3>
+        <h2>No chats yet</h2>
         <p>Start Claude Code in one of your folders and talk to it here.</p>
         <button type="button" className="btn pri" onClick={() => newIn()}>New session</button>
       </div></div>

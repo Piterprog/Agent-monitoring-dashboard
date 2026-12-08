@@ -132,7 +132,7 @@ export function DaySummary({ get, onOpen }: { get: <T>(url: string) => Promise<T
       <div className="dsum-h">
         <div className="dsum-day">
           <button type="button" className="dsum-step" aria-label="Previous day" title="The day before" disabled={d.date <= d.oldest} onClick={() => step(-1)}>‹</button>
-          <h3 className="dsum-t"><b>{d.today ? 'Today' : weekdayDate(d.date)}</b>{d.today && <span aria-hidden="true"> · </span>}{d.today && <span className="dsum-date">{weekdayDate(d.date)}</span>}</h3>
+          <h2 className="dsum-t"><b>{d.today ? 'Today' : weekdayDate(d.date)}</b>{d.today && <span aria-hidden="true"> · </span>}{d.today && <span className="dsum-date">{weekdayDate(d.date)}</span>}</h2>
           <button type="button" className="dsum-step" aria-label="Next day" title="The day after" disabled={d.today} onClick={() => step(1)}>›</button>
         </div>
         <div className="dsum-act">

@@ -56,7 +56,7 @@ export function ClaudeMcp({ api, cwd }: { api: McpApi; cwd?: string }) {
       {list && scopes.map(sc => {
         const rows = list.filter(s => s.scope === sc);
         return <section key={sc} className="card cmcp-g" aria-label={SCOPE[sc][0]}>
-          <h4>{SCOPE[sc][0]} <small>{SCOPE[sc][1]}</small></h4>
+          <h3>{SCOPE[sc][0]} <small>{SCOPE[sc][1]}</small></h3>
           {!rows.length ? <div className="sub">None.</div> : <ul>{rows.map(s => {
             const id = `${s.scope}:${s.name}`;
             return <li key={id} className="cmcp-row">

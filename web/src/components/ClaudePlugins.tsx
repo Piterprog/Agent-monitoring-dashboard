@@ -79,7 +79,7 @@ export function ClaudePlugins({ api, cwd }: { api: PluginsApi; cwd?: string }) {
       </div>}
       {!data && <div className="card skel" style={{ height: 200 }} />}
       {data && <>
-        <section className="card" aria-label="Installed plugins"><h4>Installed <small>{data.installed.filter(p => p.enabled).length} on · {data.installed.length} installed</small></h4>
+        <section className="card" aria-label="Installed plugins"><h3>Installed <small>{data.installed.filter(p => p.enabled).length} on · {data.installed.length} installed</small></h3>
           {!data.installed.length ? <div className="sub">No plugins yet — pick one below.</div> : <ul className="cplug-list">{data.installed.map(p => {
             const [name, mkt] = p.id.split('@');
             return <li key={`${p.scope}:${p.id}`} className={p.enabled ? '' : 'off'}>
@@ -92,7 +92,7 @@ export function ClaudePlugins({ api, cwd }: { api: PluginsApi; cwd?: string }) {
             </li>;
           })}</ul>}
         </section>
-        <section className="card" aria-label="Find plugins"><h4>Find plugins <small>{data.available.length} in your marketplaces</small></h4>
+        <section className="card" aria-label="Find plugins"><h3>Find plugins <small>{data.available.length} in your marketplaces</small></h3>
           <div className="cplug-find">
             <input type="search" aria-label="Search plugins" placeholder="Search by name or what it does" value={q} onChange={e => { setQ(e.target.value); setMore(PAGE); }} />
             <select aria-label="Marketplace" value={market} onChange={e => { setMarket(e.target.value); setMore(PAGE); }}><option value="">All marketplaces</option>{data.marketplaces.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}</select>
@@ -104,7 +104,7 @@ export function ClaudePlugins({ api, cwd }: { api: PluginsApi; cwd?: string }) {
           </li>)}</ul>}
           {found.length > more && <button type="button" className="linkbtn" onClick={() => setMore(n => n + PAGE)}>Show more ({found.length - more})</button>}
         </section>
-        <section className="card" aria-label="Marketplaces"><h4>Marketplaces <small>where plugins come from</small></h4>
+        <section className="card" aria-label="Marketplaces"><h3>Marketplaces <small>where plugins come from</small></h3>
           <ul className="cplug-list">{data.marketplaces.map(m => <li key={m.name}><div className="cplug-main"><b>{m.name}</b> <span className="mono sub">{m.source}</span></div>
             <button type="button" className="btn tiny" disabled={!!busy} onClick={() => void mk('update', { name: m.name })}>Update</button>
             {confirm === `m:${m.name}` ? <span className="cmcp-conf">Remove? <button type="button" className="btn danger tiny" disabled={!!busy} onClick={() => void mk('remove', { name: m.name })}>Remove</button><button type="button" className="btn tiny" onClick={() => setConfirm('')}>Keep</button></span>

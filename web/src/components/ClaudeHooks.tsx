@@ -101,7 +101,7 @@ export function ClaudeHooks({ api, target, where }: { api: HooksApi; target: CCS
       {readOnly && <div className="ccfg-err" role="status">{!f.plain ? 'This file is not plain JSON (comments or a typo), so it is shown read-only — fix it in an editor.' : 'The hooks in this file have an unusual shape, so they are shown read-only — change them with /hooks in Claude Code.'}</div>}
 
       <section className="card chooks-card" aria-label="Hooks">
-        <div className="chooks-head"><h4>Hooks <span className="sub">{count || 'none'}</span></h4>
+        <div className="chooks-head"><h3>Hooks <span className="sub">{count || 'none'}</span></h3>
           <label className="chooks-all" title="disableAllHooks: no hook and no custom statusline of yours runs (Claude Code reads it at once)">
             <input type="checkbox" checked={f.disableAllHooks} disabled={busy || readOnly} onChange={e => void toggleAll(e.target.checked)} /> Turn all hooks off</label>
           {!draft && <button type="button" className="btn tiny pri" disabled={busy || readOnly} onClick={() => { setDraft(blank()); setReview(false); }}>+ Add hook</button>}
@@ -177,7 +177,7 @@ function StatusLine({ f, busy, readOnly, line, setLine, onSave }: { f: HooksFile
   const ok = line !== null && cmdOk(t) && !t.includes('[REDACTED]');
   return (
     <section className="card chooks-card" aria-label="Statusline">
-      <div className="chooks-head"><h4>Statusline</h4>
+      <div className="chooks-head"><h3>Statusline</h3>
         {line === null && !readOnly && !sl?.odd && !sl?.masked && <button type="button" className="btn tiny" disabled={busy} onClick={() => setLine(sl?.command ?? '')}>{sl?.command ? 'Edit' : 'Set your own'}</button>}
         {line === null && !readOnly && sl?.command && (sure === 'remove'
           ? <><button type="button" className="btn tiny danger" disabled={busy} onClick={() => onSave(null)}>Remove</button><button type="button" className="btn tiny" onClick={() => setSure(null)}>Keep</button></>
