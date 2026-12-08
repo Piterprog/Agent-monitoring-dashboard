@@ -404,3 +404,16 @@ describe('a message typed while Claude works (queued, then delivered mid-turn)',
     expect(parseLine(JSON.stringify({ type: 'attachment', uuid: 'x', attachment: { type: 'hook_additional_context', content: 'hi' } }), ctx)).toMatchObject({ events: [] });
   });
 });
+
+describe('a command Claude Code ran itself (/resume, /model, /context …), written as a system line', () => {
+  const sys = (content: string) => JSON.stringify({ type: 'system', subtype: 'local_command', uuid: 'c1', timestamp: '2026-12-08T10:00:00.000Z', content, level: 'info' });
+  it('is a command event, by name only (its arguments are never kept)', () => {
+    const r = parseLine(sys('<command-name>/resume</command-name>\n            <command-message>resume</command-message>\n            <command-args>my secret plan</command-args>'), ctx);
+    expect(r.events).toEqual([expect.objectContaining({ id: 'c1:cmd', kind: 'command', target: '/resume' })]);
+    expect(JSON.stringify(r.events)).not.toContain('secret');
+  });
+  it('a sub-agent line or an odd name is not one', () => {
+    expect(parseLine(sys('<command-name>/resume</command-name>'), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
+    expect(parseLine(sys('<command-name>/rm -rf x</command-name>'), ctx).events).toEqual([]);
+  });
+});

@@ -289,6 +289,9 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   if (d.type === 'system' && d.subtype === 'local_command') {
     const o = ctx.agentId === MAIN && typeof d.content === 'string' ? commandOutput(d.content) : '';
     if (o) out.events.push({ ...base, id: `${d.uuid}:out`, kind: 'command_output', snippet: o });
+    // the command itself (/resume, /model, /context …) is written the same way: its name only, never its arguments
+    const name = ctx.agentId === MAIN && typeof d.content === 'string' ? /^\s*<command-name>\s*(\/[A-Za-z0-9:_-]{1,48})\s*<\/command-name>/.exec(d.content) : null;
+    if (name) out.events.push({ ...base, id: `${d.uuid}:cmd`, kind: 'command', target: name[1]! });
     return out;
   }
 

@@ -25,6 +25,10 @@ export interface ToolkitReport {
   plugins: { name: string; version: string | null; enabled: boolean; /** ms, from installed_plugins.json */ installedAt?: number }[]; hooks: HookRow[];
   /** hook events set in ~/.claude/settings.json (event names only) — transcripts record only some of their runs */
   hooksConfigured: string[];
+  /** hook handlers of yours in ~/.claude/settings.json: Agent Monitor's own hook and statusline helper left out */
+  hooksOwn: number;
+  /** skills you wrote: folders in ~/.claude/skills with a SKILL.md (synced ones are your organisation's) */
+  skillsOwn: string[];
   agentTypes: string[]; effort: [string, number][]; speed: [string, number][];
   skillInfo: Record<string, string>;
 }
@@ -217,11 +221,16 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
   }).sort((a, b) => ST_ORDER[a.status] - ST_ORDER[b.status] || b.calls - a.calls || a.name.localeCompare(b.name));
 
   // settings.json: only enabledPlugins (name → on/off) and the names of hook events — never commands, env or permissions
-  let enabled: Record<string, boolean> = {}, hooksConfigured: string[] = [];
+  let enabled: Record<string, boolean> = {}, hooksConfigured: string[] = [], hooksOwn = 0;
   try {
     const s = JSON.parse(await fs.readFile(path.join(o.claudeDir, 'settings.json'), 'utf8'));
     if (s?.enabledPlugins && typeof s.enabledPlugins === 'object') for (const [k, v] of Object.entries(s.enabledPlugins)) enabled[k] = v !== false;
-    if (s?.hooks && typeof s.hooks === 'object') hooksConfigured = Object.keys(s.hooks).sort();
+    if (s?.hooks && typeof s.hooks === 'object') {
+      hooksConfigured = Object.keys(s.hooks).sort();
+      // count handlers, not event names; the command is only tested for Agent Monitor's own scripts, never kept
+      for (const groups of Object.values<any>(s.hooks)) for (const g of Array.isArray(groups) ? groups : []) for (const hk of Array.isArray(g?.hooks) ? g.hooks : [])
+        if (!(typeof hk?.command === 'string' && /agents-view-(hook|statusline)/.test(hk.command))) hooksOwn++;
+    }
   } catch { /* none */ }
   const plugins: ToolkitReport['plugins'] = [];
   try {
@@ -240,6 +249,9 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
   }
   plugins.sort((a, b) => Number(b.enabled) - Number(a.enabled));
 
+  const skillsOwn: string[] = [];
+  for (const d of (await fs.readdir(path.join(o.claudeDir, 'skills')).catch(() => [] as string[])).sort())
+    if (d !== 'synced' && !d.startsWith('.') && await fs.access(path.join(o.claudeDir, 'skills', d, 'SKILL.md')).then(() => true, () => false)) skillsOwn.push(d);
   for (const [name, t] of typed) {
     if (!avail.has(name)) continue;
     const s = skills.get(name) ?? { n: 0, sessions: new Set<string>(), last: 0 };
@@ -248,7 +260,7 @@ export async function scanToolkit(o: { claudeDir: string; claudeJson: string; da
   return {
     mcp: rows,
     skillsUsed: [...skills.entries()].map(([name, s]) => ({ name, n: s.n, sessions: s.sessions.size, last: s.last })).sort((a, b) => b.n - a.n),
-    skillsAvailable: [...avail].sort(), plugins, hooksConfigured,
+    skillsAvailable: [...avail].sort(), plugins, hooksConfigured, hooksOwn, skillsOwn,
     hooks: [...hooks.entries()].map(([name, h]): HookRow => ({ name, n: h.n, fail: h.fail, avgMs: Math.round(h.ms / Math.max(1, h.n)),
       ...(h.timedOut ? { timedOut: h.timedOut } : {}), ...(h.timeoutMs ? { timeoutMs: h.timeoutMs } : {}),
       ...(h.exitCode !== undefined ? { exitCode: h.exitCode } : {}), ...(h.command ? { command: h.command } : {}) })).sort((a, b) => b.n - a.n),
