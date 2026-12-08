@@ -18,7 +18,7 @@ test('build: start.sh, the helpers (no tests) and a compose file that runs the r
   const out = tmp('av-npm-app-');
   build({ root: ROOT, out, version: '1.2.3' });
   const got = files(out);
-  for (const f of ['start.sh', 'docker-compose.yml', 'package.json', 'helper/bridge.mjs', 'helper/bridge.sh', 'helper/update.sh', 'helper/install.sh', 'helper/av_install.py', 'helper/agents-view-hook.sh', 'helper/agents-view-statusline.sh', 'helper/notify.sh', 'helper/notify.mjs']) assert.ok(got.includes(f), `${f} is shipped`);
+  for (const f of ['start.sh', 'docker-compose.yml', 'package.json', 'helper/bridge.mjs', 'helper/bridge.sh', 'helper/claudeconfig.mjs', 'helper/update.sh', 'helper/install.sh', 'helper/av_install.py', 'helper/agents-view-hook.sh', 'helper/agents-view-statusline.sh', 'helper/notify.sh', 'helper/notify.mjs']) assert.ok(got.includes(f), `${f} is shipped`);
   assert.ok(!got.some(f => f.includes('test')), 'no tests are shipped');
   const compose = fs.readFileSync(path.join(out, 'docker-compose.yml'), 'utf8');
   assert.ok(compose.split('\n').includes(`    image: ${IMAGE}:1.2.3`), 'the release image of this version');

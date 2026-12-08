@@ -21,11 +21,12 @@ export function tipsBySession(tips: Tip[]): { sessions: { sessionId: string; tip
  * Tips → For you now, one card per tip: the same advice (rule + title) firing in nine sessions is one card that lists
  * them, not nine cards. Strongest first (level, then newest); a tip across your sessions has no session list.
  */
-export function tipsByRule(tips: Tip[], nameOf?: (sessionId: string) => string | undefined): { tip: Tip; sessionIds: string[] }[] {
-  const by = new Map<string, { tip: Tip; sessionIds: string[] }>();
+export function tipsByRule(tips: Tip[], nameOf?: (sessionId: string) => string | undefined): { tip: Tip; sessionIds: string[]; keys: string[] }[] {
+  const by = new Map<string, { tip: Tip; sessionIds: string[]; keys: string[] }>();
   for (const t of [...tips].sort(order)) {
     const k = `${t.rule}\u0000${t.title}`;
-    const g = by.get(k) ?? by.set(k, { tip: t, sessionIds: [] }).get(k)!;
+    const g = by.get(k) ?? by.set(k, { tip: t, sessionIds: [], keys: [] }).get(k)!;
+    g.keys.push(t.key);
     if (t.sessionId && !g.sessionIds.includes(t.sessionId)) g.sessionIds.push(t.sessionId);
   }
   // one card for several sessions: its numbers are the first one's (the strongest), so "this session" names that one

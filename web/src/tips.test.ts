@@ -34,6 +34,7 @@ describe('tipsByRule', () => {
     ];
     const g = tipsByRule(tips);
     expect(g.map(x => [x.tip.rule, x.sessionIds])).toEqual([['save', ['S1']], ['retry', ['S2', 'S1']], ['plugin', []]]);
+    expect(g.map(x => x.keys)).toEqual([['c'], ['b', 'a'], ['d']]); // Got it / Not now act on every one of them
   });
   it('a card for several sessions does not say "this session": its numbers are the first one\'s', () => {
     const g = tipsByRule([tip({ key: 'a', rule: 'ctx', sessionId: 'S1', firedAt: 5, why: 'This session was compacted 8 times. Bash failed 3 times in this session' }), tip({ key: 'b', rule: 'ctx', sessionId: 'S2', firedAt: 3, why: 'This session was compacted 2 times' })]);

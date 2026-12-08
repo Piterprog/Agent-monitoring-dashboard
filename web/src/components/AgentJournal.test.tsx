@@ -605,3 +605,14 @@ describe('agent launches', () => {
     expect(row('Fg review').textContent).toContain('93.0s');
   });
 });
+
+describe('a fork you made: the conversation it was forked from', () => {
+  it('reads as the start of the conversation, not as a dashboard chat branch', () => {
+    const rows = buildJournal([
+      { id: 'o1', ts: 1, sessionId: 'ORIG', agentId: 'main', kind: 'prompt', target: 'remember PINEAPPLE' },
+      { id: 'f1', ts: 5, sessionId: 'F', agentId: 'main', kind: 'prompt', target: 'which word?' },
+      { id: 'b1', ts: 9, sessionId: 'BRANCH', agentId: 'main', kind: 'prompt', target: 'from a chat copy' },
+    ] as never, 'F', true);
+    expect(rows.map(r => [r.id, !!r.chat])).toEqual([['o1', false], ['f1', false], ['b1', true]]);
+  });
+});

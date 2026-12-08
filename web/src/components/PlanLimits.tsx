@@ -43,7 +43,7 @@ export function PlanLimitsCard({ limits, plan, onSettings, credits }: { limits: 
   const now = Date.now();
   return (
     <div className="card limcard" style={{ gridColumn: 'span 12' }}>
-      <h4 aria-level={3}>Plan &amp; limits <small>shared across Claude Desktop, claude.ai and Claude Code</small></h4>
+      <h3 aria-level={2}>Plan &amp; limits <small>shared across Claude Desktop, claude.ai and Claude Code</small></h3>
       {plan.label && <div className="planrow"><span className="pl-n">★ {plan.label}{plan.priceText ? ` · ${plan.priceText}` : ''}</span>{onSettings && <button className="planchg" onClick={onSettings} title="Pick your plan in Settings">Change plan</button>}</div>}
       {limitLines(limits, now).filter(w => !hidden.has(w.key) && !isDismissed(w.key)).map(w => (
         <div key={w.key} className={`limwarn ${w.kind}`} role="status"><span className="limwarn-i" aria-hidden="true">{w.kind === 'reset' ? '↺' : w.kind === 'p80' ? '◔' : '⚠'}</span><span className="limwarn-t">{warningText(w, now).title}{w.kind === 'reset' && limits?.earlyReset?.[w.window] ? <small> · was {Math.floor(limits.earlyReset[w.window]!.fromPct)}% at {new Date(limits.earlyReset[w.window]!.at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}</small> : null}</span>

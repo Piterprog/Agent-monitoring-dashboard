@@ -1,5 +1,6 @@
 import type { ChatFolder, ChatFolderColor, ChatFolders } from '@av/shared';
 import { noteBgChat } from './bgChats';
+import type { HooksFile, HookChange } from './components/ClaudeHooks';
 import type { AvEvent, ClaudeCodeNews, LibraryReport, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
@@ -8,6 +9,18 @@ async function j<T>(url: string, init?: RequestInit): Promise<T> {
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.json() as Promise<T>;
 }
+/** like j, but a refusal rejects with the server's own reason (shown as is) */
+async function cfgJ<T>(url: string, init?: RequestInit): Promise<T> {
+  const r = await fetch(url, { ...init, headers: init?.body !== undefined ? { 'content-type': 'application/json' } : {} });
+  const o = await r.json().catch(() => ({})) as T & { error?: string };
+  if (!r.ok) throw new Error(o.error ?? `HTTP ${r.status}`);
+  return o;
+}
+import type { CCFile as ClaudeSettingsFile } from './screens/ClaudeConfig';
+import type { MemDoc, MemFile } from './components/ClaudeMemory';
+import type { McpAdd, McpServer } from './components/ClaudeMcp';
+import type { PluginActionResult, PluginData } from './components/ClaudePlugins';
+import type { DefDoc, DefItem, DefType } from './components/ClaudeDefs';
 const qs = (o: Record<string, unknown>) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)])).toString();
 
 export const api = {
@@ -16,7 +29,7 @@ export const api = {
   getSettings: () => j<Settings>('/api/settings'),
   updateSettings: (p: Partial<Settings>) => j<Settings>('/api/settings', { method: 'PATCH', body: JSON.stringify(p) }),
   live: () => j<LiveSnapshot>('/api/live'),
-  events: (q: { sessionId?: string; agentId?: string; kind?: string; q?: string; before?: number; limit?: number }) => j<AvEvent[]>('/api/events?' + qs(q)),
+  events: (q: { sessionId?: string; agentId?: string; kind?: string; q?: string; before?: number; beforeId?: string; limit?: number }) => j<AvEvent[]>('/api/events?' + qs(q)),
   sessions: (q: { from?: number; to?: number; cwd?: string; branch?: string; limit?: number } = {}) => j<SessionSummary[]>('/api/sessions?' + qs(q)),
   session: (id: string) => j<{ summary: SessionSummary; agents: LiveAgent[] }>(`/api/sessions/${encodeURIComponent(id)}`),
   // smart tips: the user's choices (each POST pushes a fresh snapshot)
@@ -44,6 +57,33 @@ export const api = {
   /** archived sessions (Sessions → Archived), and undoing an archive */
   archived: () => j<{ id: string; name: string; cwd: string; branch: string; lastEventAt: number; archivedAt: number }[]>('/api/sessions/archived'),
   restoreSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}/restore`, { method: 'POST' }).then(() => undefined),
+  /** Claude Code → Settings: its own settings.json (user / project / local), through the chat helper; rejects with the reason */
+  claudeSettings: (s: { scope: string; cwd?: string }) => cfgJ<ClaudeSettingsFile>(`/api/claude/settings?${qs(s)}`),
+  claudeHooks: (s: { scope: string; cwd?: string }) => cfgJ<HooksFile>(`/api/claude/hooks?${qs(s)}`),
+  writeClaudeHooks: (b: { scope: string; cwd?: string; hash: string; change: HookChange }) => cfgJ<HooksFile>('/api/claude/hooks', { method: 'POST', body: JSON.stringify(b) }),
+  writeClaudeSettings: (b: { scope: string; cwd?: string; hash: string; set: Record<string, unknown> }) => cfgJ<ClaudeSettingsFile>('/api/claude/settings', { method: 'POST', body: JSON.stringify(b) }),
+  /** Claude Code → Memory: CLAUDE.md files, rules and auto memory (yours, and one project's) */
+  claudeMemory: (cwd?: string) => cfgJ<{ files: MemFile[]; ruleDirs: { user: string; project?: string } }>(`/api/claude/memory?${qs({ cwd })}`),
+  claudeMemoryFile: (path: string, cwd?: string) => cfgJ<MemDoc>(`/api/claude/memory/file?${qs({ path, cwd })}`),
+  writeClaudeMemoryFile: (b: { path: string; cwd?: string; hash: string; text: string }) => cfgJ<MemDoc>('/api/claude/memory/file', { method: 'POST', body: JSON.stringify(b) }),
+  /** Claude Code → MCP: its servers (env / header names only); add and remove through claude mcp */
+  claudeMcp: (cwd?: string) => cfgJ<{ servers: McpServer[] }>(`/api/claude/mcp?${qs({ cwd })}`).then(r => r.servers),
+  addClaudeMcp: (b: McpAdd) => cfgJ<{ ok: true }>('/api/claude/mcp', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
+  claudePlugins: (cwd?: string) => cfgJ<PluginData>(`/api/claude/plugins?${qs({ cwd })}`).then(r => ({ installed: r.installed ?? [], available: r.available ?? [], marketplaces: r.marketplaces ?? [] })),
+  /** a plugin that installs by running a command answers 409 needsAccept: that is a question for you, not an error */
+  claudePluginAction: async (b: { action: string; id: string; scope: string; cwd?: string; acceptCommand?: string }): Promise<PluginActionResult> => {
+    const r = await fetch('/api/claude/plugins', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    const o = await r.json().catch(() => ({})) as { error?: string; needsAccept?: { command: string; sha256: string } };
+    if (o.needsAccept) return { needsAccept: o.needsAccept };
+    if (!r.ok) throw new Error(o.error ?? `HTTP ${r.status}`);
+    return { ok: true };
+  },
+  claudeMarketplace: (b: { action: string; source?: string; name?: string }) => cfgJ<{ ok: true }>('/api/claude/marketplaces', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
+  claudeDefs: (cwd?: string) => cfgJ<{ items: DefItem[]; dirs: Record<DefType, { user: string; project?: string }> }>(`/api/claude/defs?${qs({ cwd })}`),
+  claudeDef: (path: string, cwd?: string) => cfgJ<DefDoc>(`/api/claude/defs/file?${qs({ path, cwd })}`),
+  writeClaudeDef: (b: { path: string; cwd?: string; hash: string; text: string }) => cfgJ<DefDoc>('/api/claude/defs/file', { method: 'POST', body: JSON.stringify(b) }),
+  deleteClaudeDef: (b: { path: string; cwd?: string; hash: string }) => cfgJ<{ ok: true }>('/api/claude/defs/delete', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
+  removeClaudeMcp: (b: { scope: string; name: string; cwd?: string }) => cfgJ<{ ok: true }>('/api/claude/mcp/remove', { method: 'POST', body: JSON.stringify(b) }).then(() => undefined),
   removeSession: (id: string) => j<{ ok: true }>(`/api/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }).then(() => undefined),
   chatStatus: () => j<{ available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string }>('/api/chat/status'),
   chat: async (b: { sessionId: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; images?: { mediaType: string; data: string }[] }, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
@@ -60,6 +100,15 @@ export const api = {
     const o = await r.json() as { sessionId: string; background?: boolean };
     if (o.background) noteBgChat(o.sessionId); // the Chats button counts it as running from here while it works
     return o;
+  },
+  /** Fork: a new Claude Code background session from the conversation so far; or, when the dashboard cannot run it as one,
+   *  the reason and what to run in a terminal. Rejects with any other reason. */
+  forkSession: async (id: string, b: { message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; name?: string }): Promise<import('./components/ForkSession').ForkResult> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(id)}/fork`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    const o = await r.json().catch(() => ({})) as { error?: string; sessionId?: string; terminal?: boolean; resume?: string; cwd?: string };
+    if (r.ok && typeof o.sessionId === 'string') { noteBgChat(o.sessionId); return { sessionId: o.sessionId }; }
+    if (r.status === 409 && o.terminal && o.resume && o.cwd) return { error: o.error ?? 'The dashboard cannot fork it here.', terminal: { resume: o.resume, cwd: o.cwd } };
+    throw new Error(o.error ?? `HTTP ${r.status}`);
   },
   /** New session's folder browser (through the chat helper); rejects with the helper's reason */
   browseFolders: async (path?: string) => {

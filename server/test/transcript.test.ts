@@ -379,3 +379,41 @@ describe('targetOf: Workflow and newer tools', () => {
     expect(targetOf('SomeNewTool', { path: '/Users/me/x', description: 'Do the thing' })).toBe('Do the thing');
   });
 });
+
+describe('a message typed while Claude works (queued, then delivered mid-turn)', () => {
+  // Claude Code writes it as an attachment line, not as a user line
+  const queued = (prompt: string, over: Record<string, unknown> = {}, line: Record<string, unknown> = {}) => JSON.stringify({
+    type: 'attachment', uuid: 'q1', timestamp: '2026-12-08T22:11:07.000Z', sessionId: 'S1',
+    attachment: { type: 'queued_command', prompt, commandMode: 'prompt', origin: { kind: 'human' }, humanTurn: true, timestamp: '2026-12-08T22:11:06.205Z', ...over }, ...line,
+  });
+  it('is your prompt in the chat, like one sent while Claude waited', () => {
+    const r = parseLine(queued('check the tips too'), ctx);
+    expect(r.events).toEqual([expect.objectContaining({ kind: 'prompt', id: 'q1', target: 'check the tips too', ts: Date.parse('2026-12-08T22:11:07.000Z') })]);
+  });
+  it('a long one keeps its whole text; secrets are masked', () => {
+    const r = parseLine(queued(`deploy with token ghp_${'a'.repeat(36)} ` + 'x'.repeat(300)), ctx);
+    expect(r.events[0]!.target).not.toContain('ghp_aaaa');
+    expect(r.events[0]!.snippet!.length).toBeGreaterThan(300);
+  });
+  it('task notifications, sub-agent hand-backs and meta lines are not your prompts', () => {
+    expect(parseLine(queued('<task-notification>…', { commandMode: 'task-notification', origin: { kind: 'task-notification' } }), ctx).events).toEqual([]);
+    expect(parseLine(queued('<agent-message from="a1">…', { origin: { kind: 'peer', from: 'a1' }, isMeta: true }), ctx).events).toEqual([]);
+    expect(parseLine(queued('hello', {}, { isSidechain: true }), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
+  });
+  it('other attachments stay ignored', () => {
+    expect(parseLine(JSON.stringify({ type: 'attachment', uuid: 'x', attachment: { type: 'hook_additional_context', content: 'hi' } }), ctx)).toMatchObject({ events: [] });
+  });
+});
+
+describe('a command Claude Code ran itself (/resume, /model, /context …), written as a system line', () => {
+  const sys = (content: string) => JSON.stringify({ type: 'system', subtype: 'local_command', uuid: 'c1', timestamp: '2026-12-08T10:00:00.000Z', content, level: 'info' });
+  it('is a command event, by name only (its arguments are never kept)', () => {
+    const r = parseLine(sys('<command-name>/resume</command-name>\n            <command-message>resume</command-message>\n            <command-args>my secret plan</command-args>'), ctx);
+    expect(r.events).toEqual([expect.objectContaining({ id: 'c1:cmd', kind: 'command', target: '/resume' })]);
+    expect(JSON.stringify(r.events)).not.toContain('secret');
+  });
+  it('a sub-agent line or an odd name is not one', () => {
+    expect(parseLine(sys('<command-name>/resume</command-name>'), { sessionId: 'S1', agentId: 'a1' }).events).toEqual([]);
+    expect(parseLine(sys('<command-name>/rm -rf x</command-name>'), ctx).events).toEqual([]);
+  });
+});

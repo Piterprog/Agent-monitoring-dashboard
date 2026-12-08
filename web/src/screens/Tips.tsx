@@ -63,7 +63,7 @@ function GuideRow({ e, report, open, current, onToggle, handlers, cardRef, fixed
   );
   return (
     <article ref={cardRef} className={`gr-row st-${st}${open ? ' open' : ''}${current ? ' current' : ''}`} aria-label={e.title} aria-current={current ? 'true' : undefined} data-entry={e.id}>
-      {fixed ? <h4 className="gr-fixed">{e.title}</h4> : (
+      {fixed ? <h3 className="gr-fixed">{e.title}</h3> : (
         <button type="button" className="gr-head" aria-expanded={open} aria-controls={`gr-${e.id}`} onClick={onToggle}>
           <span className="gr-mark" aria-hidden="true" />
           <span className="gr-t">{e.title}</span>
@@ -84,7 +84,7 @@ function RecipeTile({ e, current, handlers, cardRef }: { e: LibraryEntry; curren
   const off = a?.kind === 'prompt' ? handlers.askDisabled(asTip(e)) : undefined;
   return (
     <article ref={cardRef} className={`rtile${current ? ' current' : ''}`} aria-label={e.title} aria-current={current ? 'true' : undefined} data-entry={e.id}>
-      <h4>{e.title}</h4>
+      <h3>{e.title}</h3>
       <p>{e.body}</p>
       {a && a.kind === 'prompt' && <blockquote className="rt-prompt" title={a.text}><span>{a.text}</span></blockquote>}
       <div className="rt-act">
@@ -159,13 +159,14 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
     ? <RecipeTile key={e.id} e={e} current={current === e.id} handlers={handlers} cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />
     : <GuideRow key={e.id} e={e} report={report!} open={open.has(e.id)} fixed={fixed} current={current === e.id} onToggle={() => toggle(e.id)} handlers={handlers}
     cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />;
-  const card = (t: Tip, inSessions?: React.ReactNode) => <TipCard key={t.key} tip={t} onAct={handlers.act} onMute={handlers.mute} onAsk={handlers.ask} askDisabled={handlers.askDisabled(t)} sessions={inSessions} />;
+  // a card for several sessions stands for each of their tips: Got it / Not now answers them all, not just the first
+  const card = (t: Tip, inSessions?: React.ReactNode, keys: string[] = [t.key]) => <TipCard key={t.key} tip={t} onAct={(_k, a) => keys.forEach(k => handlers.act(k, a))} onMute={handlers.mute} onAsk={handlers.ask} askDisabled={handlers.askDisabled(t)} sessions={inSessions} />;
   const next = (report?.next ?? []).map(n => ({ ...n, e: entries.find(x => x.id === n.id) })).filter((n): n is { id: string; reason: string; e: LibraryEntry } => !!n.e);
   const ownSkill = habits['own-skill'];
 
   return (
     <>
-      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Tips</h2>
+      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h1>Tips</h1>
         <div className="psub">Habits worth changing, from your own sessions · every command checked against the Claude Code docs · your data never leaves this computer (only the version check, if on, asks GitHub)</div></div></div>
       <div className="tipsview">
         {report && progress.total > 0 && <div className="tips-top">
@@ -189,12 +190,12 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
             </div>
           </div>
           <section className="nextup" aria-labelledby="tips-next-h">
-            <h3 id="tips-next-h">Next for you</h3>
+            <h2 id="tips-next-h">Next for you</h2>
             {next.length ? <ol className="nx-list">{next.map((n, i) => (
               <li key={n.id} className="nx">
                 <div className="nx-b">
                   <span className="nx-top"><span className="nx-i" aria-hidden="true">{i + 1}</span><span className="nx-lv">{LEVEL_LABEL[n.e.level]}</span></span>
-                  <h4>{n.e.title}</h4>
+                  <h3>{n.e.title}</h3>
                   <p>{n.reason}</p>
                 </div>
                 <button type="button" className="btn tiny" onClick={() => show(n.id)}>Show me how</button>
@@ -205,22 +206,22 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
 
         <div className="tips-left">
         <section className="tips-now" aria-labelledby="tips-now-h">
-          <h3 id="tips-now-h">For you now</h3>
+          <h2 id="tips-now-h">For you now</h2>
           {!g.length && <p className="tips-empty">{EMPTY_NOW}</p>}
           {/* one card per tip, with the sessions it fired in; the strongest first, the rest behind "Show N more" */}
-          <div className="tips-cards">{(allNow ? g : g.slice(0, NOW_FIRST)).map(({ tip: t, sessionIds }) => <div key={t.key} className="tips-one">
+          <div className="tips-cards">{(allNow ? g : g.slice(0, NOW_FIRST)).map(({ tip: t, sessionIds, keys }) => <div key={t.key} className="tips-one">
             {card(t, sessionIds.length > 0 && <div className="tips-in"><span className="sub">In</span>{sessionIds.map(id => { const s = byId.get(id);
-              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open ${s ? `${s.name} · ${shortPath(s.cwd)}` : 'this session'}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>)}
+              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open ${s ? `${s.name} · ${shortPath(s.cwd)}` : 'this session'}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>, keys)}
           </div>)}</div>
           {!allNow && g.length > NOW_FIRST && <button type="button" className="linkbtn tips-more" onClick={() => setAllNow(true)}>Show {g.length - NOW_FIRST} more</button>}
-          {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h4>Habits picked up</h4>
+          {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h3>Habits picked up</h3>
             <ul>{picked.map(p => <li key={`${p.rule}:${p.subject}`}><span aria-hidden="true">✓</span> {p.text}</li>)}</ul></div>}
         </section>
         {news && <ClaudeCodeNews news={news} />}
         </div>
 
         <section className="tips-lib" aria-labelledby="tips-lib-h">
-          <h3 id="tips-lib-h">Library</h3>
+          <h2 id="tips-lib-h">Library</h2>
           <div className="lib-tabs" role="tablist" aria-label="Library sections" onKeyDown={tabKeys}>
             {TABS.map(([id, label, hint]) => <button key={id} type="button" role="tab" id={`lib-tab-${id}`} aria-controls="lib-panel" aria-selected={kind === id} tabIndex={kind === id ? 0 : -1} className={kind === id ? 'on' : ''} title={hint}
               onClick={() => { setKind(id); setCurrent(null); }}>{label} <span className="lt-n">{entries.filter(e => e.kind === id).length}</span></button>)}
@@ -235,7 +236,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
               if (!list.length) return null;
               const c = progress.levels[l.id];
               return <div key={l.id} className="lib-level">
-                <h4 className="ll-h">{l.label} <span className="ll-hint">{l.hint}{c.total ? ` · you do ${c.doing} of ${c.total}` : ''}</span></h4>
+                <h3 className="ll-h">{l.label} <span className="ll-hint">{l.hint}{c.total ? ` · you do ${c.doing} of ${c.total}` : ''}</span></h3>
                 <div className="glist">{list.map(e => libCard(e))}</div>
               </div>;
             })}

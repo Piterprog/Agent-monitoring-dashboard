@@ -50,7 +50,7 @@ export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessi
         <span className={`tc-lv lv-${tip.level}`}>{LEVEL[tip.level]}</span>
         {sessionLabel && <span className="tc-s">{sessionLabel}</span>}
       </div>
-      <h4 className="tc-t">{tip.plugin ? `Plugin: ${tip.plugin.name}` : tip.title}</h4>
+      <h3 className="tc-t">{tip.plugin ? `Plugin: ${tip.plugin.name}` : tip.title}</h3>
       {tip.plugin && <div className="tc-plug"><span>{tip.plugin.description}</span></div>}
       <p className="tc-why">{tip.why}</p>
       {sessions}

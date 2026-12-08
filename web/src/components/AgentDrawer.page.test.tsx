@@ -208,7 +208,7 @@ describe('a long chat name', () => {
   it('is one line cut with … (the whole name in its tooltip), so the header stays one row', () => {
     const long = 'PRJ-123 : Tracing for every service in the platform with a long tail';
     const { container } = render(<AgentDrawer layout="page" session={{ ...session, name: long }} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
-    const n = container.querySelector('.hd h3 .hname')!;
+    const n = container.querySelector('.hd h2 .hname')!;
     expect(n.textContent).toBe(long);
     expect(n.getAttribute('title')).toBe(long);
   });

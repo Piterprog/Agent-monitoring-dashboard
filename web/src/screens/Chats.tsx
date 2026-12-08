@@ -3,6 +3,7 @@ import { CHAT_FOLDER_COLORS, type AvEvent, type ChatFolder, type ChatFolderColor
 import { AgentDrawer } from '../components/AgentDrawer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { NEW_SESSION_EVENT } from '../components/NewSession';
+import { askFork } from '../newSessionEvent';
 import { useEscape } from '../escStack';
 import { sessionState } from '../sessionStatus';
 import { agoShort } from '../format';
@@ -14,6 +15,7 @@ import { loadEndedSession } from '../endedSession';
 import { CopyButton } from '../components/CopyButton';
 import { api } from '../api';
 import { attachCommand } from '../resume';
+import { Menu } from '../components/Menu';
 
 /** chats a project shows before "Show N more" */
 const FIRST = 5;
@@ -70,13 +72,20 @@ function useListWidth() {
   const ref = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; w: number } | null>(null);
   const [width, setWidthState] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(LIST_W_KEY)); return v > 0 ? clampListW(v) : null; } catch { return null; } });
+  // the default width is fluid (CSS clamp): measured, so the separator can always say its value
+  const [measured, setMeasured] = useState(LIST_MIN);
+  useLayoutEffect(() => {
+    if (width) return;
+    const read = () => setMeasured(clampListW(ref.current?.offsetWidth ?? 0));
+    read(); window.addEventListener('resize', read); return () => window.removeEventListener('resize', read);
+  }, [width]);
   const setWidth = (w: number | null) => { setWidthState(w); try { if (w) localStorage.setItem(LIST_W_KEY, String(w)); else localStorage.removeItem(LIST_W_KEY); } catch { /* private mode */ } };
   const endDrag = () => { drag.current = null; document.body.classList.remove('dragging-x'); };
   // a zoomed page: pointer moves are in screen px, widths in layout px
   const zoom = () => { const n = ref.current; const r = n?.getBoundingClientRect().width ?? 0; return n && n.offsetWidth > 0 && r > 0 ? r / n.offsetWidth : 1; };
   const at = (x: number) => clampListW(drag.current!.w + (x - drag.current!.x) / zoom());
   const grip = <div className="ch-grip" role="separator" aria-orientation="vertical" aria-label="Resize the chat list" tabIndex={0}
-    aria-valuemin={LIST_MIN} aria-valuemax={LIST_MAX} aria-valuenow={width ?? undefined} title="Drag to resize · double-click to reset"
+    aria-valuemin={LIST_MIN} aria-valuemax={LIST_MAX} aria-valuenow={width ?? measured} title="Drag to resize · double-click to reset"
     onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width ?? ref.current?.offsetWidth ?? 280 }; document.body.classList.add('dragging-x'); }}
     onPointerMove={e => { if (drag.current) setWidthState(at(e.clientX)); }}
     onPointerUp={e => { if (!drag.current) return; const w = at(e.clientX); endDrag(); setWidth(w); }}
@@ -96,41 +105,6 @@ function useWide() {
     return () => mq.removeEventListener?.('change', h);
   }, [mq]);
   return wide;
-}
-
-/** a small menu under its button: Esc or a click elsewhere closes it */
-function Menu({ label, onClose, children }: { label: string; onClose: () => void; children: React.ReactNode }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [up, setUp] = useState(false);
-  useEscape(onClose);
-  // near the bottom of the list (or the window) it opens upward, so its last items are never cut off
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    let p = el.parentElement;
-    while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement;
-    const limit = Math.min(window.innerHeight, p ? p.getBoundingClientRect().bottom : Infinity);
-    if (el.getBoundingClientRect().bottom > limit) setUp(true);
-  }, []);
-  // the first item takes focus, again whenever the menu's content changes under it (Archive chat → Yes, archive)
-  useEffect(() => {
-    const el = box.current;
-    if (el && !el.contains(document.activeElement)) el.querySelector<HTMLElement>('[role^=menuitem]:not(:disabled)')?.focus();
-  });
-  useEffect(() => {
-    const out = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); };
-    document.addEventListener('pointerdown', out);
-    return () => document.removeEventListener('pointerdown', out);
-  }, [onClose]);
-  const keys = (e: React.KeyboardEvent) => {
-    const d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
-    if (!d) return;
-    e.preventDefault();
-    const items = [...(box.current?.querySelectorAll<HTMLElement>('[role^=menuitem]') ?? [])];
-    const i = items.indexOf(document.activeElement as HTMLElement);
-    items[(i + d + items.length) % items.length]?.focus();
-  };
-  return <div ref={box} className={`ch-menu${up ? ' up' : ''}`} role="menu" aria-label={label} onKeyDown={keys}>{children}</div>;
 }
 
 function Swatches({ value, onPick, item }: { value?: ChatFolderColor; onPick: (c: ChatFolderColor) => void; item?: boolean }) {
@@ -287,7 +261,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
   if (!sessions.length) return (
     <div className="chats empty">
       <div className="view-empty"><div>
-        <h3>No chats yet</h3>
+        <h2>No chats yet</h2>
         <p>Start Claude Code in one of your folders and talk to it here.</p>
         <button type="button" className="btn pri" onClick={() => newIn()}>New session</button>
       </div></div>
@@ -390,6 +364,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                         </>
                         : <>
                           <button type="button" role="menuitem" onClick={() => { setMenu(null); setRenamingChat(s.id); }}><Icon name="edit" /><span><b>Rename…</b><small>its name in Claude Code too</small></span></button>
+                          <button type="button" role="menuitem" onClick={() => { setMenu(null); askFork(s); }}><Icon name="branch" /><span><b>Fork…</b><small>a new session from this conversation</small></span></button>
                           {folders && fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
                           {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}>New folder…</button>}
                           {folders && inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}

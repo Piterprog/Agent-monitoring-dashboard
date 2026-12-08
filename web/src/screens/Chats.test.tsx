@@ -109,6 +109,7 @@ describe('Chats screen', () => {
     const nav = screen.getByRole('navigation', { name: 'Chats' });
     const grip = screen.getByRole('separator', { name: 'Resize the chat list' });
     expect(page.style.getPropertyValue('--chlw')).toBe(''); // the default width until you drag
+    expect(grip.getAttribute('aria-valuenow')).toBe('260'); // a separator always says its value: the measured width (0 here → the minimum)
     Object.defineProperty(nav, 'offsetWidth', { value: 280, configurable: true });
     fireEvent.pointerDown(grip, { button: 0, clientX: 280 });
     fireEvent.pointerMove(grip, { clientX: 320 });
@@ -125,6 +126,7 @@ describe('Chats screen', () => {
     expect(page.style.getPropertyValue('--chlw')).toBe('260px');
     expect(grip.getAttribute('aria-valuemin')).toBe('260');
     expect(grip.getAttribute('aria-valuemax')).toBe('420');
+    expect(grip.getAttribute('aria-valuenow')).toBe('260');
     unmount();
     const again = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     expect((again.container.querySelector('.chats') as HTMLElement).style.getPropertyValue('--chlw')).toBe('260px');
@@ -422,6 +424,19 @@ describe('Chats screen: your folders', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: /Delete folder/ }));
     await waitFor(() => expect(f.remove).toHaveBeenCalledWith('r'));
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'web-shop' })).getByRole('button', { name: /^Refactor cart store/ })).toBeInTheDocument());
+  });
+});
+
+describe('Chats screen: Fork… (Claude Code\'s /fork)', () => {
+  it('Fork… in a chat\'s menu opens Fork for that session', () => {
+    const seen = vi.fn();
+    window.addEventListener('av:fork-session', seen);
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={async () => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Fork…/ }));
+    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ id: 'a1', name: 'Refactor cart store' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    window.removeEventListener('av:fork-session', seen);
   });
 });
 

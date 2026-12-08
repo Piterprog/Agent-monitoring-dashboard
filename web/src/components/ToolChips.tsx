@@ -4,7 +4,7 @@ export const prettyMcp = (n: string): string => {
   let m = /^claude_ai_(.+)$/.exec(n);
   if (m) return `${m[1].replace(/_/g, ' ')} (claude.ai)`;
   m = /^plugin_([^_]+)_(.+)$/.exec(n);
-  if (m) return m[1] === m[2] ? cap(m[2].replace(/_/g, ' ')) : `${cap(m[2].replace(/_/g, ' '))} (${m[1]})`;
+  if (m) return m[1] === m[2] || m[1].replace(/-mcp$/, '') === m[2] ? cap(m[2].replace(/_/g, ' ')) : `${cap(m[2].replace(/_/g, ' '))} (${m[1]})`; // chrome-devtools-mcp / chrome-devtools: one name
   return n;
 };
 
@@ -27,7 +27,10 @@ export function ToolChips({ skills = [], mcp = [], max = 3, full = false }: { sk
   // the tooltip also keeps the raw server id when the readable name differs (that is what settings and logs show)
   const tip = (c: { k: 'skill' | 'mcp'; n: string }) => (c.k === 'mcp' && prettyMcp(c.n) !== c.n ? `${label(c)} — ${c.n}` : label(c))
     + (c.k === 'mcp' && (both.has(c.n) || both.has(prettyMcp(c.n))) ? ' · also used as a skill' : '');
-  const text = (c: { k: 'skill' | 'mcp'; n: string }) => (c.k === 'mcp' ? prettyMcp(c.n) : full ? prettySkill(c.n) : c.n.split(':').pop());
+  // the short skill name, unless two plugins' skills share it (design:x and design-skills:x): then plugin · skill
+  const short = (n: string) => n.split(':').pop()!;
+  const clash = (n: string) => skills.filter(o => short(o) === short(n)).length > 1;
+  const text = (c: { k: 'skill' | 'mcp'; n: string }) => (c.k === 'mcp' ? prettyMcp(c.n) : full || clash(c.n) ? prettySkill(c.n) : short(c.n));
   return (
     <span className={`tchips ${full ? 'full' : ''}`}>
       {shown.map(c => <span key={c.k + c.n} className={`tchip ${c.k}`} aria-label={label(c)} title={tip(c)}>{c.k === 'skill' ? '✦' : '⏚'} {text(c)}</span>)}

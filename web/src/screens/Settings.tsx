@@ -15,6 +15,7 @@ import { api, type Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
+import { trapTab } from '../focusTrap';
 
 const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Connections'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
@@ -85,14 +86,14 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
   useEffect(() => { if (!settings.plan && detected) setPlanDraft(d => ({ ...d, plan: effectivePlan(settings, detected) })); }, [detected]);
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal setwin" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={dialogRef} onClick={e => e.stopPropagation()}>
-        <div className="modal-h"><h3>Settings</h3><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
+      <div className="modal setwin" role="dialog" aria-modal="true" aria-label="Settings" tabIndex={-1} ref={dialogRef} onClick={e => e.stopPropagation()} onKeyDown={e => trapTab(e, e.currentTarget)}>
+        <div className="modal-h"><h2>Settings</h2><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
         {err && <div className="save-err" role="alert">{err}</div>}
         <div className="setlayout">
         <nav className="setnav" aria-label="Settings sections">{SECTIONS.map(([id, label]) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>)}</nav>
         <div className="setbody">
           <div className={`setpane ${tab === 'set-notify' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-notify-h">Notifications</h4>
+          <h3 className="sethead" id="set-notify-h">Notifications</h3>
           <section className="setcard" id="set-notify" aria-labelledby="set-notify-h">
         <div className="fld setsec">
           {/* first: until the browser allows them, none of the switches below can show a desktop notification */}
@@ -111,13 +112,13 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           </section>
           </div>
           <div className={`setpane ${tab === 'set-tips' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-tips-h">Tips</h4>
+          <h3 className="sethead" id="set-tips-h">Tips</h3>
           <section className="setcard" id="set-tips" aria-labelledby="set-tips-h">
             <TipsSetting api={api} mode={settings.tips ?? 'on'} save={save} />
           </section>
           </div>
           <div className={`setpane ${tab === 'set-plan' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-plan-h">Plan</h4>
+          <h3 className="sethead" id="set-plan-h">Plan</h3>
           <section className="setcard" id="set-plan" aria-labelledby="set-plan-h">
         <div id="plan-limits" className={`fld setsec ${focus === 'limits' ? 'spot' : ''}`} ref={limitsRef}>
           <PlanPicker detected={detected} seat={seat} value={planDraft} onChange={onPlan} />
@@ -131,7 +132,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           </section>
           </div>
           <div className={`setpane ${tab === 'set-helpers' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-helpers-h">Connections</h4>
+          <h3 className="sethead" id="set-helpers-h">Connections</h3>
           <section className="setcard" id="set-helpers" aria-labelledby="set-helpers-h">
         <p className="sub">Agent Monitor reads Claude Code's files by itself. Small optional helpers run on this computer, outside Docker, for the rest — each one command, each easy to undo.</p>
         <ChatHelper />
@@ -139,7 +140,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           </section>
           </div>
           <div className={`setpane ${tab === 'set-history' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-history-h">History &amp; storage</h4>
+          <h3 className="sethead" id="set-history-h">History &amp; storage</h3>
           <section className="setcard" id="set-history" aria-labelledby="set-history-h">
         <div className="fld setsec"><span>Keep history for</span>
           <div className="seg" role="radiogroup" aria-label="Retention">{RETENTIONS.map(r => <button key={r} role="radio" aria-checked={settings.retentionDays === r} className={settings.retentionDays === r ? 'on' : ''} onClick={() => pickRetention(r)}>{r}d</button>)}</div>
@@ -154,13 +155,13 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           </section>
           </div>
           <div className={`setpane ${tab === 'set-address' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-address-h">Open it by name</h4>
+          <h3 className="sethead" id="set-address-h">Open it by name</h3>
           <section className="setcard" id="set-address" aria-labelledby="set-address-h">
         <AddressSetting current={settings.customHost} onSave={async v => onChange(await api.updateSettings({ customHost: v }))} /* throws: the field explains a refused name */ />
           </section>
           </div>
           <div className={`setpane ${tab === 'set-profile' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-profile-h">Profile</h4>
+          <h3 className="sethead" id="set-profile-h">Profile</h3>
           <section className="setcard" id="set-profile" aria-labelledby="set-profile-h">
         <div className="fld"><label htmlFor="set-name">Your name</label>
           <span className="row2"><input id="set-name" value={name} maxLength={40} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') void saveName(); }} /><button className="btn" aria-label="Save name" disabled={!nameChanged} onClick={() => void saveName()}>Save</button></span></div>
@@ -168,14 +169,14 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           </section>
           </div>
           <div className={`setpane ${tab === 'set-keys' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-keys-h">Keyboard shortcuts</h4>
+          <h3 className="sethead" id="set-keys-h">Keyboard shortcuts</h3>
           <section className="setcard" id="set-keys" aria-labelledby="set-keys-h">
             <ShortcutTable />
             <p className="sub">Press <kbd className="kbd">?</kbd> anywhere to see this list.</p>
           </section>
           </div>
           <div className={`setpane ${tab === 'set-about' ? 'on' : ''}`}>
-          <h4 className="sethead" id="set-about-h">About</h4>
+          <h3 className="sethead" id="set-about-h">About</h3>
           <section className="setcard" id="set-about" aria-labelledby="set-about-h">
             <AboutSection settings={settings} update={update} save={save} />
           </section>
@@ -420,7 +421,7 @@ function ChatHelper() {
     } catch (e) { setApprovals(!on); setApErr(e instanceof Error ? e.message : 'could not save'); }
   };
   return (
-    <div className="fld setsec"><small><b>1 · Chat helper</b> — chat with sessions, answer Allow / Deny and start new sessions from the dashboard. It runs your own <code>claude</code>, listens only on this computer and needs a private key the browser never sees.</small>
+    <div className="fld setsec"><small><b>1 · Chat helper</b> — chat with sessions, answer Allow / Deny and start new sessions from the dashboard, and change Claude Code's own settings, memory, MCP servers, plugins, skills and agents on the <b>Claude Code</b> screen (each change shown before it is saved, the old file kept as a backup). It runs your own <code>claude</code>, listens only on this computer and needs a private key the browser never sees.</small>
       <small className={`conn-state ${good ? 'ok' : status ? 'warnc' : ''}`} role="status">Chat helper · {state}</small>
       {status?.available && status.outdated && <small>It was started from an older version of Agent Monitor — restart it so new features work (a running chat is not cut off: it refuses until the chat ends).</small>}
       {status?.available && !status.outdated && <>

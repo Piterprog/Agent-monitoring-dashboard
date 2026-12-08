@@ -179,6 +179,7 @@ describe('dayReport: limits and edits', () => {
   it('edits: skipped while the file-change table is absent, counted per session once it exists', () => {
     // a database without the file-change table (feature-detected, not assumed)
     const repo = new Repo(openDb(':memory:', { migrations: MIGRATIONS.slice(0, 1) }));
+    repo.raw.exec('ALTER TABLE session_forks ADD COLUMN own INTEGER NOT NULL DEFAULT 0'); // the rest of today's schema
     repo.upsertSession({ id: 'S1', name: 'One', cwd: '/w/a', branch: 'main', source: 'cli', startedAt: NOW - 3 * DAY, lastEventAt: NOW });
     const t = Date.parse('2026-11-30T08:00:00Z');
     repo.insertEvents(run('S1', t, t + MIN));

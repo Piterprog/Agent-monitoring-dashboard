@@ -63,7 +63,7 @@ export interface PaletteItem {
   id: string; group: Exclude<GroupKey, 'recent'>; label: string; sub?: string; dot?: string; meta?: string;
   fields: Field[];
   /** ordering among equal scores (lower first) */ rank: number;
-  /** what Enter does */ run: { kind: 'open'; sid: string; aid: string } | { kind: 'replay'; sid: string } | { kind: 'tab'; tab: Tab } | { kind: 'settings'; focus?: 'limits' } | { kind: 'theme' } | { kind: 'help' } | { kind: 'new' } | { kind: 'copy' }
+  /** what Enter does */ run: { kind: 'open'; sid: string; aid: string } | { kind: 'replay'; sid: string } | { kind: 'tab'; tab: Tab } | { kind: 'link'; hash: string } | { kind: 'settings'; focus?: 'limits' } | { kind: 'theme' } | { kind: 'help' } | { kind: 'new' } | { kind: 'copy' }
     | { kind: 'hit'; hit: SearchHit } | { kind: 'all'; q: string };
   /** a conversation search hit: its highlighted snippet (escaped HTML) */ snippet?: string;
   /** the terminal command that continues this session (sessions only) */ resume?: string;
@@ -150,7 +150,16 @@ export function buildIndex({ sessions, history, theme, now }: { sessions: LiveSe
     });
   }
   const tab = (t: Tab, label: string, kw: string, rank: number): PaletteItem => ({ id: `t:${t}`, group: 'tabs', label, fields: [{ t: lc(label), w: 1, fuzzy: true }, { t: kw, w: 0.8, fuzzy: false }], rank, run: { kind: 'tab', tab: t } });
-  items.push(tab('graph', 'Agents', 'tab view sessions agents graph live', 1), tab('chats', 'Chats', 'tab chat chats conversation reply message write', 1), tab('usage', 'Usage', 'tab cost tokens spend', 2), tab('analysis', 'Analysis', 'tab charts limit pace rhythm autonomy delegation', 3), tab('toolkit', 'Extensions', 'tab toolkit mcp skills plugins hooks models', 4), tab('history', 'Sessions', 'tab history past sessions replay', 5), tab('scheduled', 'Scheduled tasks', 'tab scheduled cron loop timer next run', 6), tab('tips', 'Tips', 'tab tips advice habits library plugins skills compact sub-agents models', 7));
+  items.push(tab('graph', 'Agents', 'tab view sessions agents graph live', 1), tab('chats', 'Chats', 'tab chat chats conversation reply message write', 1), tab('usage', 'Usage', 'tab cost tokens spend', 2), tab('analysis', 'Analysis', 'tab charts limit pace rhythm autonomy delegation', 3), tab('toolkit', 'Extensions', 'tab toolkit mcp skills plugins hooks models', 4), tab('history', 'Sessions', 'tab history past sessions replay', 5), tab('config', 'Claude Code settings', 'tab config settings permissions rules allow deny model effort claude code memory', 5), tab('scheduled', 'Scheduled tasks', 'tab scheduled cron loop timer next run', 6), tab('tips', 'Tips', 'tab tips advice habits library plugins skills compact sub-agents models', 7));
+  // the parts of the Claude Code screen, each opened at once (#/claude-code/<section>[/<kind>])
+  const cc = (part: string, label: string, kw: string, rank: number): PaletteItem => ({ id: `c:${part}`, group: 'tabs', label, sub: 'Claude Code', fields: [{ t: lc(label), w: 1, fuzzy: true }, { t: kw, w: 0.8, fuzzy: false }], rank, run: { kind: 'link', hash: `#/claude-code/${part}` } });
+  items.push(
+    cc('mcp', 'MCP servers', 'claude code mcp server add remove connect', 6), cc('plugins', 'Plugins', 'claude code plugin marketplace install', 6),
+    cc('defs/skill', 'Skills', 'claude code skill create edit', 6), cc('defs/agent', 'Custom agents', 'claude code subagent agent definition create', 6),
+    cc('defs/command', 'Slash commands', 'claude code command slash custom', 6), cc('defs/style', 'Output styles', 'claude code output style', 6),
+    cc('memory', 'Memory (CLAUDE.md)', 'claude code memory claude.md rules instructions', 6),
+    cc('hooks', 'Hooks & statusline', 'claude code hook hooks statusline status line pretooluse posttooluse', 6),
+  );
   items.push({ id: 't:settings', group: 'tabs', label: 'Settings', fields: [{ t: 'settings', w: 1, fuzzy: true }, { t: 'preferences notifications name retention', w: 0.8, fuzzy: false }], rank: 6, run: { kind: 'settings' } });
   const next = theme === 'dim' ? 'light' : 'dim';
   items.push(
@@ -239,7 +248,7 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
   // a fresh start on every open; History is fetched lazily and kept for a minute
   useEffect(() => {
     if (!open) return;
-    const back = document.activeElement as HTMLElement | null;
+    const back = document.activeElement as HTMLElement | null; // what had focus before (the input has no autoFocus, which would take it first)
     setQ(''); setActive(0); setStatus(null); setRecent(readRecent()); lastTarget.current = null;
     inputRef.current?.focus();
     if (Date.now() - histAt.current > HISTORY_TTL) {
@@ -302,6 +311,7 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
     if (r.kind === 'open') a.open(r.sid, r.aid);
     else if (r.kind === 'replay') a.replay(r.sid);
     else if (r.kind === 'tab') a.tab(r.tab);
+    else if (r.kind === 'link') location.hash = r.hash; // the route opens the screen, the screen its part
     else if (r.kind === 'settings') a.settings(...(r.focus ? [r.focus] as const : []));
     else if (r.kind === 'theme') a.theme();
     else if (r.kind === 'help') a.help();
@@ -328,7 +338,7 @@ export function CommandPalette({ open, onClose, sessions, loadHistory, theme, on
       <div className="cmdk" role="dialog" aria-modal="true" aria-label="Command palette">
         <div className="cmdk-in">
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-          <input ref={inputRef} autoFocus role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-haspopup="listbox"
+          <input ref={inputRef} role="combobox" aria-expanded="true" aria-controls="cmdk-list" aria-autocomplete="list" aria-haspopup="listbox"
             aria-activedescendant={cur ? optId(cur.id) : undefined} aria-label="Search sessions, agents, tabs and actions"
             placeholder="Search sessions, agents, past sessions, tabs, actions…" value={q} spellCheck={false} autoComplete="off"
             onChange={e => { setQ(e.target.value); setActive(0); setStatus(null); }} onKeyDown={onKey} />

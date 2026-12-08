@@ -23,7 +23,12 @@ function block(para: string, key: string): ReactNode {
     const rows = lines.filter(l => !/^\s*\|?\s*:?-{2,}/.test(l.trim().replace(/^\|/, ''))).map(l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim()));
     const [head, ...body] = rows;
     if (head) {
-      const table = <table key={key}><thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead><tbody>{body.map((r, n) => <tr key={n}>{r.map((c, m) => <td key={m} className={c.length > 40 ? 'mdlong' : undefined}>{inline(c)}{pctCell(c)}</td>)}</tr>)}</tbody></table>;
+      const rowHeads = !head[0]?.trim();
+      const table = <table key={key}><thead><tr>{head.map((c, n) => <th key={n}>{inline(c)}</th>)}</tr></thead><tbody>{body.map((r, n) => <tr key={n}>{r.map((c, m) => {
+        const cls = c.length > 40 ? 'mdlong' : undefined, inner = <>{inline(c)}{pctCell(c)}</>;
+        // an empty top-left cell means the first column names the rows: read it as their headers
+        return m === 0 && rowHeads ? <th key={m} scope="row" className={cls}>{inner}</th> : <td key={m} className={cls}>{inner}</td>;
+      })}</tr>)}</tbody></table>;
       const stack = stackOf(body);
       return stack ? <div key={key} className="mdtw">{stack}{table}</div> : table;
     }

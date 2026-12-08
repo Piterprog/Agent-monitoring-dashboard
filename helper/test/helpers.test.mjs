@@ -442,6 +442,7 @@ test('bridge.mjs starts from a folder with spaces in its name and refuses a wild
   const dir = path.join(tmp('av-br-'), 'My Projects');
   fs.mkdirSync(dir);
   fs.copyFileSync(path.join(HELPER, 'bridge.mjs'), path.join(dir, 'bridge.mjs'));
+  fs.copyFileSync(path.join(HELPER, 'claudeconfig.mjs'), path.join(dir, 'claudeconfig.mjs'));
   const port = await freePort();
   const p = spawn(process.execPath, [path.join(dir, 'bridge.mjs')], { env: { ...process.env, HOME: h, AV_BRIDGE_PORT: String(port) } });
   try {

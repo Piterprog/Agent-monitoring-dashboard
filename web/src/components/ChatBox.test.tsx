@@ -690,6 +690,32 @@ describe('ChatBox: how much context is left', () => {
     expect(screen.getByLabelText('Message to this session')).toHaveValue('/compact');
     expect(send).not.toHaveBeenCalled();
   });
+  it('the context chip opens a menu of context actions; a pick goes into the box (you send it), focus goes back to the box', () => {
+    const send = vi.fn();
+    render(<ChatBox session={sess({ id: 'X5', contextLeftPct: 62 })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    const chip = screen.getByRole('button', { name: /62% context left/ });
+    expect(chip).toHaveAttribute('aria-haspopup', 'menu');
+    expect(chip).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-expanded', 'true');
+    const menu = screen.getByRole('menu', { name: 'Context' });
+    expect(within(menu).getAllByRole('menuitem').map(m => m.textContent)).toEqual([
+      expect.stringContaining('/context'), expect.stringContaining('/compact'), expect.stringContaining('/usage')]);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /\/compact/ }));
+    expect(screen.queryByRole('menu', { name: 'Context' })).toBeNull();
+    const box = screen.getByLabelText('Message to this session');
+    expect(box).toHaveValue('/compact ');
+    expect(box).toHaveFocus();
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('Esc closes the context menu and puts focus back on the chip', () => {
+    render(<ChatBox session={sess({ id: 'X6', contextLeftPct: 62 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const chip = screen.getByRole('button', { name: /62% context left/ });
+    fireEvent.click(chip);
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Context' }), { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Context' })).toBeNull();
+    expect(chip).toHaveFocus();
+  });
   it('no /compact button while there is room', () => {
     render(<ChatBox session={sess({ id: 'X4', contextLeftPct: 62 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.queryByRole('button', { name: '/compact' })).toBeNull();
@@ -842,6 +868,32 @@ describe('ChatBox: the queue, the mode and pictures follow the session', () => {
     expect(await screen.findByText(/Pictures go to a copy of this chat/)).toBeInTheDocument();
   });
 
+  it('Write into this session: a session open in a terminal can take the message itself (the terminal closes); the choice is remembered', async () => {
+    localStorage.removeItem('av.chat.takeOver');
+    const send = vi.fn().mockResolvedValue(streamOf([{ type: 'bridge_bg', sessionId: 'T1', copy: false }]));
+    const term = sess({ id: 'T1', pid: 42, kind: 'interactive' });
+    const a = render(<ChatBox session={term} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} docked composeInto={document.body} />);
+    expect(screen.getByText(/Open in a terminal — this goes to a copy/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Write into this session' }));
+    expect(screen.getByText(/Goes into this session — Claude Code in the terminal closes first/)).toBeInTheDocument();
+    expect(localStorage.getItem('av.chat.takeOver')).toBe('1');
+    type('go on'); enter();
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    expect(send.mock.calls[0][0]).toMatchObject({ sessionId: 'T1', message: 'go on', takeOver: true });
+    a.unmount();
+    // remembered; a background session or a closed one never offers it (the message goes into it anyway)
+    const b = render(<ChatBox session={sess({ id: 'T2', pid: 43, kind: 'interactive' })} status={{ available: true, background: true }} models={models} send={vi.fn()} stop={vi.fn()} docked composeInto={document.body} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Use a copy instead' }));
+    expect(localStorage.getItem('av.chat.takeOver')).toBeNull();
+    b.unmount();
+    render(<ChatBox session={bgS({ id: 'T3' })} status={{ available: true, background: true }} models={models} send={vi.fn()} stop={vi.fn()} docked composeInto={document.body} />);
+    expect(screen.queryByRole('button', { name: 'Write into this session' })).toBeNull();
+  });
+  it('Write into this session is not offered without background sessions (an older helper) — the copy way is all there is', () => {
+    render(<ChatBox session={sess({ id: 'T4', pid: 42, kind: 'interactive' })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} docked composeInto={document.body} />);
+    expect(screen.queryByRole('button', { name: 'Write into this session' })).toBeNull();
+  });
+
   it('after a background hand-over the queue waits until Claude has worked on the message and finished', async () => {
     const send = vi.fn().mockResolvedValueOnce(streamOf([{ type: 'bridge_bg', sessionId: 'H1', copy: false }])).mockResolvedValue(done());
     const { rerender } = render(<ChatBox session={bgS({ id: 'H1', status: 'idle' })} status={{ available: true, background: true }} models={models} send={send} stop={vi.fn()} />);
@@ -890,5 +942,44 @@ describe('ChatBox: a background hand-over cannot be stopped half-way', () => {
     fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: 'go' } });
     fireEvent.keyDown(screen.getByLabelText('Message to this session'), { key: 'Enter' });
     expect(await screen.findByRole('button', { name: /■ Stop/ })).toBeInTheDocument();
+  });
+});
+
+describe('ChatBox: /clear, /export, /fork are done by the dashboard (Claude Code runs them only in its terminal)', () => {
+  const type = (t: string) => {
+    fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: t } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+  };
+  it('/clear opens New session in this folder; nothing is sent to Claude', () => {
+    const send = vi.fn(), seen = vi.fn();
+    window.addEventListener('av:new-session', seen);
+    render(<ChatBox session={sess({ cwd: '/w/app' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('/clear');
+    expect(send).not.toHaveBeenCalled();
+    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toEqual({ cwd: '/w/app' });
+    window.removeEventListener('av:new-session', seen);
+  });
+  it('/fork (/branch) opens Fork for this session; nothing is sent to Claude', () => {
+    const send = vi.fn(), seen = vi.fn();
+    window.addEventListener('av:fork-session', seen);
+    render(<ChatBox session={sess({ id: 'abc-1', name: 'My chat', cwd: '/w/app', permissionMode: 'plan' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('/branch');
+    expect(send).not.toHaveBeenCalled();
+    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ id: 'abc-1', name: 'My chat', cwd: '/w/app', permissionMode: 'plan' });
+    window.removeEventListener('av:fork-session', seen);
+  });
+  it('/export saves the conversation as a text file', async () => {
+    const send = vi.fn();
+    const conversation = vi.fn(async () => [{ id: 'e1', sessionId: 'S', agentId: 'main', ts: 1, kind: 'prompt', target: 'hi' }] as never);
+    const urls: Blob[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => { urls.push(b); return 'blob:x'; }) as never; URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<ChatBox session={sess({ name: 'My chat' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} conversation={conversation} />);
+    type('/export');
+    expect(await screen.findByText('Saved My chat.txt to your downloads.')).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalled();
+    expect(await urls[0]!.text()).toContain('> hi');
+    click.mockRestore();
   });
 });

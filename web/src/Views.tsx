@@ -1,4 +1,5 @@
-import { bridgeCmd } from './installCmd';
+import { bridgeCmd, useHelperCmds } from './installCmd';
+import { HelperOff } from './components/ChatBox';
 import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
 import { useChatStatus } from './components/SessionChat';
@@ -18,6 +19,17 @@ import { GraphView } from './views/GraphView';
 import { History } from './screens/History';
 import { Usage, usageUrl, type UsageReport } from './screens/Usage';
 import { Toolkit, type ToolkitData, type AccountData } from './screens/Toolkit';
+import { ClaudeConfig, type ConfigApi } from './screens/ClaudeConfig';
+
+/** Claude Code → Settings: through the chat helper (the server proxies) */
+const configApi: ConfigApi = {
+  readSettings: s => api.claudeSettings(s), writeSettings: b => api.writeClaudeSettings(b), folders: () => api.folders(),
+  memoryList: cwd => api.claudeMemory(cwd), memoryRead: (p, cwd) => api.claudeMemoryFile(p, cwd), memoryWrite: b => api.writeClaudeMemoryFile(b),
+  mcpList: cwd => api.claudeMcp(cwd), mcpAdd: b => api.addClaudeMcp(b), mcpRemove: b => api.removeClaudeMcp(b),
+  pluginList: cwd => api.claudePlugins(cwd), pluginAction: b => api.claudePluginAction(b), marketplaceAction: b => api.claudeMarketplace(b),
+  defsList: cwd => api.claudeDefs(cwd), defRead: (p, cwd) => api.claudeDef(p, cwd), defWrite: b => api.writeClaudeDef(b), defDelete: b => api.deleteClaudeDef(b),
+  readHooks: s => api.claudeHooks(s), writeHooks: b => api.writeClaudeHooks(b),
+};
 import { Analysis } from './screens/Analysis';
 import { HistorySession } from './screens/HistorySession';
 import { AgentDrawer } from './components/AgentDrawer';
@@ -53,11 +65,16 @@ function stopWhy(st: ReturnType<typeof useChatStatus>): string | undefined {
 
 /** before the first live snapshot (page load, or the server not reachable yet) */
 function Connecting() {
-  return <div className="view-empty" role="status"><div><h3>Connecting to Agent Monitor…</h3>Sessions show up as soon as the live connection is open.</div></div>;
+  return <div className="view-empty" role="status"><div><h2>Connecting to Agent Monitor…</h2>Sessions show up as soon as the live connection is open.</div></div>;
 }
 
 export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, onSettings, detected = null, seat = null, onTab, tipHandlers }: ViewProps) {
   const schedSt = useChatStatus(tab === 'scheduled');
+  const cfgSt = useChatStatus(tab === 'config');
+  const helperCmds = useHelperCmds();
+  // Claude Code's files are read and written by the chat helper: its state for that screen, in the chat's own words
+  const cfgHelper = !cfgSt ? undefined : !cfgSt.available ? { ok: false, notice: <HelperOff reason={cfgSt.reason} cmd={helperCmds.bridge} /> }
+    : cfgSt.outdated ? { ok: true, notice: <small className="chat-hint warnc">The chat helper was started from an older version of Agent Monitor — restart it so every section here works: <code>{helperCmds.bridge}</code></small> } : { ok: true };
   // one reading of the plan for every screen: price wording, $ as spend or API-equivalent, limits or not
   const plan = planDisplay(settings, detected, seat);
   const all = live.snapshot?.sessions ?? [];
@@ -99,6 +116,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
     <PerTokenContext.Provider value={plan.perToken}><CostVisibleContext.Provider value={plan.showCost}>
       <section className={`view ${tab === 'graph' ? 'on' : ''}`} id="vD" onClick={closeOnEmpty}>
         {tab === 'graph' && <>
+          <h1 className="sr-only">Agents</h1>
           <div className="sbar"><SessionFilter sessions={all} query={q} value={settings.sessionFilter} onChange={v => void patch({ sessionFilter: v })} /><SessionSearch value={q} onChange={setQ} /></div>
           {q && !sessions.length && <NoMatch q={q} filter={settings.sessionFilter} inAll={filterSessions(all, 'all', Date.now(), q).length} onAll={() => void patch({ sessionFilter: 'all' })} onClear={() => setQ('')} />}
           {!q && !sessions.length && all.length > 0 && <EmptyFilter filter={settings.sessionFilter} counts={counts} onPick={f => void patch({ sessionFilter: f })} />}
@@ -107,6 +125,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
         </>}
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
+        {tab === 'chats' && <h1 className="sr-only">Chats</h1>}
         {tab === 'chats' && (connecting ? <Connecting /> : <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />)}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
@@ -125,6 +144,9 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
       <section className={`view ${tab === 'analysis' ? 'on' : ''}`} id="vA">
         {tab === 'analysis' && <Analysis load={api.get} retentionDays={settings.retentionDays} limits={live.snapshot?.limits} plan={plan} onSettings={() => onSettings?.()} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
+      <section className={`view ${tab === 'config' ? 'on' : ''}`} id="vCfg">
+        {tab === 'config' && <ClaudeConfig api={configApi} helper={cfgHelper} />}
+      </section>
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
         {tab === 'toolkit' && <Toolkit tips={live.snapshot?.tips} tipHandlers={tipHandlers} loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
@@ -140,7 +162,7 @@ const GROUP_NAME: Record<string, string> = Object.fromEntries([...BUCKETS.map(b 
 function NoMatch({ q, filter, inAll, onAll, onClear }: { q: string; filter: string; inAll: number; onAll: () => void; onClear: () => void }) {
   return (
     <div className="nomatch">
-      <h3>No session matches “{q}”{filter !== 'all' ? <> in {GROUP_NAME[filter]}</> : null}</h3>
+      <h2>No session matches “{q}”{filter !== 'all' ? <> in {GROUP_NAME[filter]}</> : null}</h2>
       <p>Search looks at the name, folder, branch and id.</p>
       <div className="nm-b">
         {filter !== 'all' && inAll > 0 && <button className="btn pri" onClick={onAll}>Show {inAll} match{inAll === 1 ? '' : 'es'} in All</button>}

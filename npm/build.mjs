@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 /** the image CI publishes for every release (.github/workflows/ci.yml → image) */
 export const IMAGE = 'ghcr.io/piterprog/agent-monitoring-dashboard';
 /** the host helpers the app needs; their tests stay in the repo */
-const HELPERS = ['agents-view-hook.sh', 'agents-view-statusline.sh', 'av_install.py', 'bridge.mjs', 'bridge.sh', 'install.sh', 'notify.mjs', 'notify.sh', 'update.sh'];
+const HELPERS = ['agents-view-hook.sh', 'agents-view-statusline.sh', 'av_install.py', 'bridge.mjs', 'bridge.sh', 'claudeconfig.mjs', 'install.sh', 'notify.mjs', 'notify.sh', 'update.sh'];
 
 /** the repo's compose file with its two build lines swapped for the release image; anything unexpected throws */
 export function composeFor(text, version) {

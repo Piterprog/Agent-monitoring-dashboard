@@ -202,4 +202,13 @@ describe('GET /api/sessions/:id/side', () => {
     expect((await app.inject({ method: 'GET', url: '/api/sessions/NOPE/side' })).statusCode).toBe(404);
     expect((await app.inject({ method: 'GET', url: '/api/sessions/S1/side?agent=..%2Fx' })).statusCode).toBe(400);
   });
+  it('a fork of yours also gets the plan and links of the conversation it was forked from, even once that is archived', async () => {
+    repo.upsertSession({ id: 'FK', name: 'n', cwd: '/w', branch: '', source: 'cli', startedAt: 7, lastEventAt: 9 });
+    repo.setForkOf('FK', 'S1', true);
+    repo.insertEvents([{ id: 'f', ts: 8, sessionId: 'FK', agentId: 'main', kind: 'prompt', target: 'go' }]);
+    const ids = async () => (await app.inject({ method: 'GET', url: '/api/sessions/FK/side' })).json().map((e: { id: string }) => e.id).sort();
+    expect(await ids()).toEqual(['l', 'p']);
+    expect((await app.inject({ method: 'DELETE', url: '/api/sessions/S1' })).statusCode).toBe(200);
+    expect(await ids()).toEqual(['l', 'p']);
+  });
 });

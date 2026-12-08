@@ -28,6 +28,8 @@ const SHOTS = [
   { name: 'analysis', hash: '#/analysis', w: 1360, h: 1100 },
   { name: 'sessions', hash: '#/sessions', w: 1360, h: 820 },
   { name: 'extensions', hash: '#/extensions', w: 1360, h: 820 },
+  { name: 'claude-code', hash: '#/claude-code/settings', w: 1600, h: 1000 },
+  { name: 'claude-hooks', hash: '#/claude-code/hooks', w: 1600, h: 1000 },
   { name: 'welcome', hash: '#/welcome', w: 1360, h: 820 },
 ].filter(s => !only || only.includes(s.name));
 

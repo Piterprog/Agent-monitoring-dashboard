@@ -206,6 +206,18 @@ describe('historyFacts', () => {
     expect(f.toolErrors.get('s1')).toEqual({ tool: 'Bash', n: 1 });
     expect(f.friction.get('s1')).toEqual({ interrupts: 1, denied: 1, edits: 5 });
   });
+  it('failing tools: the longest run of failures in a row counts, not failures spread over the session', () => {
+    const repo = new Repo(openDb(':memory:'));
+    let i = 0;
+    const ev = (o: Record<string, unknown>) => ({ id: `e${String(i).padStart(3, '0')}`, ts: NOW - DAY + i++ * 1000, sessionId: 's1', agentId: 'main', ...o }) as never;
+    const call = (id: string) => ev({ kind: 'tool_call', tool: 'Bash', target: 'x', callId: id });
+    const res = (id: string, ok: boolean) => ev({ kind: 'tool_result', ok, callId: id });
+    repo.insertEvents([
+      call('a'), res('a', false), call('b'), res('b', true), call('c'), res('c', false), ev({ kind: 'prompt' }), call('d'), res('d', false),
+      call('e'), res('e', false), call('f'), res('f', false),
+    ]);
+    expect(historyFacts(repo, NOW, 14, ['s1']).toolErrors.get('s1')).toEqual({ tool: 'Bash', n: 3 });
+  });
 });
 
 describe('claude code news', () => {

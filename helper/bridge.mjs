@@ -2,6 +2,7 @@
 // Agent Monitor bridge — runs on this computer (outside Docker). It lets the dashboard send a message to a Claude Code session (an existing one, or a new one in a folder of yours) with
 // your own `claude` CLI, and ("Update now") run helper/update.sh in this checkout, and list the folders of your home for New session — nothing else. Listens on 127.0.0.1
 // only, requires a secret token and refuses any request from a browser.
+import { readSettings, writeSettings, memoryFiles, readMemory, writeMemory, mcpServers, mcpAdd, mcpRemove, pluginList, pluginAction, marketplaceAction, defsList, defRead, defWrite, defDelete, readHooks, writeHooks } from './claudeconfig.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -231,7 +232,8 @@ export function stopTerminal(b, { claudeDir = CLAUDE_DIR, ps = psInfo, kill = (p
   for (const n of names) {
     try {
       const e = JSON.parse(fs.readFileSync(path.join(claudeDir, 'sessions', n), 'utf8'));
-      if (e?.sessionId === b.sessionId && Number.isInteger(e.pid) && e.pid > 1 && e.pid === Number(n.slice(0, -5)) && ['interactive', 'bg'].includes(e.kind)) entries.push(e);
+      if (e?.sessionId === b.sessionId && Number.isInteger(e.pid) && e.pid > 1 && e.pid === Number(n.slice(0, -5)) && ['interactive', 'bg'].includes(e.kind)
+        && (b.pid === undefined || e.pid === b.pid)) entries.push(e); // a pid given: that process only (Write into this session)
     } catch { /* half-written */ }
   }
   if (!entries.length) return { code: 404, error: 'that session is not open in a terminal' };
@@ -424,10 +426,11 @@ export function renameSession(b, { claudeDir = CLAUDE_DIR, running = new Set() }
 }
 
 /** run the claude CLI once (no terminal, no stdin): its exit code and what it printed */
-function runCli(args, cwd, bin = CLAUDE) {
+function runCli(args, cwd, bin = CLAUDE, { timeout = 60_000, maxBuffer = 1_000_000 } = {}) {
   return new Promise(res => {
-    execFile(bin, args, { cwd, env: process.env, timeout: 60_000, maxBuffer: 1_000_000 }, (err, out, errOut) =>
-      res({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out ?? ''), err: String(errOut ?? '') || (err && !errOut ? err.message : '') }));
+    execFile(bin, args, { cwd, env: process.env, timeout, maxBuffer }, (err, out, errOut) =>
+      // never err.message: it is the whole command line, and an MCP server's -e / -H values are in it
+      res({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, out: String(out ?? ''), err: String(errOut ?? '') || (err ? (err.killed ? 'claude took too long and was stopped' : `claude exited with ${typeof err.code === 'number' ? err.code : 'an error'}`) : '') }));
   });
 }
 /** the registry entries (~/.claude/sessions) of one session, or of the session whose id starts with `prefix` */
@@ -476,17 +479,32 @@ export async function bgStart(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a
 /** A message from the dashboard to a session, as Claude Code's own background session: an idle background session is stopped
  *  and continued under the same id (`claude --resume <id> --bg`); a closed one just continues; one open in a terminal is never
  *  touched — Claude Code continues it in a copy (`copy: true`). A busy one is refused (the dashboard queues the message). */
-export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => runCli(a, c), waitMs = 15000 } = {}) {
+export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => runCli(a, c), stop = x => stopTerminal(x, { claudeDir }), waitMs = 15000 } = {}) {
   if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
   if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
   if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return { code: 400, error: 'bad model' };
   if (b.mode !== undefined && !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
   if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
   if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
+  if (b.takeOver !== undefined && typeof b.takeOver !== 'boolean') return { code: 400, error: 'bad takeOver' };
   if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`)) || !fs.existsSync(b.cwd)) return { code: 404, error: 'no such session in that folder' };
-  const open = registryOf(claudeDir, id => id === b.sessionId).filter(e => e.pid > 1 && alive(e.pid));
+  const openNow = () => registryOf(claudeDir, id => id === b.sessionId).filter(e => e.pid > 1 && alive(e.pid));
+  let open = openNow();
   const bg = open.find(e => e.kind === 'bg');
   if (open.some(e => e.status === 'busy' || e.status === 'waiting')) return { code: 409, error: 'the session is busy - wait until it is your turn' };
+  // Write into this session (the person chose it): close Claude Code in its terminal (one Ctrl+C, as Stop session does —
+  // only that very process) and continue the same session here, instead of a copy. Only for an idle terminal (checked above).
+  const terms = open.filter(e => e.kind === 'interactive');
+  if (b.takeOver === true && terms.length) {
+    if (terms.length > 1 || open.some(e => e.kind !== 'interactive' && e.kind !== 'bg')) return { code: 409, error: 'the session is open in more than one terminal - close the others first' };
+    const s = stop({ sessionId: b.sessionId, pid: terms[0].pid }); // the terminal, never the session's background process
+    if (s.code !== 200) return { code: 409, error: s.error ?? 'could not close Claude Code in the terminal' };
+    for (const end = Date.now() + waitMs; openNow().some(e => e.kind === 'interactive');) {
+      if (Date.now() > end) return { code: 409, error: 'Claude Code in the terminal did not close - close it there (Ctrl+C) and send again' };
+      await sleep(200);
+    }
+    open = openNow();
+  }
   if (bg) {
     // an idle background session: stop it first, or Claude Code would start a copy
     await run(['stop', b.sessionId.slice(0, 8)], b.cwd);
@@ -515,6 +533,28 @@ export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => run
   if (id.code === 200) return { code: 200, sessionId: id.sessionId, copy: id.sessionId !== b.sessionId };
   // rm cannot be undone: say where the session went (its conversation is kept)
   return removed || bg ? { ...id, error: `${id.error ?? 'could not start'} — the session was stopped${removed ? " and taken off Claude Code's list" : ''}; its conversation is kept: continue it with claude --resume ${b.sessionId}` } : id;
+}
+
+/** Fork (the chat's /fork, the ⋯ menu's Fork…): a new Claude Code background session that starts from the conversation so
+ *  far (`claude --resume <id> --fork-session --bg`), with its own id and card; the original is left exactly as it is —
+ *  never stopped, never taken off Claude Code's list. Only in a folder Claude Code itself trusts (a background session
+ *  cannot ask). If Claude Code answers with the original id, it did not fork: that is an error, never shown as a fork. */
+export async function bgFork(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a, c) => runCli(a, c), waitMs = 8000 } = {}) {
+  if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
+  if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return { code: 400, error: 'bad model' };
+  if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
+  if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
+  if (b.name !== undefined && !nameOk(b.name)) return { code: 400, error: 'bad name' };
+  if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
+  if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`)) || !fs.existsSync(b.cwd)) return { code: 404, error: 'no such session in that folder' };
+  const f = folderError(b.cwd, home, true);
+  if (f) return { code: 400, error: f };
+  if (!folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'))) return { code: 400, error: 'folder not trusted by Claude Code' };
+  const r = await run(['--resume', b.sessionId, '--fork-session', '--bg', ...(b.name ? ['--name', b.name.trim()] : []), ...bgFlags(b), '--', b.message], fs.realpathSync(b.cwd));
+  const id = await bgIdOf(r, claudeDir, waitMs);
+  if (id.code === 200 && id.sessionId === b.sessionId) return { code: 502, error: 'Claude Code continued the session and did not fork it' };
+  return id;
 }
 
 export function claudeArgs(b) {
@@ -568,9 +608,10 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
   };
   // pictures: 5 × 5 MB on a chat; every other route gets a small body. Past the cap the request is dropped, not read on.
   const body = (req, cap = 40_000_000) => new Promise((res, rej) => {
-    let d = '', over = false;
-    req.on('data', c => { if (over) return; d += c; if (d.length > cap) { over = true; d = ''; rej(new Error('too big')); req.destroy(); } });
-    req.on('end', () => { if (over) return; try { res(JSON.parse(d || '{}')); } catch (e) { rej(e); } });
+    // bytes first, text once at the end: a character split between two chunks must not turn into \ufffd
+    const parts = []; let n = 0, over = false;
+    req.on('data', c => { if (over) return; parts.push(c); n += c.length; if (n > cap) { over = true; parts.length = 0; rej(new Error('too big')); req.destroy(); } });
+    req.on('end', () => { if (over) return; try { const d = Buffer.concat(parts).toString('utf8'); res(JSON.parse(d || '{}')); } catch (e) { rej(e); } });
   });
   /** a dropped connection never stops the run (a long task goes on with nobody watching) */
   const follow = (run, res) => {
@@ -607,8 +648,10 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       follow(r, res);
       return;
     }
-    const big = req.url === '/chat' || req.url === '/bg/start' || req.url === '/bg/message'; // the only routes that carry pictures
-    let b; try { b = await body(req, big ? 40_000_000 : 256_000); } catch { return send(res, 400, { error: 'bad json' }); }
+    const big = req.url === '/chat' || req.url === '/bg/start' || req.url === '/bg/message' || req.url === '/bg/fork'; // the only routes that carry pictures
+    // a memory or agent / skill file of up to 512 K characters (escaped in JSON: up to 6 bytes each)
+    const file = req.url === '/config/memory/write' || req.url === '/config/defs/write';
+    let b; try { b = await body(req, big ? 40_000_000 : file ? 3_200_000 : 256_000); } catch { return send(res, 400, { error: 'bad json' }); }
     if (req.method === 'POST' && req.url === '/folders/startable') {
       if (!Array.isArray(b?.paths) || b.paths.length > 200) return send(res, 400, { error: 'bad paths' });
       return send(res, 200, { paths: startableFolders(b.paths, home) });
@@ -650,9 +693,13 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     }
     // New session / message as Claude Code's own background session (claude --bg): listed in claude agents and /resume
     // the update restarts this bridge: a hand-over cut off half-way would leave the session stopped and off Claude Code's list
-    if (req.method === 'POST' && (req.url === '/bg/start' || req.url === '/bg/message') && updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
+    if (req.method === 'POST' && (req.url === '/bg/start' || req.url === '/bg/message' || req.url === '/bg/fork') && updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
     if (req.method === 'POST' && req.url === '/bg/start') {
       const r = await bgStart(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
+      return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId });
+    }
+    if (req.method === 'POST' && req.url === '/bg/fork') {
+      const r = await bgFork(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
       return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId });
     }
     if (req.method === 'POST' && req.url === '/bg/message') {
@@ -663,6 +710,19 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
         const r = await bgMessage(b, { claudeDir, run: (a, c) => runCli(a, c, bin) });
         return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId, copy: r.copy });
       } finally { bgLocks.delete(b?.sessionId); }
+    }
+    // Claude Code → Settings: the editable keys of settings.json (user, or a project folder of yours); written only on Apply
+    // Claude Code → Memory: CLAUDE.md files, rules and auto memory of you and of one project folder of yours
+    const CFG = { '/config/settings/read': readSettings, '/config/settings/write': writeSettings, '/config/memory/list': memoryFiles, '/config/memory/read': readMemory, '/config/memory/write': writeMemory, '/config/mcp/list': mcpServers, '/config/mcp/add': mcpAdd, '/config/mcp/remove': mcpRemove, '/config/plugins/list': pluginList, '/config/plugins/action': pluginAction, '/config/marketplace/action': marketplaceAction,
+      '/config/defs/list': defsList, '/config/defs/read': defRead, '/config/defs/write': defWrite, '/config/defs/delete': defDelete,
+      '/config/hooks/read': readHooks, '/config/hooks/write': writeHooks };
+    if (req.method === 'POST' && Object.hasOwn(CFG, req.url)) {
+      const deps = { claudeDir, encodeCwd, home, folderError: c => folderError(c, home, true), backupDir: path.join(stateDir, 'backups'), prevLineFile: path.join(stateDir, 'previous-statusline.json'),
+        claudeJson: process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'), run: (a, c, o) => runCli(a, c, bin, o) };
+      // one unexpected error (a file we may not read …) answers this request; it never takes the helper and its chats down
+      let out; try { out = await CFG[req.url](b ?? {}, deps); } catch (e) { return send(res, 500, { error: `could not do it: ${e?.code ?? 'error'}` }); }
+      const { code, ...rest } = out;
+      return send(res, code, rest);
     }
     // Stop session for a terminal / background session (Ctrl+C); a dashboard chat stops with /stop
     if (req.method === 'POST' && req.url === '/session/stop') {
@@ -713,6 +773,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     run.emit = emit;
     run.watchQuestions = () => watchQuestions(run, emit);
     let buf = '';
+    p.stdout.setEncoding('utf8'); // a character split between two chunks stays whole
     p.stdout.on('data', c => {
       buf += c;
       let i;
@@ -726,6 +787,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       }
     });
     let errText = '';
+    p.stderr.setEncoding('utf8');
     p.stderr.on('data', c => { errText = (errText + c).slice(-4000); });
     p.on('error', e => { errText += String(e.message); });
     p.on('close', (code, signal) => {

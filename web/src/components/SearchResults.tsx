@@ -117,7 +117,7 @@ export function SearchResults({ query, onClose, onOpen, search = fetchSearch }: 
         <div className="sr-list" aria-busy={state === 'loading'}>
           {groups.map(g => (
             <section key={g.sessionId} className="sr-group" aria-label={g.sessionName || g.sessionId.slice(0, 8)}>
-              <h3 className="sr-gh"><bdi>{g.sessionName || g.sessionId.slice(0, 8)}</bdi><span className="sr-gn mono">{g.hits.length}{next ? '+' : ''}</span></h3>
+              <h2 className="sr-gh"><bdi>{g.sessionName || g.sessionId.slice(0, 8)}</bdi><span className="sr-gn mono">{g.hits.length}{next ? '+' : ''}</span></h2>
               {g.hits.map(h => (
                 <button type="button" key={`${h.eventSessionId}:${h.eventId ?? h.agentId}:${h.ts}`} className="sr-hit" onClick={() => onOpen(h)}
                   title={`${hitLabel(h)} · ${fmtWhen(h.ts, now, true)}`}>

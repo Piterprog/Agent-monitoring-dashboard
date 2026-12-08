@@ -82,7 +82,7 @@ export function Scheduled({ sessions, onOpen, onStop, stopWhy }: { sessions: Liv
   const items = allSchedules(sessions, now);
   return (
     <>
-      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h2>Scheduled tasks</h2>
+      <div className="hf"><div className="ptitle" style={{ marginRight: 'auto' }}><h1>Scheduled tasks</h1>
         <div className="psub">Tasks Claude Code runs on its own on a schedule (<code>CronCreate</code>, <code>/loop</code>) · each runs while its session stays open. Stop one here: a task lives inside its Claude Code process, so it stops at its next run. To add or change one, ask in its session’s chat</div></div></div>
       {!items.length && <div className="card st-empty">
         <b>No scheduled tasks right now.</b>

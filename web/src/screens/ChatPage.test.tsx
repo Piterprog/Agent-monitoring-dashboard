@@ -33,6 +33,16 @@ describe('ChatPage (#/chat/<id>, its own browser window)', () => {
     expect(container.querySelector('header nav, .tabs')).toBeNull();
     expect(document.title).toContain('fix login');
   });
+  it('a fork you made starts with the conversation it was forked from (the server sends those lines under the original id)', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.events).mockResolvedValueOnce([
+      { id: 'o1', ts: 1000, sessionId: 'ORIG', agentId: 'main', kind: 'prompt', target: 'remember PINEAPPLE' },
+      { id: 'f1', ts: 5000, sessionId: 'F', agentId: 'main', kind: 'prompt', target: 'which word?' },
+    ] as AvEvent[]);
+    render(<ChatPage id="F" session={sess({ id: 'F', forkOf: 'ORIG', forkOwn: true })} loaded events={[]} />);
+    expect(await screen.findByText('which word?')).toBeInTheDocument();
+    expect(screen.getByText('remember PINEAPPLE')).toBeInTheDocument();
+  });
   it('a file edit shows as in the terminal: Update(path) and what it changed (other tool calls stay out)', () => {
     const live: AvEvent[] = [
       { id: 'c1', ts: 3000, sessionId: 'S', agentId: 'main', kind: 'tool_call', tool: 'Edit', target: '/w/src/a.ts', callId: 'ue' },
