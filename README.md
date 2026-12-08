@@ -14,7 +14,7 @@
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Made for Claude Code](https://img.shields.io/badge/made%20for-Claude%20Code-D77757)](https://docs.claude.com/en/docs/claude-code/overview)
 
-🔒 **Localhost only** &nbsp;·&nbsp; 📖 **Reads `~/.claude` read-only** &nbsp;·&nbsp; 🧹 **Secrets redacted before storage** &nbsp;·&nbsp; 🐳 **One command to run**
+🔒 **Localhost only** &nbsp;·&nbsp; 📖 **`~/.claude` read-only, changed only when you confirm** &nbsp;·&nbsp; 🧹 **Secrets redacted before storage** &nbsp;·&nbsp; 🐳 **One command to run**
 
 <img src="docs/screenshots/agents.png" alt="Agents tab: three working sessions; one waits for four sub-agents (one of those runs its own sub-agent), one runs a Workflow" width="100%" />
 
@@ -44,7 +44,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - ⚙️ **Claude Code's own config** — what `/config`, `/memory`, `/agents`, `/hooks`, `/mcp` and `/plugin` change, on one screen: settings and permission rules per User / Project / Local, CLAUDE.md and rules, your agents, skills, commands and output styles, hooks and the statusline, MCP servers, plugins and marketplaces. Each change is shown before it is written, by the chat helper on your computer, and the old file is kept as a backup.
 - 🔎 **Search everything** — `Ctrl K` jumps to any session, agent or line of any conversation.
 - 🖥 **Installable app** — its own window with a launcher icon, light and dim themes, kiosk mode, keyboard shortcuts.
-- 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only, secrets redacted before anything is stored.
+- 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only (Claude Code's files change only when you confirm a change, with a backup), secrets redacted before anything is stored.
 - ⬆️ **Updates in one click** — a check for new releases (Agent Monitor and Claude Code), release notes, and **Update now** with live progress (Settings → About shows your version).
 - 🐳 **One command** — `sh start.sh` builds and starts it, or `npx @piterprog/agents-view` without git; prebuilt images for amd64 and arm64 on ghcr.io.
 
@@ -68,7 +68,8 @@ Both ways run the same dashboard in the same container; use one at a time.
 
 > [!NOTE]
 > Needs **Claude Code** (run at least once) and **Docker** with Compose v2. The dashboard listens on `127.0.0.1`
-> only and never writes to your Claude Code files.
+> only. The container never writes to your Claude Code files; the chat helper on your computer changes them only when
+> you confirm a change, and keeps the old file.
 
 `start.sh` tells you what is missing (Docker not installed or not running, no `~/.claude`, port 7420 taken …), then
 builds and starts the container, offers the optional helpers once and starts the chat helper. The first visit asks
@@ -218,7 +219,10 @@ background session (`claude --bg`), so `claude agents`, `/resume` and `claude at
 what you do in the terminal shows here. **Chat with this session** continues it with your own `claude` CLI
 (`claude --resume <session> --bg`); an idle background session is paused for a moment and continued under the same id.
 The reply shows in the panel's Chat as Claude writes it. If the session is open in a terminal, Claude Code continues it in
-a copy, shown with a "⑂ fork" badge, so the terminal is not disturbed. Questions and Allow / Deny reach the dashboard
+a copy, shown with a "⑂ fork" badge, so the terminal is not disturbed; or pick **Write into this session** over the box:
+the dashboard closes that idle terminal (like Ctrl+C) and continues the same session, which `claude --resume` opens again.
+**Fork** (`/fork` in the chat, or ⋯ → Fork… in Chats) starts a new background session from the conversation so far,
+with its own card; the original is left alone. Questions and Allow / Deny reach the dashboard
 with **Settings → Connections → Answer terminal prompts and questions here** on; otherwise answer them with `claude attach`.
 A message with pictures still goes as a dashboard chat (`claude -p`), which Claude Code's lists do not show.
 
