@@ -63,6 +63,7 @@ After a change to `shared/src/types.ts`, run `npm -w shared run build` before ty
   - `custom-title` and `agent-name` (renames);
   - `permission-mode`;
   - `requestSessionId` (continuation detection).
+  - prompts you typed while Claude worked: Claude Code writes them as `attachment` lines (`queued_command`, `origin.kind: human`), not as user lines; task notifications and sub-agent hand-backs use the same line type and are not prompts.
 - `<sid>/subagents/agent-*.jsonl` and `.meta.json`: the sub-agent tree.
 - `~/.claude/jobs/<id>/state.json` (`jobs.ts`): background jobs from `claude agents`, with state, tempo, detail and needs. A job's state only counts while the session is in the registry; old closed jobs are history. `tempo: active` means working.
 - Scheduled jobs (`transcript.ts` → `schedule` / `schedule_fire` events, folded in `liveState.applySchedule`): CronCreate (call: cron, recurring, prompt; result: id, `humanSchedule`, `nextFireAt`, `maxAgeMs`), CronDelete (stop), ScheduleWakeup = `/loop` (id `loop`; result `scheduledFor`, or `stopped`); a run is a user line with `scheduledTaskId` (`wakeupSource: loop_wakeup` for /loop). `LiveSession.schedules` lists only jobs of an open session that are not stopped, expired or (one-shot) done; `hydrate` seeds them from the whole DB. The browser computes the next run (`web/src/schedule.ts`: local-time cron + the fixed offset of Claude Code's first run).
