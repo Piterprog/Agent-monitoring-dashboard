@@ -233,6 +233,14 @@ function commandOutput(raw: string): string {
   return text ? truncate(redact(text), 8000) : '';
 }
 
+/** your prompt as a chat event: the first 200 characters, and the whole text (up to 8000) when longer; temp paths shortened, secrets masked */
+function promptEvent(base: { sessionId: string; agentId: string; ts: number }, id: string, shown: string): AvEvent {
+  const ev: AvEvent = { ...base, id, kind: 'prompt', target: truncate(redact(shortTempPaths(shown)), 200) };
+  // the whole prompt (as the narration keeps whole answers) for the journal's chat view; a short one is all in target
+  if (shown.length > 200) ev.snippet = truncate(redact(shortTempPaths(shown.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n'))), 8000);
+  return ev;
+}
+
 export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   if (SKIP_UNPARSED.test(line)) return { events: [], toolUseIds: [] };
   let d: J;
@@ -281,6 +289,9 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
   if (d.type === 'system' && d.subtype === 'local_command') {
     const o = ctx.agentId === MAIN && typeof d.content === 'string' ? commandOutput(d.content) : '';
     if (o) out.events.push({ ...base, id: `${d.uuid}:out`, kind: 'command_output', snippet: o });
+    // the command itself (/resume, /model, /context …) is written the same way: its name only, never its arguments
+    const name = ctx.agentId === MAIN && typeof d.content === 'string' ? /^\s*<command-name>\s*(\/[A-Za-z0-9:_-]{1,48})\s*<\/command-name>/.exec(d.content) : null;
+    if (name) out.events.push({ ...base, id: `${d.uuid}:cmd`, kind: 'command', target: name[1]! });
     return out;
   }
 
@@ -390,6 +401,19 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
     return out;
   }
 
+  // a message you typed while Claude was working: Claude Code queues it and hands it over mid-turn,
+  // written as an attachment line (queued_command), never as a user line — it is your prompt all the same.
+  // Task notifications and sub-agent hand-backs travel the same way: only a human's prompt counts.
+  if (d.type === 'attachment') {
+    const a: J = d.attachment && typeof d.attachment === 'object' ? d.attachment : {};
+    const human = a.type === 'queued_command' && a.commandMode === 'prompt' && a.origin?.kind === 'human' && !a.isMeta && !d.isMeta;
+    if (human && ctx.agentId === MAIN && typeof a.prompt === 'string') {
+      const shown = cleanPrompt(a.prompt);
+      if (shown.trim() && !shown.startsWith('<') && !isSyntheticPrompt(shown)) { out.userText = a.prompt; out.events.push(promptEvent(base, String(d.uuid), shown)); }
+    }
+    return out;
+  }
+
   // a compaction summary is a user-role line Claude Code writes after /compact or an auto-compaction: not a prompt, not a task
   if (d.type === 'user' && d.message && !d.isMeta && !d.isCompactSummary) {
     const text = textOf(d.message.content);
@@ -406,10 +430,7 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       const slash = ctx.agentId === MAIN && shown.startsWith('<') ? /<command-name>\s*(\/[A-Za-z0-9:_-]{1,48})\s*<\/command-name>/.exec(shown) : null;
       if (slash) out.events.push({ ...base, id: `${d.uuid}:cmd`, kind: 'command', target: slash[1]! });
       if (ctx.agentId === MAIN && !shown.startsWith('<') && !isSyntheticPrompt(shown)) {
-        const ev: AvEvent = { ...base, id: String(d.uuid), kind: 'prompt', target: truncate(redact(shortTempPaths(shown)), 200) };
-        // the whole prompt (as the narration keeps whole answers) for the journal's chat view; a short one is all in target
-        if (shown.length > 200) ev.snippet = truncate(redact(shortTempPaths(shown.trim().replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n'))), 8000);
-        out.events.push(ev);
+        out.events.push(promptEvent(base, String(d.uuid), shown));
       }
     }
   }

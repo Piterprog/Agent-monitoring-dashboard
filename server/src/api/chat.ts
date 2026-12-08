@@ -2,13 +2,15 @@ import { appVersion } from '../update/updateCheck.js';
 import { HOOK_STOPS, HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { PassThrough, Readable, Transform, pipeline } from 'node:stream';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { Config } from '../config.js';
 import type { LiveState } from '../live/liveState.js';
 import type { Repo } from '../db/repo.js';
 import { CHAT_EFFORTS } from '@av/shared';
-import { redact } from '../ingest/redact.js';
+import { redact, redactUrl } from '../ingest/redact.js';
 
 /** the modes the dashboard offers (never bypassPermissions) */
 const CHAT_MODES = ['ask', 'edits', 'auto', 'plan'];
@@ -42,7 +44,15 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
 
   /** the slash commands Claude Code reported at the start of the last chat (names only), for the message box's / list */
   let slash: string[] = [];
-  app.get('/api/chat/commands', async () => ({ names: slash }));
+  /** your own slash commands and skills, read from ~/.claude (read-only): a new one made in Claude Code → Agents & skills
+   *  is in the list at once, before any chat reports it */
+  const ownCommands = (): string[] => {
+    const out: string[] = [];
+    try { for (const n of fs.readdirSync(path.join(cfg.claudeDir, 'commands'))) if (/^[A-Za-z0-9_][\w.-]{0,63}\.md$/.test(n)) out.push(n.slice(0, -3)); } catch { /* none */ }
+    try { for (const n of fs.readdirSync(path.join(cfg.claudeDir, 'skills'))) if (/^[a-z0-9][a-z0-9-]{0,63}$/.test(n) && fs.existsSync(path.join(cfg.claudeDir, 'skills', n, 'SKILL.md'))) out.push(n); } catch { /* none */ }
+    return out;
+  };
+  app.get('/api/chat/commands', async () => ({ names: [...new Set([...slash, ...ownCommands()])] }));
 
   app.get('/api/chat/status', async () => {
     const t = token();
@@ -74,10 +84,11 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     onChange();
     // watch the stream: a new copy (fork) becomes a branch of the conversation; an Allow / Deny question makes the card "Approval needed"
     let seen = !t.fork, listed = false, buf = ''; // listed: the init's slash commands are read once, copy or not
+    const text = new StringDecoder('utf8'); // a character split between two chunks stays whole
     const tap = new Transform({
       transform(chunk, _enc, cb) {
         // only complete lines: a line cut in two by the network must not be missed
-        buf += chunk.toString();
+        buf += text.write(chunk);
         const end = buf.lastIndexOf('\n');
         if (end >= 0) {
           for (const line of buf.slice(0, end).split('\n')) {
@@ -152,9 +163,10 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     try { const h = await (await call('/health', { signal: AbortSignal.timeout(3000) })).json() as { approvals?: boolean }; return h.approvals === true; } catch { return false; }
   };
   app.post('/api/chat', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
-    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown; background?: unknown };
+    const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown; background?: unknown; takeOver?: unknown };
     if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
     if (typeof b.sessionId !== 'string') return reply.code(400).send({ error: 'bad sessionId' });
+    if (b.takeOver !== undefined && typeof b.takeOver !== 'boolean') return reply.code(400).send({ error: 'bad takeOver' });
     if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
     // one conversation = the original and its dashboard chat branches (copies); the message goes to its newest part:
     // in place when nothing has it open, else into a new copy (two processes appending to one transcript split it)
@@ -162,15 +174,18 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const ht = lt ? null : repo?.chatTarget(b.sessionId) ?? null; // an older closed session known only from History
     const t = lt ?? (ht ? { root: ht.root, resume: ht.resume, fork: false } : null);
     const card = live.snapshot(now()).sessions.find(x => x.id === t?.root);
-    const cwd = card?.cwd ?? ht?.cwd;
+    const cwd = card?.cwd ?? (t ? live.cwdOf(t.root) : undefined) ?? ht?.cwd;
     if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
     if (card && (card.status === 'running' || card.status === 'waiting') && !(b.background === true && !b.images && card.status === 'waiting' && live.answersJob(card.id))) return reply.code(409).send({ error: 'the session is busy — wait until it is your turn' });
     // as Claude Code's own background session (listed in claude agents and /resume); pictures still go the chat way.
     // A helper too old to know it answers "not found": the chat way, as before.
     if (b.background === true && !b.images && !active.has(t.root) && (live.answersJob(card?.id ?? '') || await bgAnswerable())) {
+      // Write into this session (the person chose it): the session open in its terminal itself, not a copy — the helper
+      // closes Claude Code there first (one Ctrl+C) and continues it under its own id
+      const takeOver = b.takeOver === true && live.inTerminal(t.root);
       let bg: Response;
       try {
-        bg = await call('/bg/message', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined }) });
+        bg = await call('/bg/message', { method: 'POST', body: JSON.stringify({ sessionId: takeOver ? t.root : t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(takeOver ? { takeOver: true } : {}) }) });
       } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
       const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string; copy?: boolean };
       if (bg.ok && typeof o.sessionId === 'string') {
@@ -222,6 +237,38 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     relay(r, { root: id, resume: id, fork: false }).resume();
     return { sessionId: id };
+  });
+
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /** Fork (the chat's /fork, the ⋯ menu's Fork…): a new Claude Code background session from the conversation so far — its
+   *  own card and History row, never folded into the original, which is left as it is. Only as a background session the
+   *  dashboard can answer; otherwise 409 `terminal: true` with what to fork in a terminal (claude --resume <id> --fork-session). */
+  app.post('/api/sessions/:id/fork', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const b = (req.body ?? {}) as { message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; name?: unknown };
+    if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return reply.code(400).send({ error: 'bad message' });
+    if (typeof b.mode !== 'string' || !CHAT_MODES.includes(b.mode)) return reply.code(400).send({ error: 'bad mode' });
+    if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
+    if (b.name !== undefined && b.name !== '' && !nameOk(b.name)) return reply.code(400).send({ error: 'bad name' });
+    if (b.model !== undefined && b.model !== '' && (typeof b.model !== 'string' || !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model))) return reply.code(400).send({ error: 'bad model' });
+    const lt = UUID_RE.test(id) ? live.chatTarget(id) : null;
+    const ht = lt || !UUID_RE.test(id) ? null : repo?.chatTarget(id) ?? null;
+    const t = lt ?? (ht ? { root: ht.root, resume: ht.resume } : null);
+    const cwd = live.snapshot(now()).sessions.find(x => x.id === t?.root)?.cwd ?? (t ? live.cwdOf(t.root) : undefined) ?? ht?.cwd;
+    if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
+    const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : undefined;
+    const terminal = { terminal: true, resume: t.resume, cwd };
+    if (!await bgAnswerable()) return reply.code(409).send({ error: 'The dashboard can fork only as a background session it can answer — turn on "Answer terminal prompts and questions here" in Settings → Connections, or fork it in a terminal', ...terminal });
+    let bg: Response;
+    try {
+      bg = await call('/bg/fork', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(name ? { name } : {}) }) });
+    } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string };
+    if (bg.status === 404 && o.error === 'not found') return reply.code(409).send({ error: 'Restart the chat helper to fork from the dashboard, or fork it in a terminal', ...terminal });
+    if (!bg.ok || typeof o.sessionId !== 'string') return reply.code(bg.status === 401 ? 503 : bg.ok ? 502 : bg.status).send({ error: o.error ?? 'bridge error' });
+    live.setForkOf(o.sessionId, t.root, true, true); repo?.setForkOf(o.sessionId, t.root, true);
+    onChange();
+    return { sessionId: o.sessionId };
   });
 
   /** your recent project folders; ones deleted since are left out — the chat helper checks the disk (the container cannot);
@@ -354,7 +401,6 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
   });
 
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   /** Rename: Claude Code's own session name (a custom-title line, as /rename writes), through the chat helper. Refused while a
    *  reply runs or while it is open in a terminal (`open: true`: there, /rename does it). */
   app.post('/api/sessions/:id/rename', async (req, reply) => {
@@ -379,6 +425,185 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
     if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to add rules from the dashboard' });
     return reply.code(r.status === 401 ? 503 : r.status).send(j);
+  });
+
+  /** Claude Code → Settings: the editable keys of Claude Code's settings.json (user, project or local), read and written by
+   *  the chat helper on the host (the container only reads ~/.claude). A write is the person's Apply, refused when the file
+   *  changed since it was read. Nothing is stored here. */
+  /** an argument list as the browser may see it: each argument redacted, the value after a secret-named flag
+   *  (--api-key VALUE) and a secret-named --flag=VALUE masked whole */
+  const SECRET_FLAG = /^--?[\w-]*(?:pass|token|secret|key|auth|credential|cookie)[\w-]*$/i;
+  const maskArgs = (args: string[]) => args.map((a, i) => {
+    if (i > 0 && SECRET_FLAG.test(args[i - 1]!) && !a.startsWith('-')) return '[REDACTED]';
+    const kv = /^(--?[\w-]+)=/.exec(a);
+    if (kv && SECRET_FLAG.test(kv[1]!)) return `${kv[1]}=[REDACTED]`;
+    return redact(a);
+  });
+  const configCall = async (route: string, body: object, reply: FastifyReply, timeoutMs = 8000, shape?: (j: Record<string, unknown>) => void) => {
+    let r: Response;
+    try { r = await call(route, { method: 'POST', body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs) }); } catch (e) {
+      // a slow claude is not a missing helper: say which, so nobody retries what is still running
+      if ((e as Error)?.name === 'TimeoutError') return reply.code(504).send({ error: 'Claude Code took too long to answer — it may still finish; look again in a moment' });
+      return reply.code(503).send({ error: 'chat helper is not running' });
+    }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string };
+    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'The chat helper is older than this screen — restart it (Settings → Connections shows how)' });
+    if (r.status === 401) return reply.code(503).send({ error: 'The chat helper does not accept the dashboard’s key — restart it (Settings → Connections shows how)' });
+    // a refusal may quote what claude printed: mask anything secret-shaped before the browser sees it
+    if (typeof j.error === 'string') j.error = redact(j.error);
+    if (r.ok && shape) shape(j as Record<string, unknown>);
+    return reply.code(r.status).header('cache-control', 'no-store').send(j);
+  };
+  const scopeOf = (q: { scope?: unknown; cwd?: unknown }) => q.scope === 'user' ? { scope: 'user' }
+    : (q.scope === 'project' || q.scope === 'local') && typeof q.cwd === 'string' && q.cwd.startsWith('/') && q.cwd.length < 4096 ? { scope: q.scope, cwd: q.cwd } : null;
+  // a permission rule may hold a secret (Bash(curl -H "x-api-key: …")): the browser gets it masked; sent back unchanged it is
+  // put back from the file as it is now (the helper's hash check makes sure that is the file the browser saw)
+  const RULE_KEYS = ['allow', 'ask', 'deny'] as const;
+  const maskRules = (j: Record<string, unknown>) => {
+    const p = (j.values as { permissions?: Record<string, unknown> } | undefined)?.permissions;
+    for (const k of RULE_KEYS) if (Array.isArray(p?.[k])) p[k] = (p[k] as unknown[]).map(r => typeof r === 'string' ? redact(r) : r);
+  };
+  app.get('/api/claude/settings', async (req, reply) => {
+    const s = scopeOf(req.query as { scope?: unknown; cwd?: unknown });
+    if (!s) return reply.code(400).send({ error: 'bad scope' });
+    return configCall('/config/settings/read', s, reply, 8000, maskRules);
+  });
+  app.post('/api/claude/settings', async (req, reply) => {
+    const b = (req.body ?? {}) as { scope?: unknown; cwd?: unknown; hash?: unknown; set?: unknown };
+    const s = scopeOf(b);
+    if (!s) return reply.code(400).send({ error: 'bad scope' });
+    if (typeof b.hash !== 'string' || !b.set || typeof b.set !== 'object' || Array.isArray(b.set)) return reply.code(400).send({ error: 'bad body' });
+    const set = { ...(b.set as Record<string, unknown>) };
+    const masked = RULE_KEYS.some(k => Array.isArray(set[`permissions.${k}`]) && (set[`permissions.${k}`] as unknown[]).some(r => typeof r === 'string' && r.includes('[REDACTED]')));
+    if (masked) {
+      let cur: { values?: { permissions?: Record<string, unknown> } };
+      try { cur = await (await call('/config/settings/read', { method: 'POST', body: JSON.stringify(s), signal: AbortSignal.timeout(8000) })).json(); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+      const orig = new Map<string, string>();
+      for (const k of RULE_KEYS) for (const r of (cur.values?.permissions?.[k] as unknown[] | undefined) ?? []) if (typeof r === 'string') orig.set(redact(r), r);
+      for (const k of RULE_KEYS) {
+        const v = set[`permissions.${k}`];
+        if (!Array.isArray(v)) continue;
+        const back = v.map(r => typeof r === 'string' && r.includes('[REDACTED]') ? orig.get(r) : r);
+        if (back.some(r => r === undefined)) return reply.code(400).send({ error: 'Write the rule out in full — [REDACTED] is only how a hidden secret is shown' });
+        set[`permissions.${k}`] = back;
+      }
+    }
+    return configCall('/config/settings/write', { ...s, hash: b.hash, set }, reply, 8000, maskRules);
+  });
+  // Claude Code → Hooks: the hooks and statusline of one settings file. A command that looks like it holds a secret is masked
+  // here and marked `masked` (the browser can remove it, never edit it: the secret would be lost); other handler kinds
+  // (http, prompt …) come by type only, never their URL, headers or prompt
+  type HookCmd = { command?: string; masked?: boolean };
+  const maskCmd = (h: HookCmd) => { if (typeof h.command === 'string') { const m = redact(h.command); if (m !== h.command) { h.command = m; h.masked = true; } } };
+  const shapeHooks = (j: Record<string, unknown>) => {
+    for (const groups of Object.values((j.hooks ?? {}) as Record<string, { hooks?: HookCmd[] }[]>)) for (const g of groups) for (const h of g.hooks ?? []) maskCmd(h);
+    if (j.statusLine) maskCmd(j.statusLine as HookCmd);
+  };
+  app.get('/api/claude/hooks', async (req, reply) => {
+    const s = scopeOf(req.query as { scope?: unknown; cwd?: unknown });
+    if (!s) return reply.code(400).send({ error: 'bad scope' });
+    return configCall('/config/hooks/read', s, reply, 8000, shapeHooks);
+  });
+  app.post('/api/claude/hooks', async (req, reply) => {
+    const b = (req.body ?? {}) as { scope?: unknown; cwd?: unknown; hash?: unknown; change?: unknown };
+    const s = scopeOf(b);
+    if (!s) return reply.code(400).send({ error: 'bad scope' });
+    if (typeof b.hash !== 'string' || !b.change || typeof b.change !== 'object' || Array.isArray(b.change)) return reply.code(400).send({ error: 'bad body' });
+    const c = b.change as { command?: unknown };
+    // a masked command shown to you is never written back as text
+    if (typeof c.command === 'string' && c.command.includes('[REDACTED]')) return reply.code(400).send({ error: 'this command holds a hidden secret — write it out in full, or change it in the file' });
+    return configCall('/config/hooks/write', { ...s, hash: b.hash, change: b.change }, reply, 8000, shapeHooks);
+  });
+  // Claude Code → MCP: the servers in Claude Code's config (names of env variables and headers only, never their values);
+  // what could still hold a secret (a URL's query, an argument) is masked here before the browser sees it
+  app.get('/api/claude/mcp', async (req, reply) => {
+    const c = cwdOf((req.query as { cwd?: unknown }).cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    let r: Response;
+    try { r = await call('/config/mcp/list', { method: 'POST', body: JSON.stringify(c), signal: AbortSignal.timeout(8000) }); } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const j = await r.json().catch(() => ({ error: 'bridge error' })) as { error?: string; servers?: { url?: string; command?: string; args?: string[] }[] };
+    if (r.status === 404 && j.error === 'not found') return reply.code(503).send({ error: 'restart the chat helper to manage MCP servers from here' });
+    if (!r.ok) return reply.code(r.status === 401 ? 503 : r.status).send(j);
+    return reply.header('cache-control', 'no-store').send({ servers: (j.servers ?? []).map(s => ({ ...s, ...(s.url !== undefined ? { url: redactUrl(s.url) } : {}), ...(s.command !== undefined ? { command: redact(s.command) } : {}), ...(s.args ? { args: maskArgs(s.args) } : {}) })) });
+  });
+  app.post('/api/claude/mcp', async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const c = cwdOf(b.cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    const { scope, name, transport, url, command, args, env, headers } = b;
+    return configCall('/config/mcp/add', { ...c, scope, name, transport, url, command, args, env, headers }, reply, 70_000);
+  });
+  app.post('/api/claude/mcp/remove', async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const c = cwdOf(b.cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/mcp/remove', { ...c, scope: b.scope, name: b.name }, reply, 70_000);
+  });
+  // Claude Code → Plugins: installed and available plugins and the marketplaces, through claude plugin (it takes a while)
+  // a marketplace added from a URL with a token in it: never shown back (user:password and the query go)
+  const maskSources = (j: Record<string, unknown>) => {
+    if (Array.isArray(j.marketplaces)) for (const m of j.marketplaces as { source?: unknown }[]) if (typeof m?.source === 'string') m.source = /^[a-z][a-z0-9+.-]*:\/\//i.test(m.source) ? redactUrl(m.source) : redact(m.source);
+  };
+  app.get('/api/claude/plugins', async (req, reply) => {
+    const c = cwdOf((req.query as { cwd?: unknown }).cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/plugins/list', c, reply, 120_000, maskSources);
+  });
+  app.post('/api/claude/plugins', async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    const c = cwdOf(b.cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/plugins/action', { ...c, action: b.action, id: b.id, scope: b.scope, ...(b.acceptCommand !== undefined ? { acceptCommand: b.acceptCommand } : {}) }, reply, 320_000, maskSources);
+  });
+  app.post('/api/claude/marketplaces', async (req, reply) => {
+    const b = (req.body ?? {}) as Record<string, unknown>;
+    return configCall('/config/marketplace/action', { action: b.action, source: b.source, name: b.name }, reply, 320_000, maskSources);
+  });
+  // Claude Code → Memory: CLAUDE.md, rules and auto memory (yours, and one project folder's)
+  const cwdOf = (c: unknown) => (c === undefined || c === '' ? {} : typeof c === 'string' && c.startsWith('/') && c.length < 4096 ? { cwd: c } : null);
+  app.get('/api/claude/memory', async (req, reply) => {
+    const c = cwdOf((req.query as { cwd?: unknown }).cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/memory/list', c, reply);
+  });
+  app.get('/api/claude/memory/file', async (req, reply) => {
+    const q = req.query as { cwd?: unknown; path?: unknown };
+    const c = cwdOf(q.cwd);
+    if (!c || typeof q.path !== 'string' || q.path.length > 4096) return reply.code(400).send({ error: 'bad path' });
+    return configCall('/config/memory/read', { ...c, path: q.path }, reply);
+  });
+  // a file of up to 512 K characters, 3 bytes each in some scripts (the helper checks the characters)
+  const FILE_BODY = 2_000_000;
+  app.post('/api/claude/memory/file', { bodyLimit: FILE_BODY }, async (req, reply) => {
+    const b = (req.body ?? {}) as { cwd?: unknown; path?: unknown; hash?: unknown; text?: unknown };
+    const c = cwdOf(b.cwd);
+    if (!c || typeof b.path !== 'string' || typeof b.hash !== 'string' || typeof b.text !== 'string') return reply.code(400).send({ error: 'bad body' });
+    return configCall('/config/memory/write', { ...c, path: b.path, hash: b.hash, text: b.text }, reply);
+  });
+
+  // Claude Code → Agents & skills: agents, skills, slash commands and output styles (yours, and one project folder's)
+  app.get('/api/claude/defs', async (req, reply) => {
+    const c = cwdOf((req.query as { cwd?: unknown }).cwd);
+    if (!c) return reply.code(400).send({ error: 'bad cwd' });
+    return configCall('/config/defs/list', c, reply);
+  });
+  app.get('/api/claude/defs/file', async (req, reply) => {
+    const q = req.query as { cwd?: unknown; path?: unknown };
+    const c = cwdOf(q.cwd);
+    if (!c || typeof q.path !== 'string' || q.path.length > 4096) return reply.code(400).send({ error: 'bad path' });
+    return configCall('/config/defs/read', { ...c, path: q.path }, reply);
+  });
+  app.post('/api/claude/defs/file', { bodyLimit: FILE_BODY }, async (req, reply) => {
+    const b = (req.body ?? {}) as { cwd?: unknown; path?: unknown; hash?: unknown; text?: unknown };
+    const c = cwdOf(b.cwd);
+    if (!c || typeof b.path !== 'string' || typeof b.hash !== 'string' || typeof b.text !== 'string') return reply.code(400).send({ error: 'bad body' });
+    return configCall('/config/defs/write', { ...c, path: b.path, hash: b.hash, text: b.text }, reply);
+  });
+  app.post('/api/claude/defs/delete', async (req, reply) => {
+    const b = (req.body ?? {}) as { cwd?: unknown; path?: unknown; hash?: unknown };
+    const c = cwdOf(b.cwd);
+    if (!c || typeof b.path !== 'string' || typeof b.hash !== 'string') return reply.code(400).send({ error: 'bad body' });
+    return configCall('/config/defs/delete', { ...c, path: b.path, hash: b.hash }, reply);
   });
 
   /** Stop session: Ctrl+C for a session open in a terminal or in the background (the chat helper checks it is that very

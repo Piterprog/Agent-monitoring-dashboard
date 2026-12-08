@@ -92,7 +92,7 @@ export function EmptyFilter({ filter, counts, onPick }: { filter: Settings['sess
   const others = (['you', 'work', 'quiet', 'all'] as const).filter(f => f !== filter && counts[f] > 0);
   return (
     <div className="view-empty"><div>
-      <h3>{EMPTY[filter]}</h3>
+      <h2>{EMPTY[filter]}</h2>
       {others.length ? <div className="emptypick">{others.map(f => <button key={f} className="btn" onClick={() => onPick(f)}>{`${LABEL[f]} (${counts[f]})`}</button>)}</div>
         : <>Start <code>claude</code> in any terminal — it will appear within a second.</>}
     </div></div>

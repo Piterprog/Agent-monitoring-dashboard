@@ -69,3 +69,12 @@ describe('hashFitsTab', () => {
     expect(hashFitsTab('#/wall', 'graph')).toBe(false);
   });
 });
+
+describe('Claude Code screen: a link to one section', () => {
+  it('#/claude-code/<section>[/<kind>] opens the Claude Code tab', async () => {
+    const { tabFromHash } = await import('./route');
+    expect(tabFromHash('#/claude-code/mcp')).toBe('config');
+    expect(tabFromHash('#/claude-code/defs/skill')).toBe('config');
+    expect(tabFromHash('#/config/plugins')).toBe('config');
+  });
+});

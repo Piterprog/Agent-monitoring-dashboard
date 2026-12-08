@@ -13,7 +13,7 @@ describe('prose wraps without orphan words', () => {
   });
   it('headings use text-wrap:balance', () => {
     const bal = selectorsWith('text-wrap:balance');
-    for (const sel of ['h2', 'h3', 'h4']) expect(bal).toContain(sel);
+    for (const sel of ['h1', 'h2', 'h3']) expect(bal).toContain(sel);
   });
   it('a .nowrap helper keeps short meta ("updated 4s ago") in one piece', () => {
     expect(selectorsWith('white-space:nowrap')).toContain('.nowrap');
@@ -98,7 +98,7 @@ describe('Analysis entrance motion', () => {
 
 describe('side panel title', () => {
   it('the state pill never breaks across lines next to a long title (it moves whole)', () => {
-    expect(selectorsWith('white-space:nowrap')).toContain('.drawer .hd h3 .spill');
+    expect(selectorsWith('white-space:nowrap')).toContain('.drawer .hd h2 .spill');
   });
 });
 

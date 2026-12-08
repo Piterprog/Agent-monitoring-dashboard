@@ -51,7 +51,7 @@ function Calendar({ days }: { days: RhythmReport['days'] }) {
   const total = days.reduce((a, d) => a + d.activeMin, 0), active = days.filter(d => d.activeMin > 0).length;
   return (
     <section className="hmap ablock rh-cal" aria-label="Active time per day">
-      <div className="ablock-h"><h4 className="subq">Active time per day</h4><span className="sub">how long you worked · {active} of {days.length} days, {dur(total * 60_000)} in all</span></div>
+      <div className="ablock-h"><h3 className="subq">Active time per day</h3><span className="sub">how long you worked · {active} of {days.length} days, {dur(total * 60_000)} in all</span></div>
       <div ref={box} className="tipbox scrollx" onKeyDown={onKeyDown}>
         <svg width={W} height={HH} viewBox={`0 0 ${W} ${HH}`} className="uchart" role="group" aria-labelledby="cal-t" aria-describedby="cal-d">
           <title id="cal-t">Active time per day</title>
@@ -83,7 +83,7 @@ function HourGrid({ r }: { r: RhythmReport }) {
   const W = L + 24 * (C + G), HH = 7 * (C + G) + 16;
   return (
     <section className="hmap grow ablock rh-hours" aria-label="Prompts by hour">
-      <div className="ablock-h"><h4 className="subq">Prompts by hour</h4><span className="sub">when you send prompts · your local time · {r.totalPrompts.toLocaleString()} in all</span></div>
+      <div className="ablock-h"><h3 className="subq">Prompts by hour</h3><span className="sub">when you send prompts · your local time · {r.totalPrompts.toLocaleString()} in all</span></div>
       <div ref={ref}><div ref={box} className="tipbox" onKeyDown={onKeyDown}>
         <svg width={W} height={HH} viewBox={`0 0 ${W} ${HH}`} className="uchart" role="group" aria-labelledby="hg-t" aria-describedby="hg-d">
           <title id="hg-t">Prompts by weekday and hour</title>

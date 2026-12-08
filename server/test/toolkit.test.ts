@@ -222,6 +222,7 @@ describe('toolkit QA round 3', () => {
       { name: 'cowork@synced', version: '0.2.2', enabled: false },
     ]);
     expect(r.hooksConfigured).toEqual(['PreToolUse', 'SessionStart']);
+    expect(r.hooksOwn).toBe(1); // one handler of yours; an empty event is none
     const s = JSON.stringify(r);
     expect(s).not.toContain('SECRET');
   });
@@ -362,5 +363,18 @@ describe('toolkit QA round 4', () => {
     expect(readAccount(none(root), root, '')).toMatchObject({ lifetime: null, hourCounts: {} });
     fs.writeFileSync(path.join(root, 'stats-cache.json'), JSON.stringify({ totalSessions: 2, hourCounts: { 9: 'x', 10: 2 } }));
     expect(readAccount(none(root), root, '')).toMatchObject({ lifetime: { totalSessions: 2, totalMessages: null }, hourCounts: { 10: 2 } });
+  });
+
+  it("your own skills are the folders in ~/.claude/skills with a SKILL.md (not synced ones); Agent Monitor's own hooks are not yours", async () => {
+    const { root } = mk('own');
+    for (const d of ['mine', 'synced/org/theirs']) { fs.mkdirSync(path.join(root, 'skills', d), { recursive: true }); fs.writeFileSync(path.join(root, 'skills', d, 'SKILL.md'), '---\nname: x\n---'); }
+    fs.mkdirSync(path.join(root, 'skills', 'empty'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'settings.json'), JSON.stringify({ hooks: {
+      PreCompact: [{ hooks: [{ type: 'command', command: 'sh ~/.agents-view/agents-view-hook.sh' }] }],
+      Stop: [{ hooks: [{ type: 'command', command: 'afplay done.aiff' }, { type: 'command', command: '/x/agents-view-hook.sh stop' }] }],
+    } }));
+    const r = await scanToolkit({ claudeDir: root, claudeJson: path.join(root, 'none'), days: 30, now: NOW });
+    expect(r.skillsOwn).toEqual(['mine']);
+    expect(r.hooksOwn).toBe(1);
   });
 });

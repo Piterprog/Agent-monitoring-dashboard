@@ -26,7 +26,7 @@ export function historyRules(c: TipContext): TipHit[] {
       why: `${fr.interrupts + fr.denied} stops or denials across ${fr.edits} edits in this session. Agreeing on a plan first saves the back-and-forth` });
     const te = h.toolErrors.get(s.id);
     if (te && te.n >= 3) out.push({ rule: 'tool-errors', subject: s.id, sessionId: s.id, episode: te.tool,
-      why: `${te.tool} failed ${te.n} times in this session` });
+      why: `${te.tool} failed ${te.n} times in a row in this session` });
   }
   // model-mix: almost only Opus, with many short sessions that rarely need it
   if (h.opusShare7d >= 0.9 && h.shortSessions7d >= scaled(5, 7, Math.min(7, h.windowDays))) {

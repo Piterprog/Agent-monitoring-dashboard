@@ -9,13 +9,16 @@ import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
 import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
 import { attachCommand } from '../resume';
+import { localCommand, conversationText, exportName, loadConversation, download, type LocalCmd } from '../localCommands';
+import { NEW_SESSION_EVENT, askFork } from '../newSessionEvent';
 import { CopyButton } from './CopyButton';
+import { Menu } from './Menu';
 import { chatStarted } from '../chatStarted';
 import { typingIn } from '../escStack';
 import { noteBgChat } from '../bgChats';
 
 export type ChatMode = 'ask' | 'edits' | 'auto' | 'plan';
-export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[] }
+export interface ChatRequest { sessionId: string; message: string; model: string; mode: ChatMode; /** `claude --effort`; left out = the session's default */ effort?: ChatEffort; /** pictures (base64), before the text */ images?: { mediaType: string; data: string }[]; /** Write into this session: close Claude Code in its terminal and continue the session itself, not a copy */ takeOver?: boolean }
 /** a picture in the box: what is sent, and its data URL to show it */
 interface Pic { mediaType: string; data: string; url: string }
 const PIC_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
@@ -29,7 +32,7 @@ const queues = new Map<string, QItem[]>();
 const boxPics = new Map<string, Pic[]>();
 /** after a background hand-over, how long the queue waits at most for the new process to show it worked */
 const HANDOVER_WAIT_MS = 3 * 60_000;
-const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
+export const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
 /** `reason`: not-running / no-token (start the helper), bad-token (restart it), server (the dashboard itself does not answer).
  *  `outdated`: the helper was started from an older version of this project — it works, but should be restarted. */
 export type ChatStatus = { available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string };
@@ -60,6 +63,8 @@ interface Props {
   draft?: { id: string; text: string; onSent?: () => void };
   /** what / offers (Claude Code's commands and your skills); loaded the first time you type / */
   loadCommands?: () => Promise<SlashItem[]>;
+  /** /export: the conversation's events (tests pass their own) */
+  conversation?: (sessionId: string) => Promise<import('@av/shared').AvEvent[]>;
   /** the chat was just opened (Chats screen): the cursor goes to the box, so typing is not the app's shortcuts (not on touch) */
   focusOnOpen?: boolean;
 }
@@ -78,7 +83,9 @@ export function withDraft(current: string, draft: string | undefined): string {
   return `${current.trimEnd()}\n\n${draft}`;
 }
 
-export function ChatBox({ session, status, models, send, stop, stopSession, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen }: Props) {
+const TAKE_OVER_KEY = 'av.chat.takeOver';
+
+export function ChatBox({ session, status, models, send, stop, stopSession, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen, conversation = loadConversation }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
   // the session's own model (or the account's first) until you pick one: either may arrive after the chat opened
@@ -115,6 +122,10 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
   const pendingDraft = useRef(draft ?? null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const [ctxOpen, setCtxOpen] = useState(false);
+  const ctxBtn = useRef<HTMLButtonElement>(null);
+  // a context action is a Claude Code command: it goes into the box, you read it and send it
+  const ctxPick = (cmd: string) => { setCtxOpen(false); setText(cmd); box.current?.focus(); /* React puts the new value in with the caret at its end */ };
   // one line to start, growing with what you write up to BOX_MAX, then it scrolls
   useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, BOX_MAX)}px`; }, [text, composeInto]);
   const focused = useRef(false);
@@ -147,7 +158,8 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   useEffect(() => { asksFn.current?.(asks); }, [asks]);
   // the server sends each message to the newest part of this conversation (the original or a dashboard chat branch);
   // the browser always talks to the card's id — runs, answers and reconnects are keyed by it
-  const branch = [...turns].reverse().find(t => t.reply.sessionId && t.reply.sessionId !== session.id)?.reply.sessionId;
+  const lastTo = [...turns].reverse().find(t => t.reply.sessionId)?.reply.sessionId;
+  const branch = lastTo && lastTo !== session.id ? lastTo : undefined;
   // a background job that asked in its reply ("Needs you"; not a permission prompt): your next message answers it, as
   // Claude Code's own background session (a helper too old for that cannot reach it — it is answered in the job)
   const jobQ = session.job?.state === 'blocked' && session.status === 'waiting' && !session.permissionAsk && !!status?.available && !status.outdated;
@@ -235,10 +247,24 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
     const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics);
     setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS));
   };
+  // /clear, /export, /fork: what Claude Code does in its terminal, done here the same way (a headless chat cannot)
+  const [local, setLocal] = useState<null | { kind: 'note' | 'error'; text: string }>(null);
+  const runLocal = async (c: LocalCmd) => {
+    if (c.kind === 'clear') { setLocal(null); window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: { cwd: session.cwd } })); return; }
+    if (c.kind === 'fork') { setLocal(null); askFork(session); return; }
+    setLocal({ kind: 'note', text: 'Exporting…' });
+    try {
+      const name = exportName(session, c.file);
+      download(name, conversationText(await conversation(session.id), { name: session.name, cwd: session.cwd, id: session.id }));
+      setLocal({ kind: 'note', text: `Saved ${name} to your downloads.` });
+    } catch (e) { setLocal({ kind: 'error', text: `Could not export: ${String((e as Error).message || e)}` }); }
+  };
   const submit = () => {
     // a picture alone still needs words for Claude: ask what it shows
     const msg = text.trim() || (pics.length ? 'What do you see in this picture?' : '');
     if (!msg) return;
+    const lc = pics.length ? null : localCommand(msg);
+    if (lc) { setText(''); void runLocal(lc); return; }
     if (queueing) { setQueue([...queue, { text: msg, pics }]); setText(''); setPics([]); setPicErr([]); return; }
     if (locked) return;
     setText(''); setPics([]); setPicErr([]);
@@ -263,7 +289,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
     const ac = new AbortController(); abort.current = ac; handed.current = false;
     let started = false;
     try {
-      const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
+      const body = await send({ sessionId: session.id, message: msg, model, mode, ...(effort ? { effort } : {}), ...(taking && !withPics.length ? { takeOver: true } : {}), ...(withPics.length ? { images: withPics.map(({ mediaType, data }) => ({ mediaType, data })) } : {}) }, ac.signal);
       chatStarted(); started = true;
       let finished = false;
       try { finished = await consume(body, false); } catch (e) { if (ac.signal.aborted) throw e; }
@@ -299,7 +325,14 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   // the message runs as Claude Code's background session: its Allow / Deny and questions come here only through the hook
   const appr = !!status?.available && !(status as { approvals?: boolean }).approvals && !busy && !running && !status.running?.includes(session.id) && session.hasConversation !== false;
   const helperCmds = useHelperCmds();
+  // Write into this session: a session open in a terminal can take the message itself — the helper closes Claude Code there
+  // first (one Ctrl+C) and continues the session under its own id. Your choice, remembered in this browser.
+  const [takeOver, setTakeOverState] = useState(() => { try { return localStorage.getItem(TAKE_OVER_KEY) === '1'; } catch { return false; } });
+  const setTakeOver = (v: boolean) => { setTakeOverState(v); try { if (v) localStorage.setItem(TAKE_OVER_KEY, '1'); else localStorage.removeItem(TAKE_OVER_KEY); } catch { /* private mode */ } };
+  const canTake = !!status?.available && !!status.background && !!session.pid && session.kind === 'interactive' && session.hasConversation !== false && !pics.length && !running && !status.running?.includes(session.id);
+  const taking = canTake && takeOver;
   const hint = !status || !status.available ? null
+    : taking ? `Your message goes into this session itself: Claude Code in its terminal closes first (as Ctrl+C), then the session continues here under the same id. Open it in a terminal again with ${attachCommand(session.id)}.`
     : session.hasConversation === false ? 'This session has no conversation yet — write in its terminal first.'
     : branch ? `⑂ Continued in this chat’s own copy (${branch.slice(0, 8)}) — shown inside this card; the ${session.kind === 'bg' ? 'background session' : 'terminal'} is left as it is.`
     : session.resumeId ? `Your message continues this chat’s own copy (${session.resumeId.slice(0, 8)}) — the newest part of this conversation.`
@@ -314,6 +347,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   // docked in the panel: the same hint in one short line (the whole explanation is its tooltip)
   const where = session.kind === 'bg' ? 'background session' : 'terminal';
   const shortHint = !hint ? null
+    : taking ? '↪ Goes into this session — Claude Code in the terminal closes first'
     : branch ? `⑂ Goes to this chat’s own copy — the ${where} is left as it is`
     : session.resumeId && hint.startsWith('Your message continues') ? '⑂ Goes to this chat’s own copy of the session, with the whole history'
     : session.pid && session.kind === 'bg' && pics.length > 0 ? 'Pictures go to a copy of this chat — the background session won’t see them'
@@ -324,7 +358,10 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   const outdated = status?.available && status.outdated ? <small className="chat-hint warnc">The chat helper was started from an older version of Agent Monitor — restart it so new features work: <code>{helperCmds.bridge}</code></small> : null;
   const bottom = <>
       {outdated}
-      {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}</small>}
+      {local && <div className={`chat-local${local.kind === 'error' ? ' err' : ''}`} role="status">
+        <span>{local.text}</span>
+        <button type="button" className="chat-local-x" aria-label="Close" onClick={() => setLocal(null)}>×</button></div>}
+      {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}{canTake && <> · <button type="button" className="linkbtn chat-take" aria-pressed={taking} title={taking ? 'Send to a copy of this chat instead — the terminal is left as it is' : 'Close Claude Code in its terminal (as Ctrl+C) and continue this very session here — no copy'} onClick={() => setTakeOver(!taking)}>{taking ? 'Use a copy instead' : 'Write into this session'}</button></>}</small>}
       {appr && <small className="chat-hint appr" title={APPR_FULL}>{docked ? 'Claude’s questions wait in the session — answer them here: Settings → Connections' : APPR_FULL}</small>}
       {jobAsks ? (
         <div className="chat-compose answer" role="status">
@@ -392,8 +429,15 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
           <input ref={filePick} type="file" multiple hidden aria-label="Attach pictures" accept={PIC_TYPES.join(',')} onChange={e => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <button type="button" className="cw-b chat-attach" aria-label="Attach a picture" title="Attach a picture — or paste a screenshot (Ctrl V) or drop it here" onClick={() => filePick.current?.click()}><Icon name="image" /></button>
           <span style={{ flex: 1 }} />
-          {session.contextLeftPct !== undefined && <span className={`chat-ctx${session.contextLevel ? ' low' : ''}`}
-            title={session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'}>{session.contextLeftPct}% context left</span>}
+          {session.contextLeftPct !== undefined && <span className="chat-ctxw">
+            <button ref={ctxBtn} type="button" className={`chat-ctx${session.contextLevel ? ' low' : ''}`} aria-haspopup="menu" aria-expanded={ctxOpen} onClick={() => setCtxOpen(o => !o)}
+              title={`${session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'} — click for context actions`}>{session.contextLeftPct}% context left</button>
+            {ctxOpen && <Menu label="Context" onClose={() => { setCtxOpen(false); ctxBtn.current?.focus(); }}>
+              <button type="button" role="menuitem" onClick={() => ctxPick('/context')}><code>/context</code> See what fills it</button>
+              <button type="button" role="menuitem" onClick={() => ctxPick('/compact ')}><code>/compact</code> Summarize to free room — add what to keep</button>
+              <button type="button" role="menuitem" onClick={() => ctxPick('/usage')}><code>/usage</code> Plan limits</button>
+            </Menu>}
+          </span>}
           {session.contextLevel && session.contextLeftPct !== undefined && !running && <button type="button" className="btn tiny chat-compact" title="Summarize the conversation now to free context (Claude Code's /compact) — it goes into the box, you send it" onClick={() => { setText('/compact'); box.current?.focus(); }}>/compact</button>}
           {/* a hand-over to a background session goes through once sent (stop, resume): no Stop that would only pretend */}
           {running && (turns[turns.length - 1]?.bg

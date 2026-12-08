@@ -116,7 +116,8 @@ export function historyFacts(repo: Repo, now: number, retentionDays: number, ope
   if (!openIds.length) return f;
   const ids = openIds.slice(0, 200), q = ids.map(() => '?').join(',');
   const rows = db.prepare(`SELECT session_id, agent_id, kind, tool, target, extra FROM events WHERE session_id IN (${q}) AND ts >= ? AND kind IN ('prompt','tool_call','agent_spawn','tool_result','permission_denied','compact') ORDER BY session_id, ts`).all(...ids, from) as Row[];
-  const spawned = new Set<string>(), burst = new Map<string, number>(), toolOf = new Map<string, string>(), errs = new Map<string, Map<string, number>>();
+  const spawned = new Set<string>(), burst = new Map<string, number>(), toolOf = new Map<string, string>(), errs = new Map<string, Map<string, number>>(), streak = new Map<string, Map<string, number>>();
+  // failing tools: the longest run of failures in a row of one tool within one prompt (a retry loop), not failures spread over the session
   for (const r of rows) {
     const sid = String(r.session_id), x = parse(r.extra);
     if (r.kind === 'agent_spawn') spawned.add(sid);
@@ -136,10 +137,17 @@ export function historyFacts(repo: Repo, now: number, retentionDays: number, ope
       if (x.interrupted) fr.interrupts++;
       else if (x.ok === false) {
         const tool = String(r.tool ?? (x.callId ? toolOf.get(String(x.callId)) : undefined) ?? 'a tool');
+        const run = (streak.get(sid) ?? streak.set(sid, new Map()).get(sid)!), k = (run.get(tool) ?? 0) + 1;
+        run.set(tool, k);
         const m = errs.get(sid) ?? errs.set(sid, new Map()).get(sid)!;
-        m.set(tool, (m.get(tool) ?? 0) + 1);
+        m.set(tool, Math.max(m.get(tool) ?? 0, k));
+      } else if (x.ok === true) {
+        // a success ends that tool's run of failures
+        const tool = String(r.tool ?? (x.callId ? toolOf.get(String(x.callId)) : undefined) ?? 'a tool');
+        streak.get(sid)?.delete(tool);
       }
     }
+    if (r.kind === 'prompt') streak.delete(sid); // a new prompt starts over
     if (fr.interrupts || fr.denied || fr.edits) f.friction.set(sid, fr);
   }
   for (const sid of spawned) f.searchBursts.delete(sid);

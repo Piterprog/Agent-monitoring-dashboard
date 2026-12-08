@@ -384,7 +384,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     const q = req.query as Record<string, string | undefined>;
     if (q.agent !== undefined && !/^[\w-]{1,80}$/.test(q.agent)) return reply.code(400).send({ error: 'bad agent' });
     const agent = q.agent ?? 'main';
-    return repo.sideEvents(repo.conversationIds(summary.id), agent);
+    return repo.sideEvents(repo.conversationIds(summary.id), agent, summary.id);
   });
 
   // "Files changed": the files a conversation's agents edited (chat branches included); ?path= gives one file's diffs, ?agent= narrows to one agent

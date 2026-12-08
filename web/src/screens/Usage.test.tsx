@@ -326,7 +326,7 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
   it('Token mix bars use the same measure as its text: share of usage (tokens in the tooltip)', async () => {
     const { container } = show();
     await screen.findByText('Usage by day');
-    const card = [...container.querySelectorAll('.card')].find(c => c.querySelector('h4')?.textContent?.startsWith('Token mix'))!;
+    const card = [...container.querySelectorAll('.card')].find(c => c.querySelector('h3')?.textContent?.startsWith('Token mix'))!;
     expect([...card.querySelectorAll('.hb .v')].map(v => v.textContent)).toEqual(['67%', '33%', '0%', '0%']);
     expect(card.querySelector('.hb .t')!.getAttribute('title')).toMatch(/tokens/);
   });
@@ -366,13 +366,13 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     const { container } = show();
     await screen.findByText('Usage by day');
     const tile = [...container.querySelectorAll('.ktiles > div')].pop()!;
-    expect(tile.querySelector('h4')!.textContent).toBe('Weekly limit');
+    expect(tile.querySelector('h3')!.textContent).toBe('Weekly limit');
     expect(tile.querySelector('.big')!.textContent).toBe('20% used');
     // without limit readings it stays the cache-read share
     cleanup();
     const { container: c2 } = show(undefined, null);
     await waitFor(() => expect(c2.querySelector('.ktiles')).not.toBeNull());
-    expect([...c2.querySelectorAll('.ktiles > div')].pop()!.querySelector('h4')!.textContent).toBe('Cache reads');
+    expect([...c2.querySelectorAll('.ktiles > div')].pop()!.querySelector('h3')!.textContent).toBe('Cache reads');
     // of the token volume, not "of all tokens" (Token mix shows a share of usage, a different measure)
     expect([...c2.querySelectorAll('.ktiles > div')].pop()!.querySelector('.sub')!.textContent).toMatch(/^of token volume/);
   });
@@ -510,7 +510,7 @@ describe('Usage: a limit window past its reset, and the budget box', () => {
     await waitFor(() => expect(container.querySelector('.plansum')).not.toBeNull());
     expect(container.querySelector('.plansum')!.textContent).toMatch(/Session reset.*Week reset/);
     expect(container.querySelector('.plansum')!.textContent).not.toContain('97%');
-    const tile = [...container.querySelectorAll('.ktiles > div')].find(d => d.querySelector('h4')?.textContent === 'Weekly limit')!;
+    const tile = [...container.querySelectorAll('.ktiles > div')].find(d => d.querySelector('h3')?.textContent === 'Weekly limit')!;
     expect(tile.textContent).toMatch(/reset/i);
     expect(tile.textContent).not.toContain('40%');
   });

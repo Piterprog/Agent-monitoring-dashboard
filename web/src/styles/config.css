@@ -1,0 +1,154 @@
+/* Claude Code → Settings (screens/ClaudeConfig.tsx) */
+#vCfg{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain}
+#vCfg .hf{margin:0 0 4px}
+.ccfg{display:flex;flex-direction:column;gap:14px;padding-bottom:24px}
+.ccfg-scope{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.ccfg-folder{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:var(--fs-sm)}
+.ccfg-folder select{max-width:520px}
+.ccfg-tip{flex:1 1 100%}
+.ccfg-file{font-size:var(--fs-xs);word-break:break-all}
+.ccfg-err{padding:8px 12px;border-radius:8px;border:1px solid var(--wait);background:color-mix(in srgb,var(--wait) 10%,transparent);font-size:var(--fs-sm)}
+.ccfg-grid{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.ccfg-grid .ccfg-perm{grid-column:1/-1}
+.ccfg-grid h3{margin:0 0 10px}
+.ccfg-row{display:grid;grid-template-columns:130px minmax(0,1fr);align-items:center;gap:10px;margin:8px 0;font-size:var(--fs-sm)}
+.ccfg-row>span:first-child{color:var(--mut)}
+.ccfg-row input,.ccfg-row select,.ccfg-add input,.ccfg-folder select{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:5px 8px;font:inherit;min-width:0}
+.ccfg-num{display:flex;align-items:center;gap:6px}.ccfg-num input{width:90px}
+.ccfg-rules{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:12px 0}
+.ccfg-list{display:flex;flex-direction:column;gap:6px;min-width:0}
+.ccfg-lh{font-size:var(--fs-sm)}
+.ccfg-list ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.ccfg-list li{display:flex;align-items:center;gap:6px;padding:3px 4px 3px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);min-width:0}
+.ccfg-list li code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:var(--fs-xs)}
+.ccfg-list li.broad{border-color:var(--wait)}
+.ccfg-x{border:0;background:none;color:var(--mut);cursor:pointer;font-size:16px;line-height:1;padding:2px 6px;border-radius:4px}
+.ccfg-x:hover,.ccfg-x:focus-visible{color:var(--txt);background:var(--line)}
+.ccfg-none{font-size:var(--fs-xs)}
+.ccfg-add{display:flex;gap:6px}.ccfg-add input{flex:1;font-size:var(--fs-xs)}
+.ccfg-add input[aria-invalid="true"]{border-color:var(--err)}
+.ccfg-bar{position:sticky;top:8px;z-index:5;display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 8px 28px rgba(0,0,0,.18)}
+.ccfg-diff{flex:1;min-width:0;font-size:var(--fs-sm)}
+.ccfg-diff ul{margin:6px 0 0;padding-left:18px;max-height:140px;overflow:auto;font-size:var(--fs-xs);color:var(--mut)}
+.ccfg-diff li{overflow-wrap:anywhere}
+.ccfg-ok{color:var(--ok-ink);font-size:var(--fs-sm)}
+@media (max-width:1100px){.ccfg-grid{grid-template-columns:minmax(0,1fr)}.ccfg-rules{grid-template-columns:minmax(0,1fr)}}
+/* Claude Code → Memory (components/ClaudeMemory.tsx) */
+.ccfg-sec{align-self:flex-start}
+.cmem{display:grid;grid-template-columns:260px minmax(0,1fr);gap:14px;min-height:480px}
+.cmem-list{display:flex;flex-direction:column;gap:14px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);align-self:start}
+.cmem-gh{font-size:var(--fs-xs);color:var(--mut);text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px}
+.cmem-g ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.cmem-f{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:0;background:none;color:var(--txt);padding:5px 8px;border-radius:6px;cursor:pointer;font-size:var(--fs-sm);min-width:0}
+.cmem-f .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmem-f:hover,.cmem-f:focus-visible{background:var(--panel2)}
+.cmem-f[aria-current="true"]{background:var(--panel2);box-shadow:inset 2px 0 0 var(--brand)}
+.cmem-f.new{color:var(--mut)}
+.cmem-f small{margin-left:auto;font-size:var(--fs-2xs);color:var(--dim)}
+.cmem-f.dirty .mono::after{content:" •";color:var(--wait-ink)}
+.cmem-none{font-size:var(--fs-xs);padding:2px 8px}
+.cmem-add{font-size:var(--fs-xs);margin:4px 8px 0}
+.cmem-new{display:flex;align-items:center;gap:4px;margin-top:4px}
+.cmem-new input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:3px 6px;font:inherit;font-size:var(--fs-xs)}
+.cmem-doc{display:flex;flex-direction:column;gap:10px;min-width:0}
+.cmem-h{display:flex;align-items:flex-start;gap:12px}.cmem-h>div:first-child{flex:1;min-width:0}
+.cmem-h b{font-size:var(--fs-sm);overflow-wrap:anywhere}
+.cmem-text{width:100%;min-height:420px;flex:1;resize:vertical;background:var(--panel);border:1px solid var(--line);border-radius:10px;color:var(--txt);padding:12px 14px;font-size:var(--fs-sm);line-height:1.55;tab-size:2}
+.cmem-text:focus{outline:2px solid color-mix(in srgb,var(--brand) 40%,transparent);outline-offset:0}
+.cmem-prev{min-height:420px;padding:12px 16px;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:auto}
+.cmem-bar{display:flex;align-items:center;gap:10px}.cmem-bar>span:first-child{margin-right:auto}
+.cmem-add-n{color:var(--ok-ink)}.cmem-rem-n{color:var(--err-ink)}
+@media (max-width:900px){.cmem{grid-template-columns:minmax(0,1fr)}}
+/* Claude Code → MCP servers (components/ClaudeMcp.tsx) */
+.cmcp{display:flex;flex-direction:column;gap:14px}
+.cmcp-top{display:flex;align-items:center;gap:12px}.cmcp-top small{flex:1}
+.cmcp-g h3{margin:0 0 8px}
+.cmcp-g ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.cmcp-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.cmcp-row:first-child{border-top:0}
+.cmcp-main{flex:1;min-width:0;font-size:var(--fs-sm)}
+.cmcp-t,.cmcp-ap{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);font-size:var(--fs-2xs);color:var(--mut)}
+.cmcp-ap.off{color:var(--err-ink)}.cmcp-ap.on{color:var(--ok-ink)}.cmcp-ap.ask{color:var(--wait-ink)}
+.cmcp-cmd{margin-top:3px;font-size:var(--fs-xs);color:var(--mut);overflow-wrap:anywhere}
+.cmcp-keys{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}.cmcp-keys .chip{font-size:var(--fs-2xs)}
+.cmcp-conf{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);white-space:nowrap}
+.cmcp-add{display:flex;flex-direction:column;gap:12px}
+.cmcp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px 14px}
+.cmcp-grid .wide{grid-column:span 2}
+.cmcp-add label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm);color:var(--mut)}
+.cmcp-add input,.cmcp-add select,.cmcp-add textarea{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:5px 8px;font:inherit;min-width:0}
+.cmcp-add textarea{font-family:var(--mono);font-size:var(--fs-xs);resize:vertical}
+.cmcp-add input[aria-invalid="true"]{border-color:var(--err)}
+.cmcp-pairs{display:flex;flex-direction:column;gap:6px}.cmcp-pairs .linkbtn{align-self:flex-start;font-size:var(--fs-xs)}
+.cmcp-pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:6px}
+.cmcp-foot{display:flex;align-items:center;gap:12px}.cmcp-foot small{flex:1}
+@media (max-width:900px){.cmcp-grid{grid-template-columns:minmax(0,1fr)}.cmcp-grid .wide{grid-column:auto}}
+
+/* Plugins */
+.cplug{display:flex;flex-direction:column;gap:12px}
+.cplug h3{display:flex;align-items:baseline;gap:8px;margin:0 0 8px}
+.cplug h3 small{color:var(--mut);font-weight:400;font-size:var(--fs-xs)}
+.cplug-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.cplug-list li{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.cplug-list li:first-child{border-top:0}
+.cplug-list li.off .cplug-main b{color:var(--mut)}
+.cplug-main{flex:1;min-width:0}
+.cplug-desc{margin-top:2px;font-size:var(--fs-xs);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cplug-v{margin-left:8px;font-size:var(--fs-2xs)}
+.cplug-sw input{width:16px;height:16px;accent-color:var(--brand);cursor:pointer}
+.cplug-find{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 8px}
+.cplug-find input,.cplug-find select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--txt);font:inherit;font-size:var(--fs-sm)}
+.cplug-find input{flex:1;min-width:220px}
+.cplug-find .ccfg-folder{margin-left:auto}
+.cplug-accept{border-color:var(--warn,#c9a227);display:flex;flex-direction:column;gap:8px}
+.cplug-accept pre{margin:0;padding:8px 10px;border-radius:6px;background:var(--panel2);white-space:pre-wrap;word-break:break-all}
+.cplug-acts{display:flex;gap:8px;justify-content:flex-end}
+
+/* Agents & skills */
+.cdefs{display:flex;flex-direction:column;gap:10px}
+.cdefs-types{align-self:flex-start}
+.cdefs-n{margin-left:6px;font-size:var(--fs-2xs);color:var(--dim)}
+.cdefs-f{flex-direction:column;align-items:flex-start;gap:1px}
+.cdefs-f .mono{max-width:100%}
+.cdefs-d{margin-left:0!important;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2xs);color:var(--dim)}
+.cdefs-path{font-size:var(--fs-2xs);overflow-wrap:anywhere;margin-top:2px}
+.cdefs-empty{padding:24px 4px}
+.cdefs-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 14px}
+.cdefs-form label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-xs);color:var(--mut)}
+.cdefs-form .wide{grid-column:1/-1}
+.cdefs-form input,.cdefs-form select,.cdefs-form textarea:not(.cmem-text){background:var(--panel);border:1px solid var(--line);border-radius:8px;color:var(--txt);padding:6px 9px;font:inherit;font-size:var(--fs-sm)}
+.cdefs-form textarea:not(.cmem-text){resize:vertical}
+.cdefs-body{min-height:320px}
+.cmem-bar>.cdefs-del,.cmem-bar>.cmcp-conf:first-child{margin-right:auto}
+.cdefs .cmem-bar{position:sticky;bottom:-30px;z-index:2;padding:10px 0 12px;margin-bottom:-12px;background:var(--bg)}
+/* the chat helper is off / outdated: one notice for the whole screen (the chat's own words, HelperOff) */
+.ccfg-helper{padding:14px 16px;border:1px solid var(--line);border-left:3px solid var(--wait-ink);border-radius:12px;background:var(--panel);max-width:860px}
+.ccfg-helper>p{margin:0 0 8px}
+.ccfg-helper .chat-off{display:block;font-size:var(--fs-sm);color:var(--txt)}
+.ccfg-helper .chat-off b{display:block;margin-bottom:4px}
+.ccfg-helper .cmdrow{display:flex;align-items:center;gap:8px;margin:10px 0 6px}
+.ccfg-helper .chat-off small{display:block;color:var(--mut)}
+
+/* Claude Code → Hooks: a plain warning first, then hooks by event, each command shown whole */
+.chooks{display:flex;flex-direction:column;gap:12px}
+.chooks-warn{padding:10px 14px;border-radius:10px;border:1px solid color-mix(in srgb,var(--wait) 45%,var(--line));background:color-mix(in srgb,var(--wait) 8%,var(--panel));font-size:var(--fs-sm);line-height:var(--lh-body,1.5)}
+.chooks-card{display:flex;flex-direction:column;gap:10px}
+.chooks-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.chooks-head h3{margin:0;margin-right:auto}
+.chooks-head h3 .sub{font-weight:400;margin-left:6px}
+.chooks-all{display:flex;align-items:center;gap:6px;font-size:var(--fs-xs);color:var(--soft);cursor:pointer}
+.chooks-ev{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
+.chooks-evh b{font-family:var(--mono);font-size:var(--fs-sm)}
+.chooks-h{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:8px;background:var(--panel2)}
+.chooks-h.ours{opacity:.85}
+.chooks-meta{display:flex;flex-wrap:wrap;gap:6px}
+.chooks-meta .chip.brand{color:var(--brand-ink);background:color-mix(in srgb,var(--brand) 12%,var(--panel2))}
+.chooks-meta .chip.warn{color:var(--wait-ink);background:color-mix(in srgb,var(--wait) 14%,var(--panel2))}
+.chooks-cmd{margin:0;padding:8px 10px;border-radius:7px;background:var(--panel);border:1px solid var(--line);font:var(--fs-xs)/1.5 var(--mono);white-space:pre-wrap;word-break:break-word;max-height:220px;overflow:auto}
+.chooks-act{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.chooks-form{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2)}
+.chooks-form select,.chooks-form input,.chooks-form textarea{flex:1;min-width:0}
+.chooks-form textarea{font:var(--fs-xs)/1.5 var(--mono);background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:7px;padding:8px 10px;resize:vertical}
+.chooks-cmdrow{align-items:flex-start}
+.chooks-review{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:8px;border:1px solid color-mix(in srgb,var(--wait) 45%,var(--line));background:var(--panel)}
+.chooks-btns{display:flex;gap:8px;justify-content:flex-end}

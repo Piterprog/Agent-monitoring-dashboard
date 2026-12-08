@@ -16,9 +16,12 @@ const BUILTIN: [string, string][] = [
   ['rename', 'Rename this session'],
   ['recap', 'Sum up what happened in this session'],
   ['insights', 'A report on how you use Claude Code'],
-  ['clear', 'Start over with an empty context'],
+  ['clear', 'Start a new conversation in this folder (opens New session)'],
+  ['export', 'Save this conversation as a text file'],
+  ['fork', 'Fork this conversation into a new session'],
 ]
 const DESC = new Map(BUILTIN);
+const LOCAL = ['clear', 'export', 'fork'];
 
 /** the first sentence of a skill's description, short enough for one line */
 const first = (d: string) => { const t = d.trim(); const m = /^(.+?[.!?])(\s|$)/.exec(t); return (m ? m[1] : t).slice(0, 160); };
@@ -33,7 +36,8 @@ const item = (name: string, isSkill: (n: string) => boolean, info: Record<string
 /** what / offers: the names Claude Code reported at the start of a chat, or (none yet) the built-ins and your skills.
  *  Claude Code's own commands come first, in a useful order; then skills (and your commands) by their own name */
 export function slashItems(cli: string[], skills: string[], info: Record<string, string> = {}): SlashItem[] {
-  const names = new Set(cli.length ? cli : [...BUILTIN.map(b => b[0]), ...skills]);
+  // /clear, /export and /fork are done by the dashboard itself (localCommands.ts): offered even when Claude Code's list leaves them out
+  const names = new Set(cli.length ? [...cli, ...LOCAL] : [...BUILTIN.map(b => b[0]), ...skills]);
   // a skill is plugin:name or one of your skills; any other name Claude Code reports is one of its commands (/config)
   const sk = new Set(skills), isSkill = (n: string) => n.includes(':') || sk.has(n) || n in info;
   const byName = (a: string, b: string) => own(a).localeCompare(own(b)) || a.localeCompare(b);

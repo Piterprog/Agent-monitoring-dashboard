@@ -1,6 +1,6 @@
 /* New session: start a Claude Code session from the dashboard */
 .modal.ns{width:min(600px,calc(calc(100 * var(--vw)) - 32px));gap:14px}
-.ns h3{margin:0}
+.ns h2{margin:0}
 .ns .sub{margin:-8px 0 0;color:var(--dim);font-size:var(--fs-sm,13px)}
 .ns-f{display:flex;flex-direction:column;gap:5px;min-width:0}
 .ns-f>span,.ns-f>label{font-size:var(--fs-xs);font-weight:600;color:var(--dim);letter-spacing:.02em}
@@ -112,3 +112,7 @@ select.ns-chip{padding-right:6px}
 .ns-box .ns-name:focus-visible{border-bottom-color:var(--brand)}
 .ns-box .ns-cap{display:block;padding:10px 14px 0;font-size:var(--fs-xs);font-weight:600;color:var(--mut);letter-spacing:.01em}
 .ns-box .ns-cap + .ns-msg{border-radius:0;padding-top:6px}
+/* Fork (/fork, a chat's ⋯ → Fork…): the same dialog parts as New session */
+.ns.fork .fork-what{margin:-4px 0 0;font-size:var(--fs-sm,13px);color:var(--dim);line-height:1.45}
+.ns.fork .fork-what b{color:var(--txt);font-weight:600}
+.fork-err{display:flex;flex-direction:column;gap:8px}.fork-err p{margin:0}.fork-err .ns-tcmd span{white-space:nowrap}

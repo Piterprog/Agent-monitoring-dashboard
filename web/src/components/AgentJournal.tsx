@@ -1,4 +1,5 @@
 import { Md } from './Markdown';
+import { liveTip, useDoingHabits } from '../liveTips';
 import '../styles/chat.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { AvEvent, FileChange } from '@av/shared';
@@ -29,8 +30,10 @@ export type JRow = (
 /** an answer with nothing to read: blank, or Claude Code's "(no content)" placeholder (a turn of tool calls only) */
 export const blankAnswer = (e: AvEvent) => e.tool !== 'ApiError' && /^(?:\(no content\))?$/.test((e.snippet ?? '').trim());
 
-export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] {
+/** `forked`: this conversation is a fork you made — what comes before its own first line is the conversation it was forked from */
+export function buildJournal(events: AvEvent[], homeSessionId?: string, forked = false): JRow[] {
   const sorted = events.slice().sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id));
+  const ownFrom = forked && homeSessionId ? sorted.find(e => e.sessionId === homeSessionId)?.ts ?? Infinity : -Infinity;
   const results = new Map<string, AvEvent>();
   for (const e of sorted) if (e.kind === 'tool_result' && e.callId) results.set(e.callId, e);
   const rows: JRow[] = [];
@@ -50,7 +53,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string): JRow[] 
     else if (e.kind === 'permission_denied') rows.push({ type: 'denied', id: e.id, ts: e.ts, ...(e.snippet ? { text: e.snippet } : {}) });
     else if (e.kind === 'agent_done') rows.push({ type: 'done', id: e.id, ts: e.ts });
     else continue;
-    if (homeSessionId && e.sessionId !== homeSessionId) rows[rows.length - 1].chat = true;
+    if (homeSessionId && e.sessionId !== homeSessionId && e.ts >= ownFrom) rows[rows.length - 1].chat = true;
   }
   return rows;
 }
@@ -80,8 +83,8 @@ const ChatMark = ({ r }: { r: JRow }) => r.chat ? <span className="jchat" title=
 
 /** homeSessionId: rows from any other session id (a dashboard chat branch folded into this conversation) get a "⑂ chat" mark */
 /** view: the side panel shows the conversation ('chat') and the work ('activity') on tabs of their own; without it, both with a filter */
-export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, view, working, turnTokens, onReuse, getChange }: { /** a file edit's diff (tests pass their own) */ getChange?: GetChange; events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** tokens Claude wrote this turn (the terminal's ↓ count) */ turnTokens?: number; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
-  const rows = useMemo(() => buildJournal(events, homeSessionId), [events, homeSessionId]);
+export function AgentJournal({ events, done, onExport, highlightId, homeSessionId, forked, view, working, turnTokens, onReuse, getChange }: { /** a fork you made (see buildJournal) */ forked?: boolean; /** a file edit's diff (tests pass their own) */ getChange?: GetChange; events: AvEvent[]; done?: boolean; onExport?: (rows: JRow[]) => void; highlightId?: string; homeSessionId?: string; view?: 'chat' | 'activity'; /** Claude is working now: the chat ends with what it does */ working?: boolean; /** tokens Claude wrote this turn (the terminal's ↓ count) */ turnTokens?: number; /** put one of your messages back in the box (to edit and send again) */ onReuse?: (text: string) => void }) {
+  const rows = useMemo(() => buildJournal(events, homeSessionId, forked), [events, homeSessionId, forked]);
   // a conversation (it has your prompts) opens as a chat; a sub-agent's journal opens on All
   const hasChat = view !== 'activity' && rows.some(r => r.type === 'prompt');
   // until you pick a tab it follows the events, which may load after the panel opens (Sessions, History)
@@ -383,20 +386,6 @@ function StepItem({ s }: { s: Extract<StepRow, { type: 'tool' }> }) {
  * The end of the chat while Claude works, the way Claude Code's terminal says it: what it does and for how long since your
  * message; under it (⎿) the step it is on, or the newest line of its thinking.
  */
-/** one short tip under the live line, as Claude Code shows its own (those are not written anywhere the dashboard can read) */
-const TIPS = [
-  'Compact at a clean breakpoint: /compact keep the plan and open TODOs',
-  'Between unrelated tasks, /clear gives Claude a fresh context',
-  'Undo Claude’s last changes with /rewind',
-  'Plan first: pick “Plan only” under Permissions, or Shift+Tab in the terminal',
-  'See what fills the context with /context',
-  'Approve a command for good with /permissions',
-  'Put what Claude cannot find out by itself in CLAUDE.md — /init starts one',
-  'Pick the model per task: /model',
-  'Write while Claude works: your message waits and goes when it finishes',
-  'More in Library: guides and recipes for Claude Code',
-];
-const tipFor = (id: string) => TIPS[[...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % TIPS.length];
 
 function Working({ rows, tokens }: { rows: ChatItem[]; tokens?: number }) {
   const now = useTick(1000);
@@ -405,12 +394,13 @@ function Working({ rows, tokens }: { rows: ChatItem[]; tokens?: number }) {
   const run = step?.type === 'tool' && step.ok === undefined ? step : undefined;
   const thought = step?.type === 'thought' ? step.text.split('\n').filter(l => l.trim()).at(-1) : undefined;
   const asked = [...rows].reverse().find(r => r.type === 'prompt');
+  const doing = useDoingHabits();
   const since = asked ? now - asked.ts : undefined;
   return <div className="cworking" role="status" aria-label="Claude is working">
     <div className="cw-1"><span className="ns-spin" aria-hidden="true" /><b>{run ? 'Working…' : 'Thinking…'}</b>{since !== undefined && since > 0 && <span className="mono sub" title={tokens ? 'How long this turn has run · tokens Claude wrote so far' : undefined}>({took(since)}{tokens ? ` · ↓ ${ktok(tokens)} tokens` : ''})</span>}</div>
     {run ? <div className="cw-2"><span aria-hidden="true">⎿</span><b>{toolLabel(run.tool)}</b>{run.target && <span className="mono cs-x">{run.target}</span>}<span className="mono sub">{took(now - run.ts)}</span></div>
       : thought ? <div className="cw-2 think"><span aria-hidden="true">⎿</span><span className="ct-1">{thought}</span></div> : null}
-    {asked && <div className="cw-2 cw-tip"><span aria-hidden="true">⎿</span><span>Tip: {tipFor(asked.id)}</span></div>}
+    {asked && <div className="cw-2 cw-tip"><span aria-hidden="true">⎿</span><span>Tip: {liveTip(asked.id, doing)}</span></div>}
   </div>;
 }
 

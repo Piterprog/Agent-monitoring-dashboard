@@ -22,6 +22,8 @@ import { useTipHandlers } from './tipHandlers';
 import { useChatModels, useChatStatus } from './components/SessionChat';
 import { useChatBadge } from './chatBadge';
 import { NEW_SESSION_EVENT, NewSession, PendingStart } from './components/NewSession';
+import { ForkSession } from './components/ForkSession';
+import { FORK_SESSION_EVENT, type ForkTarget } from './newSessionEvent';
 import type { LiveSession } from '@av/shared';
 import { TipToast } from './components/TipToast';
 import { SessionPicker } from './components/SessionPicker';
@@ -94,6 +96,13 @@ export default function App() {
     return () => window.removeEventListener(NEW_SESSION_EVENT, h);
   }, []);
   const [pendingNew, setPendingNew] = useState<{ id: string; cwd: string } | null>(null);
+  // Fork (/fork in a chat, a chat's ⋯ menu): the dialog for one session
+  const [forkOf, setForkOf] = useState<ForkTarget | null>(null);
+  useEffect(() => {
+    const h = (e: Event) => { const d = (e as CustomEvent<ForkTarget>).detail; if (d?.id && !modalOpen()) setForkOf(d); };
+    window.addEventListener(FORK_SESSION_EVENT, h);
+    return () => window.removeEventListener(FORK_SESSION_EVENT, h);
+  }, []);
   // the version check (on by default): the header button and its dialog ("Later" is remembered per browser, per version)
   const upd = useUpdate(api);
   const [skipped, setSkipped] = useState<string | null>(() => skippedVersion());
@@ -198,9 +207,9 @@ export default function App() {
   // smart tips: Ask Claude opens the session's chat with the prompt in the box (never sent by itself)
   const askTips = (live.snapshot?.tips ?? []).some(t => t.action.kind === 'prompt');
   const chatSt = useChatStatus(askTips || tab === 'tips'); // the Library's prompts ask too
-  const newChat = useChatStatus(newOpen);
+  const newChat = useChatStatus(newOpen || !!forkOf);
   const chatsBadge = useChatBadge(tab === 'chats', live.snapshot?.sessions); // the Chats button shows what runs there
-  const newModels = useChatModels(newOpen);
+  const newModels = useChatModels(newOpen || !!forkOf);
   const openNew = useCallback((id: string) => { setPendingNew(null); setAttnOpen(false); goTabRef.current('chats'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); }, []);
   const tips = useTipHandlers({ chat: chatSt, open: (sessionId, t) => { goTabRef.current('chats'); setFocusAgent({ sessionId, agentId: 'main', pane: 'chat', draft: { id: `${t.key}@${Date.now()}`, text: t.action.text, tipKey: t.key } }); } });
   const goTabRef = useRef(goTab);
@@ -291,6 +300,7 @@ export default function App() {
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {newAt && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} browse={api.browseFolders} start={api.newSession}
         sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} history={cwd => api.sessions({ cwd, limit: 8 })} send={api.chat} onOpen={id => { setNewOpen(false); openNew(id); }} initialCwd={newAt.cwd} initialText={newAt.text} onStarted={id => { setNewOpen(false); openNew(id); }} onBackground={backgroundNew} onClose={() => setNewOpen(false)} />}
+      {forkOf && <ForkSession session={forkOf} models={newModels} status={newChat} fork={api.forkSession} onStarted={(id, cwd) => { setForkOf(null); setPendingNew({ id, cwd }); }} onClose={() => setForkOf(null)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph' && tab !== 'chats') setTab('graph') /* on Chats it opens there */; setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true), newSession: () => setNewAt({}) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
       <div className="nudges">

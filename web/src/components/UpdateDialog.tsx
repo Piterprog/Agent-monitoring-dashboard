@@ -56,7 +56,7 @@ export function UpdateDialog({ status, onLater, onClose, onUpdateNow, onReload, 
   return (
     <div className="modal-bg" onClick={onClose}>
       <div className="modal updwin" role="dialog" aria-modal="true" aria-label={`Agent Monitor v${l.version} is available`} tabIndex={-1} ref={dialogRef} onClick={e => e.stopPropagation()}>
-        <div className="modal-h"><h3>Agent Monitor v{l.version} is available</h3><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
+        <div className="modal-h"><h2>Agent Monitor v{l.version} is available</h2><button className="x" onClick={onClose} aria-label="Close">✕</button></div>
         <p className="sub">You have v{status.installed}.{l.publishedAt ? ` Released ${new Date(l.publishedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}.` : ''}</p>
         {notes ? <div className="updnotes"><Md text={notes} /></div> : <p className="sub">No release notes.</p>}
         {installing

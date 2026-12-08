@@ -23,10 +23,11 @@ describe('polish helpers', () => {
     expect(shortcutFor('p')).toEqual({ action: 'panel' });
     expect(shortcutFor('P')).toEqual({ action: 'panel' });
     // the number is the place in the rail on the left, top to bottom
-    expect(['1', '2', '3', '4', '5', '6', '7', '8'].map(k => (shortcutFor(k) as { tab: string }).tab)).toEqual(TABS.map(t => t[0]));
+    expect(['1', '2', '3', '4', '5', '6', '7', '8', '9'].map(k => (shortcutFor(k) as { tab: string }).tab)).toEqual(TABS.map(t => t[0]));
     expect(shortcutFor('2')).toEqual({ tab: 'chats' });
     expect(shortcutFor('8')).toEqual({ tab: 'history' });
-    expect(shortcutFor('9')).toBeNull();
+    expect(shortcutFor('9')).toEqual({ tab: 'config' });
+    expect(shortcutFor('0')).toBeNull();
     expect(shortcutFor('f')).toEqual({ action: 'kiosk' });
     expect(shortcutFor('t')).toEqual({ action: 'theme' });
     expect(shortcutFor('?')).toEqual({ action: 'help' });

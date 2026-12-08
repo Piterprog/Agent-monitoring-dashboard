@@ -35,6 +35,16 @@ describe('ToolChips / ToolIcon', () => {
     render(<ToolChips skills={['frontend-design:frontend-design']} full />);
     expect(screen.getByLabelText('Skill frontend-design').textContent).toBe('✦ frontend-design');
   });
+  it('two skills with the same short name show as plugin · skill, so they never look like a duplicate', () => {
+    render(<ToolChips skills={['design:design-critique', 'design-skills:design-critique', 'superpowers:brainstorming']} />);
+    expect(screen.getByText(/design · design-critique/)).toBeTruthy();
+    expect(screen.getByText(/design-skills · design-critique/)).toBeTruthy();
+    expect(screen.getByText(/^✦ brainstorming$/)).toBeTruthy(); // a unique one keeps the short name
+  });
+  it('a plugin whose MCP server repeats its own name (minus -mcp) shows the name once', () => {
+    expect(prettyMcp('plugin_chrome-devtools-mcp_chrome-devtools')).toBe('Chrome-devtools');
+    expect(prettyMcp('plugin_design_figma')).toBe('Figma (design)');
+  });
   it('MCP servers get human names', () => {
     expect(prettyMcp('plugin_atlassian_atlassian')).toBe('Atlassian');
     expect(prettyMcp('plugin_design_figma')).toBe('Figma (design)');

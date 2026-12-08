@@ -13,7 +13,7 @@ function WeekBars({ id, title, weeks, val, fmt }: { id: string; title: string; w
   const y = (v: number) => padT + (HH - padT - padB) * (1 - v / max);
   return (
     <div className="aline">
-      <h4 className="subq">{title}</h4>
+      <h3 className="subq">{title}</h3>
       <div ref={ref}><div ref={box} className="tipbox wbars" onKeyDown={onKeyDown}>
         <svg id={id} width={W} height={HH} viewBox={`0 0 ${W} ${HH}`} className="uchart" role="group" aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`}>
           <title id={`${id}-t`}>{title}, by week</title>

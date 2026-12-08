@@ -35,7 +35,7 @@
 @media (prefers-reduced-motion:reduce){.tiptoast{animation:none}}
 /* the Tips tab */
 .tipsview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:24px;align-items:start;padding:4px 0 32px}
-.tipsview h3{margin:0 0 12px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
+.tipsview h2{margin:0 0 12px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}
 .tips-now,.tips-lib{min-width:0}
 .tips-group{display:flex;flex-direction:column;gap:8px;margin-bottom:18px}
 .tips-cards{display:flex;flex-direction:column;gap:10px}
@@ -49,7 +49,7 @@
 .tips-more{align-self:flex-start;margin-top:10px}
 .tips-acc{margin:0;font-size:var(--fs-sm, 13px);color:var(--txt)}
 .tips-empty{margin:0 0 16px;padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--dim);font-size:var(--fs-sm, 13px);line-height:1.5}
-.tips-picked h4{margin:0 0 6px;font-size:var(--fs-sm, 13px)}
+.tips-picked h3{margin:0 0 6px;font-size:var(--fs-sm, 13px)}
 .tips-picked ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-sm, 13px);color:var(--dim)}
 .tips-picked li span{color:var(--ok-ink)}
 .lib-bar{display:flex;align-items:center;gap:12px;margin-bottom:14px}
@@ -57,7 +57,7 @@
 .lib-q:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
 .lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;align-items:start}
 .libcard{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0}
-.libcard h4{margin:0;font-size:var(--fs-md, 14px)}
+.libcard h3{margin:0;font-size:var(--fs-md, 14px)}
 .libcard p{margin:0;font-size:var(--fs-sm, 13px);line-height:1.45;color:var(--dim)}
 :is(.libcard,.gr-row) .tc-act{display:flex;gap:8px;align-items:flex-start;min-width:0}
 :is(.libcard,.gr-row) .tc-code{flex:1;min-width:0;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:12px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--txt)}
@@ -68,7 +68,7 @@
 @media (max-width:900px){.tipsview{grid-template-columns:minmax(0,1fr)}}
 .mutedl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.mutedl li{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:var(--fs-sm, 13px)}
 /* both blocks in one row when they fit: each section is as wide as its cards (--n) */
-.tk-tips{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:18px}.tk-tips>section{flex:var(--n,1) 1 calc(var(--n,1) * 290px);min-width:0}.tk-tips h3{margin:0 0 4px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}.tk-tips .sub{margin:0 0 10px}.tk-tips-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
+.tk-tips{display:flex;flex-wrap:wrap;gap:18px;margin-bottom:18px}.tk-tips>section{flex:var(--n,1) 1 calc(var(--n,1) * 290px);min-width:0}.tk-tips h2{margin:0 0 4px;font-size:var(--fs-sm, 13px);text-transform:uppercase;letter-spacing:.06em;color:var(--dim)}.tk-tips .sub{margin:0 0 10px}.tk-tips-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px}
 .ddraft{margin:8px 0 4px;padding:10px 12px;border:1px solid var(--line, rgba(127,127,127,.3));border-radius:10px;display:flex;flex-direction:column;gap:8px;font-size:13px}
 
 /* Tips v2: habits, Next for you, the Library's tabs and levels */
@@ -90,7 +90,7 @@
 .nx-i{position:absolute;top:10px;right:12px;font-size:20px;font-weight:700;color:color-mix(in srgb,var(--brand) 45%,transparent);font-variant-numeric:tabular-nums}
 .nx-b{display:flex;flex-direction:column;gap:4px;flex:1;padding-right:20px}
 .nx-lv{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--brand-ink)}
-.nx h4{margin:0;font-size:var(--fs-md, 14px);line-height:1.3}
+.nx h3{margin:0;font-size:var(--fs-md, 14px);line-height:1.3}
 .nx p{margin:0;font-size:var(--fs-sm, 13px);line-height:1.45;color:var(--dim)}
 .nx .btn{align-self:flex-start}
 .lib-tabs{display:flex;gap:4px;margin-bottom:14px;border-bottom:1px solid var(--line)}
@@ -125,19 +125,19 @@
 .ccnews{padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);display:flex;flex-direction:column;gap:10px}
 .ccnews.behind{box-shadow:inset 3px 0 0 #7C3AED}
 .ccn-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px}
-.ccnews .ccn-head h3{margin:0}
+.ccnews .ccn-head h2{margin:0}
 .ccn-st{font-size:var(--fs-sm, 13px);color:var(--dim)}.ccn-st b{color:var(--txt)}
 .ccn-upd{display:flex;align-items:center;gap:8px}
 .ccn-upd code{flex:1;padding:6px 8px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font-size:12px}
 .ccn-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
-.ccn-rel h4{margin:0 0 4px;font-size:var(--fs-sm, 13px);font-variant-numeric:tabular-nums}
+.ccn-rel h3{margin:0 0 4px;font-size:var(--fs-sm, 13px);font-variant-numeric:tabular-nums}
 .ccn-rel ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:3px;font-size:var(--fs-sm, 13px);line-height:1.45;color:var(--dim)}
 .ccn-rel li.add::marker{color:#7C3AED}
 .ccn-rel code{font-size:12px;padding:0 3px;border-radius:4px;background:var(--bg)}
 .ccn-rel .linkbtn{border:0;background:none;padding:0;margin-top:4px;font:inherit;font-size:var(--fs-xs);color:var(--txt);font-weight:600;cursor:pointer}
 .ccn-link{font-size:var(--fs-xs);color:var(--run-ink);align-self:flex-start}
-.ccn-rel.shut h4{display:flex;align-items:baseline;gap:10px;margin:0}
-.ccn-rel.shut h4 .linkbtn{margin:0;font-weight:400;color:var(--dim);text-decoration:underline;text-underline-offset:2px}
+.ccn-rel.shut h3{display:flex;align-items:baseline;gap:10px;margin:0}
+.ccn-rel.shut h3 .linkbtn{margin:0;font-weight:400;color:var(--dim);text-decoration:underline;text-underline-offset:2px}
 .ccn-list{gap:8px}
 .lib-tabs button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px;border-radius:6px 6px 0 0}
 /* Library v3: guides as expanding rows, recipes as equal tiles */
@@ -166,7 +166,7 @@
 .rtile{display:flex;flex-direction:column;gap:8px;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);min-width:0;transition:border-color var(--m-fast) var(--m-ease),box-shadow var(--m-fast) var(--m-ease)}
 .rtile:hover{border-color:color-mix(in srgb,var(--brand) 35%,var(--line))}
 .rtile.current{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
-.rtile h4{margin:0;font-size:var(--fs-sm, 13px);line-height:1.35}
+.rtile h3{margin:0;font-size:var(--fs-sm, 13px);line-height:1.35}
 .rtile p{margin:0;font-size:var(--fs-xs);line-height:1.45;color:var(--dim);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .rt-prompt{margin:0;padding:6px 10px;border-left:3px solid color-mix(in srgb,var(--brand) 55%,transparent);background:var(--bg);border-radius:0 8px 8px 0;font-size:12px;line-height:1.45;color:var(--txt)}
 .rt-prompt span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
@@ -187,7 +187,7 @@
 .nx-top{display:flex;align-items:center;gap:8px}
 .nextup .nx-i{position:static;display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;font-size:11px;font-weight:700;background:var(--brand-ink);color:var(--bg)}
 .nx-b{padding-right:0}
-.nx h4{margin-top:2px}
+.nx h3{margin-top:2px}
 /* your Claude Code level */
 .tips-top{grid-template-columns:minmax(300px,1fr) minmax(0,1.9fr)}
 .sk-meter{display:flex;flex-direction:column;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}

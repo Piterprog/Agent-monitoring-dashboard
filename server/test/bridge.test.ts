@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, bgFork, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -40,6 +40,13 @@ const post = (p: string, body: object, headers: Record<string, string> = { autho
 const ok = () => ({ sessionId: SID, cwd, message: 'hello there', model: 'claude-haiku-5-5', mode: 'ask' });
 
 describe('chat bridge', () => {
+  it('a memory file up to its 512 KB limit can be saved (the body cap of the config routes is not smaller)', async () => {
+    const f = path.join(claudeDir, 'CLAUDE.md');
+    expect(fs.existsSync(f)).toBe(false);
+    const r = await post('/config/memory/write', { path: f, text: 'x'.repeat(300_000), hash: 'none' });
+    expect(r.status).toBe(200);
+    expect(fs.statSync(f).size).toBe(300_000);
+  });
   it('creates a private token once', () => {
     const d = path.join(dir, 'av');
     const t = loadToken(d);
@@ -75,6 +82,21 @@ describe('chat bridge', () => {
     expect(validate({ ...ok(), fork: 'yes' }, claudeDir)).toMatch(/fork/);
   });
 
+  it("Claude's long answer in a non-Latin script reaches the dashboard whole (no character split between two chunks)", async () => {
+    const big = path.join(dir, 'big-claude.mjs');
+    fs.writeFileSync(big, `#!/usr/bin/env node
+process.stdin.once('data', () => { process.stdout.write(JSON.stringify({ type: 'assistant', text: 'x' + '\u00e9'.repeat(200000) }) + '\\n'); process.stdout.write(JSON.stringify({ type: 'result' }) + '\\n'); });
+`, { mode: 0o755 });
+    const s2 = createBridge({ token: 'T0K', claudeDir, bin: big });
+    await new Promise<void>(r => s2.listen(0, '127.0.0.1', r));
+    try {
+      const r = await fetch(`http://127.0.0.1:${(s2.address() as AddressInfo).port}/chat`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer T0K' }, body: JSON.stringify(ok()) });
+      const text = await r.text();
+      const ans = text.split('\n').filter(Boolean).map(l => JSON.parse(l)).find(o => o.type === 'assistant');
+      expect(ans.text.length).toBe(200001);
+      expect(ans.text.includes('\ufffd')).toBe(false);
+    } finally { s2.close(); }
+  });
   it('runs claude in the session folder, relays a permission question and our answer', async () => {
     const r = await post('/chat', ok());
     expect(r.status).toBe(200);
@@ -601,6 +623,15 @@ describe('stopTerminal (Stop session: Ctrl+C for a session open in a terminal or
     expect(stopTerminal({ sessionId: S }, { claudeDir: cd, ps: ps(), kill: (p: number, sig: string) => kill.push([p, sig]) })).toEqual({ code: 200 });
     expect(kill).toEqual([[4242, 'SIGINT']]);
   });
+  it('with a pid (Write into this session): only that process, even when a newer background entry of the session exists', () => {
+    reg(4242, { updatedAt: 1 }); reg(5151, { kind: 'bg', updatedAt: 9 });
+    const kill: number[] = [];
+    const both = (pid: number) => (pid === 4242 || pid === 5151 ? { args: 'claude', start: 'Sun Dec  6 06:04:08 2026' } : null);
+    expect(stopTerminal({ sessionId: S, pid: 4242 }, { claudeDir: cd, ps: both, kill: (p: number) => { kill.push(p); } }).code).toBe(200);
+    expect(kill).toEqual([4242]);
+    expect(stopTerminal({ sessionId: S, pid: 999 }, { claudeDir: cd, ps: both, kill: (p: number) => { kill.push(p); } }).code).toBe(404);
+    expect(kill).toEqual([4242]);
+  });
   it('Linux: procStart is the start time in clock ticks since boot (/proc/<pid>/stat field 22), compared as such', () => {
     reg(4242, { procStart: '169489' });
     const killed: number[] = [];
@@ -798,6 +829,35 @@ describe('background sessions (claude --bg): the dashboard starts real Claude Co
     expect(f.calls.map(c => c.args[0])).toEqual(['--resume']);
     expect(fs.existsSync(path.join(cd, 'jobs', 'abcdef12'))).toBe(true);
   });
+  it('takeOver (Write into this session): Claude Code in the terminal is closed with one Ctrl+C, then the same session continues — no copy', async () => {
+    transcript(FULL);
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const stops: string[] = [];
+    // the terminal's Claude Code exits on Ctrl+C: its registry entry goes away
+    const stop = (b: { sessionId: string }) => { stops.push(b.sessionId); for (const n of fs.readdirSync(path.join(cd, 'sessions'))) fs.rmSync(path.join(cd, 'sessions', n)); return { code: 200 }; };
+    const f = fake();
+    expect(await bgMessage({ sessionId: FULL, cwd: proj, message: 'go on', takeOver: true }, { claudeDir: cd, run: f.run, stop, waitMs: 2000 })).toEqual({ code: 200, sessionId: FULL, copy: false });
+    expect(stops).toEqual([FULL]);
+    expect(f.calls.map(c => c.args[0])).toEqual(['--resume']);
+  });
+  it('takeOver refused when the terminal would not close, when it is busy, or open in two terminals — nothing is sent', async () => {
+    transcript(FULL);
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const f = fake();
+    const r = await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: true }, { claudeDir: cd, run: f.run, stop: () => ({ code: 200 }), waitMs: 300 });
+    expect(r).toMatchObject({ code: 409, error: expect.stringMatching(/did not close/) });
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: true }, { claudeDir: cd, run: f.run, stop: () => ({ code: 409, error: 'that process is not Claude Code any more' }) }))).toMatchObject({ code: 409, error: 'that process is not Claude Code any more' });
+    reg(process.ppid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const stops: string[] = [];
+    const count = (b: { sessionId: string }) => { stops.push(b.sessionId); return { code: 200 }; };
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: true }, { claudeDir: cd, run: f.run, stop: count }))).toMatchObject({ code: 409, error: expect.stringMatching(/more than one terminal/) });
+    fs.rmSync(path.join(cd, 'sessions', `${process.ppid}.json`));
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive', status: 'busy' });
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: true }, { claudeDir: cd, run: f.run, stop: count })).code).toBe(409);
+    expect(stops).toEqual([]);
+    expect(f.calls).toEqual([]);
+    expect((await bgMessage({ sessionId: FULL, cwd: proj, message: 'x', takeOver: 'yes' }, { claudeDir: cd, run: f.run })).code).toBe(400);
+  });
   it('taken off the list but the resume failed: the error says so and how to continue it', async () => {
     transcript(FULL); job('abcdef12', {});
     const r = await bgMessage({ sessionId: FULL, cwd: proj, message: 'x' }, { claudeDir: cd, run: fake({ fail: 'Not logged in' }).run });
@@ -821,6 +881,41 @@ describe('background sessions (claude --bg): the dashboard starts real Claude Co
     expect((await bgMessage({ sessionId: '../x', cwd: proj, message: 'x' }, { claudeDir: cd, run: g.run })).code).toBe(400);
     expect((await bgMessage({ sessionId: FULL, cwd: '/nope', message: 'x' }, { claudeDir: cd, run: g.run })).code).toBe(404);
   });
+  it('fork: a new background session from the conversation so far (claude --resume <id> --fork-session --bg); the original is never stopped or taken off the list', async () => {
+    transcript(FULL); job('abcdef12', {}); reg(process.pid + 1, { sessionId: FULL, cwd: proj, kind: 'bg' });
+    const FORK = '77777777-1111-4222-8333-444444444444';
+    const f = fake({ id: FORK });
+    const r = await bgFork({ sessionId: FULL, cwd: proj, message: '--try another way', mode: 'edits', model: 'claude-haiku-5-5', name: 'Fix login (fork)' }, { claudeDir: cd, home, run: f.run });
+    expect(r).toEqual({ code: 200, sessionId: FORK });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0].cwd).toBe(fs.realpathSync(proj));
+    expect(f.calls[0].args).toEqual(['--resume', FULL, '--fork-session', '--bg', '--name', 'Fix login (fork)', '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--', '--try another way']);
+    expect(fs.existsSync(path.join(cd, 'jobs', 'abcdef12'))).toBe(true);
+  });
+  it('fork: Claude Code continuing the original instead of forking is an error, not a fork; bad input, an unknown session and an untrusted folder are refused', async () => {
+    transcript(FULL);
+    expect(await bgFork({ sessionId: FULL, cwd: proj, message: 'x', mode: 'ask' }, { claudeDir: cd, home, run: fake().run })).toMatchObject({ code: 502, error: expect.stringMatching(/did not fork/) });
+    const f = fake({ id: '77777777-1111-4222-8333-444444444444' });
+    for (const bad of [{ sessionId: '../x' }, { mode: 'bypassPermissions' }, { mode: undefined }, { message: ' ' }, { name: 'a\nb' }, { effort: 'huge' }, { cwd: 'rel' }])
+      expect((await bgFork({ sessionId: FULL, cwd: proj, message: 'x', mode: 'ask', ...bad }, { claudeDir: cd, home, run: f.run })).code).toBe(400);
+    expect((await bgFork({ sessionId: '12345678-1234-4234-8234-123456789012', cwd: proj, message: 'x', mode: 'ask' }, { claudeDir: cd, home, run: f.run })).code).toBe(404);
+    fs.writeFileSync(path.join(home, '.claude.json'), '{}');
+    expect(await bgFork({ sessionId: FULL, cwd: proj, message: 'x', mode: 'ask' }, { claudeDir: cd, home, run: f.run })).toMatchObject({ code: 400, error: 'folder not trusted by Claude Code' });
+    expect(f.calls).toEqual([]);
+  });
+});
+
+describe('Claude Code settings through the bridge (/config/settings/*)', () => {
+  it('reads and writes the user settings; a folder outside home is refused; needs the token', async () => {
+    const r1 = await (await post('/config/settings/read', { scope: 'user' })).json();
+    expect(r1).toMatchObject({ exists: false, hash: 'none', values: {} });
+    const w = await post('/config/settings/write', { scope: 'user', hash: 'none', set: { model: 'opus' } });
+    expect(w.status).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(claudeDir, 'settings.json'), 'utf8'))).toEqual({ model: 'opus' });
+    expect((await post('/config/settings/write', { scope: 'user', hash: 'none', set: { model: 'x' } })).status).toBe(409);
+    expect((await post('/config/settings/read', { scope: 'project', cwd })).status).toBe(400); // a temp folder, not inside home
+    expect((await post('/config/settings/read', { scope: 'user' }, {})).status).toBe(401);
+  });
 });
 
 describe('bridge routes for background sessions', () => {
@@ -830,6 +925,8 @@ describe('bridge routes for background sessions', () => {
     const s2 = await post('/bg/message', { sessionId: 'nope', cwd, message: 'x' });
     expect(s2.status).toBe(400);
     expect((await post('/bg/start', {}, {})).status).toBe(401);
+    expect((await post('/bg/fork', { sessionId: 'nope', cwd, message: 'x', mode: 'ask' })).status).toBe(400);
+    expect((await post('/bg/fork', {}, {})).status).toBe(401);
   });
 });
 

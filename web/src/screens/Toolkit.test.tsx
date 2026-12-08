@@ -15,6 +15,14 @@ const tk = { mcp: [
 const acct = { plan: { tier: 'default_claude_max_5x', seat: 'team_tier_1', since: '2026-04-15T00:00:00Z' }, models: [{ id: 'claude-opus-5-5', label: 'Opus 5.5', description: 'default', access: 'standard', inUse: true, requests: 7, costUsd: 5, share: 1, lastUsed: Date.now(), prices: { input: 4, output: 20, cacheRead: 0.2 }, fast: { input: 8, output: 40 } }], lifetime: { totalSessions: 56, totalMessages: 100, firstSession: '2026-08-10', byModel: {} }, hourCounts: { 9: 3 } };
 
 describe('Toolkit', () => {
+  it('each list links to where you change it: Claude Code → MCP servers, Agents & skills, Plugins', async () => {
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} />);
+    expect(await screen.findByRole('link', { name: 'Add or remove servers →' })).toHaveAttribute('href', '#/claude-code/mcp');
+    expect(screen.getByRole('link', { name: 'Create or edit skills →' })).toHaveAttribute('href', '#/claude-code/defs/skill');
+    expect(screen.getByRole('link', { name: 'Install or manage →' })).toHaveAttribute('href', '#/claude-code/plugins');
+    expect(screen.getByRole('link', { name: 'Create agents →' })).toHaveAttribute('href', '#/claude-code/defs/agent');
+  });
+
   it('shows plan, models, MCP table with a Problems filter, skills', async () => {
     render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} />);
     expect(await screen.findByText('Team', { selector: '.big' })).toBeInTheDocument();
@@ -186,7 +194,7 @@ describe('Toolkit follows the plan', () => {
   const pd = (p: PlanId, price: number | null = null) => planDisplay({ plan: p, planPriceUsd: price }, null);
   const acct2 = { ...acct, models: [...acct.models, { id: 'claude-opus-5-5[1m]', label: 'Opus 5.5 (1M)', description: 'long context', access: 'plan', inUse: false, requests: 0, costUsd: 0, share: 0, lastUsed: null, prices: null, fast: null }] };
   const show = (plan: ReturnType<typeof pd>) => { forgetToolkitScan(); return render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct2)} plan={plan} />); };
-  const sub = (c: HTMLElement) => [...c.querySelectorAll('.card')].find(x => x.querySelector('h4')?.textContent === 'Plan')?.querySelector('.big + .sub')?.textContent ?? '';
+  const sub = (c: HTMLElement) => [...c.querySelectorAll('.card')].find(x => x.querySelector('h3')?.textContent === 'Plan')?.querySelector('.big + .sub')?.textContent ?? '';
 
   it.each([
     ['free', null, 'Free', null],
@@ -348,7 +356,7 @@ describe('Toolkit QA round 4', () => {
   it('all available skills fill their card (no small scroll box with empty space under it)', async () => {
     const { container } = show({});
     await screen.findByText('jenkins');
-    const cloud = [...container.querySelectorAll('.card h4')].find(h => h.textContent!.startsWith('All available skills'))!.parentElement!.querySelector('.chips') as HTMLElement;
+    const cloud = [...container.querySelectorAll('.card h3')].find(h => h.textContent!.startsWith('All available skills'))!.parentElement!.querySelector('.chips') as HTMLElement;
     expect(cloud.style.maxHeight).toBe('');
     expect(cloud.classList.contains('skillcloud')).toBe(true);
   });
@@ -429,7 +437,7 @@ describe('Extensions → Recommended for your work', () => {
     const tips = [plug('feature-dev'), plug('playwright')];
     render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
     const rec = await screen.findByRole('region', { name: 'Recommended for your work' });
-    expect(within(rec).getAllByRole('heading', { level: 4 }).map(e => e.textContent)).toEqual(['Plugin: feature-dev', 'Plugin: playwright']);
+    expect(within(rec).getAllByRole('heading', { level: 3 }).map(e => e.textContent)).toEqual(['Plugin: feature-dev', 'Plugin: playwright']);
     expect(within(rec).queryByText('A plugin that fits your work')).toBeNull();
     expect(within(rec).getByText('feature-dev does things')).toBeInTheDocument();
   });

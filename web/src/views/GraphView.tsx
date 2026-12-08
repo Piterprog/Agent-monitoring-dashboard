@@ -156,7 +156,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
 
   const toggle = (key: string) => setCollapsed(c => { const n = new Set(c); n.has(key) ? n.delete(key) : n.add(key); return n; });
 
-  if (!sessions.length) return <div className="view-empty"><div><h3>No sessions here</h3>Start <code>claude</code> in any terminal — it will appear within a second.</div></div>;
+  if (!sessions.length) return <div className="view-empty"><div><h2>No sessions here</h2>Start <code>claude</code> in any terminal — it will appear within a second.</div></div>;
 
   return (
     <>

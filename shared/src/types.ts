@@ -197,8 +197,9 @@ export interface LiveSession {
   /** Claude Code permission mode: default | acceptEdits | plan | auto | bypassPermissions | dontAsk */
   permissionMode?: string;
   /** this session is a copy (fork) of another one, made by the dashboard chat — only when its original is not known here;
-   *  otherwise the copy is folded into the original's `branches` */
+   *  otherwise the copy is folded into the original's `branches`; or a fork you made on purpose (`forkOwn`: Fork…, /fork) */
   forkOf?: string;
+  forkOwn?: true;
   /** dashboard chat branches of this conversation; tokens, cost and status above already include them */
   branches?: SessionBranch[];
   /** the id to continue this conversation from (`claude --resume`) when it is not `id`: the branch with the newest activity */
@@ -415,8 +416,10 @@ export interface SessionSummary {
   startedProvisional?: boolean;
   /** model of the latest main request (GET /api/sessions/:id) */
   model?: string;
-  /** this session is a copy the dashboard chat made of another one (only when the original is not stored) */
+  /** this session is a copy the dashboard chat made of another one (only when the original is not stored), or a fork you
+   *  made on purpose (Fork…, /fork: `forkOwn`, always shown) */
   forkOf?: string;
+  forkOwn?: true;
   /** dashboard chat branches folded into this row; tokens, cost, agents and last activity above include them */
   branches?: SessionBranch[];
   /** the id to continue this conversation from when it is not `id` (the branch with the newest activity) */

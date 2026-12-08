@@ -29,9 +29,12 @@ import readline from 'node:readline';
 import fs from 'node:fs';
 import path from 'node:path';
 if (process.argv[2] === 'stop') process.exit(0);
+if (process.argv[2] === 'plugin') { fs.appendFileSync(path.join(process.env.FAKE_REG, '..', '.pluginargs'), JSON.stringify(process.argv.slice(2)) + '\\n'); process.stdout.write(process.argv.includes('marketplace') ? '[{"name":"m","repo":"o/r"},{"name":"priv","url":"https://me:ghp_SECRETTOKENabcdefghijklmnopqrstuvwxyz0123@git.example/r.git?token=QWERTY123456"}]' : process.argv.includes('list') ? JSON.stringify({ installed: [{ id: 'a@m', version: '1', scope: 'user', enabled: true }], available: [] }) : '{"ok":true}'); process.exit(0); }
+if (process.argv[2] === 'mcp' && process.argv.includes('boom')) process.exit(3); // fails without a word
+if (process.argv[2] === 'mcp') { fs.writeFileSync(path.join(process.env.FAKE_REG, '..', '.mcpargs'), JSON.stringify(process.argv.slice(2))); process.exit(0); }
 if (process.argv.includes('--bg')) { // Claude Code's background session: registered at once, prints its short id, no stdin
   const a = process.argv.slice(2), r = a.indexOf('--resume');
-  const id = r >= 0 ? (fs.existsSync('.copy') ? '44444444-2222-3333-4444-555555555555' : a[r + 1]) : '66666666-2222-3333-4444-555555555555';
+  const id = a.includes('--fork-session') ? '77777777-2222-3333-4444-555555555555' : r >= 0 ? (fs.existsSync('.copy') ? '44444444-2222-3333-4444-555555555555' : a[r + 1]) : '66666666-2222-3333-4444-555555555555';
   fs.mkdirSync(process.env.FAKE_REG, { recursive: true });
   fs.writeFileSync(path.join(process.env.FAKE_REG, '424242.json'), JSON.stringify({ pid: 424242, sessionId: id, cwd: process.cwd(), kind: 'bg', status: 'busy' }));
   fs.writeFileSync('.bgargs', JSON.stringify(a));
@@ -60,6 +63,7 @@ readline.createInterface({ input: process.stdin }).once('line', l => {
 });
 afterEach(async () => { await app.close(); bridge.close(); });
 
+const claudeDirOf = () => path.join(dir, 'claude');
 const chat = (b: object) => app.inject({ method: 'POST', url: '/api/chat', payload: b, headers: { origin: 'http://localhost:7420' } });
 
 describe('chat API', () => {
@@ -111,7 +115,7 @@ describe('chat API', () => {
     expect(snap.sessions.map(x => x.id)).toEqual([SID]);
     expect(snap.sessions[0].branches?.map(b => b.id)).toEqual([COPY]);
     expect(snap.sessions[0].forkOf).toBeUndefined();
-    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID }]);
+    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID, own: false }]);
   });
 
   it('the next message continues the chat branch in place (no new copy) once it is the newest part; runs are keyed by the card', async () => {
@@ -524,6 +528,154 @@ describe('a tip\'s Add rule (one allow rule into ~/.claude/settings.json via the
   });
 });
 
+describe('Claude Code → Settings (settings.json through the chat helper)', () => {
+  const read = (q = 'scope=user') => app.inject({ method: 'GET', url: `/api/claude/settings?${q}` });
+  const write = (body: object, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: '/api/claude/settings', payload: body, headers: { origin } });
+  it('reads, writes on Apply, refuses a stale file, other sites and bad scopes', async () => {
+    const r = await read();
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ exists: false, hash: 'none' });
+    const w = await write({ scope: 'user', hash: 'none', set: { 'permissions.defaultMode': 'plan' } });
+    expect(w.statusCode).toBe(200);
+    expect(w.json().values).toEqual({ permissions: { defaultMode: 'plan' } });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', 'settings.json'), 'utf8'))).toEqual({ permissions: { defaultMode: 'plan' } });
+    expect((await write({ scope: 'user', hash: 'none', set: { model: 'opus' } })).statusCode).toBe(409);
+    expect((await write({ scope: 'user', hash: w.json().hash, set: { 'permissions.defaultMode': 'bypassPermissions' } })).statusCode).toBe(400);
+    expect((await write({ scope: 'user', hash: w.json().hash, set: { model: 'opus' } }, 'http://evil.example')).statusCode).toBe(403);
+    expect((await read('scope=managed')).statusCode).toBe(400);
+    expect((await read('scope=project')).statusCode).toBe(400);
+  });
+  it('a rule that holds a secret is masked; sent back unchanged it is kept as it was, a masked rule of its own is refused', async () => {
+    const secret = 'Bash(curl -H "x-api-key: sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789" *)';
+    fs.writeFileSync(path.join(dir, 'claude', 'settings.json'), JSON.stringify({ permissions: { allow: [secret, 'Bash(ls *)'] } }));
+    const r = await read();
+    expect(r.body).not.toContain('sk-ant-api03-abcdef');
+    const shown = r.json().values.permissions.allow as string[];
+    expect(shown[0]).toContain('[REDACTED]');
+    const w = await write({ scope: 'user', hash: r.json().hash, set: { 'permissions.allow': [...shown, 'Bash(git status *)'] } });
+    expect(w.statusCode).toBe(200);
+    expect(w.body).not.toContain('sk-ant-api03-abcdef');
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', 'settings.json'), 'utf8')).permissions.allow).toEqual([secret, 'Bash(ls *)', 'Bash(git status *)']);
+    const bad = await write({ scope: 'user', hash: w.json().hash, set: { 'permissions.deny': ['Bash(echo [REDACTED])'] } });
+    expect(bad.statusCode).toBe(400);
+  });
+});
+
+describe('Claude Code → MCP (servers through the chat helper)', () => {
+  it('lists them without env or header values (a secret in a URL is masked); add and remove run claude mcp', async () => {
+    fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ mcpServers: { ci: { type: 'http', url: 'https://ci.example/mcp?token=sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789', headers: { Authorization: 'Bearer SECRETVALUE' } }, fs: { command: 'node', args: ['srv.js'], env: { KEY: 'SECRETENV' } } } }));
+    const r = await app.inject({ method: 'GET', url: '/api/claude/mcp' });
+    expect(r.statusCode).toBe(200);
+    expect(r.body).not.toMatch(/SECRETVALUE|SECRETENV|sk-ant-api03-abcdef/);
+    expect(r.json().servers.map((s: { name: string; headerKeys: string[]; envKeys: string[] }) => [s.name, s.headerKeys, s.envKeys])).toEqual([['ci', ['Authorization'], []], ['fs', [], ['KEY']]]);
+    const add = await app.inject({ method: 'POST', url: '/api/claude/mcp', payload: { scope: 'user', name: 'sentry', transport: 'http', url: 'https://mcp.sentry.dev/mcp' }, headers: { origin: 'http://localhost:7420' } });
+    expect(add.statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', '.mcpargs'), 'utf8'))).toEqual(['mcp', 'add', '-s', 'user', '-t', 'http', 'sentry', 'https://mcp.sentry.dev/mcp']);
+    const rm = await app.inject({ method: 'POST', url: '/api/claude/mcp/remove', payload: { scope: 'local', name: 'fs', cwd }, headers: { origin: 'http://localhost:7420' } });
+    expect(rm.statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'claude', '.mcpargs'), 'utf8'))).toEqual(['mcp', 'remove', '-s', 'local', 'fs']);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/mcp', payload: { scope: 'user', name: 'x', transport: 'http', url: 'https://x.example' }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+  });
+  it('a failed claude mcp add never echoes its command line (a secret value is in it)', async () => {
+    const r = await app.inject({ method: 'POST', url: '/api/claude/mcp', payload: { scope: 'user', name: 'boom', transport: 'stdio', command: 'npx', args: ['x'], env: [{ key: 'TOKEN', value: 'ghp_abcdefghijklmnopqrstuvwxyz0123456789' }] }, headers: { origin: 'http://localhost:7420' } });
+    expect(r.statusCode).toBe(409);
+    expect(r.body).not.toMatch(/ghp_|Command failed/);
+    expect(r.json().error).toMatch(/exited with 3/);
+  });
+  it('a secret passed as an argument is masked too: the value after --api-key / --token …, a --key=value, a header', async () => {
+    fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ mcpServers: { db: { command: 'npx', args: ['-y', 'db-mcp', '--api-key', 'hunter2hunter2', '--password=opensesame1', '--header', 'Authorization: Bearer xyzxyzxyz', '--port', '5432'] } } }));
+    const r = await app.inject({ method: 'GET', url: '/api/claude/mcp' });
+    expect(r.body).not.toMatch(/hunter2hunter2|opensesame1|xyzxyzxyz/);
+    expect(r.json().servers[0].args).toEqual(['-y', 'db-mcp', '--api-key', '[REDACTED]', '--password=[REDACTED]', '--header', 'Authorization: [REDACTED]', '--port', '5432']);
+  });
+});
+
+describe('Claude Code → Plugins (claude plugin through the chat helper)', () => {
+  it('lists plugins and marketplaces; installs with a scope; other sites refused', async () => {
+    const r = await app.inject({ method: 'GET', url: '/api/claude/plugins' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toMatchObject({ installed: [{ id: 'a@m', enabled: true }], marketplaces: [{ name: 'm', source: 'o/r' }, { name: 'priv' }] });
+    expect(r.body).not.toMatch(/SECRETTOKEN|QWERTY123456/); // a marketplace added with a token in its URL
+    expect(r.json().marketplaces[1]).toEqual({ name: 'priv', source: 'https://git.example/r.git' });
+    const i = await app.inject({ method: 'POST', url: '/api/claude/plugins', payload: { action: 'install', id: 'b@m', scope: 'user' }, headers: { origin: 'http://localhost:7420' } });
+    expect(i.statusCode).toBe(200);
+    expect(fs.readFileSync(path.join(dir, 'claude', '.pluginargs'), 'utf8').trim().split('\n').map(l => JSON.parse(l)).at(-1)).toEqual(['plugin', 'install', 'b@m', '-s', 'user', '--json']);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/plugins', payload: { action: 'install', id: 'b@m', scope: 'user' }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/marketplaces', payload: { action: 'add', source: 'file:///etc' }, headers: { origin: 'http://localhost:7420' } })).statusCode).toBe(400);
+  });
+});
+
+describe('Claude Code → Memory (CLAUDE.md files through the chat helper)', () => {
+  it('a file up to the 512 K character limit is saved, also in a script of 3 bytes a character', async () => {
+    const f = path.join(dir, 'claude', 'CLAUDE.md');
+    const text = '\u4e2d'.repeat(400_000);
+    const w = await app.inject({ method: 'POST', url: '/api/claude/memory/file', payload: { path: f, hash: 'none', text }, headers: { origin: 'http://localhost:7420' } });
+    expect([w.statusCode, w.statusCode === 200 ? '' : w.body]).toEqual([200, '']);
+    const saved = fs.readFileSync(f, 'utf8'); expect([saved.length, saved.replace(/\u4e2d/g, '')]).toEqual([400_000, '']);
+  });
+  it('lists, reads and writes your CLAUDE.md; anything else is refused; other sites too', async () => {
+    const list = await app.inject({ method: 'GET', url: '/api/claude/memory' });
+    expect(list.statusCode).toBe(200);
+    const f = path.join(dir, 'claude', 'CLAUDE.md');
+    expect(list.json().files).toEqual([expect.objectContaining({ path: f, kind: 'user', exists: false })]);
+    const w = await app.inject({ method: 'POST', url: '/api/claude/memory/file', payload: { path: f, hash: 'none', text: '# Me\n' }, headers: { origin: 'http://localhost:7420' } });
+    expect(w.statusCode).toBe(200);
+    expect(fs.readFileSync(f, 'utf8')).toBe('# Me\n');
+    const r = await app.inject({ method: 'GET', url: `/api/claude/memory/file?path=${encodeURIComponent(f)}` });
+    expect(r.json()).toMatchObject({ text: '# Me\n', exists: true });
+    expect((await app.inject({ method: 'GET', url: `/api/claude/memory/file?path=${encodeURIComponent(path.join(dir, 'claude', 'settings.json'))}` })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/memory/file', payload: { path: f, hash: r.json().hash, text: 'x' }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'GET', url: '/api/claude/memory?cwd=relative' })).statusCode).toBe(400);
+  });
+});
+
+describe('Claude Code → Hooks (through the chat helper)', () => {
+  const o = { origin: 'http://localhost:7420' };
+  it('a command holding a secret is masked and marked; it is never written back masked; a new hook lands in the file', async () => {
+    const f = path.join(dir, 'claude', 'settings.json');
+    fs.writeFileSync(f, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'curl -H "Authorization: Bearer sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789" https://x' }] }] } }));
+    const r = await app.inject({ method: 'GET', url: '/api/claude/hooks?scope=user' });
+    expect(r.statusCode).toBe(200);
+    const h = r.json().hooks.Stop[0].hooks[0];
+    expect(h.masked).toBe(true);
+    expect(r.body).not.toContain('sk-ant-api03');
+    const back = await app.inject({ method: 'POST', url: '/api/claude/hooks', headers: o, payload: { scope: 'user', hash: r.json().hash, change: { op: 'edit', event: 'Stop', group: 0, hook: 0, command: h.command } } });
+    expect(back.statusCode).toBe(400);
+    const add = await app.inject({ method: 'POST', url: '/api/claude/hooks', headers: o, payload: { scope: 'user', hash: r.json().hash, change: { op: 'add', event: 'PostToolUse', matcher: 'Edit|Write', command: 'npx prettier --write .' } } });
+    expect(add.statusCode).toBe(200);
+    expect(JSON.parse(fs.readFileSync(f, 'utf8')).hooks.PostToolUse).toEqual([{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: 'npx prettier --write .' }] }]);
+    expect(add.body).not.toContain('sk-ant-api03');
+    expect((await app.inject({ method: 'POST', url: '/api/claude/hooks', headers: { origin: 'http://evil.example' }, payload: { scope: 'user', hash: 'x', change: {} } })).statusCode).toBe(403);
+  });
+});
+
+describe('Claude Code → Agents & skills (through the chat helper)', () => {
+  it('your own commands and skills are in the chat\'s / list at once (read from ~/.claude, no chat needed first)', async () => {
+    fs.mkdirSync(path.join(dir, '.claude', 'commands'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude', 'commands', 'standup.md'), 'x');
+    fs.writeFileSync(path.join(dir, '.claude', 'commands', 'notes.txt'), 'x');
+    fs.mkdirSync(path.join(dir, '.claude', 'skills', 'deploy'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude', 'skills', 'deploy', 'SKILL.md'), 'x');
+    const names = (await app.inject({ method: 'GET', url: '/api/chat/commands' })).json().names as string[];
+    expect(names).toEqual(expect.arrayContaining(['standup', 'deploy']));
+    expect(names).not.toContain('notes');
+  });
+  it('creates, lists, reads and deletes your agent; anything else is refused; other sites too', async () => {
+    const p = path.join(dir, 'claude', 'agents', 'tester.md');
+    const o = { origin: 'http://localhost:7420' };
+    const w = await app.inject({ method: 'POST', url: '/api/claude/defs/file', payload: { path: p, hash: 'none', text: '---\nname: tester\ndescription: Writes tests\n---\n' }, headers: o });
+    expect(w.statusCode).toBe(200);
+    const list = await app.inject({ method: 'GET', url: '/api/claude/defs' });
+    expect(list.json().items).toEqual([{ type: 'agent', scope: 'user', name: 'tester', path: p, description: 'Writes tests' }]);
+    const r = await app.inject({ method: 'GET', url: `/api/claude/defs/file?path=${encodeURIComponent(p)}` });
+    expect(r.json()).toMatchObject({ exists: true, type: 'agent' });
+    expect((await app.inject({ method: 'POST', url: '/api/claude/defs/delete', payload: { path: p, hash: r.json().hash }, headers: { origin: 'http://evil.example' } })).statusCode).toBe(403);
+    expect((await app.inject({ method: 'POST', url: '/api/claude/defs/delete', payload: { path: p, hash: r.json().hash }, headers: o })).statusCode).toBe(200);
+    expect(fs.existsSync(p)).toBe(false);
+    expect((await app.inject({ method: 'GET', url: `/api/claude/defs/file?path=${encodeURIComponent(path.join(dir, 'claude', 'settings.json'))}` })).statusCode).toBe(400);
+  });
+});
+
 describe('Rename (a custom-title line through the chat helper)', () => {
   const ren = (sid: string, name: unknown, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/rename`, payload: { name }, headers: { origin } });
   it('renames a session that is not open anywhere; the reason when it cannot', async () => {
@@ -606,12 +758,56 @@ describe('background sessions: what the dashboard starts or continues is a real 
     expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: SID, copy: false });
     expect(bgArgs()).toEqual(['--resume', SID, '--bg', '--permission-mode', 'auto', '--', 'next step']);
   });
+  const FORK = '77777777-2222-3333-4444-555555555555';
+  const fork = (b: object, sid = SID, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/fork`, payload: b, headers: { origin } });
+  it('Fork: a new Claude Code background session from the conversation so far; its own card and History row, the original untouched', async () => {
+    const r = await fork({ message: 'try it another way', mode: 'edits', name: 'n (fork)', model: 'claude-haiku-5-5' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ sessionId: FORK });
+    expect(bgArgs()).toEqual(['--resume', SID, '--fork-session', '--bg', '--name', 'n (fork)', '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--', 'try it another way']);
+    expect(repo.forks()).toEqual([{ id: FORK, forkOf: SID, own: true }]);
+    const ss = live.snapshot(NOW).sessions;
+    expect(ss.find(x => x.id === FORK)?.forkOf).toBe(SID);
+    expect(ss.find(x => x.id === SID)).toBeDefined();
+    expect(live.chatTarget(FORK)?.root).toBe(FORK);
+  });
+  it('Fork starts from the newest part of the conversation (a dashboard chat copy), and is a fork of the card', async () => {
+    const COPY = '44444444-2222-3333-4444-555555555555';
+    live.setForkOf(COPY, SID);
+    live.applyEvents([{ id: 'cp1', ts: NOW - 1000, sessionId: COPY, agentId: 'main', kind: 'prompt', snippet: 'later, in the copy' }]);
+    fs.writeFileSync(path.join(claudeDirOf(), 'projects', encodeCwd(cwd), `${COPY}.jsonl`), '');
+    expect((await fork({ message: 'go', mode: 'ask' })).statusCode).toBe(200);
+    expect(bgArgs().slice(0, 2)).toEqual(['--resume', COPY]);
+    expect(repo.forks()).toContainEqual({ id: FORK, forkOf: SID, own: true });
+  });
+  it('Fork and chat find the folder of a session that is not on a card (hidden as continued in the background)', async () => {
+    const NEXT = '55555555-2222-3333-4444-555555555555';
+    live.applySession({ id: NEXT, name: 'n', cwd, branch: 'm', source: 'cli', startedAt: NOW - 1e4, lastEventAt: NOW - 100, continuesFrom: SID });
+    live.applyRegistry([{ pid: 2, sessionId: NEXT, cwd, status: 'idle', startedAt: NOW - 1e4, updatedAt: NOW - 100, kind: 'bg' }]);
+    expect(live.snapshot(NOW).sessions.find(x => x.id === SID)).toBeUndefined();
+    const r = await fork({ message: 'go', mode: 'ask' });
+    expect(r.statusCode).toBe(200);
+    expect(bgArgs().slice(0, 2)).toEqual(['--resume', SID]);
+  });
+  it('Fork needs a background session the dashboard can answer: otherwise 409 with what to run in a terminal', async () => {
+    fs.rmSync(path.join(dir, 'state', 'approvals.on'));
+    const r = await fork({ message: 'go', mode: 'ask' });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ terminal: true, resume: SID, cwd });
+    expect(repo.forks()).toEqual([]);
+  });
+  it('Fork: bad input, an unknown session and a foreign page are refused', async () => {
+    for (const bad of [{ message: ' ', mode: 'ask' }, { message: 'x', mode: 'bypassPermissions' }, { message: 'x', mode: 'ask', name: 'a\nb' }, { message: 'x', mode: 'ask', effort: 'huge' }, { message: 'x', mode: 'ask', model: 'x y' }])
+      expect((await fork(bad)).statusCode).toBe(400);
+    expect((await fork({ message: 'x', mode: 'ask' }, '99999999-2222-3333-4444-555555555555')).statusCode).toBe(404);
+    expect((await fork({ message: 'x', mode: 'ask' }, SID, 'http://evil.example')).statusCode).toBe(403);
+  });
   it('continued in a copy (it was open in a terminal): the copy is a branch of the card', async () => {
     fs.writeFileSync(path.join(cwd, '.copy'), '');
     const COPY = '44444444-2222-3333-4444-555555555555';
     const r = await chat({ sessionId: SID, message: 'next', mode: 'auto', background: true });
     expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: COPY, copy: true });
-    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID }]);
+    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID, own: false }]);
   });
   it('a background session that only asked in its reply ("Needs you", its process idle): the next message answers it; a real wait is refused', async () => {
     live.applyJobs([{ sessionId: SID, name: 'n', cwd, state: 'blocked', needs: 'How can I help?', createdAt: NOW - 1e5, updatedAt: NOW - 1000 } as never]);
@@ -623,6 +819,17 @@ describe('background sessions: what the dashboard starts or continues is a real 
     expect((await chat({ sessionId: SID, message: 'x', mode: 'auto' })).statusCode).toBe(409);
     live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'waiting', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 }]); // a permission prompt
     expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true })).statusCode).toBe(409);
+  });
+  it('Write into this session (takeOver): the message goes to the session open in the terminal itself, never to its copy', async () => {
+    const COPY = '44444444-2222-3333-4444-555555555555';
+    live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'idle', kind: 'interactive', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 } as never]);
+    live.setForkOf(COPY, SID);
+    live.applyEvents([{ id: 'cp1', ts: NOW - 1000, sessionId: COPY, agentId: 'main', kind: 'prompt', snippet: 'earlier, in the copy' }]);
+    expect(live.chatTarget(SID)?.resume).toBe(COPY);
+    const r = await chat({ sessionId: SID, message: 'go on', mode: 'auto', background: true, takeOver: true });
+    expect(r.statusCode).toBe(200);
+    expect(bgArgs().slice(0, 2)).toEqual(['--resume', SID]);
+    expect((await chat({ sessionId: SID, message: 'x', mode: 'auto', background: true, takeOver: 'yes' })).statusCode).toBe(400);
   });
   it('busy is still refused', async () => {
     live.setChat(SID, true, NOW);

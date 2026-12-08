@@ -28,6 +28,14 @@ describe('Views', () => {
     expect(screen.queryByText(/No chats yet|No scheduled tasks/)).toBeNull();
   });
 
+  it.each([['graph', 'Agents'], ['chats', 'Chats']] as const)('%s: the screen has one page title for screen readers (%s), hidden on screen', (tab, title) => {
+    const withCwd = { snapshot: { sessions: [{ id: 'S', name: 'x', cwd: '/w/app', agents: [] }] }, events: [], connected: true } as never;
+    render(<Views tab={tab} live={withCwd} settings={settings} patch={vi.fn()} focusAgent={null} setFocusAgent={vi.fn()} />);
+    const h = screen.getAllByRole('heading', { level: 1 });
+    expect(h.map(e => e.textContent)).toEqual([title]);
+    expect(h[0]).toHaveClass('sr-only');
+  });
+
   it.each(['graph'] as const)('%s: the filter tabs are told the search, so their counts follow it', tab => {
     seen.queries = [];
     render(<Views tab={tab} live={live} settings={settings} patch={vi.fn()} focusAgent={null} setFocusAgent={vi.fn()} />);

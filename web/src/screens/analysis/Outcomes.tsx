@@ -29,7 +29,7 @@ export function OutcomesCard({ r, busy, onOpenSession }: { r: OutcomesReport | n
         </div>
         <ul className="olist">{KINDS.map(x => <li key={x.k}><i className={`osw o-${x.k}`} aria-hidden="true" /><span>{x.label}</span><b className="mono">{r.counts[x.k]}</b></li>)}</ul>
         {r.sessions.some(s => s.outcome === 'pr' || s.outcome === 'commit') && <>
-          <h4 className="subq">Shipped</h4>
+          <h3 className="subq">Shipped</h3>
           <ul className="oships">{r.sessions.filter(s => s.outcome === 'pr' || s.outcome === 'commit').slice(0, 6).map(s => <li key={s.id}>
             {onOpenSession ? <button type="button" className="linkbtn" title={s.name} onClick={() => onOpenSession(s.id)}>{s.name}</button> : <span>{s.name}</span>}
             <span className="sub mono">{s.prs ? `${s.prs} PR · ` : ''}{s.commits} commit{s.commits === 1 ? '' : 's'} · {dur(s.durationMs)} active</span></li>)}</ul>
@@ -48,7 +48,7 @@ export function FrictionCard({ r, busy }: { r: FrictionReport | null; busy?: boo
       {!r ? <Empty>Loading…</Empty> : <>
         <p className="verdict"><b>{r.denied} denied</b> <span className="sub">permission prompts</span> · <b>{r.interrupted} interrupted</b> <span className="sub">by you</span></p>
         {!r.errorsByTool.length ? <Empty>No failed tool calls in this period.</Empty>
-          : <><h4 className="subq">Failed tool calls, by tool</h4>{r.errorsByTool.map(t => <div key={t.tool} className="abar"><span className="t" title={t.tool}>{t.tool.startsWith('mcp__') ? actionLabel({ tool: t.tool }) : t.tool}</span><div className="b"><div className="ferr" style={{ width: `${(t.errors / max) * 100}%` }} /></div><span className="v mono" title={`${t.errors} of ${t.calls} ${t.tool} calls failed`}>{t.errors.toLocaleString('en-US')} failed of {t.calls.toLocaleString('en-US')} · {pctShare(t.calls ? t.errors / t.calls : 0)}</span></div>)}</>}
+          : <><h3 className="subq">Failed tool calls, by tool</h3>{r.errorsByTool.map(t => <div key={t.tool} className="abar"><span className="t" title={t.tool}>{t.tool.startsWith('mcp__') ? actionLabel({ tool: t.tool }) : t.tool}</span><div className="b"><div className="ferr" style={{ width: `${(t.errors / max) * 100}%` }} /></div><span className="v mono" title={`${t.errors} of ${t.calls} ${t.tool} calls failed`}>{t.errors.toLocaleString('en-US')} failed of {t.calls.toLocaleString('en-US')} · {pctShare(t.calls ? t.errors / t.calls : 0)}</span></div>)}</>}
       </>}
     </ChartCard>
   );

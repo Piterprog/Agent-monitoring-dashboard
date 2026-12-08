@@ -38,6 +38,13 @@ describe('Tips screen', () => {
     expect(await screen.findByText('Compact at a breakpoint you choose')).toBeInTheDocument();
   });
 
+  it('Got it on a card for several sessions answers the tip in each of them', () => {
+    h.act.mockClear();
+    render(<Tips tips={[tip({ key: 'a', sessionId: 'S' }), tip({ key: 'a2', sessionId: 'S2' })]} sessions={[sess, { ...sess, id: 'S2', name: 'Cart work' } as LiveSession]} handlers={h} onOpenSession={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(h.act.mock.calls.map(c => c[0]).sort()).toEqual(['a', 'a2']);
+    expect(h.act.mock.calls.every(c => c[1] === 'dismiss')).toBe(true);
+  });
   it('For you now: one card per tip, with the sessions it fired in (a name opens its session)', () => {
     const onOpen = vi.fn();
     const s2 = { ...sess, id: 'S2', name: 'Cart work' } as LiveSession;
@@ -73,7 +80,7 @@ describe('Tips screen', () => {
       expect(m.getAttribute('aria-valuenow')).toBe('43');
       expect(m.getAttribute('aria-valuetext')).toBe('Practitioner, 43 of 100');
       const card = m.closest('.sk-meter')! as HTMLElement;
-      for (const r of ['Beginner', 'Practitioner', 'Skilled', 'Pro', 'Expert']) expect(within(card).getAllByText(r).length).toBeGreaterThan(0);
+      for (const r of ['Beginner', 'Practitioner', 'Skilled', 'Advanced', 'Expert']) expect(within(card).getAllByText(r).length).toBeGreaterThan(0);
       expect(card.textContent).toMatch(/\+8 in 7 days/);
       expect(card.textContent).toMatch(/7 points to Skilled/);
       fireEvent.click(within(card).getByRole('button', { name: /Hooks: what must happen every time/ }));

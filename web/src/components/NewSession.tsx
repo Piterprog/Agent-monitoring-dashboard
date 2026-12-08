@@ -9,7 +9,7 @@ import { CopyButton } from './CopyButton';
 import { EFFORTS, type ChatMode, type ChatRequest, type ChatStatus } from './ChatBox';
 
 /** + on a project (or anything else) asks App to open New session; detail: { cwd?: string } */
-export const NEW_SESSION_EVENT = 'av:new-session';
+export { NEW_SESSION_EVENT } from '../newSessionEvent';
 
 export interface Folder { cwd: string; name: string; lastUsed: number; sessions: number }
 /** one folder's sub-folders, from the chat helper (it alone sees your disk) */
@@ -238,7 +238,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   return (
     <div className="modal-bg" onClick={() => (run ? onBackground(run.id, run.cwd) : onClose())}>
       <div className="modal ns" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
-        <h3 id={`${id}-h`}>New session</h3>
+        <h2 id={`${id}-h`}>New session</h2>
         {off && <div className="ns-off" role="note"><b>Start the chat helper first.</b> It runs Claude Code and sees your folders on this computer (localhost only):
           <code className="mono">{bridgeCmd()}</code></div>}
         {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>

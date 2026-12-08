@@ -8,7 +8,7 @@ import { LIBRARY } from '../src/tips/catalog.js';
 
 const NOW = Date.parse('2026-12-03T12:00:00Z');
 const DAY = 86_400_000;
-const toolkit = (o: Partial<ToolkitReport> = {}): ToolkitReport => ({ mcp: [], skillsUsed: [], skillsAvailable: [], plugins: [], hooks: [], hooksConfigured: [], agentTypes: [], effort: [], speed: [], ...o }) as ToolkitReport;
+const toolkit = (o: Partial<ToolkitReport> = {}): ToolkitReport => ({ mcp: [], skillsUsed: [], skillsAvailable: [], plugins: [], hooks: [], hooksConfigured: [], hooksOwn: 0, skillsOwn: [], agentTypes: [], effort: [], speed: [], ...o }) as ToolkitReport;
 
 function db() {
   const repo = new Repo(openDb(':memory:'));
@@ -44,7 +44,7 @@ describe('habits', () => {
     repo.upsertAgent('s1', { id: 'a1', parentId: 'main', type: 'searcher', description: '', task: '', startedAt: NOW - DAY });
     repo.upsertSession({ id: 's2', name: 'x', cwd: '/w', branch: '', source: 'sdk', startedAt: NOW - DAY, lastEventAt: NOW - DAY });
     use('claude-opus-5-5', 8); use('claude-haiku-5-5', 2);
-    const h = habits(repo, NOW, 14, toolkit({ plugins: [{ name: 'superpowers@x', enabled: true }] as never, hooksConfigured: [{ event: 'PostToolUse' }] as never, mcp: [{ name: 'github', status: 'connected' }] as never, skillsAvailable: ['mine', 'plug:other'] }));
+    const h = habits(repo, NOW, 14, toolkit({ plugins: [{ name: 'superpowers@x', enabled: true }] as never, hooksConfigured: ['PostToolUse'], hooksOwn: 1, skillsOwn: ['mine'], mcp: [{ name: 'github', status: 'connected' }] as never, skillsAvailable: ['mine', 'plug:other'] }));
     for (const id of ['compact-manual', 'plan-mode', 'subagents', 'parallel-agents', 'custom-agents', 'model-mix', 'skills', 'own-skill', 'plugins', 'mcp', 'hooks', 'schedules', 'headless', 'tests', 'ask-questions', 'git', 'worktrees'])
       expect([id, h[id]?.doing]).toEqual([id, true]);
     expect(h['model-mix']!.evidence).toMatch(/20%/);
@@ -68,8 +68,10 @@ describe('habits', () => {
       ev({ kind: 'tool_call', tool: 'Edit', target: '/w/app/CLAUDE.md' })]);
     repo.upsertSession({ id: 's3', name: 'x', cwd: '/w', branch: '', source: 'cli', startedAt: NOW - DAY, lastEventAt: NOW - DAY, permissionMode: 'acceptEdits' } as never);
     const h = habits(repo, NOW, 14, null);
-    for (const id of ['clear', 'context', 'rewind', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, true]);
+    for (const id of ['clear', 'context', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, true]);
     expect(h['clear']!.evidence).toMatch(/\/clear 2 times/);
+    // a rewind (Esc Esc or /rewind) leaves no trace in the transcript: never tracked, so it never weighs on the meter
+    expect(h['rewind']).toBeUndefined();
   });
 
   it('background: a Claude Code background session (claude --bg, also the ones the dashboard starts) or /bg', () => {
@@ -83,7 +85,8 @@ describe('habits', () => {
 
   it('the basics not seen yet', () => {
     const h = habits(new Repo(openDb(':memory:')), NOW, 14, null);
-    for (const id of ['clear', 'context', 'rewind', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, false]);
+    for (const id of ['clear', 'context', 'resume', 'claude-md', 'modes', 'usage', 'review']) expect([id, h[id]?.doing]).toEqual([id, false]);
+    expect(h['rewind']).toBeUndefined();
   });
 
   it('next signals: prompts per session and how often you stopped Claude', () => {
@@ -103,8 +106,8 @@ describe('habits', () => {
 });
 
 describe('ownSkills', () => {
-  it('counts the user’s own skills (no plugin prefix) and the unused ones', () => {
-    expect(ownSkills(toolkit({ skillsAvailable: ['a', 'b', 'p:c'], skillsUsed: [{ name: 'a', n: 2, sessions: 1, last: NOW }, { name: 'p:c', n: 1, sessions: 1, last: NOW }] as never }))).toEqual({ own: 2, ownUnused: 1, used: 2 });
+  it('counts the user’s own skills (the ones in ~/.claude/skills, not bundled or plugin ones) and the unused ones', () => {
+    expect(ownSkills(toolkit({ skillsAvailable: ['a', 'b', 'init', 'p:c'], skillsOwn: ['a', 'b'], skillsUsed: [{ name: 'a', n: 2, sessions: 1, last: NOW }, { name: 'p:c', n: 1, sessions: 1, last: NOW }] as never }))).toEqual({ own: 2, ownUnused: 1, used: 2 });
     expect(ownSkills(null)).toBeUndefined();
   });
 });
@@ -166,5 +169,28 @@ describe('the bundled Library', () => {
   it('every habit an entry names is one the dashboard can see', () => {
     const h = habits(new Repo(openDb(':memory:')), NOW, 14, toolkit());
     for (const e of LIBRARY) if (e.habit) expect([e.id, e.habit in h]).toEqual([e.id, true]);
+  });
+
+  it('what the meter credits is yours: bundled skills, Agent Monitor hooks, workflow agents and its own headless runs are not', () => {
+    const { repo, ev } = db();
+    repo.upsertAgent('s1', { id: 'w1', parentId: 'main', type: 'workflow', description: '', task: '', startedAt: NOW - DAY });
+    repo.upsertSession({ id: 's3', name: 'x', cwd: '/Users/u/.agents-view/demo/a', branch: '', source: 'sdk', startedAt: NOW - DAY, lastEventAt: NOW - DAY });
+    repo.insertEvents([ev({ kind: 'agent_spawn' })]);
+    const h = habits(repo, NOW, 14, toolkit({ skillsAvailable: ['init', 'dataviz'], skillsOwn: [], hooksConfigured: ['PreCompact'], hooksOwn: 0 }));
+    expect(h['own-skill']!.doing).toBe(false);
+    expect(h['hooks']!.doing).toBe(false);
+    expect(h['custom-agents']!.doing).toBe(false);
+    expect(h['headless']!.doing).toBe(false);
+  });
+  it('review counts review skills and review agents too; resume counts a continued session too', () => {
+    const { repo, ev } = db();
+    repo.insertEvents([ev({ kind: 'tool_call', tool: 'Skill', target: 'design:design-critique' })]);
+    expect(habits(repo, NOW, 14, null)['review']!.doing).toBe(true);
+    const b = db();
+    b.repo.upsertAgent('s1', { id: 'r1', parentId: 'main', type: 'feature-dev:code-reviewer', description: '', task: '', startedAt: NOW - DAY });
+    expect(habits(b.repo, NOW, 14, null)['review']!.doing).toBe(true);
+    const c = db();
+    c.repo.upsertSession({ id: 's9', name: 'x', cwd: '/w', branch: '', source: 'cli', startedAt: NOW - DAY, lastEventAt: NOW - DAY, continuesFrom: 's1' } as never);
+    expect(habits(c.repo, NOW, 14, null)['resume']!.doing).toBe(true);
   });
 });

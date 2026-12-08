@@ -100,7 +100,7 @@ export function PaceCard({ r, now, onSettings, perToken = false, limitsCard = tr
           {has ? <div className="panes">{r.current.fiveHour && <WindowChart w={r.current.fiveHour} now={now} />}{r.current.sevenDay && <WindowChart w={r.current.sevenDay} now={now} />}</div>
             : <Empty>No limit window is open right now (the last reading is older than its reset).</Empty>}
           {r.past.length
-            ? <><h4 className="subq">Past weekly windows</h4><ul className="pastlist">{r.past.map(p => <PastCard key={p.resetsAt} p={p} />)}</ul></>
+            ? <><h3 className="subq">Past weekly windows</h3><ul className="pastlist">{r.past.map(p => <PastCard key={p.resetsAt} p={p} />)}</ul></>
             : <p className="pastnone">Past weeks show up here after each reset · limit history since {when(r.since)}</p>}
         </>
       )}

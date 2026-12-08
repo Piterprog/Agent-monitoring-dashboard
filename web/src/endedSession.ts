@@ -9,7 +9,7 @@ export async function loadEndedSession(id: string, api: Pick<Api, 'session'> = d
     id: summary.id, name: summary.name, cwd: summary.cwd, branch: summary.branch, source: summary.source, status: 'ended',
     startedAt: summary.startedAt, lastEventAt: summary.lastEventAt, tokens: summary.tokens,
     ...(summary.cacheReadTokens ? { cacheReadTokens: summary.cacheReadTokens } : {}), costUsd: summary.costUsd,
-    ...(summary.model ? { model: summary.model } : {}), ...(summary.forkOf ? { forkOf: summary.forkOf } : {}),
+    ...(summary.model ? { model: summary.model } : {}), ...(summary.forkOf ? { forkOf: summary.forkOf, ...(summary.forkOwn ? { forkOwn: true as const } : {}) } : {}),
     ...(summary.continuesFrom ? { continuesFrom: summary.continuesFrom } : {}), ...(summary.branches?.length ? { branches: summary.branches } : {}),
     ...(summary.resumeId ? { resumeId: summary.resumeId } : {}),
     agents: [...(hasMain ? [] : [{ id: 'main', parentId: null, type: 'main', description: 'Main conversation', task: '', status: 'ended' as const, startedAt: summary.startedAt, tokens: 0, toolCalls: 0, children: agents.filter(a => a.parentId === 'main').length }]), ...agents],

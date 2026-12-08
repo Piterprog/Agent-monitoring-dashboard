@@ -157,3 +157,7 @@ body.docked .chatwin{width:min(360px,calc(calc(100 * var(--vw)) - var(--drawerw,
 .cedit.bad .cedit-s{color:var(--err-ink)}
 .cedit .cedit-d.fchanges{padding:4px 0 0 18px;border-bottom:0}
 .cedit .cedit-d .fd{max-height:320px}
+/* /clear, /export, /fork done by the dashboard: one quiet line over the box (the fork command to copy) */
+.chat-local{position:relative;display:flex;flex-direction:column;gap:6px;padding:8px 30px 8px 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);font-size:var(--fs-xs);color:var(--soft)}
+.chat-local.err{color:var(--err-ink);border-color:color-mix(in srgb,var(--err) 40%,var(--line))}
+.chat-local-x{position:absolute;top:4px;right:6px;border:0;background:none;color:var(--mut);font-size:16px;line-height:1;cursor:pointer;padding:2px 4px;border-radius:5px}.chat-local-x:hover{color:var(--txt);background:var(--panel)}

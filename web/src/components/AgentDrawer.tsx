@@ -222,7 +222,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
         {!page && <button className="x" title="Close (Esc)" aria-label="Close" onClick={onClose}>✕</button>}
         {agent.id !== 'main' && onOpenAgent && (() => { const pid = parent?.id ?? 'main'; const pname = pid === 'main' ? session.name : parent?.description || pid;
           return <button className="backbtn" onClick={() => onOpenAgent(pid)} aria-label={`Back to ${pname}`} title={`Back to ${pname}`}>← <span>{pname}</span></button>; })()}
-        <h3>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}<span className="hname" title={name}>{name}</span>{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label.split(' · ')[0] /* what it asks is in the box below, said once */} · {stateTime(st.key, st.since, now)}</span>; })()}</h3>
+        <h2>{agent.id !== 'main' && <StatusDot status={dotFor(session, agent, Date.now())} />}<span className="hname" title={name}>{name}</span>{agent.id === 'main' && (() => { const st = sessionState(session, Date.now()); return <span className={`spill ${st.key}`} style={{ marginLeft: 8, fontSize: 11 }}><i />{st.label.split(' · ')[0] /* what it asks is in the box below, said once */} · {stateTime(st.key, st.since, now)}</span>; })()}</h2>
         {(actions || agent.id === 'main') && <div className="dacts">{agent.id === 'main' && !pageMain && <TermButton session={session} viaChat={viaChat} />}{agent.id === 'main' && !viaChat && chat?.available && !chat.outdated && <StopSession session={session} />}
           {pageMain && onToggleSide && <button ref={toggleBtn} type="button" className={`btn dpanel${sideOpen ? ' on' : ''}`} aria-label="Side panel" aria-pressed={sideOpen} aria-controls={sideShown ? 'av-side-panel' : undefined} title={sideOpen ? 'Close the side panel (P)' : 'Side panel: details, activity, changes and more (P)'} onClick={toggleSide}><Icon name="panel" /></button>}
           {agent.id === 'main' && !page && onReply && <button type="button" className="btn" onClick={() => onReply(session.id)} title="Talk to this session on the Chats screen">Open in Chats</button>}{actions}</div>}
@@ -264,7 +264,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       const chatPaneEl = <>
       {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
         <div ref={chatPane} className="dscroll" onScroll={onChatScroll} onClickCapture={e => { if ((e.target as HTMLElement).closest?.('button[aria-expanded]')) pinned.current = null; }}>
-          <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} working={agent.id === 'main' ? session.status === 'running' : agent.status === 'running'} {...(agent.id === 'main' && session.turnOutputTokens ? { turnTokens: session.turnOutputTokens } : {})} onReuse={canWrite && !inWindow ? text => setReuse({ id: `reuse:${Date.now()}`, text }) : undefined} />
+          <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} forked={!!session.forkOwn} working={agent.id === 'main' ? session.status === 'running' : agent.status === 'running'} {...(agent.id === 'main' && session.turnOutputTokens ? { turnTokens: session.turnOutputTokens } : {})} onReuse={canWrite && !inWindow ? text => setReuse({ id: `reuse:${Date.now()}`, text }) : undefined} />
           {canWrite && !inWindow && <SessionChat docked focusOnOpen={page} composeInto={slot} seen={seen} draft={reuse ?? draft} session={session} status={chat} models={models} />}
         </div>
         {!page && agent.id === 'main' && onReply && <div className="dcompose dreply"><button type="button" className="btn pri" onClick={() => onReply(session.id)}>Reply in Chats →</button></div>}
@@ -337,10 +337,10 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
             </>;
       const activity = <>
       <div className="dscroll dpane" role="tabpanel" id="dpane-activity" aria-labelledby="dtab-activity" hidden={tab !== 'activity'}>
-      <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
+      <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} forked={!!session.forkOwn} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />
       </div>
       </>;
-      const journal = <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />;
+      const journal = <AgentJournal view="activity" highlightId={highlightId} events={events} homeSessionId={agent.sessionId ? undefined : session.id} forked={!!session.forkOwn} done={agent.status === 'done'} onExport={rows => download(`agent-${agent.id}.md`, journalToMarkdown(name, agent.task || agent.description, rows), 'text/markdown')} />;
       const detailsTab = side || pageMain ? null : <div className="dscroll dpane" role="tabpanel" id="dpane-details" aria-labelledby="dtab-details" hidden={tab !== 'details'}>{details}</div>;
       if (!page) return <>{chatPaneEl}{detailsTab}{activity}</>;
       sideDetails = details;

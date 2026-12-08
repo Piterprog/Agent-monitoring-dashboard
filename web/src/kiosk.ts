@@ -6,7 +6,7 @@ export const titleFor = (n: number) => (n > 0 ? `(${n}) Agent Monitor` : 'Agent 
 const TABS: Tab[] = RAIL.map(t => t[0]);
 export const keyOf = (tab: Tab) => String(TABS.indexOf(tab) + 1);
 export function shortcutFor(key: string): { tab: Tab } | { action: 'kiosk' | 'theme' | 'help' | 'search' | 'new' | 'panel' } | null {
-  if (/^[1-8]$/.test(key)) return { tab: TABS[Number(key) - 1] };
+  if (/^[1-9]$/.test(key)) return { tab: TABS[Number(key) - 1] };
   const k = key.toLowerCase();
   if (k === 'f') return { action: 'kiosk' };
   if (k === 't') return { action: 'theme' };

@@ -259,6 +259,27 @@ for (let d = 29; d >= 1; d--) {
   fs.writeFileSync(path.join(claude, 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'superpowers@claude-plugins-official': [{ scope: 'user', version: '7.0.2', installedAt: iso(NOW - 40 * DAY) }] } }));
 }
 
+// ── Claude Code's own config (the Claude Code screen): settings with hooks and a statusline, CLAUDE.md, an agent, a skill ──
+{ fs.writeFileSync(path.join(claude, 'settings.json'), JSON.stringify({
+    model: 'opus', effortLevel: 'high', alwaysThinkingEnabled: true, outputStyle: 'Explanatory',
+    permissions: { defaultMode: 'acceptEdits', allow: ['Bash(npm test *)', 'Bash(git diff *)', 'Read(./src/**)', 'mcp__github'], ask: ['Bash(git push *)'], deny: ['Read(./.env)', 'Bash(rm -rf *)'] },
+    hooks: {
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: '~/.claude/hooks/block-risky.sh', timeout: 10 }] }],
+      PostToolUse: [{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: 'npx prettier --write "$CLAUDE_PROJECT_DIR" --log-level warn', timeout: 60 }] }],
+      Notification: [{ matcher: 'permission_prompt|idle_prompt', hooks: [{ type: 'command', command: 'osascript -e \'display notification "Claude needs you" with title "Claude Code"\'' }] }],
+      Stop: [{ hooks: [{ type: 'command', command: 'say "done"', async: true }] }],
+    },
+    statusLine: { type: 'command', command: "AV_WRAPPED_STATUSLINE='~/.claude/statusline.sh' sh ~/.agents-view/bin/agents-view-statusline.sh", padding: 1 },
+  }, null, 2));
+  fs.writeFileSync(path.join(claude, 'CLAUDE.md'), '# How I work\n\n- Write tests first; run them before you say it works.\n- Small commits, Conventional Commits.\n- Ask before adding a dependency.\n');
+  fs.mkdirSync(path.join(claude, 'agents'), { recursive: true });
+  fs.writeFileSync(path.join(claude, 'agents', 'code-reviewer.md'), '---\nname: code-reviewer\ndescription: Reviews a diff for bugs, missing tests and unclear names\ntools: Read, Grep, Glob, Bash\nmodel: sonnet\ncolor: blue\n---\nYou review code changes. Start with `git diff`, then read what the change touches.\n');
+  fs.mkdirSync(path.join(claude, 'skills', 'release-notes'), { recursive: true });
+  fs.writeFileSync(path.join(claude, 'skills', 'release-notes', 'SKILL.md'), '---\nname: release-notes\ndescription: Writes release notes from the commits since the last tag\n---\nList the commits since the last tag and group them: features, fixes, other.\n');
+  fs.mkdirSync(path.join(claude, 'commands'), { recursive: true });
+  fs.writeFileSync(path.join(claude, 'commands', 'standup.md'), '---\ndescription: What I did yesterday and what is next\n---\nSum up my commits since yesterday morning.\n');
+}
+
 // ── account, limits, stats ───────────────────────────────────────────────────
 fs.writeFileSync(path.join(out, 'claude.json'), JSON.stringify({ oauthAccount: { userRateLimitTier: 'default_claude_max_5x', subscriptionCreatedAt: '2026-03-01T00:00:00Z' } }));
 const sec = t => Math.floor(t / 1000);

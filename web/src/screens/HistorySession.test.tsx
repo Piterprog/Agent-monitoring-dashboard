@@ -100,6 +100,12 @@ describe('HistorySession', () => {
     await waitFor(() => expect(container.querySelector('.ptitle')!.textContent).toContain('⑂ copy of the original'));
     await waitFor(() => expect(container.querySelector('.ptitle')!.textContent).toContain('↪ continues a removed session'));
   });
+  it('a fork you made on purpose says "fork of"', async () => {
+    const a = { ...(api as object), session: async () => ({ summary: { id: 'S', name: 'Try B', cwd: '/w', branch: '', source: 'cli', startedAt: 1, lastEventAt: 5000, endedAt: null, agents: 0, tokens: 1, costUsd: 0, forkOf: 'O-1', forkOwn: true }, agents: [] }),
+      get: async (url: string) => { if (url.includes('O-1')) return { summary: { id: 'O-1', name: 'the original' }, agents: [] }; throw new Error('404 {}'); } } as never;
+    const { container } = render(<HistorySession api={a} id="S" onBack={() => {}} />);
+    await waitFor(() => expect(container.querySelector('.ptitle')!.textContent).toContain('⑂ fork of the original'));
+  });
   it('a conversation with a chat branch: header chip, branch events marked, the panel resumes the newest part', async () => {
     const a = { session: async () => ({ summary: { id: 'ORIG0001-x', name: 'Talk', cwd: '/w', branch: '', source: 'cli', startedAt: 1, lastEventAt: 5000, endedAt: null, agents: 0, tokens: 1, costUsd: 0,
         resumeId: 'BRANCH01-x', branches: [{ id: 'BRANCH01-x', startedAt: 2000, lastEventAt: 5000, tokens: 12_300, costUsd: 0.25 }] }, agents: [] }),
@@ -200,7 +206,7 @@ describe('HistorySession', () => {
     const a = { session: async () => ({ summary: { id: 'S', name: 'שגיאה 502 ב-acme', cwd: '/w', branch: '', source: 'cli', startedAt: 1, lastEventAt: 5000, endedAt: null, agents: 0, tokens: 1, costUsd: 0 }, agents: [] }),
       events: async () => [ev('p', 4000, { kind: 'prompt', target: 'למה יש שגיאה?' })] } as never;
     const { container } = render(<HistorySession api={a} id="S" onBack={() => {}} />);
-    await waitFor(() => expect(container.querySelector('.ptitle h2 bdi')?.textContent).toBe('שגיאה 502 ב-acme'));
+    await waitFor(() => expect(container.querySelector('.ptitle h1 bdi')?.textContent).toBe('שגיאה 502 ב-acme'));
     await waitFor(() => expect(container.querySelector('.lb .lx')?.getAttribute('dir')).toBe('auto'));
   });
   it('a live session that ran past one page between two looks starts over from the newest page (no silent gap)', async () => {

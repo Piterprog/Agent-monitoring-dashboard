@@ -49,14 +49,14 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
           <div className="sub verdict">{mixVerdict(r)}</div>
           <div className="mmgrid">
             <section className="ablock mm-mix" aria-label="Models">
-              <div className="ablock-h"><h4 className="subq">Models</h4><span className="sub">share of the period's usage</span></div>
+              <div className="ablock-h"><h3 className="subq">Models</h3><span className="sub">share of the period's usage</span></div>
               <div className="mixbar" role="img" aria-label={`Usage by model: ${fams.map(f => `${FAMILY_LABEL[f]} ${pctShare(r.total[f])}`).join(', ')}`}>
                 {fams.map(f => <i key={f} data-family={f} style={{ flexGrow: r.total[f] / total, background: FAMILY_COLOR[f] }} title={`${FAMILY_LABEL[f]} ${pctShare(r.total[f])}`} />)}
               </div>
               <ul className="mmlegend" aria-label="Model families">{fams.map(f => <li key={f}><i style={{ background: FAMILY_COLOR[f] }} /><span>{FAMILY_LABEL[f]}</span><b className="mono">{pctShare(r.total[f])}</b></li>)}</ul>
             </section>
             <section className="ablock opuswork" aria-label="Opus work, by agent">
-              <div className="ablock-h"><h4 className="subq">Opus work, by agent</h4><span className="sub">who used Opus</span><span className="sub unit">% of usage</span></div>
+              <div className="ablock-h"><h3 className="subq">Opus work, by agent</h3><span className="sub">who used Opus</span><span className="sub unit">% of usage</span></div>
               {!work.length ? <div className="sub">No Opus usage in this period.</div> : work.slice(0, 8).map(w => <div key={w.type} className={`abar${w.light ? ' light' : ''}`}>
                 <span className="t" title={w.type}><span className="tn">{workName(w.type)}</span>{w.light && <em className="cheaper" title="This agent only searches and reads (no edits, no decisions). Haiku usually does that as well as Opus, for a fraction of your limit — set it as the agent's model.">→ Haiku would do</em>}</span>
                 <div className="b"><div className="fopus" style={{ width: `${(w.share / workMax) * 100}%` }} /></div>
@@ -66,7 +66,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
           </div>
           {/* no readings: no empty chart (the Plan & limits card says how to set them up) */}
           {r.burnKnown && <div ref={ref} className="ablock achart" role="region" aria-label="Weekly limit burned per day">
-            <div className="ablock-h"><h4 className="subq">Weekly limit burned per day</h4><span className="sub">from your limit readings</span><span className="sub unit">% of limit</span></div>
+            <div className="ablock-h"><h3 className="subq">Weekly limit burned per day</h3><span className="sub">from your limit readings</span><span className="sub unit">% of limit</span></div>
             {r.beforeHistory && <p className="burnnote sub">+{pctPts(r.beforeHistory.pct)} of that week's limit was used before limit history began ({when(r.beforeHistory.since)}) — it cannot be placed on a day.</p>}
             {n < 2 ? <div className="sub">One day of readings so far — the chart starts with the second day.</div> : (
               <div ref={tipsBot.box} className="tipbox burnchart" onKeyDown={tipsBot.onKeyDown}>

@@ -70,7 +70,7 @@ export function ChartCard({ id, question, how, span = 12, tools, children, busy,
     <section className={`card acard${busy ? ' busy' : ''}`} style={{ gridColumn: `span ${span}` }} aria-labelledby={`aq-${id}`} data-chart={id}>
       <div className="ahead">
         <div className="aq">
-          <h3 id={`aq-${id}`}>{question}<button type="button" className="ainfo" aria-label={`How this is computed: ${question}`} aria-expanded={open} aria-controls={`ah-${id}`} onClick={() => setOpen(o => !o)}>ⓘ</button>{periodBound && periodLabel !== null && <span className="aperiod">{periodLabel}</span>}</h3>
+          <h2 id={`aq-${id}`}>{question}<button type="button" className="ainfo" aria-label={`How this is computed: ${question}`} aria-expanded={open} aria-controls={`ah-${id}`} onClick={() => setOpen(o => !o)}>ⓘ</button>{periodBound && periodLabel !== null && <span className="aperiod">{periodLabel}</span>}</h2>
           <p className="how" id={`ah-${id}`} hidden={!open}>{how}</p>
         </div>
         {tools && <div className="atools">{tools}</div>}
