@@ -159,7 +159,8 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
     ? <RecipeTile key={e.id} e={e} current={current === e.id} handlers={handlers} cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />
     : <GuideRow key={e.id} e={e} report={report!} open={open.has(e.id)} fixed={fixed} current={current === e.id} onToggle={() => toggle(e.id)} handlers={handlers}
     cardRef={el => { if (el) cards.current.set(e.id, el); else cards.current.delete(e.id); }} />;
-  const card = (t: Tip, inSessions?: React.ReactNode) => <TipCard key={t.key} tip={t} onAct={handlers.act} onMute={handlers.mute} onAsk={handlers.ask} askDisabled={handlers.askDisabled(t)} sessions={inSessions} />;
+  // a card for several sessions stands for each of their tips: Got it / Not now answers them all, not just the first
+  const card = (t: Tip, inSessions?: React.ReactNode, keys: string[] = [t.key]) => <TipCard key={t.key} tip={t} onAct={(_k, a) => keys.forEach(k => handlers.act(k, a))} onMute={handlers.mute} onAsk={handlers.ask} askDisabled={handlers.askDisabled(t)} sessions={inSessions} />;
   const next = (report?.next ?? []).map(n => ({ ...n, e: entries.find(x => x.id === n.id) })).filter((n): n is { id: string; reason: string; e: LibraryEntry } => !!n.e);
   const ownSkill = habits['own-skill'];
 
@@ -208,9 +209,9 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           <h2 id="tips-now-h">For you now</h2>
           {!g.length && <p className="tips-empty">{EMPTY_NOW}</p>}
           {/* one card per tip, with the sessions it fired in; the strongest first, the rest behind "Show N more" */}
-          <div className="tips-cards">{(allNow ? g : g.slice(0, NOW_FIRST)).map(({ tip: t, sessionIds }) => <div key={t.key} className="tips-one">
+          <div className="tips-cards">{(allNow ? g : g.slice(0, NOW_FIRST)).map(({ tip: t, sessionIds, keys }) => <div key={t.key} className="tips-one">
             {card(t, sessionIds.length > 0 && <div className="tips-in"><span className="sub">In</span>{sessionIds.map(id => { const s = byId.get(id);
-              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open ${s ? `${s.name} · ${shortPath(s.cwd)}` : 'this session'}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>)}
+              return <button key={id} type="button" className="tips-sess" onClick={() => onOpenSession(id)} title={`Open ${s ? `${s.name} · ${shortPath(s.cwd)}` : 'this session'}`}>{s?.name ?? id.slice(0, 8)}</button>; })}</div>, keys)}
           </div>)}</div>
           {!allNow && g.length > NOW_FIRST && <button type="button" className="linkbtn tips-more" onClick={() => setAllNow(true)}>Show {g.length - NOW_FIRST} more</button>}
           {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h3>Habits picked up</h3>

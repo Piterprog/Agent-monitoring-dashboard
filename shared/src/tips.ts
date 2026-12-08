@@ -88,7 +88,7 @@ export const SKILL_RANKS: { id: SkillRank; label: string; min: number; hint: str
   { id: 'beginner', label: 'Beginner', min: 0, hint: 'Getting started: prompts and answers' },
   { id: 'practitioner', label: 'Practitioner', min: 25, hint: 'Keeps the context in hand: compact, clear, rewind' },
   { id: 'skilled', label: 'Skilled', min: 50, hint: 'Plans, verifies and reviews as a habit' },
-  { id: 'pro', label: 'Pro', min: 75, hint: 'Delegates to sub-agents, mixes models, automates' },
+  { id: 'pro', label: 'Advanced', min: 75, hint: 'Delegates to sub-agents, mixes models, automates' },
   { id: 'expert', label: 'Expert', min: 90, hint: 'Shapes Claude Code itself: skills, hooks, agents' },
 ];
 /** a habit's weight in the score, by its level */

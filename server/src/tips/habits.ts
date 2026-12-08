@@ -7,7 +7,7 @@ const DAY = 86_400_000;
 type Row = Record<string, any>;
 
 /** agent types Claude Code ships: using them is not "your own agent" */
-const BUILTIN_AGENTS = new Set(['explore', 'plan', 'general-purpose', 'statusline-setup', 'claude-code-guide', 'output-style-setup', 'web-fetch', 'fork']);
+const BUILTIN_AGENTS = new Set(['explore', 'plan', 'general-purpose', 'statusline-setup', 'claude-code-guide', 'output-style-setup', 'web-fetch', 'fork', 'workflow']);
 const TEST_RUN = /\b(vitest|jest|pytest|go test|cargo test|npm (run )?test|pnpm (run )?test|yarn test|bun test|mvn test|gradle test|rspec|phpunit|dotnet test|mix test)\b/;
 
 const n = (x: unknown) => Number(x) || 0;
@@ -17,7 +17,7 @@ const plural = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? o
 export function ownSkills(tk: ToolkitReport | null): { own: number; ownUnused: number; used: number } | undefined {
   if (!tk) return undefined;
   const used = new Set(tk.skillsUsed.map(s => s.name));
-  const own = tk.skillsAvailable.filter(s => !s.includes(':'));
+  const own = tk.skillsOwn ?? []; // only skills you wrote: Claude Code's bundled ones have no plugin prefix either
   return { own: own.length, ownUnused: own.filter(s => !used.has(s)).length, used: used.size };
 }
 
@@ -54,7 +54,8 @@ export function habits(repo: Repo, now: number, retentionDays: number, tk: Toolk
   h['model-mix'] = all && light / all >= 0.1 ? { doing: true, evidence: `${Math.round(100 * light / all)}% of your requests ran on Sonnet or Haiku` } : { doing: false, evidence: all ? `${Math.round(100 * (1 - light / all))}% of your requests ran on Opus` : none };
   set('skills', tool(['Skill']) + (tk?.skillsUsed.length ?? 0), c => `Skills ran ${plural(c, 'time')} ${span}`);
   set('schedules', kind('schedule'), c => `${plural(c, 'scheduled task')} set up ${span}`);
-  set('headless', n((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND source = 'sdk'").get(from) as Row).c), c => `${plural(c, 'scripted or SDK run')} ${span}`);
+  // Agent Monitor's own runs (its chats, demos and tests under ~/.agents-view) are not your scripts
+  set('headless', n((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND source = 'sdk' AND cwd NOT LIKE '%/.agents-view/%' AND cwd NOT LIKE '%/.agents-view'").get(from) as Row).c), c => `${plural(c, 'scripted or SDK run')} ${span}`);
   set('tests', bash(TEST_RUN), c => `Claude ran your tests ${plural(c, 'time')} ${span}`);
   set('ask-questions', tool(['AskUserQuestion']), c => `Claude asked you ${plural(c, 'question')} before acting ${span}`);
   // the basics: commands you typed (name only), the files Claude edited, the modes your sessions ran in
@@ -63,9 +64,14 @@ export function habits(repo: Repo, now: number, retentionDays: number, tk: Toolk
   typed('clear', ['/clear', '/reset', '/new']);
   typed('context', ['/context']);
   typed('rewind', ['/rewind', '/checkpoint', '/undo']);
-  typed('resume', ['/resume', '/continue']);
+  { const r = cmds(['/resume', '/continue']), cont = n((db.prepare('SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND continues_from IS NOT NULL').get(from) as Row).c);
+    set('resume', r + cont, () => r ? `You ran /resume ${plural(r, 'time')} ${span}` : `${plural(cont, 'session')} continued an earlier one ${span}`); }
   typed('usage', ['/usage', '/cost', '/stats']);
-  typed('review', ['/review', '/code-review', '/security-review', '/ultrareview']);
+  { // a review: the commands, a review skill (code-review, design-critique …) or a review agent
+    const c = cmds(['/review', '/code-review', '/security-review', '/ultrareview']);
+    const sk = (db.prepare("SELECT target FROM events WHERE ts >= ? AND kind = 'tool_call' AND tool = 'Skill' AND target IS NOT NULL").all(from) as Row[]).filter(r => /review|critique|audit/i.test(String(r.target))).length;
+    const ag = (db.prepare('SELECT type FROM agents WHERE started_at >= ?').all(from) as Row[]).filter(r => /review/i.test(String(r.type))).length;
+    set('review', c + sk + ag, k => c ? `You ran /review ${plural(c, 'time')} ${span}` : `${plural(k, 'review')} by a skill or agent ${span}`); }
   const mdEdits = n((db.prepare("SELECT COUNT(*) AS c FROM events WHERE ts >= ? AND kind = 'tool_call' AND tool IN ('Edit', 'MultiEdit', 'Write') AND target LIKE '%CLAUDE.md'").get(from) as Row).c);
   set('claude-md', cmds(['/init', '/memory']) + mdEdits, c => `CLAUDE.md came up ${plural(c, 'time')} ${span}`);
   const modeSessions = n((db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE last_event_at >= ? AND permission_mode IN ('acceptEdits', 'plan', 'auto')").get(from) as Row).c);
@@ -80,7 +86,8 @@ export function habits(repo: Repo, now: number, retentionDays: number, tk: Toolk
     h['plugins'] = tk.plugins.length ? { doing: true, evidence: `${plural(tk.plugins.length, 'plugin')} installed` } : { doing: false, evidence: 'No plugins installed' };
     const up = tk.mcp.filter(m => m.status === 'connected').length;
     h['mcp'] = up ? { doing: true, evidence: `${plural(up, 'MCP server')} connected` } : { doing: false, evidence: 'No MCP server connected' };
-    h['hooks'] = tk.hooksConfigured.length ? { doing: true, evidence: `${plural(tk.hooksConfigured.length, 'hook')} configured` } : { doing: false, evidence: 'No hooks configured' };
+    const hk = tk.hooksOwn ?? 0; // Agent Monitor's own hook is not yours
+    h['hooks'] = hk ? { doing: true, evidence: `${plural(hk, 'hook')} of yours configured` } : { doing: false, evidence: 'No hooks of your own' };
   }
   return h;
 }
