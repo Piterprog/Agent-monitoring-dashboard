@@ -120,6 +120,12 @@ export const MIGRATIONS: readonly Migration[] = [
     // the update check is on by default for new installs; one made before (it has a profile) and never switched keeps
     // it off, as it was promised then: opt-in only
     up: db => db.exec(`INSERT OR IGNORE INTO settings (key, value) SELECT 'checkUpdates', 'false' WHERE EXISTS (SELECT 1 FROM profile WHERE id = 1)`),
+  },  {
+    version: 10,
+    name: 'forks of their own',
+    // a fork you made (Fork / /fork): a conversation of its own, marked as a fork of its original — not a chat copy, which is
+    // folded into its original (own = 0, every row stored so far)
+    up: db => db.exec('ALTER TABLE session_forks ADD COLUMN own INTEGER NOT NULL DEFAULT 0'),
   },
 ];
 

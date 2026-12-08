@@ -34,7 +34,7 @@ if (process.argv[2] === 'mcp' && process.argv.includes('boom')) process.exit(3);
 if (process.argv[2] === 'mcp') { fs.writeFileSync(path.join(process.env.FAKE_REG, '..', '.mcpargs'), JSON.stringify(process.argv.slice(2))); process.exit(0); }
 if (process.argv.includes('--bg')) { // Claude Code's background session: registered at once, prints its short id, no stdin
   const a = process.argv.slice(2), r = a.indexOf('--resume');
-  const id = r >= 0 ? (fs.existsSync('.copy') ? '44444444-2222-3333-4444-555555555555' : a[r + 1]) : '66666666-2222-3333-4444-555555555555';
+  const id = a.includes('--fork-session') ? '77777777-2222-3333-4444-555555555555' : r >= 0 ? (fs.existsSync('.copy') ? '44444444-2222-3333-4444-555555555555' : a[r + 1]) : '66666666-2222-3333-4444-555555555555';
   fs.mkdirSync(process.env.FAKE_REG, { recursive: true });
   fs.writeFileSync(path.join(process.env.FAKE_REG, '424242.json'), JSON.stringify({ pid: 424242, sessionId: id, cwd: process.cwd(), kind: 'bg', status: 'busy' }));
   fs.writeFileSync('.bgargs', JSON.stringify(a));
@@ -63,6 +63,7 @@ readline.createInterface({ input: process.stdin }).once('line', l => {
 });
 afterEach(async () => { await app.close(); bridge.close(); });
 
+const claudeDirOf = () => path.join(dir, 'claude');
 const chat = (b: object) => app.inject({ method: 'POST', url: '/api/chat', payload: b, headers: { origin: 'http://localhost:7420' } });
 
 describe('chat API', () => {
@@ -114,7 +115,7 @@ describe('chat API', () => {
     expect(snap.sessions.map(x => x.id)).toEqual([SID]);
     expect(snap.sessions[0].branches?.map(b => b.id)).toEqual([COPY]);
     expect(snap.sessions[0].forkOf).toBeUndefined();
-    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID }]);
+    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID, own: false }]);
   });
 
   it('the next message continues the chat branch in place (no new copy) once it is the newest part; runs are keyed by the card', async () => {
@@ -734,12 +735,47 @@ describe('background sessions: what the dashboard starts or continues is a real 
     expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: SID, copy: false });
     expect(bgArgs()).toEqual(['--resume', SID, '--bg', '--permission-mode', 'auto', '--', 'next step']);
   });
+  const FORK = '77777777-2222-3333-4444-555555555555';
+  const fork = (b: object, sid = SID, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/fork`, payload: b, headers: { origin } });
+  it('Fork: a new Claude Code background session from the conversation so far; its own card and History row, the original untouched', async () => {
+    const r = await fork({ message: 'try it another way', mode: 'edits', name: 'n (fork)', model: 'claude-haiku-5-5' });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ sessionId: FORK });
+    expect(bgArgs()).toEqual(['--resume', SID, '--fork-session', '--bg', '--name', 'n (fork)', '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--', 'try it another way']);
+    expect(repo.forks()).toEqual([{ id: FORK, forkOf: SID, own: true }]);
+    const ss = live.snapshot(NOW).sessions;
+    expect(ss.find(x => x.id === FORK)?.forkOf).toBe(SID);
+    expect(ss.find(x => x.id === SID)).toBeDefined();
+    expect(live.chatTarget(FORK)?.root).toBe(FORK);
+  });
+  it('Fork starts from the newest part of the conversation (a dashboard chat copy), and is a fork of the card', async () => {
+    const COPY = '44444444-2222-3333-4444-555555555555';
+    live.setForkOf(COPY, SID);
+    live.applyEvents([{ id: 'cp1', ts: NOW - 1000, sessionId: COPY, agentId: 'main', kind: 'prompt', snippet: 'later, in the copy' }]);
+    fs.writeFileSync(path.join(claudeDirOf(), 'projects', encodeCwd(cwd), `${COPY}.jsonl`), '');
+    expect((await fork({ message: 'go', mode: 'ask' })).statusCode).toBe(200);
+    expect(bgArgs().slice(0, 2)).toEqual(['--resume', COPY]);
+    expect(repo.forks()).toContainEqual({ id: FORK, forkOf: SID, own: true });
+  });
+  it('Fork needs a background session the dashboard can answer: otherwise 409 with what to run in a terminal', async () => {
+    fs.rmSync(path.join(dir, 'state', 'approvals.on'));
+    const r = await fork({ message: 'go', mode: 'ask' });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ terminal: true, resume: SID, cwd });
+    expect(repo.forks()).toEqual([]);
+  });
+  it('Fork: bad input, an unknown session and a foreign page are refused', async () => {
+    for (const bad of [{ message: ' ', mode: 'ask' }, { message: 'x', mode: 'bypassPermissions' }, { message: 'x', mode: 'ask', name: 'a\nb' }, { message: 'x', mode: 'ask', effort: 'huge' }, { message: 'x', mode: 'ask', model: 'x y' }])
+      expect((await fork(bad)).statusCode).toBe(400);
+    expect((await fork({ message: 'x', mode: 'ask' }, '99999999-2222-3333-4444-555555555555')).statusCode).toBe(404);
+    expect((await fork({ message: 'x', mode: 'ask' }, SID, 'http://evil.example')).statusCode).toBe(403);
+  });
   it('continued in a copy (it was open in a terminal): the copy is a branch of the card', async () => {
     fs.writeFileSync(path.join(cwd, '.copy'), '');
     const COPY = '44444444-2222-3333-4444-555555555555';
     const r = await chat({ sessionId: SID, message: 'next', mode: 'auto', background: true });
     expect(JSON.parse(r.body.trim())).toEqual({ type: 'bridge_bg', sessionId: COPY, copy: true });
-    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID }]);
+    expect(repo.forks()).toEqual([{ id: COPY, forkOf: SID, own: false }]);
   });
   it('a background session that only asked in its reply ("Needs you", its process idle): the next message answers it; a real wait is refused', async () => {
     live.applyJobs([{ sessionId: SID, name: 'n', cwd, state: 'blocked', needs: 'How can I help?', createdAt: NOW - 1e5, updatedAt: NOW - 1000 } as never]);

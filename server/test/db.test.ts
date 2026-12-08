@@ -49,12 +49,12 @@ describe('schema versions', () => {
   });
 
   it('the update check stays off for an install made before it was on by default (a profile, never switched); a new install or a choice keeps its value', () => {
-    const old = new Repo(openDb(file, { migrations: MIGRATIONS.slice(0, -1), ...quiet }));
+    const old = new Repo(openDb(file, { migrations: MIGRATIONS.filter(m => m.version < 9), ...quiet }));
     old.setProfile('me');
     (old as unknown as { raw: { close: () => void } }).raw.close();
     expect(new Repo(openDb(file, quiet)).getSettings().checkUpdates).toBe(false);
     const f2 = path.join(dir, 'b.db');
-    const chose = new Repo(openDb(f2, { migrations: MIGRATIONS.slice(0, -1), ...quiet }));
+    const chose = new Repo(openDb(f2, { migrations: MIGRATIONS.filter(m => m.version < 9), ...quiet }));
     chose.setProfile('me'); chose.updateSettings({ checkUpdates: true });
     (chose as unknown as { raw: { close: () => void } }).raw.close();
     expect(new Repo(openDb(f2, quiet)).getSettings().checkUpdates).toBe(true);

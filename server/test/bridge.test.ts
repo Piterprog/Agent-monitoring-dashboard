@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, bgFork, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -850,6 +850,28 @@ describe('background sessions (claude --bg): the dashboard starts real Claude Co
     expect((await bgMessage({ sessionId: '../x', cwd: proj, message: 'x' }, { claudeDir: cd, run: g.run })).code).toBe(400);
     expect((await bgMessage({ sessionId: FULL, cwd: '/nope', message: 'x' }, { claudeDir: cd, run: g.run })).code).toBe(404);
   });
+  it('fork: a new background session from the conversation so far (claude --resume <id> --fork-session --bg); the original is never stopped or taken off the list', async () => {
+    transcript(FULL); job('abcdef12', {}); reg(process.pid + 1, { sessionId: FULL, cwd: proj, kind: 'bg' });
+    const FORK = '77777777-1111-4222-8333-444444444444';
+    const f = fake({ id: FORK });
+    const r = await bgFork({ sessionId: FULL, cwd: proj, message: '--try another way', mode: 'edits', model: 'claude-haiku-5-5', name: 'Fix login (fork)' }, { claudeDir: cd, home, run: f.run });
+    expect(r).toEqual({ code: 200, sessionId: FORK });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0].cwd).toBe(fs.realpathSync(proj));
+    expect(f.calls[0].args).toEqual(['--resume', FULL, '--fork-session', '--bg', '--name', 'Fix login (fork)', '--model', 'claude-haiku-5-5', '--permission-mode', 'acceptEdits', '--', '--try another way']);
+    expect(fs.existsSync(path.join(cd, 'jobs', 'abcdef12'))).toBe(true);
+  });
+  it('fork: Claude Code continuing the original instead of forking is an error, not a fork; bad input, an unknown session and an untrusted folder are refused', async () => {
+    transcript(FULL);
+    expect(await bgFork({ sessionId: FULL, cwd: proj, message: 'x', mode: 'ask' }, { claudeDir: cd, home, run: fake().run })).toMatchObject({ code: 502, error: expect.stringMatching(/did not fork/) });
+    const f = fake({ id: '77777777-1111-4222-8333-444444444444' });
+    for (const bad of [{ sessionId: '../x' }, { mode: 'bypassPermissions' }, { mode: undefined }, { message: ' ' }, { name: 'a\nb' }, { effort: 'huge' }, { cwd: 'rel' }])
+      expect((await bgFork({ sessionId: FULL, cwd: proj, message: 'x', mode: 'ask', ...bad }, { claudeDir: cd, home, run: f.run })).code).toBe(400);
+    expect((await bgFork({ sessionId: '12345678-1234-4234-8234-123456789012', cwd: proj, message: 'x', mode: 'ask' }, { claudeDir: cd, home, run: f.run })).code).toBe(404);
+    fs.writeFileSync(path.join(home, '.claude.json'), '{}');
+    expect(await bgFork({ sessionId: FULL, cwd: proj, message: 'x', mode: 'ask' }, { claudeDir: cd, home, run: f.run })).toMatchObject({ code: 400, error: 'folder not trusted by Claude Code' });
+    expect(f.calls).toEqual([]);
+  });
 });
 
 describe('Claude Code settings through the bridge (/config/settings/*)', () => {
@@ -872,6 +894,8 @@ describe('bridge routes for background sessions', () => {
     const s2 = await post('/bg/message', { sessionId: 'nope', cwd, message: 'x' });
     expect(s2.status).toBe(400);
     expect((await post('/bg/start', {}, {})).status).toBe(401);
+    expect((await post('/bg/fork', { sessionId: 'nope', cwd, message: 'x', mode: 'ask' })).status).toBe(400);
+    expect((await post('/bg/fork', {}, {})).status).toBe(401);
   });
 });
 

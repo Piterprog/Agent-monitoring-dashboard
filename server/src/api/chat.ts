@@ -237,6 +237,38 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     return { sessionId: id };
   });
 
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  /** Fork (the chat's /fork, the ⋯ menu's Fork…): a new Claude Code background session from the conversation so far — its
+   *  own card and History row, never folded into the original, which is left as it is. Only as a background session the
+   *  dashboard can answer; otherwise 409 `terminal: true` with what to fork in a terminal (claude --resume <id> --fork-session). */
+  app.post('/api/sessions/:id/fork', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const b = (req.body ?? {}) as { message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; name?: unknown };
+    if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return reply.code(400).send({ error: 'bad message' });
+    if (typeof b.mode !== 'string' || !CHAT_MODES.includes(b.mode)) return reply.code(400).send({ error: 'bad mode' });
+    if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
+    if (b.name !== undefined && b.name !== '' && !nameOk(b.name)) return reply.code(400).send({ error: 'bad name' });
+    if (b.model !== undefined && b.model !== '' && (typeof b.model !== 'string' || !/^[a-z0-9.\-[\]]{1,64}$/.test(b.model))) return reply.code(400).send({ error: 'bad model' });
+    const lt = UUID_RE.test(id) ? live.chatTarget(id) : null;
+    const ht = lt || !UUID_RE.test(id) ? null : repo?.chatTarget(id) ?? null;
+    const t = lt ?? (ht ? { root: ht.root, resume: ht.resume } : null);
+    const cwd = live.snapshot(now()).sessions.find(x => x.id === t?.root)?.cwd ?? ht?.cwd;
+    if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
+    const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : undefined;
+    const terminal = { terminal: true, resume: t.resume, cwd };
+    if (!await bgAnswerable()) return reply.code(409).send({ error: 'the dashboard can fork only as a background session it can answer — turn on "Answer terminal prompts and questions here" in Settings → Connections, or fork it in a terminal', ...terminal });
+    let bg: Response;
+    try {
+      bg = await call('/bg/fork', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(name ? { name } : {}) }) });
+    } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string };
+    if (bg.status === 404 && o.error === 'not found') return reply.code(409).send({ error: 'restart the chat helper to fork from the dashboard, or fork it in a terminal', ...terminal });
+    if (!bg.ok || typeof o.sessionId !== 'string') return reply.code(bg.status === 401 ? 503 : bg.ok ? 502 : bg.status).send({ error: o.error ?? 'bridge error' });
+    live.setForkOf(o.sessionId, t.root, true, true); repo?.setForkOf(o.sessionId, t.root, true);
+    onChange();
+    return { sessionId: o.sessionId };
+  });
+
   /** your recent project folders; ones deleted since are left out — the chat helper checks the disk (the container cannot);
    *  with the helper not running the list is shown as it is */
   app.get('/api/sessions/folders', async () => {
@@ -367,7 +399,6 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
   });
 
-  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
   /** Rename: Claude Code's own session name (a custom-title line, as /rename writes), through the chat helper. Refused while a
    *  reply runs or while it is open in a terminal (`open: true`: there, /rename does it). */
   app.post('/api/sessions/:id/rename', async (req, reply) => {

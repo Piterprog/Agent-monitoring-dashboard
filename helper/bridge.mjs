@@ -534,6 +534,28 @@ export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => run
   return removed || bg ? { ...id, error: `${id.error ?? 'could not start'} — the session was stopped${removed ? " and taken off Claude Code's list" : ''}; its conversation is kept: continue it with claude --resume ${b.sessionId}` } : id;
 }
 
+/** Fork (the chat's /fork, the ⋯ menu's Fork…): a new Claude Code background session that starts from the conversation so
+ *  far (`claude --resume <id> --fork-session --bg`), with its own id and card; the original is left exactly as it is —
+ *  never stopped, never taken off Claude Code's list. Only in a folder Claude Code itself trusts (a background session
+ *  cannot ask). If Claude Code answers with the original id, it did not fork: that is an error, never shown as a fork. */
+export async function bgFork(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a, c) => runCli(a, c), waitMs = 8000 } = {}) {
+  if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
+  if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return { code: 400, error: 'bad model' };
+  if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
+  if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
+  if (b.name !== undefined && !nameOk(b.name)) return { code: 400, error: 'bad name' };
+  if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
+  if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`)) || !fs.existsSync(b.cwd)) return { code: 404, error: 'no such session in that folder' };
+  const f = folderError(b.cwd, home, true);
+  if (f) return { code: 400, error: f };
+  if (!folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'))) return { code: 400, error: 'folder not trusted by Claude Code' };
+  const r = await run(['--resume', b.sessionId, '--fork-session', '--bg', ...(b.name ? ['--name', b.name.trim()] : []), ...bgFlags(b), '--', b.message], fs.realpathSync(b.cwd));
+  const id = await bgIdOf(r, claudeDir, waitMs);
+  if (id.code === 200 && id.sessionId === b.sessionId) return { code: 502, error: 'Claude Code continued the session and did not fork it' };
+  return id;
+}
+
 export function claudeArgs(b) {
   // fork: the session is open in a terminal / running in the background → continue in a copy, leave the original alone.
   // Never resume an open session in place: both processes append to the same transcript from their own in-memory history,
@@ -624,7 +646,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       follow(r, res);
       return;
     }
-    const big = req.url === '/chat' || req.url === '/bg/start' || req.url === '/bg/message'; // the only routes that carry pictures
+    const big = req.url === '/chat' || req.url === '/bg/start' || req.url === '/bg/message' || req.url === '/bg/fork'; // the only routes that carry pictures
     let b; try { b = await body(req, big ? 40_000_000 : 256_000); } catch { return send(res, 400, { error: 'bad json' }); }
     if (req.method === 'POST' && req.url === '/folders/startable') {
       if (!Array.isArray(b?.paths) || b.paths.length > 200) return send(res, 400, { error: 'bad paths' });
@@ -667,9 +689,13 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     }
     // New session / message as Claude Code's own background session (claude --bg): listed in claude agents and /resume
     // the update restarts this bridge: a hand-over cut off half-way would leave the session stopped and off Claude Code's list
-    if (req.method === 'POST' && (req.url === '/bg/start' || req.url === '/bg/message') && updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
+    if (req.method === 'POST' && (req.url === '/bg/start' || req.url === '/bg/message' || req.url === '/bg/fork') && updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
     if (req.method === 'POST' && req.url === '/bg/start') {
       const r = await bgStart(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
+      return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId });
+    }
+    if (req.method === 'POST' && req.url === '/bg/fork') {
+      const r = await bgFork(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
       return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId });
     }
     if (req.method === 'POST' && req.url === '/bg/message') {

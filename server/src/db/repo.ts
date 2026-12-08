@@ -55,7 +55,7 @@ type Row = Record<string, any>;
  * Every session with the conversation it belongs to: a dashboard chat copy (session_forks) belongs to its original while
  * the original is stored (forks are recorded against the original, so one level is enough); anything else to itself.
  */
-const GROUPS = `SELECT s.id AS id, CASE WHEN f.fork_of IS NOT NULL AND f.fork_of <> s.id AND EXISTS (SELECT 1 FROM sessions o WHERE o.id = f.fork_of)
+const GROUPS = `SELECT s.id AS id, CASE WHEN f.fork_of IS NOT NULL AND f.own = 0 AND f.fork_of <> s.id AND EXISTS (SELECT 1 FROM sessions o WHERE o.id = f.fork_of)
     THEN f.fork_of ELSE s.id END AS root FROM sessions s LEFT JOIN session_forks f ON f.id = s.id`;
 
 export class Repo {
@@ -249,12 +249,13 @@ export class Repo {
         (SELECT COALESCE(SUM(cache_read), 0) FROM usage u WHERE u.session_id IN (${members})) AS cache_read_tokens,
         (SELECT COALESCE(SUM(cost_usd), 0) FROM usage u WHERE u.session_id IN (${members})) AS cost,
         (SELECT fork_of FROM session_forks f WHERE f.id = s.id) AS fork_of,
+        (SELECT own FROM session_forks f WHERE f.id = s.id) AS fork_own,
         (SELECT COALESCE(SUM(cost_usd), 0) FROM usage u WHERE u.session_id IN (${members}) AND u.ts >= ?) AS period_cost
       FROM conv s WHERE ${conds.join(' AND ')} ORDER BY s.last_event_at DESC LIMIT ?`;
     // from ?? 0 binds period_cost in the SELECT list
     const rows = (this.db.prepare(sql).all(from ?? 0, ...args, limit) as Row[]).map(r => ({
       id: r.id, ...(r.permission_mode ? { permissionMode: r.permission_mode } : {}), ...(r.continues_from ? { continuesFrom: r.continues_from } : {}), name: r.name, cwd: r.cwd, branch: r.branch, source: r.source, startedAt: r.started_at,
-      endedAt: r.ended_at ?? null, lastEventAt: r.last_event_at, agents: Number(r.agents), tokens: Number(r.tokens), cacheReadTokens: Number(r.cache_read_tokens), costUsd: Number(r.cost), ...(r.started_provisional !== 0 ? { startedProvisional: true } : {}), ...(r.fork_of && !(fold && this.hasSession(r.fork_of)) ? { forkOf: r.fork_of } : {}), ...(from ? { periodCostUsd: Number(r.period_cost) } : {}),
+      endedAt: r.ended_at ?? null, lastEventAt: r.last_event_at, agents: Number(r.agents), tokens: Number(r.tokens), cacheReadTokens: Number(r.cache_read_tokens), costUsd: Number(r.cost), ...(r.started_provisional !== 0 ? { startedProvisional: true } : {}), ...(r.fork_of && (r.fork_own === 1 || !(fold && this.hasSession(r.fork_of))) ? { forkOf: r.fork_of } : {}), ...(from ? { periodCostUsd: Number(r.period_cost) } : {}),
       ...(r.head && r.head !== r.id ? { resumeId: r.head as string } : {}),
     } as SessionSummary));
     if (!fold || !rows.length) return rows;
@@ -290,8 +291,8 @@ export class Repo {
 
   /** "Delete" from the dashboard: journal and agent tree go, usage stays so cost totals stay true. ~/.claude is never touched. */
   hideSession(id: string, at: number): void {
-    // the whole conversation: its dashboard chat copies go with it
-    const ids = [id, ...(this.db.prepare('SELECT id FROM session_forks WHERE fork_of = ?').all(id) as Row[]).map(r => r.id as string)];
+    // the whole conversation: its dashboard chat copies go with it (a fork of its own stays)
+    const ids = [id, ...(this.db.prepare('SELECT id FROM session_forks WHERE fork_of = ? AND own = 0').all(id) as Row[]).map(r => r.id as string)];
     this.tx(() => {
       for (const x of ids) {
         this.db.prepare('INSERT OR REPLACE INTO hidden_sessions (id, hidden_at) VALUES (?, ?)').run(x, at);
@@ -302,13 +303,14 @@ export class Repo {
     });
   }
 
-  setForkOf(id: string, of: string): void { this.db.prepare('INSERT OR REPLACE INTO session_forks (id, fork_of) VALUES (?, ?)').run(id, of); }
-  forks(): { id: string; forkOf: string }[] { return (this.db.prepare('SELECT id, fork_of FROM session_forks').all() as Row[]).map(r => ({ id: r.id, forkOf: r.fork_of })); }
+  /** `own`: a fork you made (a conversation of its own); else a chat copy, folded into its original */
+  setForkOf(id: string, of: string, own = false): void { this.db.prepare('INSERT OR REPLACE INTO session_forks (id, fork_of, own) VALUES (?, ?, ?)').run(id, of, own ? 1 : 0); }
+  forks(): { id: string; forkOf: string; own: boolean }[] { return (this.db.prepare('SELECT id, fork_of, own FROM session_forks').all() as Row[]).map(r => ({ id: r.id, forkOf: r.fork_of, own: r.own === 1 })); }
 
   /** Archived sessions (the hide still holds: no activity since), newest archive first, for the Sessions screen's Archived list. */
   archivedSessions(limit = 500): { id: string; name: string; cwd: string; branch: string; lastEventAt: number; archivedAt: number }[] {
     return (this.db.prepare(`SELECT s.id, s.name, s.cwd, s.branch, s.last_event_at, h.hidden_at FROM hidden_sessions h JOIN sessions s ON s.id = h.id
-      WHERE s.last_event_at <= h.hidden_at AND s.id NOT IN (SELECT id FROM session_forks) ORDER BY h.hidden_at DESC LIMIT ?`).all(limit) as Row[])
+      WHERE s.last_event_at <= h.hidden_at AND s.id NOT IN (SELECT id FROM session_forks WHERE own = 0) ORDER BY h.hidden_at DESC LIMIT ?`).all(limit) as Row[])
       .map(r => ({ id: r.id, name: r.name, cwd: r.cwd, branch: r.branch, lastEventAt: r.last_event_at, archivedAt: r.hidden_at }));
   }
 
@@ -316,7 +318,7 @@ export class Repo {
    *  files are read again from the start (inserts are idempotent). False when it was not archived. */
   restoreSession(id: string): boolean {
     if (!this.db.prepare('SELECT 1 FROM hidden_sessions WHERE id = ?').get(id)) return false;
-    const ids = [id, ...(this.db.prepare('SELECT id FROM session_forks WHERE fork_of = ?').all(id) as Row[]).map(r => r.id as string)];
+    const ids = [id, ...(this.db.prepare('SELECT id FROM session_forks WHERE fork_of = ? AND own = 0').all(id) as Row[]).map(r => r.id as string)];
     this.tx(() => {
       for (const x of ids) {
         this.db.prepare('DELETE FROM hidden_sessions WHERE id = ?').run(x);

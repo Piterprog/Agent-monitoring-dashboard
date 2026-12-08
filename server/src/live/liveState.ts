@@ -172,7 +172,7 @@ export class LiveState {
   answersJob(id: string): boolean {
     const own = (x: string) => { const s = this.sessions.get(x); return !!s && s.inRegistry && this.jobOf(s)?.state === 'blocked' && s.status !== 'running' && s.status !== 'waiting' && !this.chatWaits(s); };
     // the card's own question, or one a chat copy folded into it asks
-    return own(id) || [...this.forks].some(([b, of]) => of === id && own(b));
+    return own(id) || [...this.forks].some(([b, of]) => of === id && !this.ownForks.has(b) && own(b));
   }
   private jobStatus(s: SessState): { status: SessionStatus; since: number } | null {
     const j = this.jobOf(s);
@@ -202,10 +202,14 @@ export class LiveState {
     return h && h.ts >= (s.modeAt ?? 0) ? h.mode : s.meta.permissionMode;
   }
   private forks = new Map<string, string>();
+  /** forks you made (Fork / /fork): conversations of their own, shown with forkOf but never folded into their original */
+  private ownForks = new Set<string>();
   /** `id` is a copy of `of` (the chat continued an open session in a fork). `create: false` (rebuilding from the DB) only
-   *  links them: a copy that is not stored (removed from the dashboard) must not become a placeholder that "started just now". */
-  setForkOf(id: string, of: string, create = true): void {
+   *  links them: a copy that is not stored (removed from the dashboard) must not become a placeholder that "started just now".
+   *  `own`: a fork you made — its own card, marked as a fork of `of`. */
+  setForkOf(id: string, of: string, create = true, own = false): void {
     this.forks.set(id, of);
+    if (own) this.ownForks.add(id); else this.ownForks.delete(id);
     if (!create) return;
     const o = this.sessions.get(of);
     const s = this.ensure(id);
@@ -593,7 +597,7 @@ export class LiveState {
   /** The original a dashboard copy belongs to (through copies of copies); the id itself when it is no copy or its original is unknown. */
   private rootOf(id: string): string {
     let r = id;
-    for (let i = 0; i < 20 && this.forks.has(r); i++) {
+    for (let i = 0; i < 20 && this.forks.has(r) && !this.ownForks.has(r); i++) {
       const of = this.forks.get(r)!;
       if (!this.sessions.has(of) || of === id) break;
       r = of;
