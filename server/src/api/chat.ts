@@ -256,13 +256,13 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
     const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : undefined;
     const terminal = { terminal: true, resume: t.resume, cwd };
-    if (!await bgAnswerable()) return reply.code(409).send({ error: 'the dashboard can fork only as a background session it can answer — turn on "Answer terminal prompts and questions here" in Settings → Connections, or fork it in a terminal', ...terminal });
+    if (!await bgAnswerable()) return reply.code(409).send({ error: 'The dashboard can fork only as a background session it can answer — turn on "Answer terminal prompts and questions here" in Settings → Connections, or fork it in a terminal', ...terminal });
     let bg: Response;
     try {
       bg = await call('/bg/fork', { method: 'POST', body: JSON.stringify({ sessionId: t.resume, cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(name ? { name } : {}) }) });
     } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string };
-    if (bg.status === 404 && o.error === 'not found') return reply.code(409).send({ error: 'restart the chat helper to fork from the dashboard, or fork it in a terminal', ...terminal });
+    if (bg.status === 404 && o.error === 'not found') return reply.code(409).send({ error: 'Restart the chat helper to fork from the dashboard, or fork it in a terminal', ...terminal });
     if (!bg.ok || typeof o.sessionId !== 'string') return reply.code(bg.status === 401 ? 503 : bg.ok ? 502 : bg.status).send({ error: o.error ?? 'bridge error' });
     live.setForkOf(o.sessionId, t.root, true, true); repo?.setForkOf(o.sessionId, t.root, true);
     onChange();

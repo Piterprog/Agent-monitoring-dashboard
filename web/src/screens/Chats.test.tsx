@@ -425,6 +425,19 @@ describe('Chats screen: your folders', () => {
   });
 });
 
+describe('Chats screen: Fork… (Claude Code\'s /fork)', () => {
+  it('Fork… in a chat\'s menu opens Fork for that session', () => {
+    const seen = vi.fn();
+    window.addEventListener('av:fork-session', seen);
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} onArchive={async () => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Actions for Refactor cart store' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Fork…/ }));
+    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ id: 'a1', name: 'Refactor cart store' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    window.removeEventListener('av:fork-session', seen);
+  });
+});
+
 describe('Chats screen: rename a chat (Claude Code\'s own name)', () => {
   it('Rename… in its menu: type a name, Save renames it; the list shows it at once', async () => {
     const rename = vi.fn().mockResolvedValue(undefined);

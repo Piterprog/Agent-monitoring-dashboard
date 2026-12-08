@@ -933,12 +933,14 @@ describe('ChatBox: /clear, /export, /fork are done by the dashboard (Claude Code
     expect((seen.mock.calls[0]![0] as CustomEvent).detail).toEqual({ cwd: '/w/app' });
     window.removeEventListener('av:new-session', seen);
   });
-  it('/fork shows Claude Code\'s own fork command to copy', () => {
-    const send = vi.fn();
-    render(<ChatBox session={sess({ id: 'abc-1', cwd: '/w/app' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+  it('/fork (/branch) opens Fork for this session; nothing is sent to Claude', () => {
+    const send = vi.fn(), seen = vi.fn();
+    window.addEventListener('av:fork-session', seen);
+    render(<ChatBox session={sess({ id: 'abc-1', name: 'My chat', cwd: '/w/app', permissionMode: 'plan' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
     type('/branch');
     expect(send).not.toHaveBeenCalled();
-    expect(screen.getByText("cd '/w/app' && claude --resume abc-1 --fork-session")).toBeInTheDocument();
+    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ id: 'abc-1', name: 'My chat', cwd: '/w/app', permissionMode: 'plan' });
+    window.removeEventListener('av:fork-session', seen);
   });
   it('/export saves the conversation as a text file', async () => {
     const send = vi.fn();

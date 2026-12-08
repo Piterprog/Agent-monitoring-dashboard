@@ -255,7 +255,7 @@ export class Repo {
     // from ?? 0 binds period_cost in the SELECT list
     const rows = (this.db.prepare(sql).all(from ?? 0, ...args, limit) as Row[]).map(r => ({
       id: r.id, ...(r.permission_mode ? { permissionMode: r.permission_mode } : {}), ...(r.continues_from ? { continuesFrom: r.continues_from } : {}), name: r.name, cwd: r.cwd, branch: r.branch, source: r.source, startedAt: r.started_at,
-      endedAt: r.ended_at ?? null, lastEventAt: r.last_event_at, agents: Number(r.agents), tokens: Number(r.tokens), cacheReadTokens: Number(r.cache_read_tokens), costUsd: Number(r.cost), ...(r.started_provisional !== 0 ? { startedProvisional: true } : {}), ...(r.fork_of && (r.fork_own === 1 || !(fold && this.hasSession(r.fork_of))) ? { forkOf: r.fork_of } : {}), ...(from ? { periodCostUsd: Number(r.period_cost) } : {}),
+      endedAt: r.ended_at ?? null, lastEventAt: r.last_event_at, agents: Number(r.agents), tokens: Number(r.tokens), cacheReadTokens: Number(r.cache_read_tokens), costUsd: Number(r.cost), ...(r.started_provisional !== 0 ? { startedProvisional: true } : {}), ...(r.fork_of && (r.fork_own === 1 || !(fold && this.hasSession(r.fork_of))) ? { forkOf: r.fork_of, ...(r.fork_own === 1 ? { forkOwn: true as const } : {}) } : {}), ...(from ? { periodCostUsd: Number(r.period_cost) } : {}),
       ...(r.head && r.head !== r.id ? { resumeId: r.head as string } : {}),
     } as SessionSummary));
     if (!fold || !rows.length) return rows;

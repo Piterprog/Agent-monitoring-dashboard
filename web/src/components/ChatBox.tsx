@@ -8,9 +8,9 @@ import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
 import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
-import { attachCommand, forkCommand } from '../resume';
+import { attachCommand } from '../resume';
 import { localCommand, conversationText, exportName, loadConversation, download, type LocalCmd } from '../localCommands';
-import { NEW_SESSION_EVENT } from '../newSessionEvent';
+import { NEW_SESSION_EVENT, askFork } from '../newSessionEvent';
 import { CopyButton } from './CopyButton';
 import { chatStarted } from '../chatStarted';
 import { typingIn } from '../escStack';
@@ -31,7 +31,7 @@ const queues = new Map<string, QItem[]>();
 const boxPics = new Map<string, Pic[]>();
 /** after a background hand-over, how long the queue waits at most for the new process to show it worked */
 const HANDOVER_WAIT_MS = 3 * 60_000;
-const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
+export const fromSession = (m?: string): ChatMode => (m === 'auto' ? 'auto' : m === 'acceptEdits' ? 'edits' : m === 'plan' ? 'plan' : 'ask');
 /** `reason`: not-running / no-token (start the helper), bad-token (restart it), server (the dashboard itself does not answer).
  *  `outdated`: the helper was started from an older version of this project — it works, but should be restarted. */
 export type ChatStatus = { available: true; running?: string[]; outdated?: boolean; approvals?: boolean; /** a run would be a Claude Code background session */ background?: boolean; /** scheduled tasks can be stopped from here */ stops?: boolean } | { available: false; reason: string };
@@ -243,10 +243,10 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
     setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS));
   };
   // /clear, /export, /fork: what Claude Code does in its terminal, done here the same way (a headless chat cannot)
-  const [local, setLocal] = useState<null | { kind: 'fork' } | { kind: 'note' | 'error'; text: string }>(null);
+  const [local, setLocal] = useState<null | { kind: 'note' | 'error'; text: string }>(null);
   const runLocal = async (c: LocalCmd) => {
     if (c.kind === 'clear') { setLocal(null); window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: { cwd: session.cwd } })); return; }
-    if (c.kind === 'fork') { setLocal({ kind: 'fork' }); return; }
+    if (c.kind === 'fork') { setLocal(null); askFork(session); return; }
     setLocal({ kind: 'note', text: 'Exporting…' });
     try {
       const name = exportName(session, c.file);
@@ -354,9 +354,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   const bottom = <>
       {outdated}
       {local && <div className={`chat-local${local.kind === 'error' ? ' err' : ''}`} role="status">
-        {local.kind === 'fork' ? <><span>A copy of this conversation, as Claude Code’s <code>/fork</code> makes it: a new session with this history; this one stays as it is. Run it in a terminal:</span>
-          <span className="cmdrow"><code className="cmd">{forkCommand(session.cwd, session.id)}</code><CopyButton text={forkCommand(session.cwd, session.id)} label="Copy fork command" /></span></>
-          : <span>{local.text}</span>}
+        <span>{local.text}</span>
         <button type="button" className="chat-local-x" aria-label="Close" onClick={() => setLocal(null)}>×</button></div>}
       {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}{canTake && <> · <button type="button" className="linkbtn chat-take" aria-pressed={taking} title={taking ? 'Send to a copy of this chat instead — the terminal is left as it is' : 'Close Claude Code in its terminal (as Ctrl+C) and continue this very session here — no copy'} onClick={() => setTakeOver(!taking)}>{taking ? 'Use a copy instead' : 'Write into this session'}</button></>}</small>}
       {appr && <small className="chat-hint appr" title={APPR_FULL}>{docked ? 'Claude’s questions wait in the session — answer them here: Settings → Connections' : APPR_FULL}</small>}

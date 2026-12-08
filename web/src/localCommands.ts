@@ -3,7 +3,7 @@ import { api } from './api';
 
 /** Claude Code commands that act on the terminal itself (a new conversation, a file, a copy), done by the dashboard the same
  *  way: Claude Code does not run them in a headless chat. /clear (/new, /reset) → New session in this folder; /export →
- *  the conversation as a text file; /fork (/branch) → a copy of the conversation, started from your terminal. */
+ *  the conversation as a text file; /fork (/branch) → Fork: a new session from the conversation so far. */
 export type LocalCmd = { kind: 'clear' } | { kind: 'export'; file?: string } | { kind: 'fork' };
 
 export function localCommand(msg: string): LocalCmd | null {

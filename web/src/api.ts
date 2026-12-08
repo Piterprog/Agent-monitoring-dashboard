@@ -101,6 +101,15 @@ export const api = {
     if (o.background) noteBgChat(o.sessionId); // the Chats button counts it as running from here while it works
     return o;
   },
+  /** Fork: a new Claude Code background session from the conversation so far; or, when the dashboard cannot run it as one,
+   *  the reason and what to run in a terminal. Rejects with any other reason. */
+  forkSession: async (id: string, b: { message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; name?: string }): Promise<import('./components/ForkSession').ForkResult> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(id)}/fork`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    const o = await r.json().catch(() => ({})) as { error?: string; sessionId?: string; terminal?: boolean; resume?: string; cwd?: string };
+    if (r.ok && typeof o.sessionId === 'string') { noteBgChat(o.sessionId); return { sessionId: o.sessionId }; }
+    if (r.status === 409 && o.terminal && o.resume && o.cwd) return { error: o.error ?? 'The dashboard cannot fork it here.', terminal: { resume: o.resume, cwd: o.cwd } };
+    throw new Error(o.error ?? `HTTP ${r.status}`);
+  },
   /** New session's folder browser (through the chat helper); rejects with the helper's reason */
   browseFolders: async (path?: string) => {
     const r = await fetch('/api/folders' + (path ? `?path=${encodeURIComponent(path)}` : ''));

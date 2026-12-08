@@ -20,7 +20,7 @@ describe('LiveState: a fork made on purpose is its own card', () => {
     l.applyRegistry([reg('FORK', 'busy', 2, 'bg')]);
     const ss = l.snapshot(NOW).sessions;
     expect(ss.map(s => s.id).sort()).toEqual(['FORK', 'ORIG']);
-    expect(ss.find(s => s.id === 'FORK')).toMatchObject({ forkOf: 'ORIG' });
+    expect(ss.find(s => s.id === 'FORK')).toMatchObject({ forkOf: 'ORIG', forkOwn: true });
     expect(ss.find(s => s.id === 'ORIG')!.branches ?? []).toEqual([]);
   });
   it('a message to the original goes to the original, a message to the fork to the fork', () => {
@@ -51,7 +51,7 @@ describe('Repo: a fork made on purpose', () => {
   it('is its own History row, marked as a fork of the original; the original has no branch', () => {
     const rows = mk().listSessions({ limit: 50 });
     expect(rows.map(r => r.id).sort()).toEqual(['FORK', 'ORIG']);
-    expect(rows.find(r => r.id === 'FORK')).toMatchObject({ forkOf: 'ORIG' });
+    expect(rows.find(r => r.id === 'FORK')).toMatchObject({ forkOf: 'ORIG', forkOwn: true });
     expect(rows.find(r => r.id === 'ORIG')!.branches ?? []).toEqual([]);
   });
   it('is rebuilt as its own conversation after a restart, and archiving the original leaves it alone', () => {

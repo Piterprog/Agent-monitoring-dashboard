@@ -18,7 +18,7 @@ const BUILTIN: [string, string][] = [
   ['insights', 'A report on how you use Claude Code'],
   ['clear', 'Start a new conversation in this folder (opens New session)'],
   ['export', 'Save this conversation as a text file'],
-  ['fork', 'Copy this conversation into a new session (a terminal command)'],
+  ['fork', 'Fork this conversation into a new session'],
 ]
 const DESC = new Map(BUILTIN);
 const LOCAL = ['clear', 'export', 'fork'];
