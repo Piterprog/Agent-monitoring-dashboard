@@ -32,7 +32,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - ⏰ **Scheduled tasks** — every `CronCreate` job and `/loop` in your open sessions, with a countdown to the next run, how often it ran, its session and the model each run uses; **Stop** ends one at its next run.
 - 🔔 **Who needs you** — questions and permission prompts stand out, with a bell, browser notifications and optional desktop alerts.
 - 💬 **Chats** — every session as a chat list grouped by folder, "Needs you" first; the page is the conversation, a side panel has Details, Activity, Changes, Tasks, Plan, Workflow, Pull requests (every PR the session opened or touched, with its state), Links and Terminal.
-- 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; bypass-permissions is never offered.
+- 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; `/` lists Claude Code's commands and your skills, and `/clear`, `/export` and `/fork` work here too; bypass-permissions is never offered.
 - 🖥️ **Terminal sessions too** — on by default once the helpers are installed (Settings → Connections turns it off): answer a terminal session's permission prompts and Claude's questions from its panel, stop a session (like Ctrl+C), add an allow rule a tip suggests with one click, and ask Claude to commit or open a PR from Changes.
 - ➕ **Start a session from the dashboard** — **New session** in Chats (or `N`, Ctrl K → New session, or **+** next to a project on the graph or in the chat list): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It runs as a Claude Code background session, so `/resume` and `claude attach` find it too. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
 - 💡 **Tips** — picked from how you actually use Claude Code: your level, habits it has picked up, what to try next, a searchable Library, and what's new in Claude Code.
@@ -41,6 +41,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - 🧠 **Analysis** — where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, and your `/stats`.
 - 🗂 **Sessions** — history with filters and search, replay of a session, CSV export, archive from the dashboard.
 - 🧩 **Extensions** — MCP servers with status and errors, skills, plugins, hooks, agent types and models.
+- ⚙️ **Claude Code's own config** — what `/config`, `/memory`, `/agents`, `/hooks`, `/mcp` and `/plugin` change, on one screen: settings and permission rules per User / Project / Local, CLAUDE.md and rules, your agents, skills, commands and output styles, hooks and the statusline, MCP servers, plugins and marketplaces. Each change is shown before it is written, by the chat helper on your computer, and the old file is kept as a backup.
 - 🔎 **Search everything** — `Ctrl K` jumps to any session, agent or line of any conversation.
 - 🖥 **Installable app** — its own window with a launcher icon, light and dim themes, kiosk mode, keyboard shortcuts.
 - 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only, secrets redacted before anything is stored.
@@ -90,8 +91,10 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 | ![Sessions](docs/screenshots/sessions.png) | ![Welcome](docs/screenshots/welcome.jpg) |
 | **Chats** — every session as a chat, grouped by folder | **Tips** — your level, habits and what to try next |
 | ![Chats](docs/screenshots/chats.png) | ![Tips](docs/screenshots/tips.png) |
-| **Workflow** — a multi-agent run: phases, agents, model, tokens, time | |
-| ![Workflow run in the Chats side panel](docs/screenshots/workflow.png) | |
+| **Workflow** — a multi-agent run: phases, agents, model, tokens, time | **Claude Code** — its own settings and permission rules, per User / Project / Local |
+| ![Workflow run in the Chats side panel](docs/screenshots/workflow.png) | ![Claude Code settings](docs/screenshots/claude-code.png) |
+| **Hooks** — every hook and the statusline, each change shown and confirmed | |
+| ![Claude Code hooks](docs/screenshots/claude-hooks.png) | |
 
 <sub>Made-up demo data (`sh scripts/demo/screenshots.sh` re-takes every picture; it never reads your own `~/.claude`).</sub>
 
@@ -110,6 +113,7 @@ minute) and a bell.
 | **Analysis** (`6`) | Your plan's limits the way `/usage` shows them, will you run out before the reset, where the week went, Opus share, your rhythm, how much you delegate, which sessions ended in a commit or PR, where time goes to errors and denials — and **Your Claude Code stats**, the same numbers as `/stats`. |
 | **Extensions** (`7`) | MCP servers (connected, failed, needs auth), skills, plugins, hooks, agent types, models. |
 | **Sessions** (`8`) | Every session in your retention window: filters, search, CSV export, replay of a session, archive from the dashboard. |
+| **Claude Code** (`9`) | Claude Code's own config, through the chat helper: **Settings** (model, effort, thinking, output style, language, auto memory, transcript retention, default mode, allow / ask / deny rules, extra folders — for you, a project shared with your team, or only you in it), **Memory** (CLAUDE.md, rules, Claude's auto memory), **Agents & skills** (with a form for what Claude Code reads), **Hooks** (and the statusline), **MCP servers**, **Plugins** (and marketplaces). Extensions and `Ctrl K` link straight to each part. |
 
 Click a card to open the **session panel** (the graph makes room for it beside the panel): the conversation, each
 agent's details and activity, files changed, the command to reopen the session in a terminal (`claude --resume …`, or
@@ -122,13 +126,16 @@ ago) · **Idle** (open, 2 h or more) · **Closed** (the Claude Code process has 
 output for a while shows **No output · 12m**; one that is compacting shows **Compacting…** with a running bar.
 
 The **bell** counts what is new since you last opened it — green for finished turns, amber when someone needs you —
-and the browser can notify you. Keyboard: `1`–`8` views (in the rail's order), `/` search, `Ctrl K` jump anywhere, `T` theme,
+and the browser can notify you. Keyboard: `1`–`9` views (in the rail's order), `/` search, `Ctrl K` jump anywhere, `T` theme,
 `F` kiosk mode, `Esc` close; the full list is in ⚙ Settings → Keyboard shortcuts (or press `?`).
 
 ## Privacy
 
 What is read (all **read-only**: `~/.claude` and `~/.claude.json` are mounted read-only into the container, and the
-container never writes to them):
+container never writes to them). Claude Code's own files change only when you confirm a change on the **Claude Code**
+screen (or a tip's **Add rule**): the chat helper on your computer writes that one change and keeps the old file in
+`~/.agents-view/backups/`; MCP servers and plugins are changed by Claude Code's own `claude mcp` / `claude plugin`.
+Env values, MCP headers and secrets in hook commands are never shown:
 
 | Source | Used for |
 |---|---|
@@ -239,6 +246,9 @@ sh helper/bridge.sh stop
   left unanswered for 4 hours stops the run (the chat then says so).
 - Log: `~/.agents-view/bridge.log`. The helper does not survive a reboot; `sh start.sh` (or `sh helper/bridge.sh`)
   starts it again.
+- It also reads and writes Claude Code's own config for the **Claude Code** screen — only its settings, memory,
+  agent / skill / command / output-style files, hooks and statusline, always after you confirm and never through a
+  link out of those folders; Agent Monitor's own hook and statusline are left to `helper/install.sh`.
 - **Check it works:** ⚙ Settings → Connections → *1 · Chat helper* says *Running*; or
   `curl -H "Authorization: Bearer $(cat ~/.agents-view/bridge.token)" localhost:7421/health`.
 

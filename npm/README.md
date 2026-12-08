@@ -1,6 +1,6 @@
 # Agent Monitor
 
-A local live dashboard for [Claude Code](https://docs.claude.com/en/docs/claude-code): every session, its agents and sub-agents, who needs you, cost and limits, history, and a chat with any session. It runs in Docker on **http://localhost:7420**, localhost only.
+A local live dashboard for [Claude Code](https://docs.claude.com/en/docs/claude-code): every session, its agents and sub-agents, who needs you, cost and limits, history, a chat with any session, and Claude Code's own config (settings, memory, agents and skills, hooks, MCP servers, plugins) — each change shown and confirmed first. It runs in Docker on **http://localhost:7420**, localhost only.
 
 ```sh
 npx @piterprog/agents-view            # install or start

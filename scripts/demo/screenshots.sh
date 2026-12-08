@@ -12,19 +12,15 @@ PORT=${AV_DEMO_PORT:-7431}
 TMP=$(mktemp -d)
 trap 'kill $PID 2>/dev/null || true; kill $FAKE 2>/dev/null || true; rm -rf "$TMP"' EXIT
 
-# a stand-in chat helper that only answers /health (current, answering on): the chat box shows as it does for you.
-# It runs nothing — the pictures never start a chat.
+# a stand-in chat helper (scripts/demo/fake-bridge.mjs): /health (current, answering on) and the Claude Code screen's reads
+# of the made-up home. It runs nothing — the pictures never start a chat.
 echo demo > "$TMP/token"
-BPORT=7439
-AV_V=$(node -p 'require("./package.json").version') BPORT=$BPORT node -e '
-  require("http").createServer((q, r) => { r.setHeader("content-type", "application/json");
-    r.end(q.url === "/health" ? JSON.stringify({ ok: true, running: [], version: process.env.AV_V, approvals: true }) : JSON.stringify({ paths: [] })); })
-    .listen(+process.env.BPORT, "127.0.0.1")' &
-FAKE=$!
-
+BPORT=${AV_DEMO_BRIDGE_PORT:-7439}
 npm run build >/dev/null
 node scripts/demo/make-demo.mjs "$TMP/home" >/dev/null
 H=$TMP/home
+AV_V=$(node -p 'require("./package.json").version') BPORT=$BPORT node scripts/demo/fake-bridge.mjs "$H" &
+FAKE=$!
 
 serve() { # $1 = Claude dir
   (cd server && AV_CLAUDE_DIR=$1 AV_CLAUDE_JSON=$H/claude.json AV_LIMITS_FILE=$H/agents-view/limits.json AV_DATA_DIR=$TMP/data \
