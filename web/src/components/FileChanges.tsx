@@ -148,8 +148,8 @@ export function DiffTable({ diff, label }: { diff: string; label: string }) {
       {visible.map((r, i) => <div key={i} className={`fd-row ${r.t}`} role="row">
         {numbered && <span className="fd-o" aria-hidden>{r.o ?? ''}</span>}
         {numbered && <span className="fd-n" aria-hidden>{r.n ?? ''}</span>}
-        <span className="fd-s" aria-hidden>{r.t === 'add' ? '+' : r.t === 'del' ? '−' : ''}</span>
-        <span className="fd-t">{r.text}</span>
+        <span className="fd-s" role="cell" aria-label={r.t === 'add' ? 'added' : r.t === 'del' ? 'removed' : undefined}>{r.t === 'add' ? '+' : r.t === 'del' ? '−' : ''}</span>
+        <span className="fd-t" role="cell">{r.text}</span>
       </div>)}
     </div>
     {rows.length > LINES_SHOWN && <button type="button" className="linkbtn fc-more" onClick={() => setFull(x => !x)}>{full ? 'Show fewer lines' : `Show all ${rows.length} lines`}</button>}

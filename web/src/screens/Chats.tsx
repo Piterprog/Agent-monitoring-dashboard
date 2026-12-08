@@ -71,13 +71,20 @@ function useListWidth() {
   const ref = useRef<HTMLElement>(null);
   const drag = useRef<{ x: number; w: number } | null>(null);
   const [width, setWidthState] = useState<number | null>(() => { try { const v = Number(localStorage.getItem(LIST_W_KEY)); return v > 0 ? clampListW(v) : null; } catch { return null; } });
+  // the default width is fluid (CSS clamp): measured, so the separator can always say its value
+  const [measured, setMeasured] = useState(LIST_MIN);
+  useLayoutEffect(() => {
+    if (width) return;
+    const read = () => setMeasured(clampListW(ref.current?.offsetWidth ?? 0));
+    read(); window.addEventListener('resize', read); return () => window.removeEventListener('resize', read);
+  }, [width]);
   const setWidth = (w: number | null) => { setWidthState(w); try { if (w) localStorage.setItem(LIST_W_KEY, String(w)); else localStorage.removeItem(LIST_W_KEY); } catch { /* private mode */ } };
   const endDrag = () => { drag.current = null; document.body.classList.remove('dragging-x'); };
   // a zoomed page: pointer moves are in screen px, widths in layout px
   const zoom = () => { const n = ref.current; const r = n?.getBoundingClientRect().width ?? 0; return n && n.offsetWidth > 0 && r > 0 ? r / n.offsetWidth : 1; };
   const at = (x: number) => clampListW(drag.current!.w + (x - drag.current!.x) / zoom());
   const grip = <div className="ch-grip" role="separator" aria-orientation="vertical" aria-label="Resize the chat list" tabIndex={0}
-    aria-valuemin={LIST_MIN} aria-valuemax={LIST_MAX} aria-valuenow={width ?? undefined} title="Drag to resize · double-click to reset"
+    aria-valuemin={LIST_MIN} aria-valuemax={LIST_MAX} aria-valuenow={width ?? measured} title="Drag to resize · double-click to reset"
     onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width ?? ref.current?.offsetWidth ?? 280 }; document.body.classList.add('dragging-x'); }}
     onPointerMove={e => { if (drag.current) setWidthState(at(e.clientX)); }}
     onPointerUp={e => { if (!drag.current) return; const w = at(e.clientX); endDrag(); setWidth(w); }}

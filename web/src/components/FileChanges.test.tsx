@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import type { FileChange, FileChangesResponse } from '@av/shared';
 import { FileChanges, parseDiff } from './FileChanges';
 
@@ -63,6 +63,8 @@ describe('FileChanges', () => {
     expect((get as unknown as { mock: { calls: string[][] } }).mock.calls.some(c => c[0] === '/api/sessions/S/files?path=%2FUsers%2Fme%2Fw%2Fsrc%2Fa.ts')).toBe(true);
     expect(screen.getByText('new line').closest('.fd-row')).toHaveClass('add');
     expect(screen.getByText('old line').closest('.fd-row')).toHaveClass('del');
+    const row = screen.getByRole('row', { name: /new line/ }); // a table row holds cells; the sign is read as a word
+    expect(within(row).getAllByRole('cell').map(c => c.getAttribute('aria-label') ?? c.textContent)).toEqual(['added', 'new line']);
     const items = document.querySelectorAll('.fc-change');
     expect(items).toHaveLength(3);
     expect(items[1]).toHaveClass('muted');

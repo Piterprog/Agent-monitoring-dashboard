@@ -51,6 +51,9 @@ describe('Header limits chip', () => {
   it('shows both windows when Claude Code reports limits', () => {
     expect(h(snap(lim)).container.querySelector('.limchip')!.textContent).toBe('5h 42% · wk 18%');
   });
+  it("the chip's name holds the words it shows, so voice control and screen readers match (the dot is hidden on screen)", () => {
+    expect(h(snap(lim)).getByRole('button', { name: 'Plan limits: 5h 42% wk 18%' })).toBeTruthy();
+  });
   it("the chip's title uses Claude Code's own window names, as in /usage", () => {
     expect(h(snap(lim)).container.querySelector('.limchip')!.getAttribute('title')).toBe('Current session: 42% used\nCurrent week (all models): 18% used\n— the same numbers as /usage');
   });

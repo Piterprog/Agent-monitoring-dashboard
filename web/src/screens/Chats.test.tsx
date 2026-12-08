@@ -109,6 +109,7 @@ describe('Chats screen', () => {
     const nav = screen.getByRole('navigation', { name: 'Chats' });
     const grip = screen.getByRole('separator', { name: 'Resize the chat list' });
     expect(page.style.getPropertyValue('--chlw')).toBe(''); // the default width until you drag
+    expect(grip.getAttribute('aria-valuenow')).toBe('260'); // a separator always says its value: the measured width (0 here → the minimum)
     Object.defineProperty(nav, 'offsetWidth', { value: 280, configurable: true });
     fireEvent.pointerDown(grip, { button: 0, clientX: 280 });
     fireEvent.pointerMove(grip, { clientX: 320 });
@@ -125,6 +126,7 @@ describe('Chats screen', () => {
     expect(page.style.getPropertyValue('--chlw')).toBe('260px');
     expect(grip.getAttribute('aria-valuemin')).toBe('260');
     expect(grip.getAttribute('aria-valuemax')).toBe('420');
+    expect(grip.getAttribute('aria-valuenow')).toBe('260');
     unmount();
     const again = render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     expect((again.container.querySelector('.chats') as HTMLElement).style.getPropertyValue('--chlw')).toBe('260px');
