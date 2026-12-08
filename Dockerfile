@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # the build stage runs once on the builder's own platform (no QEMU for arm64): its output is plain JS, and the
 # production dependencies have no native code, so the same node_modules work on every platform below
-FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS build
+FROM --platform=$BUILDPLATFORM node:26-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json tsconfig.base.json ./
 COPY shared/package.json shared/
@@ -14,7 +14,7 @@ COPY web web
 RUN npm -w shared run build && npm -w server run build && npm -w web run build \
  && npm prune --omit=dev --no-audit --no-fund
 
-FROM node:24-bookworm-slim
+FROM node:26-bookworm-slim
 ENV NODE_ENV=production NODE_NO_WARNINGS=1 \
     AV_CLAUDE_DIR=/claude AV_CLAUDE_JSON=/claude-json/claude.json AV_LIMITS_FILE=/limits/limits.json \
     AV_DATA_DIR=/data AV_HOST=0.0.0.0 AV_PORT=7420
