@@ -7,9 +7,9 @@ describe('slashItems', () => {
     expect(items.find(i => i.name === 'compact')).toMatchObject({ kind: 'command', desc: expect.stringMatching(/context/i) });
     expect(items.find(i => i.name === 'superpowers:brainstorming')).toMatchObject({ kind: 'skill' });
   });
-  it("once it did: only what Claude Code says it has, with the known descriptions", () => {
+  it("once it did: only what Claude Code says it has (plus /clear, /export, /fork, done by the dashboard), with the known descriptions", () => {
     const items = slashItems(['compact', 'my-cmd', 'design:design-critique'], ['other:skill']);
-    expect(items.map(i => [i.name, i.kind])).toEqual([['compact', 'command'], ['my-cmd', 'command'], ['design:design-critique', 'skill']]);
+    expect(items.map(i => [i.name, i.kind])).toEqual([['compact', 'command'], ['clear', 'command'], ['export', 'command'], ['fork', 'command'], ['my-cmd', 'command'], ['design:design-critique', 'skill']]);
     expect(items[0].desc).toMatch(/context/i);
   });
 });
@@ -77,7 +77,7 @@ describe('slashMatch', () => {
 describe('slash list order and wording', () => {
   it("Claude Code's own commands first (in a useful order), then skills by name; no filler text", () => {
     const items = slashItems(['deep-research', 'superpowers:brainstorming', 'context', 'compact', 'a-skill'], ['deep-research', 'a-skill']);
-    expect(items.map(i => i.name)).toEqual(['compact', 'context', 'a-skill', 'superpowers:brainstorming', 'deep-research']);
+    expect(items.map(i => i.name)).toEqual(['compact', 'context', 'clear', 'export', 'fork', 'a-skill', 'superpowers:brainstorming', 'deep-research']);
     expect(items.find(i => i.name === 'deep-research')!.desc).toBe('');
   });
   it('a match keeps the groups: commands, then skills', () => {
@@ -89,6 +89,6 @@ describe('slash list order and wording', () => {
 describe('slash list: what is a command', () => {
   it("a name Claude Code reports that is not one of your skills is a command (/config), after the known ones", () => {
     const items = slashItems(['config', 'compact', 'dataviz', 'x:y'], ['dataviz', 'x:y']);
-    expect(items.map(i => [i.name, i.kind])).toEqual([['compact', 'command'], ['config', 'command'], ['dataviz', 'skill'], ['x:y', 'skill']]);
+    expect(items.map(i => [i.name, i.kind])).toEqual([['compact', 'command'], ['clear', 'command'], ['export', 'command'], ['fork', 'command'], ['config', 'command'], ['dataviz', 'skill'], ['x:y', 'skill']]);
   });
 });

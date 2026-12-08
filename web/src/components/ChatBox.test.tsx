@@ -918,3 +918,40 @@ describe('ChatBox: a background hand-over cannot be stopped half-way', () => {
     expect(await screen.findByRole('button', { name: /■ Stop/ })).toBeInTheDocument();
   });
 });
+
+describe('ChatBox: /clear, /export, /fork are done by the dashboard (Claude Code runs them only in its terminal)', () => {
+  const type = (t: string) => {
+    fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: t } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+  };
+  it('/clear opens New session in this folder; nothing is sent to Claude', () => {
+    const send = vi.fn(), seen = vi.fn();
+    window.addEventListener('av:new-session', seen);
+    render(<ChatBox session={sess({ cwd: '/w/app' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('/clear');
+    expect(send).not.toHaveBeenCalled();
+    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toEqual({ cwd: '/w/app' });
+    window.removeEventListener('av:new-session', seen);
+  });
+  it('/fork shows Claude Code\'s own fork command to copy', () => {
+    const send = vi.fn();
+    render(<ChatBox session={sess({ id: 'abc-1', cwd: '/w/app' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('/branch');
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByText("cd '/w/app' && claude --resume abc-1 --fork-session")).toBeInTheDocument();
+  });
+  it('/export saves the conversation as a text file', async () => {
+    const send = vi.fn();
+    const conversation = vi.fn(async () => [{ id: 'e1', sessionId: 'S', agentId: 'main', ts: 1, kind: 'prompt', target: 'hi' }] as never);
+    const urls: Blob[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => { urls.push(b); return 'blob:x'; }) as never; URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    render(<ChatBox session={sess({ name: 'My chat' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} conversation={conversation} />);
+    type('/export');
+    expect(await screen.findByText('Saved My chat.txt to your downloads.')).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalled();
+    expect(await urls[0]!.text()).toContain('> hi');
+    click.mockRestore();
+  });
+});

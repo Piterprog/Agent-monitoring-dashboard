@@ -29,7 +29,7 @@ export const api = {
   getSettings: () => j<Settings>('/api/settings'),
   updateSettings: (p: Partial<Settings>) => j<Settings>('/api/settings', { method: 'PATCH', body: JSON.stringify(p) }),
   live: () => j<LiveSnapshot>('/api/live'),
-  events: (q: { sessionId?: string; agentId?: string; kind?: string; q?: string; before?: number; limit?: number }) => j<AvEvent[]>('/api/events?' + qs(q)),
+  events: (q: { sessionId?: string; agentId?: string; kind?: string; q?: string; before?: number; beforeId?: string; limit?: number }) => j<AvEvent[]>('/api/events?' + qs(q)),
   sessions: (q: { from?: number; to?: number; cwd?: string; branch?: string; limit?: number } = {}) => j<SessionSummary[]>('/api/sessions?' + qs(q)),
   session: (id: string) => j<{ summary: SessionSummary; agents: LiveAgent[] }>(`/api/sessions/${encodeURIComponent(id)}`),
   // smart tips: the user's choices (each POST pushes a fresh snapshot)

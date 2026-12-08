@@ -9,7 +9,7 @@ import { CopyButton } from './CopyButton';
 import { EFFORTS, type ChatMode, type ChatRequest, type ChatStatus } from './ChatBox';
 
 /** + on a project (or anything else) asks App to open New session; detail: { cwd?: string } */
-export const NEW_SESSION_EVENT = 'av:new-session';
+export { NEW_SESSION_EVENT } from '../newSessionEvent';
 
 export interface Folder { cwd: string; name: string; lastUsed: number; sessions: number }
 /** one folder's sub-folders, from the chat helper (it alone sees your disk) */

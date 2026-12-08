@@ -8,7 +8,9 @@ import { modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
 import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
-import { attachCommand } from '../resume';
+import { attachCommand, forkCommand } from '../resume';
+import { localCommand, conversationText, exportName, loadConversation, download, type LocalCmd } from '../localCommands';
+import { NEW_SESSION_EVENT } from '../newSessionEvent';
 import { CopyButton } from './CopyButton';
 import { chatStarted } from '../chatStarted';
 import { typingIn } from '../escStack';
@@ -60,6 +62,8 @@ interface Props {
   draft?: { id: string; text: string; onSent?: () => void };
   /** what / offers (Claude Code's commands and your skills); loaded the first time you type / */
   loadCommands?: () => Promise<SlashItem[]>;
+  /** /export: the conversation's events (tests pass their own) */
+  conversation?: (sessionId: string) => Promise<import('@av/shared').AvEvent[]>;
   /** the chat was just opened (Chats screen): the cursor goes to the box, so typing is not the app's shortcuts (not on touch) */
   focusOnOpen?: boolean;
 }
@@ -80,7 +84,7 @@ export function withDraft(current: string, draft: string | undefined): string {
 
 const TAKE_OVER_KEY = 'av.chat.takeOver';
 
-export function ChatBox({ session, status, models, send, stop, stopSession, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen }: Props) {
+export function ChatBox({ session, status, models, send, stop, stopSession, answer, attach, onAsks, empty, docked, composeInto, seen, draft, loadCommands = loadSlashCommands, focusOnOpen, conversation = loadConversation }: Props) {
   const showCost = useCostVisible(); // a plan hides the API-equivalent $ unless Settings say otherwise
   const opts = [...new Map([...(session.model ? [{ id: session.model, label: modelLabel(session.model).name }] : []), ...models].map(m => [m.id, m])).values()];
   // the session's own model (or the account's first) until you pick one: either may arrive after the chat opened
@@ -238,10 +242,24 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
     const all = queue.map(q => q.text).join('\n\n'), qp = queue.flatMap(q => q.pics);
     setQueue([]); setText(t => (t ? `${all}\n\n${t}` : all)); setPics(p => [...qp, ...p].slice(0, MAX_PICS));
   };
+  // /clear, /export, /fork: what Claude Code does in its terminal, done here the same way (a headless chat cannot)
+  const [local, setLocal] = useState<null | { kind: 'fork' } | { kind: 'note' | 'error'; text: string }>(null);
+  const runLocal = async (c: LocalCmd) => {
+    if (c.kind === 'clear') { setLocal(null); window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: { cwd: session.cwd } })); return; }
+    if (c.kind === 'fork') { setLocal({ kind: 'fork' }); return; }
+    setLocal({ kind: 'note', text: 'Exporting…' });
+    try {
+      const name = exportName(session, c.file);
+      download(name, conversationText(await conversation(session.id), { name: session.name, cwd: session.cwd, id: session.id }));
+      setLocal({ kind: 'note', text: `Saved ${name} to your downloads.` });
+    } catch (e) { setLocal({ kind: 'error', text: `Could not export: ${String((e as Error).message || e)}` }); }
+  };
   const submit = () => {
     // a picture alone still needs words for Claude: ask what it shows
     const msg = text.trim() || (pics.length ? 'What do you see in this picture?' : '');
     if (!msg) return;
+    const lc = pics.length ? null : localCommand(msg);
+    if (lc) { setText(''); void runLocal(lc); return; }
     if (queueing) { setQueue([...queue, { text: msg, pics }]); setText(''); setPics([]); setPicErr([]); return; }
     if (locked) return;
     setText(''); setPics([]); setPicErr([]);
@@ -335,6 +353,11 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   const outdated = status?.available && status.outdated ? <small className="chat-hint warnc">The chat helper was started from an older version of Agent Monitor — restart it so new features work: <code>{helperCmds.bridge}</code></small> : null;
   const bottom = <>
       {outdated}
+      {local && <div className={`chat-local${local.kind === 'error' ? ' err' : ''}`} role="status">
+        {local.kind === 'fork' ? <><span>A copy of this conversation, as Claude Code’s <code>/fork</code> makes it: a new session with this history; this one stays as it is. Run it in a terminal:</span>
+          <span className="cmdrow"><code className="cmd">{forkCommand(session.cwd, session.id)}</code><CopyButton text={forkCommand(session.cwd, session.id)} label="Copy fork command" /></span></>
+          : <span>{local.text}</span>}
+        <button type="button" className="chat-local-x" aria-label="Close" onClick={() => setLocal(null)}>×</button></div>}
       {hint && <small className="chat-hint" title={docked ? hint : undefined}>{docked ? shortHint : hint}{canTake && <> · <button type="button" className="linkbtn chat-take" aria-pressed={taking} title={taking ? 'Send to a copy of this chat instead — the terminal is left as it is' : 'Close Claude Code in its terminal (as Ctrl+C) and continue this very session here — no copy'} onClick={() => setTakeOver(!taking)}>{taking ? 'Use a copy instead' : 'Write into this session'}</button></>}</small>}
       {appr && <small className="chat-hint appr" title={APPR_FULL}>{docked ? 'Claude’s questions wait in the session — answer them here: Settings → Connections' : APPR_FULL}</small>}
       {jobAsks ? (
