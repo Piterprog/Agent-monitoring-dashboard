@@ -690,6 +690,32 @@ describe('ChatBox: how much context is left', () => {
     expect(screen.getByLabelText('Message to this session')).toHaveValue('/compact');
     expect(send).not.toHaveBeenCalled();
   });
+  it('the context chip opens a menu of context actions; a pick goes into the box (you send it), focus goes back to the box', () => {
+    const send = vi.fn();
+    render(<ChatBox session={sess({ id: 'X5', contextLeftPct: 62 })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    const chip = screen.getByRole('button', { name: /62% context left/ });
+    expect(chip).toHaveAttribute('aria-haspopup', 'menu');
+    expect(chip).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-expanded', 'true');
+    const menu = screen.getByRole('menu', { name: 'Context' });
+    expect(within(menu).getAllByRole('menuitem').map(m => m.textContent)).toEqual([
+      expect.stringContaining('/context'), expect.stringContaining('/compact'), expect.stringContaining('/usage')]);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /\/compact/ }));
+    expect(screen.queryByRole('menu', { name: 'Context' })).toBeNull();
+    const box = screen.getByLabelText('Message to this session');
+    expect(box).toHaveValue('/compact ');
+    expect(box).toHaveFocus();
+    expect(send).not.toHaveBeenCalled();
+  });
+  it('Esc closes the context menu and puts focus back on the chip', () => {
+    render(<ChatBox session={sess({ id: 'X6', contextLeftPct: 62 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const chip = screen.getByRole('button', { name: /62% context left/ });
+    fireEvent.click(chip);
+    fireEvent.keyDown(screen.getByRole('menu', { name: 'Context' }), { key: 'Escape' });
+    expect(screen.queryByRole('menu', { name: 'Context' })).toBeNull();
+    expect(chip).toHaveFocus();
+  });
   it('no /compact button while there is room', () => {
     render(<ChatBox session={sess({ id: 'X4', contextLeftPct: 62 })} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
     expect(screen.queryByRole('button', { name: '/compact' })).toBeNull();

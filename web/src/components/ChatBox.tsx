@@ -12,6 +12,7 @@ import { attachCommand } from '../resume';
 import { localCommand, conversationText, exportName, loadConversation, download, type LocalCmd } from '../localCommands';
 import { NEW_SESSION_EVENT, askFork } from '../newSessionEvent';
 import { CopyButton } from './CopyButton';
+import { Menu } from './Menu';
 import { chatStarted } from '../chatStarted';
 import { typingIn } from '../escStack';
 import { noteBgChat } from '../bgChats';
@@ -121,6 +122,10 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   // Ask Claude: the draft fills the box (again for a new draft); sending it tells the tip it was acted on
   const pendingDraft = useRef(draft ?? null);
   const box = useRef<HTMLTextAreaElement>(null);
+  const [ctxOpen, setCtxOpen] = useState(false);
+  const ctxBtn = useRef<HTMLButtonElement>(null);
+  // a context action is a Claude Code command: it goes into the box, you read it and send it
+  const ctxPick = (cmd: string) => { setCtxOpen(false); setText(cmd); box.current?.focus(); /* React puts the new value in with the caret at its end */ };
   // one line to start, growing with what you write up to BOX_MAX, then it scrolls
   useLayoutEffect(() => { const el = box.current; if (!el) return; el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, BOX_MAX)}px`; }, [text, composeInto]);
   const focused = useRef(false);
@@ -424,8 +429,15 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
           <input ref={filePick} type="file" multiple hidden aria-label="Attach pictures" accept={PIC_TYPES.join(',')} onChange={e => { addFiles([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <button type="button" className="cw-b chat-attach" aria-label="Attach a picture" title="Attach a picture — or paste a screenshot (Ctrl V) or drop it here" onClick={() => filePick.current?.click()}><Icon name="image" /></button>
           <span style={{ flex: 1 }} />
-          {session.contextLeftPct !== undefined && <span className={`chat-ctx${session.contextLevel ? ' low' : ''}`}
-            title={session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'}>{session.contextLeftPct}% context left</span>}
+          {session.contextLeftPct !== undefined && <span className="chat-ctxw">
+            <button ref={ctxBtn} type="button" className={`chat-ctx${session.contextLevel ? ' low' : ''}`} aria-haspopup="menu" aria-expanded={ctxOpen} onClick={() => setCtxOpen(o => !o)}
+              title={`${session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'} — click for context actions`}>{session.contextLeftPct}% context left</button>
+            {ctxOpen && <Menu label="Context" onClose={() => { setCtxOpen(false); ctxBtn.current?.focus(); }}>
+              <button type="button" role="menuitem" onClick={() => ctxPick('/context')}><code>/context</code> See what fills it</button>
+              <button type="button" role="menuitem" onClick={() => ctxPick('/compact ')}><code>/compact</code> Summarize to free room — add what to keep</button>
+              <button type="button" role="menuitem" onClick={() => ctxPick('/usage')}><code>/usage</code> Plan limits</button>
+            </Menu>}
+          </span>}
           {session.contextLevel && session.contextLeftPct !== undefined && !running && <button type="button" className="btn tiny chat-compact" title="Summarize the conversation now to free context (Claude Code's /compact) — it goes into the box, you send it" onClick={() => { setText('/compact'); box.current?.focus(); }}>/compact</button>}
           {/* a hand-over to a background session goes through once sent (stop, resume): no Stop that would only pretend */}
           {running && (turns[turns.length - 1]?.bg
