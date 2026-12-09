@@ -102,7 +102,7 @@
 .cplug-find input,.cplug-find select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--txt);font:inherit;font-size:var(--fs-sm)}
 .cplug-find input{flex:1;min-width:220px}
 .cplug-find .ccfg-folder{margin-left:auto}
-.cplug-accept{border-color:var(--warn,#c9a227);display:flex;flex-direction:column;gap:8px}
+.cplug-accept{border-color:var(--wait);display:flex;flex-direction:column;gap:8px}
 .cplug-accept pre{margin:0;padding:8px 10px;border-radius:6px;background:var(--panel2);white-space:pre-wrap;word-break:break-all}
 .cplug-acts{display:flex;gap:8px;justify-content:flex-end}
 

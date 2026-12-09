@@ -19,7 +19,7 @@
 .wf-ph.stopped .wf-bar>i{background:color-mix(in srgb,var(--wait) 60%,transparent)}
 .wf-ph-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wf-ph-c{font-size:var(--fs-xs);color:var(--mut);font-variant-numeric:tabular-nums}
-.wf-bar{margin:5px 0 0 26px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--fg,var(--txt)) 10%,transparent);overflow:hidden}
+.wf-bar{margin:5px 0 0 26px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--txt) 10%,transparent);overflow:hidden}
 .wf-bar>i{display:block;height:100%;background:var(--run);border-radius:2px}
 .wf-ph.done .wf-bar>i{background:var(--ok)}
 .wf-agents{list-style:none;margin:4px 0 0 26px;padding:0}

@@ -87,7 +87,7 @@
 
 /* Sessions → Archived: what you archived, with Restore */
 .harch-b{margin-left:auto}
-.harch-b.on{background:var(--panel2);border-color:var(--acc)}
+.harch-b.on{background:var(--panel2);border-color:var(--brand)}
 .harch-b + .hexport{margin-left:8px}
 .harch{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:0 0 14px;background:var(--panel)}
 .harch>.sub{margin:0 0 8px}
