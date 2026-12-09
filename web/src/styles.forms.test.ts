@@ -40,3 +40,11 @@ describe('New session dialog', () => {
     expect(ns).toMatch(/\.ns \.modal-f\{[^}]*position:sticky[^}]*bottom:/);
   });
 });
+
+describe('Extensions → MCP servers table', () => {
+  const tk = fs.readFileSync(path.join(__dirname, 'styles/toolkit.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('drops its less used columns on a narrow card instead of cutting the last ones', () => {
+    expect(tk).toMatch(/\.tk-mcpcard\{container-type:inline-size\}/);
+    expect(tk).toMatch(/@container \(max-width:\d+px\)\{\.tk-mcp [^{]*nth-child\(4\)[^{]*\{display:none\}/);
+  });
+});

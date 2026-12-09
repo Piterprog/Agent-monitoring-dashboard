@@ -128,6 +128,16 @@ describe('Toolkit', () => {
     expect(screen.getByText(/ENOTFOUND: getaddrinfo ENOTFOUND gh/)).toBeInTheDocument();
   });
 
+  it('a plugin row: its marketplace on a line of its own (whole name in the tooltip), the version cut to its semver', async () => {
+    forgetToolkitScan();
+    const t = { ...tk, plugins: [{ name: 'claude-md-management@anthropic-plugin-directory', version: '1.4.0-beta.20261201+sha.abcdef0', enabled: true }] };
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(t)} loadAccount={vi.fn().mockResolvedValue(acct)} />);
+    const v = await screen.findByText('1.4.0');
+    expect(v).toHaveAttribute('title', '1.4.0-beta.20261201+sha.abcdef0');
+    const mk = screen.getByText('@anthropic-plugin-directory');
+    expect(mk).toHaveClass('tk-mk');
+    expect(mk).toHaveAttribute('title', 'claude-md-management@anthropic-plugin-directory');
+  });
   it('QA3: plugins show enabled vs installed; hooks say only SessionStart runs are recorded', async () => {
     forgetToolkitScan();
     const t = { ...tk, plugins: [{ name: 'superpowers@official', version: '7.0.2', enabled: true }, { name: 'design@synced', version: '1.2.0', enabled: true }, { name: 'code-review@official', version: '1.0.1', enabled: false }],

@@ -7,7 +7,10 @@
 .mcpd code.tk-err{display:inline;white-space:normal;word-break:break-word;color:var(--err-ink)}
 
 /* plugins: name + version; a turned-off plugin is dimmed and tagged */
-.hb.tk-plug{grid-template-columns:1fr auto}
+.hb.tk-plug{grid-template-columns:minmax(0,1fr) auto;align-items:start}
+.hb.tk-plug .t{display:flex;flex-direction:column;min-width:0} /* the name, then its marketplace on a line of its own */
+.hb.tk-plug .tk-pn,.hb.tk-plug .tk-mk{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hb.tk-plug .tk-mk{font-size:var(--fs-2xs)}
 .hb.tk-plug.tk-off .t,.hb.tk-plug.tk-off .v{color:var(--mut)}
 .tk-tag{margin-left:6px;font-size:var(--fs-2xs);color:var(--mut);border:1px solid var(--line);border-radius:4px;padding:0 4px;font-family:var(--mono)}
 
@@ -48,3 +51,8 @@
 .tk-manage{margin-left:auto;font-size:var(--fs-xs);font-weight:500;white-space:nowrap;text-decoration:none;color:var(--brand-ink)}
 .tk-manage:hover{text-decoration:underline}
 h3 .tk-manage{float:right;margin-left:10px}
+
+/* MCP servers: on a narrower card the less used columns (Transport, p50 latency, Status as of) step aside — the row's
+   details still show them — so Sessions, Last used and Status are not cut behind a scrollbar 50 rows down */
+.tk-mcpcard{container-type:inline-size}
+@container (max-width:1060px){.tk-mcp :is(th,td):is(:nth-child(4),:nth-child(7),:nth-child(10)):not([colspan]){display:none}}
