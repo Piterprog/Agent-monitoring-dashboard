@@ -14,6 +14,7 @@ describe('CloudSession', () => {
     expect(open).toHaveAttribute('rel', 'noopener noreferrer');
     expect(screen.getByRole('img', { name: /QR code/ })).toBeInTheDocument();
     expect(screen.getByText(/runs in Anthropic’s cloud/)).toBeInTheDocument();
+    expect(document.querySelector('.cloud-sub')!.textContent).toMatch(/started 1m ago$/);
   });
   it('a link that is not Claude Code\'s own is never shown', () => {
     render(<CloudSession session={{ ...S, url: 'https://evil.example/x' }} send={vi.fn()} remove={vi.fn()} />);

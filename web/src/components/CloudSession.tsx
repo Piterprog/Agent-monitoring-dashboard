@@ -37,7 +37,7 @@ export function CloudSession({ session: s, send, remove }: {
       <header className="cloud-h">
         <span className="cloud-tag">Cloud</span>
         <h2 id="cloud-h">{s.title}</h2>
-        <p className="cloud-sub"><span className="mono" title={s.cwd}>{tilde(s.cwd)}</span> · started {agoShort(Math.max(0, Date.now() - s.createdAt))} ago{s.lastMessageAt ? ` · last follow-up ${agoShort(Math.max(0, Date.now() - s.lastMessageAt))} ago` : ''}</p>
+        <p className="cloud-sub"><span className="mono" title={s.cwd}>{tilde(s.cwd)}</span> · started {agoShort(Math.max(0, Date.now() - s.createdAt))}{s.lastMessageAt ? ` · last follow-up ${agoShort(Math.max(0, Date.now() - s.lastMessageAt))}` : ''}</p>
       </header>
       <div className="cloud-body">
         <p className="cloud-note">This session runs in Anthropic’s cloud, not on this computer: its conversation, its questions and its changes are at its link — claude.ai/code or the Claude app. Here you can send it follow-ups.</p>
