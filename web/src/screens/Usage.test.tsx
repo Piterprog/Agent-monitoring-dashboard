@@ -316,12 +316,12 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
     render(<Usage load={vi.fn().mockResolvedValue({ ...rep, costByType: { input: 0.001, output: 10, cacheWrite: 10, cacheRead: 80 } })} limits={lim as never} budget={40} onBudget={() => {}} plan={pd('team', 200, false)} retentionDays={30} />);
     expect(await screen.findByText(/input <1%/)).toBeInTheDocument();
   });
-  it('the day chart labels its days like the rest of the app ("30 Nov"), not ISO', async () => {
+  it('the day chart labels its days like the rest of the app ("Nov 30"), not ISO', async () => {
     const { container } = show();
     await screen.findByText('Usage by day');
     const labs = [...container.querySelectorAll('.dlab')].map(e => e.textContent);
     expect(labs.length).toBeGreaterThan(0);
-    for (const l of labs) expect(l).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/);
+    for (const l of labs) expect(l).toMatch(/^[A-Z][a-z]{2} \d{1,2}$/);
   });
   it('Token mix bars use the same measure as its text: share of usage (tokens in the tooltip)', async () => {
     const { container } = show();

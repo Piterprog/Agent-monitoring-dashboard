@@ -64,10 +64,10 @@ describe('analysisUrl', () => {
 
 describe('rangeLabel', () => {
   it('short dates, one month written once, a single day alone', () => {
-    expect(rangeLabel('2026-11-23', '2026-11-27')).toBe('23–27 Nov');
-    expect(rangeLabel('2026-11-28', '2026-12-02')).toBe('28 Nov – 2 Dec');
-    expect(rangeLabel('2026-11-27', '2026-11-27')).toBe('27 Nov');
-    expect(rangeLabel('2025-12-30', '2026-01-02')).toBe('30 Dec 2025 – 2 Jan 2026');
+    expect(rangeLabel('2026-11-23', '2026-11-27')).toBe('Nov 23–27');
+    expect(rangeLabel('2026-11-28', '2026-12-02')).toBe('Nov 28 – Dec 2');
+    expect(rangeLabel('2026-11-27', '2026-11-27')).toBe('Nov 27');
+    expect(rangeLabel('2025-12-30', '2026-01-02')).toBe('Dec 30 2025 – Jan 2 2026');
   });
 });
 
@@ -172,7 +172,7 @@ describe('Analysis tab', () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await waitFor(() => expect(container.querySelector('[data-chart=models] .burnchart')).not.toBeNull());
     const labels = [...container.querySelectorAll('[data-chart=models] .burnchart text.dlabel')].map(t => t.textContent);
-    expect(labels).toEqual(['30 Nov', '1 Dec']);
+    expect(labels).toEqual(['Nov 30', 'Dec 1']);
   });
   it('a tooltip with the exact value on hover and on keyboard focus', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
@@ -302,7 +302,7 @@ describe('Analysis tab', () => {
     const m = { ...(FULL.models as object), beforeHistory: { pct: 18, since: Date.parse('2026-11-30T15:37') } };
     const { container } = render(<Analysis load={loader({ ...FULL, models: m } as never)} retentionDays={30} />);
     await screen.findByText(/Estimated split/);
-    expect(container.querySelector('[data-chart=models] .burnnote')!.textContent).toMatch(/^\+18% of that week's limit was used before limit history began \(Mon 30 Nov, 15:37\)/);
+    expect(container.querySelector('[data-chart=models] .burnnote')!.textContent).toMatch(/^\+18% of that week's limit was used before limit history began \(Mon, Nov 30, 15:37\)/);
   });
   it('where sessions got to (shipped / edited / explored / abandoned) and where time goes to problems', async () => {
     const data = { ...FULL,

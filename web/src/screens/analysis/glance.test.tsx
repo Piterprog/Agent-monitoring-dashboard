@@ -18,7 +18,7 @@ describe('glance (the answers first, above the charts)', () => {
     const g = glance({ pace, rhythm, models, autonomy, now: NOW });
     expect(g.map(t => t.label)).toEqual(['Weekly limit', 'Current session', 'Active time', 'Tool calls per prompt', 'Opus share']);
     expect(g[0]).toMatchObject({ value: 36.4, tone: 'warn' });
-    expect(g[0].sub).toMatch(/^runs out Fri 4 Dec, 08:00 · before the reset$/);
+    expect(g[0].sub).toMatch(/^runs out Fri, Dec 4, 08:00 · before the reset$/);
     expect(g[1]).toMatchObject({ value: 26, tone: 'ok' });
     expect(g[1].sub).toMatch(/≈41% at the reset/);
     expect(g[2]).toMatchObject({ value: 390 });
@@ -35,10 +35,10 @@ describe('glance (the answers first, above the charts)', () => {
 });
 
 describe('glance: the run-out as a range', () => {
-  it('"runs out Thu 3 Dec 21:00 – Fri 4 Dec, 08:00" when the paces disagree', () => {
+  it('"runs out Thu, Dec 3, 21:00 – Fri, Dec 4, 08:00" when the paces disagree', () => {
     const wk = { ...pace.current.sevenDay, forecast: { ratePctPerHour: 0.9, runsOutAt: NOW + 70 * H, beforeReset: true, range: { early: NOW + 59 * H, late: NOW + 70 * H } } };
     const g = glance({ pace: { ...pace, current: { sevenDay: wk } }, rhythm: null, models: null, autonomy: null, now: NOW });
-    expect(g[0].sub).toBe('runs out Thu 3 Dec, 21:00 – Fri 4 Dec, 08:00 · before the reset');
+    expect(g[0].sub).toBe('runs out Thu, Dec 3, 21:00 – Fri, Dec 4, 08:00 · before the reset');
   });
 });
 
@@ -46,7 +46,7 @@ describe('glance: a range within one day', () => {
   it('names the day once', () => {
     const wk = { ...pace.current.sevenDay, forecast: { ratePctPerHour: 0.9, runsOutAt: NOW + 70 * H, beforeReset: true, range: { early: NOW + 54 * H, late: NOW + 58 * H } } };
     const g = glance({ pace: { ...pace, current: { sevenDay: wk } }, rhythm: null, models: null, autonomy: null, now: NOW });
-    expect(g[0].sub).toBe('runs out Thu 3 Dec, 16:00–20:00 · before the reset');
+    expect(g[0].sub).toBe('runs out Thu, Dec 3, 16:00–20:00 · before the reset');
   });
 });
 
