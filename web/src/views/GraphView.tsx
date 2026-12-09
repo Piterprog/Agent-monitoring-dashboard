@@ -282,7 +282,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
                     if (s.contextLeftPct !== undefined && h?.tone !== 'full') {
                       const left = Math.max(0, Math.round(s.contextLeftPct));
                       const tone = left <= 20 ? 'low' : '';
-                      return <span className={`rctx ${tone}`} title={`${left}% until auto-compact (Claude Code compacts the conversation there) · ${ctx}% of the context window used`}><CtxRing pct={100 - left} tone={tone} /><span className="rcol"><Num value={left} format={pctText} /><i>Context left</i></span></span>;
+                      return <span className={`rctx ${tone}`} title={`${left}% until auto-compact (Claude Code compacts the conversation there) · ${ctx}% of the context window used`}><CtxRing pct={left} tone={tone} />{/* the ring shows what is left, like the number */}<span className="rcol"><Num value={left} format={pctText} /><i>Context left</i></span></span>;
                     }
                     return <span className={`rctx ${h?.tone ?? ''}`} title={h?.title ?? 'Context window used'}><CtxRing pct={ctx} tone={h?.tone ?? (ctx >= 80 ? 'hot' : '')} /><span className="rcol"><Num value={ctx} format={pctText} /><i>{sentence(h?.label ?? 'ctx')}</i></span></span>;
                   })()}

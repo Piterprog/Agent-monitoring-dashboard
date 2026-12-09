@@ -1,3 +1,4 @@
+import { ringOffset } from '../motion/CtxRing';
 import { NEW_SESSION_EVENT } from '../components/NewSession';
 import { describe, it, expect, vi } from 'vitest';
 import fs from 'node:fs';
@@ -456,6 +457,8 @@ describe('context on the card', () => {
     const { container, rerender } = render(<GraphView sessions={[a as never]} selected={null} onSelect={() => {}} events={[]} />);
     const ctx = () => container.querySelector('.node.root .rctx')!;
     expect(ctx().textContent).toBe('27%Context left');
+    // the ring shows the same thing as the number beside it: what is left (like a battery)
+    expect((ctx().querySelector('.ring-fg') as HTMLElement).style.strokeDashoffset).toBe(ringOffset(27).toFixed(2));
     expect(ctx().getAttribute('title')).toMatch(/27% until auto-compact/);
     expect(ctx().className).not.toMatch(/low/);
     rerender(<GraphView sessions={[{ ...a, contextLeftPct: 15 } as never]} selected={null} onSelect={() => {}} events={[]} />);
