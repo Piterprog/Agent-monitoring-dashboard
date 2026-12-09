@@ -152,7 +152,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
   const { box, mark, onKeyDown, layer } = useTips();
   return (
     <>
-      <div className="ud-h">{title}<div className="seg ubyseg" role="group" aria-label="Colour the bars">
+      <div className="ud-h">{title}<div className="seg ubyseg" role="group" aria-label="Color the bars">
         <button className={by === 'model' ? 'on' : ''} aria-pressed={by === 'model'} onClick={() => setBy('model')}>Models</button>
         <button className={by === 'type' ? 'on' : ''} aria-pressed={by === 'type'} onClick={() => setBy('type')}>Token types</button>
       </div></div>
@@ -268,7 +268,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
         {r.byTask && <div className="card" style={{ gridColumn: 'span 12' }}><h3 aria-level={2}>By task <small>{showCost ? '$' : 'share of usage'} by ticket id in the session name or branch, else the git branch, else the project folder</small></h3><TaskCost byTask={r.byTask} span={span} onOpenSession={onOpenSession} showCost={showCost} /></div>}
         <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h3><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h3><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
-        <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Most used tools <small>calls</small></h3><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
+        <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Most used tools <small>by calls</small></h3><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Token mix ({span}d) <small>{showCost ? '$' : 'share of usage'} · tokens in the tooltip</small></h3>
           {(() => {
             // the bars use the text's measure: each type's share of usage (weighted by API prices; $ when shown); tokens in the tooltip
