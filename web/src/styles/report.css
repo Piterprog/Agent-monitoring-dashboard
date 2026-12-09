@@ -42,3 +42,28 @@
 .mdleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-xs);color:var(--dim)}
 .mdleg span{display:inline-flex;align-items:center;gap:5px}
 .mdleg i{width:9px;height:9px;border-radius:2px;border:1px solid var(--line)}
+
+/* /context: Claude Code's grid drawn again in its colors (a used cell filled, free space an outline, the buffer hatched) */
+.cx{display:flex;flex-direction:column;gap:10px}
+.cx-top{display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap}
+.cx-grid{display:grid;grid-template-columns:repeat(10,14px);gap:4px;flex:none}
+.cx-grid i{width:14px;height:14px;border-radius:4px;background:var(--c,var(--dim))}
+.cx-grid i.k-free{background:none;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dim) 45%,transparent)}
+.cx-grid i.k-buffer{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--dim) 55%,transparent) 0 2px,transparent 2px 4px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dim) 45%,transparent)}
+.cx-side{display:flex;flex-direction:column;gap:6px;min-width:220px;flex:1}
+.cx-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.cx-title{font-weight:700;width:100%}
+.cx-h small{color:var(--dim)}
+.cx-total{font-size:var(--fs-sm,13px);color:var(--dim)}
+.cx-leg{list-style:none;margin:2px 0 0;padding:0;display:grid;grid-template-columns:auto 1fr auto auto;gap:3px 10px;font-size:var(--fs-sm,13px)}
+.cx-leg li{display:contents}
+.cx-leg li span:nth-of-type(n+2){text-align:right;color:var(--dim)}
+.cx-sw{align-self:center;width:10px;height:10px;border-radius:3px;background:var(--c,var(--dim))}
+.cx-leg li.k-free .cx-sw{background:none;box-shadow:inset 0 0 0 1px var(--dim)}
+.cx-leg li.k-buffer .cx-sw{background:repeating-linear-gradient(135deg,var(--dim) 0 2px,transparent 2px 4px)}
+.cx-leg li.k-free span,.cx-leg li.k-buffer span{color:var(--dim)}
+.cx-tips{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
+.cx-tip{display:flex;gap:8px;color:rgb(110,118,214)}
+.cx-tip b{font-weight:600}
+.cx-tip small,.cx-tip p{color:var(--dim)}
+.cx-tip p{margin:2px 0 0;font-size:var(--fs-sm,13px)}

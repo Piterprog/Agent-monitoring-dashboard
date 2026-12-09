@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 /** What Claude Code's own commands print (/usage, /context …) comes as plain text in a chat; read it back into
  *  bars and lists, as Claude Code draws it in the terminal. Anything that does not look like such a report is left as text. */
@@ -66,6 +66,95 @@ export function Report({ blocks }: { blocks: ReportBlock[] }) {
           default: return <p key={i} className="rp-text">{withCode(b.text)}</p>;
         }
       })}
+    </div>
+  );
+}
+
+/* ── /context ─────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/** What /context prints, read back from its plain text (the colors are stripped when it is stored): the grid glyphs
+ *  are dropped and the grid is drawn again from the categories, in Claude Code's own colors. */
+export interface ContextReport {
+  model?: string; modelId?: string;
+  total?: { used: string; max: string; pct: number };
+  cats: { key: string; name: string; tokens: string; pct: number }[];
+  notes: string[];
+  tips: { title: string; save?: string; text?: string }[];
+}
+
+const GLYPH = /[⛁⛀⛶⛝]/g;
+const CAT = /([⛁⛀⛶⛝])\s+([^⛁⛀⛶⛝:]{1,60}):\s+([\d.,]+[kKmM]?)\s+\((\d{1,3}(?:\.\d+)?)%\)\s*$/;
+const TOTAL = /([\d.,]+[kKmM]?)\s*\/\s*([\d.,]+[kKmM]?)\s+tokens\s+\((\d{1,3}(?:\.\d+)?)%\)/;
+const catKey = (name: string) => { const n = name.toLowerCase(); return n === 'free space' ? 'free' : n === 'autocompact buffer' ? 'buffer' : n.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''); };
+
+export function parseContext(text: string): ContextReport | null {
+  if (text.length > 20_000) return null;
+  const lines = text.split('\n');
+  const first = lines.findIndex(l => l.trim());
+  if (first < 0 || lines[first]!.trim().toLowerCase() !== 'context usage') return null;
+  const r: ContextReport = { cats: [], notes: [], tips: [] };
+  let inTips = false;
+  for (const raw of lines.slice(first + 1)) {
+    let m: RegExpMatchArray | null;
+    if ((m = raw.match(CAT))) { r.cats.push({ key: catKey(m[2]!.trim()), name: m[2]!.trim(), tokens: m[3]!, pct: Number(m[4]) }); continue; }
+    if (!r.total && (m = raw.match(TOTAL))) { r.total = { used: m[1]!, max: m[2]!, pct: Number(m[3]) }; continue; }
+    const t = raw.replace(GLYPH, '').replace(/\s{2,}/g, ' ').trim();
+    if (!t || /^estimated tokens by category$/i.test(t)) continue;
+    if (/^suggestions$/i.test(t)) { inTips = true; continue; }
+    if (inTips) {
+      if ((m = t.match(/^ℹ\s+(.+?)(?:\s+→\s+(.+))?$/))) { r.tips.push({ title: m[1]!, ...(m[2] ? { save: m[2] } : {}) }); continue; }
+      const last = r.tips[r.tips.length - 1];
+      if (last) { last.text = last.text ? `${last.text} ${t}` : t; continue; }
+    }
+    if (!r.total && !r.model) { r.model = t; continue; }
+    if (!r.total && !r.modelId) { r.modelId = t; continue; }
+    r.notes.push(t);
+  }
+  return r.cats.length >= 3 ? r : null;
+}
+
+/** 100 cells in the categories' order: each one used at least one, the free space what is left, the buffer at the end */
+export function contextCells(cats: ContextReport['cats']): string[] {
+  const used = cats.filter(c => c.key !== 'free' && c.key !== 'buffer');
+  const buffer = cats.find(c => c.key === 'buffer');
+  const out: string[] = [];
+  for (const c of used) for (let i = 0, n = Math.max(c.pct > 0 ? 1 : 0, Math.round(c.pct)); i < n; i++) out.push(c.key);
+  const buf = buffer ? Math.round(buffer.pct) : 0;
+  const cut = Math.max(0, 100 - buf);
+  const cells = out.slice(0, cut);
+  while (cells.length < cut) cells.push('free');
+  for (let i = 0; i < buf && cells.length < 100; i++) cells.push('buffer');
+  return cells;
+}
+
+/** Claude Code's own colors for its categories (others get a calm one) */
+const CX_COLOR: Record<string, string> = {
+  'system-prompt': 'rgb(136,136,136)', 'system-tools': 'rgb(153,153,153)', 'mcp-tools': 'rgb(8,145,178)',
+  'mcp-server-instructions': 'rgb(22,163,74)', 'custom-agents': 'rgb(177,185,249)', 'memory-files': 'rgb(215,119,87)',
+  skills: 'rgb(255,193,7)', messages: 'rgb(130,125,189)',
+};
+const OTHER = ['rgb(236,72,153)', 'rgb(20,184,166)', 'rgb(234,88,12)', 'rgb(99,102,241)'];
+const cxColor = (key: string, i: number) => CX_COLOR[key] ?? (key === 'free' || key === 'buffer' ? undefined : OTHER[i % OTHER.length]);
+
+export function ContextView({ r }: { r: ContextReport }) {
+  const cells = contextCells(r.cats);
+  const color = new Map(r.cats.map((c, i) => [c.key, cxColor(c.key, i)]));
+  const sw = (key: string) => (color.get(key) ? { '--c': color.get(key) } as CSSProperties : undefined);
+  const label = `Context: ${r.total ? `${r.total.used} of ${r.total.max} tokens, ${r.total.pct}% used. ` : ''}${r.cats.map(c => `${c.name} ${c.pct}%`).join(', ')}`;
+  return (
+    <div className="cx">
+      <div className="cx-top">
+        <div className="cx-grid" role="img" aria-label={label}>{cells.map((k, i) => <i key={i} className={`k-${k}`} style={sw(k)} />)}</div>
+        <div className="cx-side">
+          <div className="cx-h"><span className="cx-title">Context usage</span>{r.model && <b>{r.model}</b>}{r.modelId && <small className="mono">{r.modelId}</small>}</div>
+          {r.total && <div className="cx-total mono">{`${r.total.used} / ${r.total.max} tokens · ${r.total.pct}%`}</div>}
+          <ul className="cx-leg">{r.cats.map(c => <li key={c.key} className={`k-${c.key}`}><i className="cx-sw" style={sw(c.key)} aria-hidden="true" /><span>{c.name}</span><span className="mono">{c.tokens}</span><span className="mono">{c.pct}%</span></li>)}</ul>
+        </div>
+      </div>
+      {r.notes.map((n, i) => <p key={i} className="rp-text">{withCode(n)}</p>)}
+      {r.tips.length > 0 && <div className="cx-tips"><span className="cx-title">Suggestions</span>
+        {r.tips.map((t, i) => <div key={i} className="cx-tip"><span aria-hidden="true">ℹ</span><div><b>{t.title}</b>{t.save && <small> → {t.save}</small>}{t.text && <p>{t.text}</p>}</div></div>)}
+      </div>}
     </div>
   );
 }

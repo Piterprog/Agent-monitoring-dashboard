@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { parseReport, Report } from './CommandReport';
+import { ContextView, parseContext, parseReport, Report } from './CommandReport';
 import { webUrl } from '../statusline';
 
 /** Small, safe markdown for agent answers: paragraphs, headings, **bold**, `code`, ``` blocks, - lists, | tables |.
  *  Text only — no HTML is ever injected. */
 export function Md({ text, className = '' }: { text: string; className?: string }) {
   // what /usage and the like print: drawn as bars, as Claude Code does
+  const context = !text.includes('```') ? parseContext(text) : null; // /context: its grid, drawn in color again
+  if (context) return <div className={`txt md ${className}`}><ContextView r={context} /></div>;
   const report = !text.includes('```') ? parseReport(text) : null;
   if (report) return <div className={`txt md ${className}`}><Report blocks={report} /></div>;
   const blocks = text.split(/```/);
