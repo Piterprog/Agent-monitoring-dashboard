@@ -35,7 +35,7 @@ start one, keep the list of the ones it started, send follow-ups and hand out th
   redacted); `GET /api/cloud`, `POST /api/cloud`, `POST /api/cloud/:id/message`, `DELETE /api/cloud/:id` (off the list only).
   Retention never removes them.
 - Web: New session "Run on: This computer / Cloud" (Cloud hides mode, effort and Remote; says the branch must be pushed,
-  or the committed repo is uploaded, and that it uses plan limits). Chats: a "Cloud" group over the folders; opening one
+  or the committed repo is uploaded, and that it uses plan limits). Chats: a "Cloud" group under the projects; opening one
   shows its title, folder, time, link + QR, a follow-up box, the teleport command (`cd … && claude --teleport <id>`) to copy,
   and Remove from list.
 - Not done: the cloud conversation inside the dashboard (not on this computer); a Teleport button (interactive only).
