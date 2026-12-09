@@ -92,3 +92,11 @@ describe('chat rows, steps and files read whole (QA)', () => {
     expect(files).toMatch(/\.fchanges \.fc-dir\{[^}]*text-overflow:ellipsis/);
   });
 });
+
+describe('the chat list header', () => {
+  const chats = fs.readFileSync(path.join(__dirname, 'styles/chats.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('on a narrow list the search takes a row of its own', () => {
+    expect(chats).toMatch(/\.ch-list\{container-type:inline-size\}/);
+    expect(chats).toMatch(/@container \(max-width:300px\)\{[^@]*\.ch-q\{order:3;flex:1 1 100%\}/);
+  });
+});
