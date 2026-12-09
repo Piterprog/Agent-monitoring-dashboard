@@ -35,6 +35,8 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - 💬 **Chat with any session** — reply from the dashboard, approve or deny actions with Allow / Deny, continue closed sessions; `/` lists Claude Code's commands and your skills, and `/clear`, `/export` and `/fork` work here too (Fork starts a new session from the conversation so far); bypass-permissions is never offered.
 - 🖥️ **Terminal sessions too** — on by default once the helpers are installed (Settings → Connections turns it off): answer a terminal session's permission prompts and Claude's questions from its panel, stop a session (like Ctrl+C), add an allow rule a tip suggests with one click, and ask Claude to commit or open a PR from Changes.
 - ➕ **Start a session from the dashboard** — **New session** in Chats (or `N`, Ctrl K → New session, or **+** next to a project on the graph or in the chat list): pick a recent project or browse to a folder, describe the task (or start from a recipe), choose model and permissions, and follow it in its Chat. It runs as a Claude Code background session, so `/resume` and `claude attach` find it too. It remembers your last folder, model and permissions, and keeps an unsent task. Under the folder you see its sessions: open a live one, or continue an older one with your next message.
+- 📱 **Remote Control** — continue a session on your phone or at claude.ai/code: **Remote Control…** connects it with Claude Code's own `--remote-control` and shows its link with a QR code (drawn in your browser); a **Remote** checkbox in New session starts one connected, and Claude Code → Settings turns it on for every session.
+- ☁️ **Cloud sessions** — New session → **Run on: Cloud** starts `claude --cloud` on the folder's GitHub branch; Chats lists the ones you started, with their link and QR code, a box for follow-ups and the `claude --teleport` command to pull one into your terminal.
 - 💡 **Tips** — picked from how you actually use Claude Code: your level, habits it has picked up, what to try next, a searchable Library, and what's new in Claude Code.
 - ⏱ **Plan limits like `/usage`** — the 5-hour session and weekly limits straight from Claude Code, a forecast of whether you run out before the reset, warnings at 80 % and 95 %.
 - 📊 **Usage** — tokens by day (coloured by model), task, project and session; API-equivalent $ only when you turn it on.
@@ -94,8 +96,10 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 | ![Chats](docs/screenshots/chats.png) | ![Tips](docs/screenshots/tips.png) |
 | **Workflow** — a multi-agent run: phases, agents, model, tokens, time | **Claude Code** — its own settings and permission rules, per User / Project / Local |
 | ![Workflow run in the Chats side panel](docs/screenshots/workflow.png) | ![Claude Code settings](docs/screenshots/claude-code.png) |
-| **Hooks** — every hook and the statusline, each change shown and confirmed | |
-| ![Claude Code hooks](docs/screenshots/claude-hooks.png) | |
+| **Hooks** — every hook and the statusline, each change shown and confirmed | **Remote Control** — the session's link and QR code, to continue it on your phone |
+| ![Claude Code hooks](docs/screenshots/claude-hooks.png) | ![Remote Control](docs/screenshots/remote.png) |
+| **Cloud sessions** — started from New session, followed from Chats: link, follow-ups, teleport | |
+| ![A cloud session in Chats](docs/screenshots/cloud.png) | |
 
 <sub>Made-up demo data (`sh scripts/demo/screenshots.sh` re-takes every picture; it never reads your own `~/.claude`).</sub>
 
@@ -170,6 +174,11 @@ the command that updates this install. With the chat bridge running, **Update no
 fast-forwards `main` to the newest release tag,
 rebuilds with `sh start.sh` and shows its progress and console in the dialog. Settings → About always shows the
 installed version.
+
+**Remote Control and cloud sessions go through Anthropic, only when you ask.** The dashboard itself sends nothing:
+**Remote Control…** and **Run on: Cloud** run Claude Code's own `--remote-control` / `--cloud` on your computer, and from
+then on that session's conversation passes through (or runs on) Anthropic's servers, as it would from the terminal. The
+QR code is drawn in your browser. The dashboard keeps only a cloud session's id, title, folder and task (redacted).
 
 **Local only:** the port is published on `127.0.0.1` only. The server also rejects requests whose `Host` or
 `Origin` is not local (protection against DNS rebinding and cross-site requests). Settings → **Open it by name**
