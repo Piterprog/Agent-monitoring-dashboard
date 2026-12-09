@@ -1162,6 +1162,21 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 .aboutver{display:flex;align-items:baseline;gap:12px;margin:2px 0 12px;padding-bottom:12px;border-bottom:1px solid var(--line2)}.aboutver b{font-size:var(--fs-lg)}.aboutver a{font-size:var(--fs-sm)}
 .aboutact{display:flex;align-items:center;gap:12px;margin-top:10px}.aboutact .sub{margin:0}
 .upd-avail{color:var(--brand-ink);font-weight:600;margin-top:10px}.upd-ok{color:var(--ok-ink);font-weight:500;margin-top:10px}
+/* Update Claude Code (Settings → About, Tips → What's new) */
+.ccu{display:flex;flex-direction:column;gap:8px}
+.ccu-head{font-size:var(--fs-sm)}.ccu-head .sub{margin:0}
+.ccu-act{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.ccu-act .sub{margin:0}
+.ccu .upd-ok{margin-top:0}
+.ccu-out{margin:0;max-height:220px;overflow:auto;padding:8px 10px;border-radius:8px;background:var(--bg);border:1px solid var(--line);font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-word}
+.ccu-old ul{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.ccu-sess{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:var(--fs-sm)}
+.ccu-name{font-weight:600;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ccu-v{font:12px var(--mono);color:var(--mut)}
+.ccu-how,.ccu-ask{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;color:var(--mut);min-width:0}
+.ccu-how code{overflow-wrap:anywhere}
+.ccu-how code{font-size:12px}
+.ccu-about{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}.ccu-about .ccu-head{font-size:var(--fs-lg)}
+.forkbadge.ccold{color:var(--wait-ink);border-color:var(--wait)}
 .updnow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .updnow .btn.primary{background:var(--brand);border-color:var(--brand);color:var(--onbrand);font-weight:600}
 .updnow .btn.primary:hover:not(:disabled){filter:brightness(1.06)}

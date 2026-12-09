@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, bgFork, bgRemote, cloudStart, cloudMessage, parseCloudStart, ptyArgv, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, bgFork, bgRemote, cloudStart, cloudMessage, parseCloudStart, ptyArgv, claudeUpdate, claudeVersion, respawnSession, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -1040,5 +1040,58 @@ describe('cloud sessions (claude --cloud): started under a pseudo-terminal, foll
   it('the pseudo-terminal: script with the arguments as they are on macOS; each one single-quoted for script -c on Linux', () => {
     expect(ptyArgv('/bin/claude', ['--cloud', "it's $(rm -rf ~)"], 'darwin')).toEqual(['script', ['-q', '/dev/null', '/bin/claude', '--cloud', "it's $(rm -rf ~)"]]);
     expect(ptyArgv('/bin/claude', ['--cloud', "it's $(rm -rf ~)"], 'linux')).toEqual(['script', ['-q', '-e', '-c', "'/bin/claude' '--cloud' 'it'\\''s $(rm -rf ~)'", '/dev/null']]);
+  });
+});
+
+describe('updating Claude Code, and restarting a background session on the new version', () => {
+  const fake = (answers: Record<string, { code: number; out: string; err?: string }>) => {
+    const calls: string[][] = [];
+    return { calls, run: async (args: string[]) => { calls.push(args); return { err: '', ...(answers[args[0]!] ?? { code: 0, out: '' }) }; } };
+  };
+  it('version: what claude --version prints, only its N.N.N', async () => {
+    expect(await claudeVersion({ run: fake({ '--version': { code: 0, out: '2.1.341 (Claude Code)\n' } }).run })).toEqual({ code: 200, version: '2.1.341' });
+    expect((await claudeVersion({ run: fake({ '--version': { code: 1, out: '', err: 'not found' } }).run })).code).toBe(502);
+  });
+  it('update: claude update, then its version; the output without escapes, the last lines only', async () => {
+    const out = '\x1b[32mCurrent version: 2.1.340\x1b[0m\r\n' + Array.from({ length: 40 }, (_, i) => `line ${i}`).join('\n') + '\nSuccessfully updated from 2.1.340 to version 2.1.341\n';
+    const f = fake({ update: { code: 0, out }, '--version': { code: 0, out: '2.1.341 (Claude Code)' } });
+    const r = await claudeUpdate({ run: f.run });
+    expect(f.calls).toEqual([['update'], ['--version']]);
+    expect(r).toMatchObject({ code: 200, ok: true, version: '2.1.341' });
+    expect(r.output).toMatch(/Successfully updated from 2\.1\.340 to version 2\.1\.341$/);
+    expect(r.output).not.toMatch(/\x1b|line 0\n/);
+    expect(r.output.split('\n').length).toBeLessThanOrEqual(30);
+  });
+  it('update that fails: ok false with what it said; one at a time', async () => {
+    const f = fake({ update: { code: 1, out: '', err: 'Error: permission denied, /usr/local/lib' } });
+    expect(await claudeUpdate({ run: f.run })).toMatchObject({ code: 200, ok: false, output: 'Error: permission denied, /usr/local/lib' });
+    let release!: () => void;
+    const slow = { run: (args: string[]) => new Promise<any>(r => { release = () => r({ code: 0, out: args[0] === 'update' ? 'ok' : '2.1.341', err: '' }); }) };
+    const first = claudeUpdate(slow);
+    expect(await claudeUpdate(slow)).toMatchObject({ code: 409 });
+    release(); await new Promise(r => setTimeout(r, 0)); release(); await first;
+  });
+  describe('respawn', () => {
+    let cd: string;
+    const SID = 'abcdef12-2222-3333-4444-555555555555';
+    const reg = (o: object) => fs.writeFileSync(path.join(cd, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: SID, cwd: '/p', ...o }));
+    beforeEach(() => { cd = fs.mkdtempSync(path.join(os.tmpdir(), 'av-resp-')); fs.mkdirSync(path.join(cd, 'sessions')); });
+    it('an idle background session: claude respawn <its short id>', async () => {
+      reg({ kind: 'bg', status: 'idle' });
+      const f = fake({ respawn: { code: 0, out: 'restarted abcdef12' } });
+      expect(await respawnSession({ sessionId: SID }, { claudeDir: cd, run: f.run })).toEqual({ code: 200 });
+      expect(f.calls).toEqual([['respawn', 'abcdef12']]);
+    });
+    it('refused: busy (it would cut the running step), a terminal session, not running, a bad id; nothing runs', async () => {
+      const f = fake({});
+      reg({ kind: 'bg', status: 'busy' });
+      expect(await respawnSession({ sessionId: SID }, { claudeDir: cd, run: f.run })).toMatchObject({ code: 409 });
+      reg({ kind: 'interactive', status: 'idle' });
+      expect(await respawnSession({ sessionId: SID }, { claudeDir: cd, run: f.run })).toMatchObject({ code: 409, terminal: true });
+      fs.rmSync(path.join(cd, 'sessions', `${process.pid}.json`));
+      expect((await respawnSession({ sessionId: SID }, { claudeDir: cd, run: f.run })).code).toBe(404);
+      expect((await respawnSession({ sessionId: '../x' }, { claudeDir: cd, run: f.run })).code).toBe(400);
+      expect(f.calls).toEqual([]);
+    });
   });
 });

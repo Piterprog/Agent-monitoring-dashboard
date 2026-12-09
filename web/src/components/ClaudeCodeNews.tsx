@@ -22,7 +22,7 @@ function Release({ r, first }: { r: News['releases'][number]; first: boolean }) 
 }
 
 /** What is new in Claude Code (the version check is on): your version, how far behind, and the newer releases' notes. */
-export function ClaudeCodeNews({ news }: { news: News }) {
+export function ClaudeCodeNews({ news, update }: { news: News; /** Update Claude Code (in place of the command to copy) */ update?: React.ReactNode }) {
   if (!news.enabled || !news.releases.length) return null;
   const behind = news.behind > 0;
   return (
@@ -33,7 +33,7 @@ export function ClaudeCodeNews({ news }: { news: News }) {
           ? behind ? <>You run {news.installed} · <b>{news.behind}{news.more ? '+' : ''} release{news.behind === 1 && !news.more ? '' : 's'} behind</b></> : <>You run {news.installed} · up to date</>
           : <>Latest {news.latest}</>}</span>
       </div>
-      {behind && <div className="ccn-upd"><code>claude update</code><CopyButton text="claude update" label="Copy command" /></div>}
+      {update ?? (behind && <div className="ccn-upd"><code>claude update</code><CopyButton text="claude update" label="Copy command" /></div>)}
       <ol className="ccn-list">{news.releases.map((r, i) => <Release key={r.version} r={r} first={i === 0} />)}</ol>
       <a className="ccn-link" href={CHANGELOG} target="_blank" rel="noopener noreferrer">Full changelog ↗</a>
     </section>

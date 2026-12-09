@@ -344,7 +344,7 @@ export default function App() {
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
       </div>
       {showSettings && <Settings api={api} profile={profile} settings={settings} detected={detected} seat={seat} focus={settingsFocus} onClose={() => setShowSettings(false)}
-        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} update={{ ...upd, open: () => { setShowSettings(false); setUpdSnap(upd.status); setShowUpdate(true); } }} />}
+        onChange={(s, p) => { setSettings(s); applyTheme(s.theme); if (p) setProfile(p); }} limits={live.snapshot?.limits} sessions={live.snapshot?.sessions} update={{ ...upd, open: () => { setShowSettings(false); setUpdSnap(upd.status); setShowUpdate(true); } }} />}
       {showUpdate && dlgStatus?.latest && <UpdateDialog status={dlgStatus} onClose={() => setShowUpdate(false)} onLater={() => { skipVersion(dlgStatus.latest!.version); setSkipped(dlgStatus.latest!.version); setShowUpdate(false); }}
         onUpdateNow={async () => { await api.runUpdate(); const t = Date.now() - 2000; markUpdateStarted(t); setUpdStarted(t); }}
         progress={progress} onReload={() => { clearUpdateStarted(); location.reload(); }} />}

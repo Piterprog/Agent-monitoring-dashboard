@@ -4,6 +4,7 @@ import { api } from '../api';
 import { TipCard } from '../components/TipCard';
 import { CopyButton } from '../components/CopyButton';
 import { ClaudeCodeNews } from '../components/ClaudeCodeNews';
+import { ClaudeCodeUpdateLive } from '../components/ClaudeCodeUpdate';
 import { SkillMeter } from '../components/SkillMeter';
 import { tipsByRule } from '../tips';
 import type { TipHandlers } from '../tipHandlers';
@@ -217,7 +218,7 @@ export function Tips({ tips, sessions, handlers, onOpenSession }: { tips: Tip[] 
           {!!picked.length && <div className="tips-picked" aria-label="Habits picked up"><h3>Habits picked up</h3>
             <ul>{picked.map(p => <li key={`${p.rule}:${p.subject}`}><span aria-hidden="true">✓</span> {p.text}</li>)}</ul></div>}
         </section>
-        {news && <ClaudeCodeNews news={news} />}
+        {news && <ClaudeCodeNews news={news} update={<ClaudeCodeUpdateLive installed={news.installed} latest={news.latest} sessions={sessions} quiet />} />}
         </div>
 
         <section className="tips-lib" aria-labelledby="tips-lib-h">

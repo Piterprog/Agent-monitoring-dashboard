@@ -156,6 +156,23 @@ export const api = {
     const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/stop`, { method: 'POST' });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
   },
+  /** Claude Code itself, through the chat helper: its version, `claude update`, `claude respawn` (each rejects with the reason) */
+  claudeVersion: async (): Promise<string> => {
+    const r = await fetch('/api/claude/version', { method: 'POST' });
+    const o = await r.json().catch(() => ({})) as { error?: string; version?: string };
+    if (!r.ok || !o.version) throw new Error(o.error ?? `HTTP ${r.status}`);
+    return o.version;
+  },
+  claudeUpdate: async (): Promise<{ ok: boolean; output: string; version?: string }> => {
+    const r = await fetch('/api/claude/update', { method: 'POST' });
+    const o = await r.json().catch(() => ({})) as { error?: string; ok?: boolean; output?: string; version?: string };
+    if (!r.ok) throw new Error(o.error ?? `HTTP ${r.status}`);
+    return { ok: o.ok === true, output: o.output ?? '', ...(o.version ? { version: o.version } : {}) };
+  },
+  respawnSession: async (sessionId: string): Promise<void> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/respawn`, { method: 'POST' });
+    if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
+  },
   /** stop a scheduled task at its next run (the chat helper keeps it for the hook); rejects with the reason */
   stopSchedule: async (sessionId: string, taskId: string): Promise<void> => {
     const r = await fetch(`/api/sessions/${encodeURIComponent(sessionId)}/schedules/${encodeURIComponent(taskId)}/stop`, { method: 'POST' });
