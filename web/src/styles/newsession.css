@@ -42,7 +42,7 @@
 .ns .btn:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.6)}
 .ns-off{padding:10px 12px;border-radius:10px;border:1px solid color-mix(in srgb,var(--wait) 45%,var(--line));background:color-mix(in srgb,var(--wait) 9%,var(--panel));font-size:var(--fs-sm,13px);line-height:1.5}
 .ns-off code{display:block;margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line);font-size:12px;user-select:all}
-.sl-new{flex:none;width:18px;height:18px;display:inline-grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--dim);font:600 13px/1 var(--sans);cursor:pointer;opacity:.55;transition:opacity var(--m-fast,.15s),color var(--m-fast,.15s),border-color var(--m-fast,.15s)}
+.sl-new{flex:none;width:18px;height:18px;display:inline-grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--dim);font:600 13px/1 var(--sans);cursor:pointer;opacity:.8;transition:opacity var(--m-fast,.15s),color var(--m-fast,.15s),border-color var(--m-fast,.15s)}
 .sesslabel:hover .sl-new,.sl-new:focus-visible{opacity:1}
 .sl-new:hover,.sl-new:focus-visible{color:var(--brand-ink);border-color:var(--brand);outline:none}
 .ns-recs{display:flex;flex-wrap:wrap;gap:6px}

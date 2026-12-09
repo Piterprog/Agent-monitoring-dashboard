@@ -48,3 +48,10 @@ describe('Extensions → MCP servers table', () => {
     expect(tk).toMatch(/@container \(max-width:\d+px\)\{\.tk-mcp [^{]*nth-child\(4\)[^{]*\{display:none\}/);
   });
 });
+
+describe('small controls', () => {
+  const shell = fs.readFileSync(path.join(__dirname, 'styles/shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('the info marks, + New session in a folder and "Write into this session" have a 24 px hit area', () => {
+    expect(shell).toMatch(/:is\(\.ainfo,\.lb-info,\.sl-new,\.chat-take\)::after\{content:"";position:absolute;inset:-4px\}/);
+  });
+});

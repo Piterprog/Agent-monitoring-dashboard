@@ -29,3 +29,8 @@ main>.view.on:is(#vU,#vH,#vT,#vS,#vA,#vCfg)::after{content:"";display:block;heig
 body:has(.chats .dcompose) .nudges{top:calc(56px + 64px);bottom:auto;max-width:min(760px,calc(var(--nudge-w,calc(100 * var(--vw))) - 32px))}
 /* an API error in a replayed session: named as one, in the error ink */
 .ll.bad .lt{color:var(--err-ink)}
+
+/* small controls get a hit area of at least 24 px (WCAG 2.5.8) without growing what you see */
+:is(.ainfo,.lb-info,.sl-new,.chat-take){position:relative}
+:is(.ainfo,.lb-info,.sl-new,.chat-take)::after{content:"";position:absolute;inset:-4px}
+.lb-info::after{inset:-6px}
