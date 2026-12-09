@@ -33,3 +33,10 @@ describe('Settings cards are not darker than their dialog in the light theme', (
   });
 });
 
+
+describe('New session dialog', () => {
+  const ns = fs.readFileSync(path.join(__dirname, 'styles/newsession.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('Start / Cancel stick to the bottom while the dialog scrolls', () => {
+    expect(ns).toMatch(/\.ns \.modal-f\{[^}]*position:sticky[^}]*bottom:/);
+  });
+});

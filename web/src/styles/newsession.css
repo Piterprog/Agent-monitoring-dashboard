@@ -13,7 +13,8 @@
 .ns-idea:hover,.ns-idea:focus-visible{border-style:solid;border-color:var(--brand);color:var(--brand-ink)}
 .ns-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .ns-err{margin:0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--err) 12%,var(--panel));color:color-mix(in srgb,var(--err-ink,var(--err)) 80%,var(--txt));font-size:var(--fs-sm,13px)}
-.ns .modal-f{display:flex;justify-content:flex-end;gap:8px}
+/* Start / Cancel stay in sight when the dialog scrolls (a short window, the folder browser open) */
+.ns .modal-f{display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:-20px;margin:0 -22px -20px;padding:12px 22px 20px;background:var(--panel);border-top:1px solid var(--line2);z-index:1}
 .ns .modal-f kbd{font-size:10px;opacity:.75;margin-left:4px}
 .ns-pend{display:flex;align-items:center;gap:10px}.ns-pend>.btn{margin-left:auto;flex:none}
 .ns-pend code{white-space:pre-wrap}
