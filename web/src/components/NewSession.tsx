@@ -98,7 +98,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   useEscape(() => (run ? onBackground(run.id, run.cwd) : onClose()));
   const brBtn = useRef<HTMLButtonElement>(null);
   // the browser first, then the folder picker, then the dialog; the cursor goes back to Browse (not lost on the page)
-  useEscape(() => { setBr(null); brBtn.current?.focus(); }, !!br);
+  const refocusBr = useRef(false);
+  useEscape(() => { refocusBr.current = true; setBr(null); }, !!br);
+  useEffect(() => { if (!br && refocusBr.current) { refocusBr.current = false; brBtn.current?.focus(); } }, [br]);
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [known, setKnown] = useState<Folder[]>([]);
