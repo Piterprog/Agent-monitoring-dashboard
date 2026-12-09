@@ -10,7 +10,8 @@ export function paceVerdict(w: PaceWindow, now: number): string {
   const diff = w.usedPct - even;
   const vs = Math.abs(diff) < 3 ? 'on even pace' : diff > 0 ? `${Math.round(diff)} pts ahead of even pace` : `${Math.round(-diff)} pts behind even pace`;
   if (!w.forecast) return `${vs} · too early to forecast`;
-  if (w.forecast.beforeReset && w.forecast.runsOutAt) return `${vs} · at this pace it runs out ${w.forecast.range ? `between ${whenRange(w.forecast.range.early, w.forecast.range.late).replace(/–|\s–\s/, ' and ')}` : when(w.forecast.runsOutAt)}, before the reset`;
+  // ahead of even pace says why it runs out; on or behind it, the recent rate is the reason
+  if (w.forecast.beforeReset && w.forecast.runsOutAt) return `${diff >= 3 ? vs : `${vs}, but faster lately`} · at this pace it runs out ${w.forecast.range ? `between ${whenRange(w.forecast.range.early, w.forecast.range.late).replace(/–|\s–\s/, ' and ')}` : when(w.forecast.runsOutAt)}, before the reset`;
   return `${vs} · at this pace ≈ ${Math.round(w.atResetPct ?? w.usedPct)}% at the reset`;
 }
 

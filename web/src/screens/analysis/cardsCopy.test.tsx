@@ -61,3 +61,14 @@ describe('PaceCard past weeks', () => {
     expect(css).toMatch(/\.pastw \.even\{[^}]*stroke-dasharray[^}]*fill:none/);
   });
 });
+
+describe('paceVerdict', () => {
+  it('never says "on even pace" and "runs out before the reset" without the reason', async () => {
+    const { paceVerdict } = await import('./Pace');
+    const H3 = 3_600_000, now = Date.UTC(2026, 11, 9, 10);
+    const w = { window: 'fiveHour', start: now - 2.5 * H3, resetsAt: now + 2.5 * H3, usedPct: 50, points: [], atResetPct: 100,
+      forecast: { ratePctPerHour: 40, runsOutAt: now + H3, beforeReset: true } } as never;
+    expect(paceVerdict(w, now)).toMatch(/^on even pace, but faster lately · at this pace it runs out/);
+  });
+});
+
