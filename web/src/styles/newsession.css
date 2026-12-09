@@ -2,16 +2,13 @@
 .modal.ns{width:min(600px,calc(calc(100 * var(--vw)) - 32px));gap:14px}
 .ns h2{margin:0}
 .ns .sub{margin:-8px 0 0;color:var(--dim);font-size:var(--fs-sm,13px)}
-.ns-f{display:flex;flex-direction:column;gap:5px;min-width:0}
-.ns-f>span,.ns-f>label{font-size:var(--fs-xs);font-weight:600;color:var(--dim);letter-spacing:.02em}
-.ns-in,.ns-msg,.ns-f select{font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
+.ns-in,.ns-msg{font:inherit;color:var(--txt);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-width:0}
 .ns-in{font-size:13px}
 .ns-msg{resize:vertical;min-height:96px;line-height:1.5}
-.ns-in:focus,.ns-msg:focus,.ns-f select:focus{outline:2px solid color-mix(in srgb,var(--brand) 60%,transparent);outline-offset:0;border-color:var(--brand)}
+.ns-in:focus,.ns-msg:focus{outline:2px solid color-mix(in srgb,var(--brand) 60%,transparent);outline-offset:0;border-color:var(--brand)}
 .ns-ideas{display:flex;flex-wrap:wrap;gap:6px;margin-top:-6px}
 .ns-idea{border:1px dashed var(--line);background:transparent;color:var(--txt);font:inherit;font-size:var(--fs-xs);padding:3px 10px;border-radius:999px;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ns-idea:hover,.ns-idea:focus-visible{border-style:solid;border-color:var(--brand);color:var(--brand-ink)}
-.ns-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .ns-err{margin:0;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--err) 12%,var(--panel));color:color-mix(in srgb,var(--err-ink,var(--err)) 80%,var(--txt));font-size:var(--fs-sm,13px)}
 /* Start / Cancel stay in sight when the dialog scrolls (a short window, the folder browser open) */
 .ns .modal-f{display:flex;justify-content:flex-end;gap:8px;position:sticky;bottom:-20px;margin:0 -22px -20px;padding:12px 22px 20px;background:var(--panel);border-top:1px solid var(--line2);z-index:1}
@@ -21,7 +18,6 @@
 .ns-spin{width:12px;height:12px;border-radius:50%;border:2px solid color-mix(in srgb,var(--brand) 30%,transparent);border-top-color:var(--brand);animation:ns-spin .8s linear infinite;flex:none}
 @keyframes ns-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.ns-spin{animation:none}}
-@media (max-width:560px){.ns-row{grid-template-columns:1fr}}
 .ns-frow{display:flex;gap:8px;min-width:0}
 .ns-frow .ns-in{flex:1}
 .ns-brbtn[aria-expanded=true]{border-color:var(--brand);color:var(--brand-ink)}

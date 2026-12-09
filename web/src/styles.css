@@ -58,7 +58,6 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 .sfilt{position:absolute;top:12px;left:16px;z-index:4}
 #vE .cols{margin-top:0}#vE{padding-top:58px!important}
 .sd.idle{background:transparent;border:1.5px solid var(--dim)}
-@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--live) 55%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
 @keyframes pulse3{50%{opacity:.3}}
 
 @keyframes dash{to{stroke-dashoffset:-18}}
@@ -402,7 +401,6 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 .dgrip{top:0;bottom:0;height:auto}
 
 
-.ifr.bad{background:color-mix(in srgb,var(--err) 6%,transparent)}
 
 
 
@@ -617,7 +615,6 @@ body.docked.dragging-x main>.view.on{transition:none}
 
 .turn .bot .ask-c{font:var(--fs-xs) var(--mono);white-space:pre-wrap;word-break:break-all;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
 .turn .bot .ask small{font-size:var(--fs-2xs);color:var(--mut)}
-.turn .bot .ask-b .btn{padding:4px 14px}
 .turn .bot .ask.allowed{border-color:var(--live);background:transparent}.turn .bot .ask.denied{border-color:var(--line);background:transparent;opacity:.75}
 .turn .bot .ask-r{font-weight:600}.turn .bot .ask-r.err{font-weight:500;color:var(--err-ink)}
 .md p{margin:0 0 6px}.md p:last-child{margin-bottom:0}.md ul{margin:0 0 6px;padding-left:18px}.md code{font:var(--fs-xs) var(--mono);background:var(--panel);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
@@ -730,7 +727,6 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 /* background job status line (what `claude agents` shows on the right) */
 .node.root .rjob{font-size:var(--fs-xs);line-height:16px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .node.root .rjob.j-blocked{color:var(--wait-ink);font-weight:600}
-.node.root .rjob.j-done,.node.root .rjob.j-stopped{color:var(--mut)}
 .planrow{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px}.planrow .pl-n{font-weight:600;color:var(--brand-ink);font-size:var(--fs-lg)}[data-theme=dim] .planrow .pl-n{color:var(--brand2)}
 
 /* the event opened from the activity log */
@@ -1280,8 +1276,6 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 
 
 
-.schedp .sp-n{font-size:var(--fs-xs);color:var(--soft)}
-.schedp .attn-k{color:var(--soft)}
 /* Scheduled tasks screen: one row per task (a list, soonest first) — the clock, what and how often, then its session;
    each row stands on its own: opening its prompt only moves the rows under it */
 #vS{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain}
