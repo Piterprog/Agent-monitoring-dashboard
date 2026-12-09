@@ -101,7 +101,7 @@ export const api = {
     return r.body;
   },
   /** start Claude Code in a folder of yours (through the chat helper); the answer is the new session's id */
-  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean; name?: string }): Promise<{ sessionId: string }> => {
+  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean; name?: string; remote?: boolean }): Promise<{ sessionId: string }> => {
     // a real Claude Code background session; trusting a folder for the dashboard only (Start here only) runs it from here
     const r = await fetch('/api/sessions/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...b, ...(b.trust ? {} : { background: true }) }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }

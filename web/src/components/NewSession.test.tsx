@@ -230,6 +230,21 @@ describe('NewSession', () => {
     await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));
   });
 
+  it('Remote Control: offered for a background session; checked, the session starts connected and it is remembered', async () => {
+    const p = setup({ status: { available: true, approvals: true, background: true } });
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    const rc = screen.getByRole('checkbox', { name: /Remote Control/ });
+    expect(rc).not.toBeChecked();
+    fireEvent.click(rc);
+    const box = screen.getByLabelText('What should Claude do?');
+    fireEvent.change(box, { target: { value: 'Go' } });
+    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(p.start).toHaveBeenCalledWith(expect.objectContaining({ message: 'Go', remote: true })));
+    expect(JSON.parse(localStorage.getItem('av.newSession')!).remote).toBe(true);
+    // not a background session (the dashboard's own run): not offered
+    p.rerender({ status: { available: true } });
+    expect(screen.queryByRole('checkbox', { name: /Remote Control/ })).toBeNull();
+  });
   it('says what the chosen permissions mean, and where Claude\'s questions reach you', () => {
     const p = setup({ status: { available: true, approvals: true, background: true } });
     const help = () => document.querySelector('.ns-modehelp')!.textContent;

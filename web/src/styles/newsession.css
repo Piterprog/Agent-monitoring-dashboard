@@ -129,3 +129,4 @@ select.ns-chip{padding-right:6px}
 .ns.rc .rc-note{line-height:1.45}
 .ns.rc .rc-wait{margin:0;font-size:var(--fs-sm,13px);color:var(--dim)}
 .sp-rc-on{color:var(--ok-ink)}
+.ns-chip.ns-rc{display:inline-flex;align-items:center;gap:6px;cursor:pointer}.ns-chip.ns-rc input{margin:0;accent-color:var(--ok)}

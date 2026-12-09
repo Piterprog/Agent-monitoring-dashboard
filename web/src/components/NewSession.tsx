@@ -24,7 +24,7 @@ export interface NewSessionProps {
   /** list a folder's sub-folders (undefined = home) */
   browse?: (path?: string) => Promise<FolderList>;
   /** `trust`: you said in this dialog that you trust the folder (Claude Code's own trust dialog was never accepted there) */
-  start: (b: { cwd: string; message: string; model: string; mode: ChatMode; effort?: ChatEffort; trust?: boolean; /** Claude Code's session name (claude --name) */ name?: string }) => Promise<{ sessionId: string }>;
+  start: (b: { cwd: string; message: string; model: string; mode: ChatMode; effort?: ChatEffort; trust?: boolean; /** Claude Code's session name (claude --name) */ name?: string; /** Remote Control (claude --remote-control) */ remote?: boolean }) => Promise<{ sessionId: string }>;
   /** the live sessions: the dialog waits until the new one is among them */
   sessions: LiveSession[];
   attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
@@ -61,7 +61,7 @@ const askWhere = (s: ChatStatus | null | undefined) => (s?.available && s.backgr
 
 /** what the dialog remembers for next time, in this browser only */
 const KEY = 'av.newSession';
-interface Saved { cwd?: string; model?: string; mode?: ChatMode; effort?: ChatEffort | ''; draft?: string }
+interface Saved { cwd?: string; model?: string; mode?: ChatMode; effort?: ChatEffort | ''; draft?: string; remote?: boolean }
 const load = (): Saved => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved; } catch { return {}; } };
 const save = (s: Saved) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } };
 
@@ -109,6 +109,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [name, setName] = useState('');
   const [model, setModel] = useState(saved.model ?? defaultModel ?? models[0]?.id ?? '');
   const [mode, setMode] = useState<ChatMode>(saved.mode && MODE_HELP[saved.mode] ? saved.mode : 'ask');
+  // Remote Control: only a Claude Code background session (the dashboard's own run cannot be connected)
+  const [remote, setRemote] = useState(saved.remote === true);
+  const canRemote = !!status?.available && !!status.background;
   const [effort, setEffort] = useState<ChatEffort | ''>(EFFORTS.some(([v]) => v === saved.effort) ? saved.effort ?? '' : '');
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -158,7 +161,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   }, [folders, recipes]);
   useEffect(() => { if (!model || (models.length && !models.some(m => m.id === model))) { const m = defaultModel ?? models[0]?.id; if (m) setModel(m); } }, [models, defaultModel, model]);
   // remember the choices and an unsent task
-  useEffect(() => { if (!run) save({ cwd, model, mode, effort, draft: text }); }, [cwd, model, mode, effort, text, run]);
+  useEffect(() => { if (!run) save({ cwd, model, mode, effort, draft: text, remote }); }, [cwd, model, mode, effort, text, run, remote]);
   // focus moves in on open and back to the opener on close
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -220,8 +223,8 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         setRun({ id: cont.id, cwd: folder, name: cont.name, stream });
         return;
       }
-      const r = await start({ cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(trust ? { trust: true } : {}), ...(name.trim() ? { name: name.trim() } : {}) });
-      save({ cwd: folder, model, mode, effort, draft: '' }); // the task is on its way: not a draft any more
+      const r = await start({ cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(trust ? { trust: true } : {}), ...(name.trim() ? { name: name.trim() } : {}), ...(remote && canRemote && !trust ? { remote: true } : {}) });
+      save({ cwd: folder, model, mode, effort, draft: '', remote }); // the task is on its way: not a draft any more
       setRun({ id: r.sessionId, cwd: folder, ...(name.trim() ? { name: name.trim() } : {}) });
     } catch (e) { const m = e instanceof Error ? e.message : String(e); if (m === 'folder not trusted') setUntrusted('here'); else if (m === 'folder not trusted by Claude Code') setUntrusted('cc'); else setErr(WHY[m] ?? m); setBusy(false); }
   };
@@ -266,6 +269,8 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             <select className="ns-chip" aria-label="Effort" title="How hard Claude thinks before it answers (claude --effort); higher thinks longer and uses more of your limits" value={effort} disabled={!!run} onChange={e => setEffort(e.target.value as ChatEffort | '')}>
               {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
+            {canRemote && !cont && <label className="ns-chip ns-rc" title="Remote Control: continue it on your phone or at claude.ai/code while it runs here (its conversation goes through Anthropic’s servers while connected)">
+              <input type="checkbox" checked={remote} disabled={!!run} onChange={e => setRemote(e.target.checked)} /> Remote Control</label>}
           </div>
         </div>
         {pickerOpen && <div className="ns-pick">
