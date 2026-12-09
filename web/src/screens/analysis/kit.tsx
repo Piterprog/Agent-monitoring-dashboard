@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { duration } from '../../format';
 
 /** Analysis chart kit: a card per question, a measured width, one tooltip per chart that follows hover and keyboard focus. */
 
@@ -20,15 +21,8 @@ export function pctPts(v: number): string {
 }
 /** Exact points for a tooltip: "31.5%" */
 export const pctExact = (v: number) => (v > 0 && v < 0.1 ? '<0.1%' : `${v.toFixed(1)}%`);
-/** "2 h 05 m", "45 m", "30 s" */
-export function dur(ms: number): string {
-  const s = Math.round(ms / 1000);
-  if (s < 60) return `${s} s`;
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} m`;
-  const h = Math.floor(m / 60);
-  return `${h} h ${String(m % 60).padStart(2, '0')} m`;
-}
+/** a length of time in the app's one style ("1h 35m", "45m", "2d 4h"), rounded to the nearest second */
+export const dur = (ms: number): string => duration(Math.round(ms / 1000) * 1000);
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "Tue 24 Nov" for a YYYY-MM-DD local day */

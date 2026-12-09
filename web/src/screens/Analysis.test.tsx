@@ -164,7 +164,7 @@ describe('Analysis tab', () => {
     await waitFor(() => expect(container.querySelectorAll('[data-chart=rhythm] .ablock').length).toBe(2));
     const card = container.querySelector('[data-chart=rhythm]')!;
     expect([...card.querySelectorAll('.ablock-h .subq')].map(h => h.textContent)).toEqual(['Active time per day', 'Prompts by hour']);
-    expect(card.querySelector('.rh-cal .hmlegend')!.textContent).toMatch(/^0.*1 h 35 m$/);
+    expect(card.querySelector('.rh-cal .hmlegend')!.textContent).toMatch(/^0.*1h 35m$/);
     expect(card.querySelector('.rh-hours .hmlegend')!.textContent).toMatch(/^0.*\d+ prompts$/);
     expect([...card.querySelectorAll('.rh-hours svg text.hl')].map(t => t.textContent)).toEqual(['00', '03', '06', '09', '12', '15', '18', '21']);
   });
