@@ -4,6 +4,14 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.15.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.14.0...v0.15.0) (2026-12-09)
+
+
+### Added
+
+* cloud sessions from the dashboard ([#111](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/111)) ([b399403](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/b39940345cff68177e0af82488c868be5be04c62))
+* Remote Control from the dashboard ([#110](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/110)) ([b587f87](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/b587f8758cac3793d39dfcd6fc4674bd4f1ae57f))
+
 ## [0.14.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.13.0...v0.14.0) (2026-12-09)
 
 
