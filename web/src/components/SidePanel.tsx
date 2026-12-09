@@ -303,7 +303,7 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
   return (
     <aside ref={asideRef} id="av-side-panel" className={`dscroll dside sp${opening && !grown ? ' opening' : ''}${leaving ? ' leaving' : ''}`} aria-label="Side panel"
       style={resizable && width ? { '--spw': `${clampSideW(width, room())}px` } as CSSProperties : undefined}>
-      {resizable && <div className="sp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabIndex={0} aria-valuemin={320} aria-valuenow={width ? clampSideW(width, room()) : undefined}
+      {resizable && <div className="sp-grip" role="separator" aria-orientation="vertical" aria-label="Resize the side panel" tabIndex={0} aria-valuemin={320} aria-valuemax={clampSideW(Infinity, room())} aria-valuenow={clampSideW(width ?? asideRef.current?.offsetWidth ?? 400, room())} aria-valuetext={`${clampSideW(width ?? asideRef.current?.offsetWidth ?? 400, room())} px wide`}
         title="Drag to resize · double-click to reset"
         onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width ?? asideRef.current?.offsetWidth ?? 400 }; document.body.classList.add('dragging-x'); }}
         onPointerMove={e => { if (drag.current) setWidthState(clampSideW(drag.current.w + (drag.current.x - e.clientX) / zoom(), room())); }}

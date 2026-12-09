@@ -32,13 +32,13 @@ const PERIODS = [7, 30]; // history is kept 30 days at most (RETENTIONS)
 /** the last N days, or a custom range of local days (both included) */
 export type Period = number | { from: string; to: string };
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "23–27 Nov", "28 Nov – 2 Dec", "27 Nov"; with years when the range crosses one */
+/** "Nov 23–27", "Nov 28 – Dec 2", "Nov 27"; with years when the range crosses one (month first, like the rest of the app) */
 export function rangeLabel(from: string, to: string): string {
   const p = (d: string) => { const [y, m, dd] = d.split('-').map(Number); return { y, m: MON[m - 1], d: dd }; };
   const a = p(from), b = p(to);
-  if (from === to) return `${a.d} ${a.m}`;
-  if (a.y !== b.y) return `${a.d} ${a.m} ${a.y} – ${b.d} ${b.m} ${b.y}`;
-  return a.m === b.m ? `${a.d}–${b.d} ${a.m}` : `${a.d} ${a.m} – ${b.d} ${b.m}`;
+  if (from === to) return `${a.m} ${a.d}`;
+  if (a.y !== b.y) return `${a.m} ${a.d} ${a.y} – ${b.m} ${b.d} ${b.y}`;
+  return a.m === b.m ? `${a.m} ${a.d}–${b.d}` : `${a.m} ${a.d} – ${b.m} ${b.d}`;
 }
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 

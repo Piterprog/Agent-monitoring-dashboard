@@ -32,6 +32,14 @@ describe('Claude Code → the chat helper', () => {
 });
 
 describe('Claude Code → Settings', () => {
+  it('the project picker fits: home as ~, the name only when the folder is called otherwise', async () => {
+    const api = mk({ folders: vi.fn().mockResolvedValue([{ cwd: '/home/me/app', name: 'app' }, { cwd: '/Users/me/code/x', name: 'Renamed' }]) });
+    render(<ClaudeConfig api={api} helper={{ ok: true }} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Memory' }));
+    const pick = await screen.findByLabelText('Project folder');
+    expect([...pick.querySelectorAll('option')].map(o => o.textContent)).toEqual(['~/app', 'Renamed — ~/code/x']);
+    expect(pick).toHaveAttribute('title', '/home/me/app');
+  });
   it('shows the user settings, lists the other keys by name only, and applies only what changed', async () => {
     const api = mk();
     render(<ClaudeConfig api={api} />);
@@ -44,6 +52,8 @@ describe('Claude Code → Settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Read' }));
     const bar = screen.getByRole('region', { name: 'Changes to apply' });
     expect(bar.textContent).toMatch(/2 changes/);
+    expect(bar.textContent).toMatch(/to your user settings \(~\/\.claude\/settings\.json\)/); // which file Apply writes
+    expect([...(screen.getByLabelText('Default mode') as HTMLSelectElement).options].map(o => o.text).filter(t => /default/i.test(t))).toHaveLength(1);
     expect(bar.textContent).toMatch(/Model: sonnet → opus/);
     expect(bar.textContent).toMatch(/Allow rules: \+ Bash\(npm test \*\) · − Read/);
     fireEvent.click(within(bar).getByRole('button', { name: 'Apply' }));
@@ -129,7 +139,7 @@ describe('Claude Code → unsaved work is kept while you look elsewhere', () => 
     unmount();
     render(<ClaudeConfig api={api} />);
     fireEvent.click(screen.getByRole('tab', { name: 'MCP servers' }));
-    expect(await screen.findByDisplayValue(/api — \/home\/me\/api/)).toBeInTheDocument();
+    expect(await screen.findByDisplayValue(/^~\/api$/)).toBeInTheDocument();
   });
 });
 

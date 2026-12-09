@@ -4,7 +4,8 @@ import { currentPhase } from '../workflows';
 
 /** Short, human card text: what kind of work an agent is doing ("Bash · git diff", "Edit · Usage.tsx"), never a full
  *  path or command line — the full text stays in the tooltip and the side panel. */
-const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'NotebookRead']);
+/** tools whose target is a file path (reads too, unlike the edit list in @av/shared) */
+const PATH_TOOLS = new Set(['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit', 'NotebookRead']);
 /** commands whose first argument is the part worth reading: git diff, npm run, docker compose … */
 const SUB = new Set(['git', 'npm', 'npx', 'pnpm', 'yarn', 'bun', 'docker', 'kubectl', 'gh', 'cargo', 'go', 'pip', 'pip3', 'brew', 'make', 'helm', 'terraform', 'gcloud', 'aws', 'uv', 'deno', 'node', 'claude']);
 const SKIP = /^(cd|pushd|popd|export|set|source|\.|true)$/;
@@ -34,7 +35,7 @@ export function shortAction(a: { tool: string; target?: string }): string {
   if (a.tool === 'SubagentHandback' || a.tool.startsWith('mcp__')) return actionLabel(a);
   const t = (a.target ?? '').trim();
   if (!t) return a.tool;
-  if (FILE_TOOLS.has(a.tool)) return `${a.tool} · ${clip(base(t), 32)}`;
+  if (PATH_TOOLS.has(a.tool)) return `${a.tool} · ${clip(base(t), 32)}`;
   if (a.tool === 'Bash') { const g = bashGist(t); return g ? `Bash · ${clip(g)}` : 'Bash'; }
   if (a.tool === 'WebFetch') { try { return `WebFetch · ${new URL(t).host}`; } catch { /* not a URL: fall through */ } }
   const first = t.split('\n')[0].replace(/(?<=^|[\s'"=(:])(?:~|\.{1,2})?(?:\/[^\s'"/]+)+\/?/g, m => base(m)); // only a path that starts a word

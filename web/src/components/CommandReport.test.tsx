@@ -80,3 +80,56 @@ describe('command reports (/usage and the like) in the chat', () => {
     expect((bars[1] as HTMLElement).style.width).toBe('12%');
   });
 });
+
+/** what Claude Code's /context prints in a chat, as stored (its colors stripped) */
+const CONTEXT = `Context usage
+⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛀ ⛁ ⛁   Opus 5.5
+⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁   claude-opus-5-5
+⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁   232.4k/400k tokens (58%)
+⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁
+⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁   Estimated tokens by category
+⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛁ ⛶ ⛶ ⛶   ⛁ System prompt: 4.3k (1%)
+⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ System tools: 13.8k (3%)
+⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP tools: 9.2k (2%)
+⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶ ⛶   ⛁ MCP server instructions: 4.1k (1%)
+⛶ ⛶ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝ ⛝   ⛁ Custom agents: 1.5k (0.4%)
+                      ⛁ Skills: 9.9k (2%)
+                      ⛁ Messages: 189.5k (47%)
+                      ⛶ Free space: 134.6k (34%)
+                      ⛝ Autocompact buffer: 33k (8%)
+
+Auto-compact window:  auto (400k tokens)
+
+280 MCP tools (loaded on-demand) · 21 agents · 107 skills
+/context all to expand
+
+ Suggestions
+ ℹ Read results using 74.3k tokens (19%) → save ~22.3k
+   Use offset and limit parameters to read only the sections you need. Avoid re-reading entire files when you only need a few lines.`;
+
+describe('/context', () => {
+  it('is drawn like Claude Code: a colored grid, the model and total, the categories with their colors, the suggestions', () => {
+    const { container } = render(<Md text={CONTEXT} />);
+    const ctx = container.querySelector('.cx')!;
+    expect(ctx).not.toBeNull();
+    expect(ctx.textContent).not.toMatch(/[⛁⛀⛶⛝]/); // no raw glyphs
+    expect(within(ctx as HTMLElement).getByText('Opus 5.5')).toBeInTheDocument();
+    expect(ctx.querySelector('.cx-total')!.textContent).toBe('232.4k / 400k tokens · 58%');
+    const cells = ctx.querySelectorAll('.cx-grid i');
+    expect(cells.length).toBe(100);
+    expect(ctx.querySelectorAll('.cx-grid i.k-messages').length).toBe(47);
+    expect(ctx.querySelectorAll('.cx-grid i.k-buffer').length).toBe(8);
+    expect(ctx.querySelectorAll('.cx-grid i.k-custom-agents').length).toBe(1); // a small one still shows
+    const rows = [...ctx.querySelectorAll('.cx-leg li')].map(li => li.textContent);
+    expect(rows).toContain('Messages189.5k47%');
+    expect(rows).toContain('Custom agents1.5k0.4%');
+    expect(ctx.querySelector('.cx-leg li.k-messages .cx-sw')).not.toBeNull();
+    expect(ctx.textContent).toContain('Auto-compact window: auto (400k tokens)');
+    expect(ctx.querySelector('.cx-tip b')!.textContent).toBe('Read results using 74.3k tokens (19%)');
+    expect(ctx.querySelector('.cx-tip')!.textContent).toContain('save ~22.3k');
+  });
+  it('other text is left alone', () => {
+    const { container } = render(<Md text={'Context usage is fine, nothing to see'} />);
+    expect(container.querySelector('.cx')).toBeNull();
+  });
+});

@@ -32,7 +32,7 @@ describe('dayText', () => {
   it('a clean plain-text / markdown summary for a standup', () => {
     const t = dayText(day());
     expect(t).toBe([
-      '**Today (Mon 30 Nov)** — 2 sessions · 1h 32m worked · $3.52 API-equivalent · 1.2M tokens · 3 sub-agents · 8 edits in 3 files',
+      '**Today (Mon, Nov 30)** — 2 sessions · 1h 32m worked · $3.52 API-equivalent · 1.2M tokens · 3 sub-agents · 8 edits in 3 files',
       'Busiest hour: 10:00–11:00 · Limits: 5-hour peak 72%, weekly 33% at day end',
       '',
       'Sessions:',
@@ -48,7 +48,7 @@ describe('dayText', () => {
   it('an earlier day, an API key, no edits data, no limits, nothing unfinished', () => {
     const t = dayText(day({ today: false, date: '2026-11-29', perToken: true, hasEdits: false, limits: undefined, unfinished: [], busiestHour: null,
       sessions: [{ ...day().sessions[1], edits: undefined, files: undefined }], totals: { sessions: 1, activeMs: 12 * MIN, costUsd: 0.42, tokens: 30_000, cacheReadTokens: 0, subAgents: 0 } }));
-    expect(t).toBe(['**Sun 29 Nov** — 1 session · 12m worked · $0.42 spent · 30.0k tokens', '', 'Sessions:', '- Docs (beta) — 12m · $0.42'].join('\n'));
+    expect(t).toBe(['**Sun, Nov 29** — 1 session · 12m worked · $0.42 spent · 30.0k tokens', '', 'Sessions:', '- Docs (beta) — 12m · $0.42'].join('\n'));
     expect(t).not.toMatch(/undefined|NaN|null/);
   });
 
@@ -61,7 +61,7 @@ describe('dayText', () => {
 
   it('a quiet day says so', () => {
     expect(dayText(day({ sessions: [], unfinished: [], busiestHour: null, limits: undefined, totals: { sessions: 0, activeMs: 0, costUsd: 0, tokens: 0, cacheReadTokens: 0, subAgents: 0 } })))
-      .toBe('**Today (Mon 30 Nov)** — no Claude Code sessions');
+      .toBe('**Today (Mon, Nov 30)** — no Claude Code sessions');
   });
 });
 
@@ -147,7 +147,7 @@ describe('DaySummary card', () => {
     await screen.findByText('Today');
     expect(screen.getByRole('button', { name: 'Next day' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Previous day' }));
-    await screen.findByText('Sun 29 Nov');
+    await screen.findByText('Sun, Nov 29');
     expect(get.mock.calls.at(-1)![0]).toMatch(/date=2026-11-29/);
     expect(screen.getByRole('button', { name: 'Next day' })).not.toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Next day' }));

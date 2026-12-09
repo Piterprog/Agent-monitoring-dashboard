@@ -236,6 +236,20 @@ describe('App: QA round 4 — shell', () => {
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dim'));
   });
 
+  it('a save that fails is undone and said, never silent (the theme flips back, a banner offers Retry)', async () => {
+    const { api } = await import('./api');
+    render(<App />);
+    await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
+    const before = document.documentElement.dataset.theme;
+    vi.mocked(api.updateSettings).mockRejectedValueOnce(new Error('403'));
+    await act(async () => { fireEvent.keyDown(window, { key: 't' }); });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't save/);
+    expect(document.documentElement.dataset.theme).toBe(before);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry' })); });
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dim'));
+    expect(screen.queryByText(/Couldn't save/)).toBeNull();
+  });
+
   it('typing in an editable element never triggers a shortcut', async () => {
     render(<App />);
     await screen.findByRole('button', { name: /^Agents$/, current: 'page' });

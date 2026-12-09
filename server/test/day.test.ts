@@ -148,7 +148,7 @@ describe('dayReport: unfinished', () => {
     repo.upsertAgent('S1', { id: 'done', parentId: 'main', type: 'x', description: '', task: '', startedAt: t, endedAt: t + MIN });
     const r = dayReport(repo, base({ date: '2026-11-29', live: [liveSession({ id: 'S1', status: 'idle' })] }));
     expect(r.unfinished).toEqual([{ id: 'S1', name: 'One', project: 'a', reason: 'agents', agents: 2, open: true }]);
-    expect(r.headline).toBe('Sun 29 Nov: 1 session · $0.00 · 1 unfinished');
+    expect(r.headline).toBe('Sun, Nov 29: 1 session · $0.00 · 1 unfinished');
   });
 });
 

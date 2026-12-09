@@ -1,10 +1,13 @@
 import { useState, type ReactNode } from 'react';
-import { parseReport, Report } from './CommandReport';
+import { ContextView, parseContext, parseReport, Report } from './CommandReport';
+import { webUrl } from '../statusline';
 
 /** Small, safe markdown for agent answers: paragraphs, headings, **bold**, `code`, ``` blocks, - lists, | tables |.
  *  Text only — no HTML is ever injected. */
 export function Md({ text, className = '' }: { text: string; className?: string }) {
   // what /usage and the like print: drawn as bars, as Claude Code does
+  const context = !text.includes('```') ? parseContext(text) : null; // /context: its grid, drawn in color again
+  if (context) return <div className={`txt md ${className}`}><ContextView r={context} /></div>;
   const report = !text.includes('```') ? parseReport(text) : null;
   if (report) return <div className={`txt md ${className}`}><Report blocks={report} /></div>;
   const blocks = text.split(/```/);
@@ -68,9 +71,16 @@ function pctCell(c: string): ReactNode {
   return m ? <span className="mdbar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(m[1]))}%` }} /></span> : null;
 }
 
-function inline(s: string): ReactNode[] {
-  return s.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((t, i) => (t.startsWith('`') && t.endsWith('`') && t.length > 1 ? <code key={i}>{t.slice(1, -1)}</code>
-    : t.startsWith('**') && t.endsWith('**') && t.length > 3 ? <b key={i}>{t.slice(2, -2)}</b> : t));
+/** `code`, **bold** (with code and links inside) and [text](https://…) links — only http(s), opened in a new tab */
+const LINK = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/;
+function inline(s: string, k = ''): ReactNode[] {
+  return s.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/).map((t, i) => {
+    if (t.startsWith('`') && t.endsWith('`') && t.length > 1) return <code key={k + i}>{t.slice(1, -1)}</code>;
+    if (t.startsWith('**') && t.endsWith('**') && t.length > 3) return <b key={k + i}>{inline(t.slice(2, -2), `${k}${i}.`)}</b>;
+    const m = LINK.exec(t), href = m ? webUrl(m[2]) : null; // parsed as the browser would: only http(s) becomes a link
+    if (m && href) return <a key={k + i} href={href} target="_blank" rel="noopener noreferrer">{m[1]}</a>;
+    return t;
+  });
 }
 
 /** a code block with its own Copy (the copied text is the code only) */

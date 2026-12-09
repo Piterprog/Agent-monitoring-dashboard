@@ -58,7 +58,6 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 .sfilt{position:absolute;top:12px;left:16px;z-index:4}
 #vE .cols{margin-top:0}#vE{padding-top:58px!important}
 .sd.idle{background:transparent;border:1.5px solid var(--dim)}
-@keyframes ring{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--live) 55%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
 @keyframes pulse3{50%{opacity:.3}}
 
 @keyframes dash{to{stroke-dashoffset:-18}}
@@ -161,6 +160,8 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 .uchart .dayhit{cursor:default}.uchart .dayhit:hover{fill:var(--txt);fill-opacity:.04}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 12px;cursor:pointer;font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:var(--lh-tight)}
 .btn:hover{border-color:var(--hover)}.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--onbrand)}
+.btn:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.6)}
+.btn:disabled:hover{border-color:var(--line)}.btn.pri:disabled:hover{border-color:var(--pri)}
 .tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
 .tbl th{text-align:left;font-family:var(--sans);font-size:var(--fs-xs);font-weight:600;color:var(--mut);line-height:var(--lh-tight);padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
 .tbl td{padding:8px 10px;border-bottom:1px solid var(--line2);white-space:nowrap}
@@ -374,8 +375,6 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 .openterm{display:flex;flex-direction:column;gap:6px;margin:10px 0 2px}.openterm .btn{align-self:flex-start}
 .openterm .ot-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .openterm .ot-acts .btn{align-self:auto}
-.chatbtn{display:inline-flex;align-items:center;gap:6px}
-.chatbtn .ti{width:14px;height:14px;opacity:1}
 .openterm .cmd{font-size:var(--fs-2xs);overflow-wrap:anywhere}.openterm small{color:var(--wait-ink);font-size:var(--fs-xs);line-height:var(--lh-ui)}
 /* journal rows: line 1 = tool + status, line 2 = full target */
 .jr{grid-template-columns:62px minmax(0,1fr)!important}
@@ -402,7 +401,6 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 .dgrip{top:0;bottom:0;height:auto}
 
 
-.ifr.bad{background:color-mix(in srgb,var(--err) 6%,transparent)}
 
 
 
@@ -548,7 +546,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .node:not(.root) .tchip{max-width:120px}
 .node.summary{width:244px}
 .node.root .tchips{max-width:calc(100% - 28px)}.node.root .tchip{max-width:150px}
-.node.root .rk{gap:12px;white-space:nowrap;overflow:hidden}.node.root .rk span{flex:none}
+.node.root .rk{gap:12px;white-space:nowrap;overflow:hidden;padding-bottom:2px /* the g of Running was cut */}.node.root .rk span{flex:none}
 .iconbtn .ti{width:17px;height:17px}
 
 /* history: select + remove */
@@ -617,7 +615,6 @@ body.docked.dragging-x main>.view.on{transition:none}
 
 .turn .bot .ask-c{font:var(--fs-xs) var(--mono);white-space:pre-wrap;word-break:break-all;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 7px}
 .turn .bot .ask small{font-size:var(--fs-2xs);color:var(--mut)}
-.turn .bot .ask-b .btn{padding:4px 14px}
 .turn .bot .ask.allowed{border-color:var(--live);background:transparent}.turn .bot .ask.denied{border-color:var(--line);background:transparent;opacity:.75}
 .turn .bot .ask-r{font-weight:600}.turn .bot .ask-r.err{font-weight:500;color:var(--err-ink)}
 .md p{margin:0 0 6px}.md p:last-child{margin-bottom:0}.md ul{margin:0 0 6px;padding-left:18px}.md code{font:var(--fs-xs) var(--mono);background:var(--panel);border:1px solid var(--line2);border-radius:4px;padding:0 4px}
@@ -730,7 +727,6 @@ header .conn.down{width:auto;height:auto;border-radius:9px;padding:2px 8px;font-
 /* background job status line (what `claude agents` shows on the right) */
 .node.root .rjob{font-size:var(--fs-xs);line-height:16px;color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .node.root .rjob.j-blocked{color:var(--wait-ink);font-weight:600}
-.node.root .rjob.j-done,.node.root .rjob.j-stopped{color:var(--mut)}
 .planrow{display:flex;align-items:baseline;gap:10px;margin:2px 0 10px}.planrow .pl-n{font-weight:600;color:var(--brand-ink);font-size:var(--fs-lg)}[data-theme=dim] .planrow .pl-n{color:var(--brand2)}
 
 /* the event opened from the activity log */
@@ -1185,12 +1181,13 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 @media (max-width:700px){.ugrid>.card{grid-column:span 12!important;min-width:0}}
 .mbadge .meff{font-style:normal;font-weight:500}
 
-/* phone width: the filter and search stay one row (scrolls sideways) instead of wrapping over the first group */
-@media (max-width:600px){
-  #vD .sbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:calc(100% - 16px)}
-  #vD .sbar::-webkit-scrollbar{display:none}
-  #vD .sbar .sfilt button{white-space:nowrap}
-}
+/* the filter and search stay one row at every width (scrolls sideways): the bar floats over the canvas, so a second row
+   would cover the first group (a docked side panel narrows it well above phone width) */
+#vD .sbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:calc(100% - 32px)}
+#vD .sbar::-webkit-scrollbar{display:none}
+#vD .sbar .sfilt button{white-space:nowrap}
+#vD .sbar>.sfilt{flex:none}
+#vD .sbar>.ssearch{flex:1 1 220px;min-width:150px;max-width:320px}
 .upd-avail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 /* an edge-to-edge card (padding 0): its table's outer columns line up with the card title */
 .card.flush .tbl :is(th,td):first-child{padding-left:16px}.card.flush .tbl :is(th,td):last-child{padding-right:16px}
@@ -1259,7 +1256,8 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 .dchat .turn .bot .ask{padding:7px 8px 7px 10px;border:1px solid color-mix(in srgb,var(--wait) 35%,var(--line));border-left:3px solid var(--wait);border-radius:8px;background:color-mix(in srgb,var(--waitbg) 60%,var(--panel))}
 /* a session with jobs that run on their own (CronCreate, /loop): what and when next, on the card */
 .node.root .rmeta .rsch{flex:none;white-space:nowrap;font:500 var(--fs-2xs)/16px var(--sans);padding:0 6px;border-radius:4px;border:1px solid var(--line2);color:var(--soft);font-variant-numeric:tabular-nums}
-.node.root .rmeta .rwf{flex:0 1 auto;min-width:48px;max-width:260px;overflow:hidden;text-overflow:ellipsis;color:var(--txt);border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
+.node.root .rmeta .rwf{flex:0 1 auto;min-width:44px;max-width:200px;display:inline-flex;gap:3px;overflow:hidden;color:var(--txt);border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
+.node.root .rmeta .rwf .rwn{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .node.root .rmeta .rwf.completed{color:var(--soft);border-color:var(--line2)}
 .node.root .rmeta .rwf.killed,.node.root .rmeta .rwf.failed{color:var(--err-ink)}
 /* the side panel's Scheduled list */
@@ -1278,8 +1276,6 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 
 
 
-.schedp .sp-n{font-size:var(--fs-xs);color:var(--soft)}
-.schedp .attn-k{color:var(--soft)}
 /* Scheduled tasks screen: one row per task (a list, soonest first) — the clock, what and how often, then its session;
    each row stands on its own: opening its prompt only moves the rows under it */
 #vS{overflow-y:auto;overflow-x:hidden;padding:20px 22px 30px;overscroll-behavior:contain}
@@ -1344,3 +1340,5 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 .tabs .tabbadge.tips{background:linear-gradient(180deg,#A78BFA,#7C3AED);color:#fff}
 .tabs .tabbadge.tips::after{display:none}
 body:has(.onb) .av-update{display:none!important}
+
+.uexp{display:inline-flex;gap:8px;flex-wrap:nowrap} /* Export CSV and Export JSON stay one group */

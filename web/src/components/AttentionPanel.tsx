@@ -2,6 +2,7 @@ import { useEscape } from '../escStack';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { AttItem } from '../attention';
 import { agoShort } from '../format';
+import { sessionState } from '../sessionStatus';
 import { shortAction } from '../views/cardText';
 import { ToolIcon } from './ToolIcon';
 import { PromptAnswer } from './PromptAnswer';
@@ -15,7 +16,7 @@ export function AttentionChip({ items, seen = new Set<string>(), open, onToggle 
   const a = fresh.filter(i => i.kind === 'approval').length, t = fresh.length - a;
   const label = !items.length ? 'Nothing needs you' : !fresh.length ? `${items.length} waiting — seen` : a ? `${a} need${a === 1 ? 's' : ''} you${t ? ` · ${t} finished` : ''}` : `${t} finished — your turn`;
   return (
-    <button className={`iconbtn bell ${a ? 'urgent' : ''}`} key={a ? `u${a}` : 'q'} onClick={onToggle} aria-expanded={open} aria-haspopup="true" aria-label={label} title={label}>
+    <button className={`iconbtn bell ${a ? 'urgent' : ''}`} key={a ? `u${a}` : 'q'} onClick={onToggle} aria-expanded={open} aria-haspopup="dialog" aria-label={label} title={label}>
       <svg className="ti" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1.2 1.2H2.8z" /><path d="M6.6 13.6a1.5 1.5 0 0 0 2.8 0" />
       </svg>
@@ -44,7 +45,7 @@ export function AttentionPanel({ items, onShow, onClose, onClear }: { items: Att
   }, []);
   const now = Date.now();
   const approvals = items.filter(i => i.kind === 'approval').length;
-  const title = !items.length || approvals === items.length ? 'Needs input' : approvals ? 'Needs you' : 'Completed — your turn';
+  const title = !items.length || approvals ? 'Needs input' : 'Completed — your turn'; // the group's name on the Agents tab
   return (
     <div ref={box} className={`attn ${closing ? 'closing' : ''}`} role="dialog" aria-label="Who needs you">
       <div className="attn-h"><b>{title}</b><span className="n" aria-label={`${items.length} session${items.length === 1 ? '' : 's'}`}>{items.length}</span>{onClear && items.some(i => i.kind === 'turn') && <button type="button" className="clr" onClick={onClear} title="Hide the finished sessions listed now — a new finished turn shows again">Clear all</button>}<button className="x" onClick={close} aria-label="Close">✕</button></div>
@@ -55,7 +56,7 @@ export function AttentionPanel({ items, onShow, onClose, onClear }: { items: Att
           <Fragment key={s.id}>
           <button className={`attn-row ${kind}`} onClick={() => onShow(s.id)}>
             <span className="attn-k dot" aria-hidden="true" />
-            <span className="attn-m"><b>{s.name}</b><span className="sub">{kind === 'approval' ? (s.waitingFor ? `Needs you · ${s.waitingFor}` : 'Approval needed') : 'Completed'}{s.kind === 'bg' ? ' · background' : ''} · {agoShort(now - since)}</span>
+            <span className="attn-m"><b>{s.name}</b><span className="sub">{kind === 'approval' ? sessionState(s, now).label /* as its card says it */ : 'Completed'}{s.kind === 'bg' ? ' · background' : ''} · {agoShort(now - since)}</span>
               {last && <span className="attn-a mono"><ToolIcon tool={last.tool} target={last.target} /> {shortAction(last)}</span>}</span>
             <span className="attn-go" aria-hidden="true">›</span>
           </button>

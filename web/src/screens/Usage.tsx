@@ -5,7 +5,7 @@ import { prettyMcp } from '../components/ToolChips';
 import { useEffect, useRef, useState } from 'react';
 import { parseBudget } from '../budget';
 import type { Limits } from '@av/shared';
-import { ago, dupTags, ktok, usd } from '../format';
+import { dupTags, ktok, toolName, usd } from '../format';
 import { download, csvCell } from '../download';
 import { useTick } from '../useTick';
 import { TaskCost, type ByTask } from '../components/TaskCost';
@@ -32,7 +32,6 @@ function groupModels(entries: [string, DayModel][]): ModelRow[] {
 /** which models did a day's work */
 export const dayModels = (d: Pick<Day, 'byModel'>): ModelRow[] => groupModels(Object.entries(d.byModel ?? {}));
 /** the models of the last `n` calendar days (1 = today) */
-const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** a share as Analysis shows it: never "100%" while another part has some, "<1%" for a sliver */
 export function sharePct(v: number, of: number): string {
   if (v <= 0 || of <= 0) return '0%';
@@ -153,7 +152,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
   const { box, mark, onKeyDown, layer } = useTips();
   return (
     <>
-      <div className="ud-h">{title}<div className="seg ubyseg" role="group" aria-label="Colour the bars">
+      <div className="ud-h">{title}<div className="seg ubyseg" role="group" aria-label="Color the bars">
         <button className={by === 'model' ? 'on' : ''} aria-pressed={by === 'model'} onClick={() => setBy('model')}>Models</button>
         <button className={by === 'type' ? 'on' : ''} aria-pressed={by === 'type'} onClick={() => setBy('type')}>Token types</button>
       </div></div>
@@ -195,8 +194,7 @@ export const projectRow = ([key, v]: [string, number]): Row => key.startsWith('/
   ? [projectName(key), v, undefined, key]
   : key === 'Temporary folders' ? [key, v, undefined, "The dashboard's own throwaway chat tests (~/.agents-view/…) and OS temp folders (/tmp, /private/tmp, /var/folders)"] : [key, v];
 /** "Most used tools": MCP servers by the names the cards use, the raw id in the tooltip. */
-export const toolRow = ([key, v]: [string, number]): Row => key.startsWith('mcp:') ? [`MCP ${prettyMcp(key.slice(4))}`, v, undefined, key] : [key, v];
-export const agentTypeRow = ([key, v]: [string, number]): Row => key === 'sub-agent' ? ['sub-agent (type unknown)', v, undefined, 'Sub-agents whose type is not recorded in the transcript (no subagent_type)'] : [key, v];
+export const toolRow = ([key, v]: [string, number]): Row => key.startsWith('mcp:') ? [`MCP ${prettyMcp(key.slice(4))}`, v, undefined, key] : [toolName(key), v, undefined, key];
 
 /** plan: how the plan in force is shown (planDisplay); left out = the account is still unknown (a plan, never a bill). */
 /** onOpenSession: open a session (By task, the planner's biggest users); left out = names are plain text. */
@@ -238,7 +236,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             : perToken
             ? <>With an API key these dollars are charged. The exact bill is in the Anthropic Console (Usage / Cost); Claude Code's <code>/cost</code> runs about 5–15% higher than here, because background calls (titles, summaries, auto-mode checks) are not written to transcripts.</>
             : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown in Analysis.' : <>{onEnableLimits ? <button className="linkbtn" onClick={onEnableLimits}>enable limits</button> : 'enable limits in Settings → Connections'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
-        <button className="btn" onClick={exportCsv}>⬇ Export CSV</button><button className="btn" onClick={() => download('agents-view-usage.json', JSON.stringify(r, null, 2), 'application/json')}>⬇ Export JSON</button></div>
+        <span className="uexp">{/* the two exports stay together */}<button className="btn" onClick={exportCsv}>⬇ Export CSV</button><button className="btn" onClick={() => download('agents-view-usage.json', JSON.stringify(r, null, 2), 'application/json')}>⬇ Export JSON</button></span></div>
       <div className="ugrid">
         <div className={`card ktiles n${tiles.length + 1}`} style={{ gridColumn: 'span 12' }}>
           {tiles.map(([h, t]) => <div key={h}><h3 aria-level={2}>{h}</h3>{showCost
@@ -270,7 +268,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
         {r.byTask && <div className="card" style={{ gridColumn: 'span 12' }}><h3 aria-level={2}>By task <small>{showCost ? '$' : 'share of usage'} by ticket id in the session name or branch, else the git branch, else the project folder</small></h3><TaskCost byTask={r.byTask} span={span} onOpenSession={onOpenSession} showCost={showCost} /></div>}
         <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Top projects <small>{showCost ? '$' : 'share of usage'}</small></h3><HBars {...money(r.byProject.map(projectRow))} stacked /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Top sessions <small>{showCost ? '$' : 'share of usage'}</small></h3><HBars {...money((() => { const tags = dupTags(r.bySession); return r.bySession.map(s => [s.name, s.costUsd, tags.get(s.id)] as Row); })())} stacked /></div>
-        <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Most used tools <small>calls</small></h3><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
+        <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Most used tools <small>by calls</small></h3><HBars rows={r.topTools.map(toolRow)} fmt={v => v.toLocaleString()} /></div>
         <div className="card" style={{ gridColumn: 'span 6' }}><h3 aria-level={2}>Token mix ({span}d) <small>{showCost ? '$' : 'share of usage'} · tokens in the tooltip</small></h3>
           {(() => {
             // the bars use the text's measure: each type's share of usage (weighted by API prices; $ when shown); tokens in the tooltip

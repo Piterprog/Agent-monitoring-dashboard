@@ -15,8 +15,8 @@ export function shiftDate(date: string, n: number): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
-/** "Mon 30 Nov" */
-export const weekdayDate = (date: string) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+/** "Mon, Nov 30" (month first, like the rest of the app) */
+export const weekdayDate = (date: string) => new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 export const hourRange = (h: number) => `${p2(h)}:00–${p2((h + 1) % 24)}:00`;
 const pct = (x: number) => `${Math.round(x)}%`;
 

@@ -63,9 +63,8 @@ describe('limit bar track', () => {
 });
 
 describe('side panel actions', () => {
-  it('Open in terminal and Chat sit side by side with a gap, styled in the always-loaded sheet (chat.css loads only with a chat window)', () => {
+  it('Open in terminal and its actions sit side by side with a gap, styled in the always-loaded sheet', () => {
     expect(css).toMatch(/\.openterm \.ot-acts\{display:flex;flex-wrap:wrap;gap:8px;align-items:center\}/);
-    expect(css).toMatch(/\.chatbtn\{display:inline-flex;align-items:center;gap:6px\}/);
   });
 });
 

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { Settings } from './Settings';
+import { HttpError } from '../api';
 vi.mock('../hostProbe', () => ({ probeName: vi.fn(async (h: string, p: string) => ({ state: 'ok', url: `http://${h}:${p}` })) }));
 
 const base = { retentionDays: 30, theme: 'light', apiKeyMode: false, sessionFilter: 'work', view: 'graph', logOpen: false, logHeight: 240, notifyApproval: true, notifyTurn: true, notifySound: false, remindMin: 5, dailyBudgetUsd: null, customHost: null, plan: null, planPriceUsd: null, planConfirmed: false, notifyLimits: true } as never;
@@ -42,7 +43,7 @@ describe('Settings: desktop notifications permission', () => {
     try {
       render(<Settings api={api} profile={{ name: 'P', createdAt: 0 }} settings={base} onChange={() => {}} onClose={() => {}} />);
       const allow = screen.getByRole('button', { name: 'Allow desktop notifications' });
-      const first = screen.getByText('Needs approval');
+      const first = screen.getByText('Needs input');
       expect(allow.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally { vi.unstubAllGlobals(); }
   });
@@ -73,7 +74,7 @@ describe('Settings: saving', () => {
   it('a failed save says so instead of failing silently', async () => {
     const save = vi.fn().mockRejectedValue(new Error('500 boom'));
     render(<Settings api={{ ...(api as object), updateSettings: save } as never} profile={profile} settings={team} onChange={() => {}} onClose={() => {}} />);
-    fireEvent.click(screen.getByLabelText(/When a session needs my approval/));
+    fireEvent.click(screen.getByLabelText(/^Needs input: when a session needs my approval/));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't save/);
   });
   it('the seat price is saved once you stop typing, not on every keystroke', async () => {
@@ -108,7 +109,7 @@ describe('Settings: saving', () => {
 
 describe('Settings: Open it by name', () => {
   it('a public name refused by the server is explained under the field', async () => {
-    const save = vi.fn().mockRejectedValue(new Error('400 not local'));
+    const save = vi.fn().mockRejectedValue(new HttpError('not local', 400));
     render(<Settings api={{ ...(api as object), updateSettings: save } as never} profile={{ name: 'P', createdAt: 0 }} settings={base} onChange={() => {}} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText('Local name'), { target: { value: 'evil.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save & check' }));

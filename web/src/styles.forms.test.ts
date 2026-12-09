@@ -27,4 +27,31 @@ describe('Settings cards are not darker than their dialog in the light theme', (
   it('a settings card uses the raised-card surface (the dialog colour in light, a step up in dim)', () => {
     expect(css).toMatch(/\.setcard\{[^}]*background:var\(--rootbg\)/);
   });
+  it('a disabled button looks disabled everywhere, not only in New session (QA: Send, Add server, Add rule looked live)', () => {
+    expect(css).toMatch(/\.btn:disabled[^{]*\{[^}]*opacity:\.45[^}]*cursor:not-allowed/);
+    expect(css).toMatch(/\.btn:disabled:hover\{[^}]*border-color:var\(--line\)/);
+  });
+});
+
+
+describe('New session dialog', () => {
+  const ns = fs.readFileSync(path.join(__dirname, 'styles/newsession.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('Start / Cancel stick to the bottom while the dialog scrolls', () => {
+    expect(ns).toMatch(/\.ns \.modal-f\{[^}]*position:sticky[^}]*bottom:/);
+  });
+});
+
+describe('Extensions → MCP servers table', () => {
+  const tk = fs.readFileSync(path.join(__dirname, 'styles/toolkit.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('drops its less used columns on a narrow card instead of cutting the last ones', () => {
+    expect(tk).toMatch(/\.tk-mcpcard\{container-type:inline-size\}/);
+    expect(tk).toMatch(/@container \(max-width:\d+px\)\{\.tk-mcp [^{]*nth-child\(4\)[^{]*\{display:none\}/);
+  });
+});
+
+describe('small controls', () => {
+  const shell = fs.readFileSync(path.join(__dirname, 'styles/shell.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('the info marks, + New session in a folder and "Write into this session" have a 24 px hit area', () => {
+    expect(shell).toMatch(/:is\(\.ainfo,\.lb-info,\.sl-new,\.chat-take\)::after\{content:"";position:absolute;inset:-4px\}/);
+  });
 });

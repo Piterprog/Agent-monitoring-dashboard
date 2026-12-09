@@ -334,6 +334,22 @@ describe("NewSession: the folder's sessions", () => {
 });
 
 describe('NewSession: browse folders', () => {
+  it('Esc in the folder browser closes the browser only: the dialog, the name and the task stay', async () => {
+    const p = setup();
+    await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));
+    fireEvent.click(browseBtn());
+    await screen.findByRole('group', { name: 'Folders in ~' });
+    expect(screen.queryByRole('group', { name: 'Recent projects' })).toBeNull(); // the folder list gets the room (the dialog fit no more)
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Folders in ~' })).toBeNull());
+    expect(p.onClose).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Browse' }));
+    expect(screen.getByRole('group', { name: 'Recent projects' })).toBeInTheDocument(); // hidden only while browsing
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(p.onClose).not.toHaveBeenCalled(); // the picker closes next
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    expect(p.onClose).toHaveBeenCalledTimes(1);
+  });
   it('Browse opens at home; a folder opens into it; Up goes back; Use this folder picks it', async () => {
     const p = setup();
     await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));

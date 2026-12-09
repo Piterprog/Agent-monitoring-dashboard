@@ -37,7 +37,7 @@ export function SkillMeter({ skill, entries, onShow, now = Date.now() }: { skill
       <div className="sk-scale" role="meter" aria-label="Your Claude Code level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={skill.score} aria-valuetext={`${rank}, ${skill.score} of 100`}>
         {SKILL_RANKS.map((r, i) => {
           const to = SKILL_RANKS[i + 1]?.min ?? 100, fill = Math.max(0, Math.min(1, (skill.score - r.min) / (to - r.min)));
-          return <div key={r.id} className={`sk-seg${skill.rank === r.id ? ' on' : ''}`} style={{ flexGrow: to - r.min }} title={`${r.label} (${r.min}+): ${r.hint}`}>
+          return <div key={r.id} className={`sk-seg${skill.rank === r.id ? ' on' : ''}${i >= SKILL_RANKS.length - 2 ? ' end' : '' /* the top levels are short: their names end at their segment */}`} style={{ flexGrow: to - r.min }} title={`${r.label} (${r.min}+): ${r.hint}`}>
             <i style={{ width: `${Math.round(fill * 100)}%` }} />
             <span>{r.label}</span>
           </div>;

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SCOPE_LABEL, SCOPE_SHORT } from '../ccScopes';
 import { Md } from './Markdown';
 import { lineDelta } from './ClaudeMemory';
@@ -78,6 +78,9 @@ export function ClaudeDefs({ api, cwd }: { api: DefsApi; cwd?: string }) {
   const [note, setNote] = useState('');
   const [reload, setReload] = useState(0);
   const [adding, setAdding] = useState<{ scope: DefScope; name: string } | null>(null);
+  // dropping a new name: the cursor goes back to its "+ New …" (not lost on the page)
+  const refocusAdd = useRef<DefScope | null>(null);
+  const cancelAdd = () => { refocusAdd.current = adding?.scope ?? null; setAdding(null); };
   const [confirmDel, setConfirmDel] = useState(false);
   const T = TYPES[type];
 
@@ -156,9 +159,10 @@ export function ClaudeDefs({ api, cwd }: { api: DefsApi; cwd?: string }) {
               <ul>{list.map(i => <li key={i.path}><button type="button" aria-current={sel === i.path ? 'true' : undefined} className={`cmem-f cdefs-f${drafts.has(i.path) && drafts.get(i.path) !== undefined ? ' dirty' : ''}`} title={i.path} onClick={() => { setSel(i.path); setErr(''); setNote(''); }}>
                 <span className="mono">{type === 'command' ? `/${i.name}` : i.name}</span>{i.description && <small className="cdefs-d">{i.description}</small>}</button></li>)}</ul>
               {adding?.scope === scope
-                ? <div className="cmem-new"><input aria-label={`New ${T.one} name`} autoFocus value={adding.name} placeholder={type === 'command' ? 'fix-issue' : 'code-reviewer'} onChange={e => setAdding({ scope, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') add(); if (e.key === 'Escape') setAdding(null); }} />
+                ? <div className="cmem-new"><input aria-label={`New ${T.one} name`} autoFocus value={adding.name} placeholder={type === 'command' ? 'fix-issue' : 'code-reviewer'} onChange={e => setAdding({ scope, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') add(); if (e.key === 'Escape') { e.stopPropagation(); cancelAdd(); } }} />
+                  <button type="button" className="btn tiny cmem-x" aria-label={`Cancel new ${T.one}`} title="Cancel" onClick={cancelAdd}>×</button>
                   <button type="button" className="btn tiny" disabled={!T.nameOk.test(adding.name.trim().replace(/\.md$/, ''))} onClick={add}>Add</button></div>
-                : <button type="button" className="linkbtn cmem-add" onClick={() => setAdding({ scope, name: '' })}>+ New {T.one}</button>}
+                : <button type="button" className="linkbtn cmem-add" ref={el => { if (el && refocusAdd.current === scope) { refocusAdd.current = null; el.focus(); } }} onClick={() => setAdding({ scope, name: '' })}>+ New {T.one}</button>}
             </div>;
           })}
         </nav>

@@ -135,3 +135,12 @@ describe('PlanLimitsCard: an early reset and usage credits', () => {
   });
 });
 
+describe('usage credits time', () => {
+  it('"as of" names the day when the data is not from today (yesterday 15:36 read as today)', () => {
+    const now = Date.now();
+    const y = new Date(now); y.setDate(y.getDate() - 1); y.setHours(15, 36, 0, 0);
+    render(<PlanLimitsCard limits={{ ts: now, stale: false, sevenDay: { usedPct: 10, resetsAt: now + 3_600_000 } } as never} plan={pd('team')} credits={{ fetchedAt: y.getTime(), enabled: false } as never} />);
+    expect(screen.getByText(/as of /).textContent).toMatch(/as of \w{3} \d{1,2}, 15:36/);
+  });
+});
+

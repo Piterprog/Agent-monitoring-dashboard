@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlanValue } from '../components/PlanPicker';
 import { RETENTIONS, type Limits, type Profile, type Settings as S, type TipsMode } from '@av/shared';
 import { agoShort, fmtDay } from '../format';
-import { api, type Api } from '../api';
+import { api, HttpError, type Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
@@ -98,7 +98,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
         <div className="fld setsec">
           {/* first: until the browser allows them, none of the switches below can show a desktop notification */}
           <NotifyPermission />
-          <SRow title="Needs approval" hint="A session waits for Allow / Deny, or for your answer" aria="When a session needs my approval or answer"><input type="checkbox" className="switch" aria-label="When a session needs my approval or answer" checked={settings.notifyApproval} onChange={e => save({ notifyApproval: e.target.checked })} /></SRow>
+          <SRow title="Needs input" hint="A session waits for Allow / Deny, or for your answer" aria="Needs input: when a session needs my approval or answer"><input type="checkbox" className="switch" aria-label="Needs input: when a session needs my approval or answer" checked={settings.notifyApproval} onChange={e => save({ notifyApproval: e.target.checked })} /></SRow>
           <SRow title="Turn finished" hint="A session finished and waits for your reply" aria="When a session finishes and waits for my reply"><input type="checkbox" className="switch" aria-label="When a session finishes and waits for my reply" checked={settings.notifyFinished} onChange={e => save({ notifyFinished: e.target.checked })} /></SRow>
           <div className="srow sub"><span className="srow-t"><b>Repeat while still waiting</b><small>for the two above</small></span>
             <span className="seg" role="radiogroup" aria-label="Repeat while still waiting">{[0, 2, 5, 10, 15].map(m => <button key={m} role="radio" aria-checked={settings.remindEveryMin === m} className={settings.remindEveryMin === m ? 'on' : ''} onClick={() => save({ remindEveryMin: m })}>{m ? `${m} min` : 'off'}</button>)}</span></div>
@@ -307,7 +307,7 @@ function AddressSetting({ current, onSave }: { current: string | null; onSave: (
     catch (e) {
       // only a refusal by the server (400) means the name is not allowed; anything else is a failed save
       const msg = e instanceof Error ? e.message : '';
-      setErr(msg.startsWith('400') ? `Not allowed — use a local-only name (${LOCAL_HINT}). Public domains are refused so a website can't pose as your dashboard.`
+      setErr(e instanceof HttpError && e.status === 400 ? `Not allowed — use a local-only name (${LOCAL_HINT}). Public domains are refused so a website can't pose as your dashboard.`
         : `Couldn't save the name — ${msg || 'the dashboard did not answer'}. Try again.`);
     }
   };

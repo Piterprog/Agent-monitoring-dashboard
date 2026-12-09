@@ -1,5 +1,5 @@
 import type { LiveAgent, LiveSession, WorkflowRun } from '@av/shared';
-import { agoShort, ktok } from '../format';
+import { agoShort, ktok, toolName } from '../format';
 import { RUN_STATUS } from '../workflows';
 import '../styles/workflows.css';
 
@@ -53,7 +53,7 @@ function Run({ run: r, agents, now, onOpenAgent }: { run: WorkflowRun; agents: L
                 {a.model && <span className="wf-a-m">{shortModel(a.model)}</span>}
                 <span className="wf-a-k">{ktok(a.tokens)} tok</span>
                 <span className="wf-a-d">{dur(Math.max(0, t))}</span>
-                {a.status === 'running' && a.last && <span className="wf-a-last" title={a.last.target ?? a.last.tool}>{a.last.tool}{a.last.ts ? ` · ${agoShort(Math.max(0, now - a.last.ts))}` : ''}</span>}
+                {a.status === 'running' && a.last && <span className="wf-a-last" title={a.last.target ?? a.last.tool}>{toolName(a.last.tool)}{a.last.ts ? ` · ${agoShort(Math.max(0, now - a.last.ts))}` : ''}</span>}
               </>;
               return <li key={a.id}>{onOpenAgent ? <button type="button" className="wf-a" onClick={() => onOpenAgent(a.id)} title={`Open ${a.description || a.id}`}>{line}</button> : <div className="wf-a">{line}</div>}</li>;
             })}

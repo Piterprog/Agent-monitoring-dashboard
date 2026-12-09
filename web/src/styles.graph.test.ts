@@ -138,10 +138,11 @@ describe('the badge row of a session card stays inside the card', () => {
     expect(chat).not.toMatch(/\.rmeta\{overflow:visible\}/);
     expect(g).toMatch(/\.canvas \.node\.root \.rmeta\{[^}]*overflow:hidden/);
   });
-  it('the branch gives way first (down to nothing), then the mode with an ellipsis; status and source stay whole', () => {
+  it('the branch gives way first (down to nothing), then a run chip\'s name; the mode, status and source stay whole', () => {
     expect(g).not.toMatch(/\.rbr\{min-width:58px\}/);
     expect(g).toMatch(/\.canvas \.node\.root \.rmeta \.rbr\{[^}]*min-width:0/);
-    expect(g).toMatch(/\.canvas \.node\.root \.rmeta \.permbadge\{[^}]*flex:0 1 auto[^}]*min-width:0[^}]*overflow:hidden[^}]*text-overflow:ellipsis/);
+    // "⏵⏵ aut…" read as nothing (QA): the mode is never cut
+    expect(g).toMatch(/\.canvas \.node\.root \.rmeta \.permbadge\{[^}]*flex:none/);
   });
 });
 
@@ -160,10 +161,10 @@ describe('one colour per meaning on the Agents tab (design review)', () => {
 describe('a sub-agent tile keeps room for what it is doing', () => {
   const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const px = (sel: string, prop: string) => Number(new RegExp(`${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\{[^}]*${prop}:(\\d+)px`).exec(g)?.[1]);
-  it('the action takes the width of its text; the type gives way first, but uses the room a short action leaves', () => {
+  it('the type (short: no plugin, no default) stays whole up to a cap; the action gives way', () => {
     expect(g).toMatch(/\.canvas \.node\.agtile \.tl2 \.prose\{flex:1 1 auto;min-width:0/);
-    expect(g).toMatch(/\.canvas \.node\.agtile \.tl2 \.tg\{flex:0 3 auto/);
-    expect(px('.canvas .node.agtile .tl2 .tg', 'max-width')).toBeGreaterThanOrEqual(120);
+    expect(g).toMatch(/\.canvas \.node\.agtile \.tl2 \.tg\{flex:none/);
+    expect(px('.canvas .node.agtile .tl2 .tg', 'max-width')).toBeLessThanOrEqual(120);
     expect(g).toMatch(/\.canvas \.node\.agtile \.tl2 \.prose:empty\{display:none\}/);
   });
 });
@@ -173,5 +174,13 @@ describe('a tile with its own sub-agents keeps its Hide button', () => {
   it('the button sits outside the tile, so such a tile does not clip; its lines clip themselves', () => {
     expect(g).toMatch(/\.canvas \.node\.agtile\.haskids\{overflow:visible\}/);
     expect(g).toMatch(/\.canvas \.node\.agtile :is\(\.tl1,\.tl2\)\{[^}]*overflow:hidden/);
+  });
+});
+
+describe('the Agents filter and search bar', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('stays one row at every width (it floats over the canvas, so a second row would cover the first group)', () => {
+    const top = css.replace(/@media[^{]*\{(?:[^{}]*\{[^}]*\})*[^{}]*\}/g, ''); // rules outside any media block
+    expect(top).toMatch(/#vD \.sbar\{[^}]*flex-wrap:nowrap[^}]*overflow-x:auto/);
   });
 });

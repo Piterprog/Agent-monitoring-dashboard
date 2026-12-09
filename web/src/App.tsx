@@ -34,6 +34,7 @@ import { alertChanges, alertTitle, attentionChanges, attentionList, notDismissed
 import { AttentionPanel, attKey } from './components/AttentionPanel';
 import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
+import { readNudgeArea } from './nudgeArea';
 import './styles/shell.css';
 import './styles/phone.css';
 import './styles/tips.css';
@@ -130,6 +131,20 @@ export default function App() {
   // the server checks when the switch turns on: ask again shortly after
   useEffect(() => { upd.refresh(); if (!checkOn) return; const t = setTimeout(upd.refresh, 3000); return () => clearTimeout(t); }, [checkOn, upd.refresh]);
   const [palette, setPalette] = useState(false);
+  // the floating nudges sit over the free part of the screen (never on a side panel or the rail) and the views leave room under them
+  const nudgesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const place = () => {
+      const el = nudgesRef.current; if (!el) return;
+      const a = readNudgeArea();
+      if (a) { el.style.setProperty('--nudge-cx', `${a.cx}px`); el.style.setProperty('--nudge-w', `${a.w}px`); }
+      document.documentElement.style.setProperty('--nudge-h', `${el.children.length ? Math.ceil(el.getBoundingClientRect().height) + 24 : 0}px`);
+    };
+    place();
+    const id = setInterval(place, 400); // panels open, close and get dragged: a cheap read, no observers on the whole app
+    window.addEventListener('resize', place);
+    return () => { clearInterval(id); window.removeEventListener('resize', place); };
+  }, []);
   useHelperCmds(); // the helper commands with their full path, for the hints that are not inside Settings
   const [kiosk, setKiosk] = useState(false);
   const [health, setHealth] = useState<{ claudeDirOk: boolean; claudeDir: string } | null>(null);
@@ -150,7 +165,12 @@ export default function App() {
   const [focusAgent, setFocusAgent] = useState<Focus | null>(null);
 
   useEffect(() => { void Promise.all([api.getProfile(), api.getSettings()]).then(([p, s]) => { setProfile(p); setSettings(s); setTab(tabFromHash(location.hash) ?? 'graph'); /* the graph is the one live view (a saved 'wall' from before it was removed opens it too) */ applyTheme(s.theme); }).catch(() => setProfile(null)); }, []);
-  const patch = useCallback(async (p: Partial<S>) => { const s = await api.updateSettings(p); setSettings(s); applyTheme(s.theme); /* another tab may have changed it: the page follows what the server holds */ return s; }, []);
+  // a save that fails (the server restarting, a refused request) keeps what was there and says so, with Retry
+  const [saveFail, setSaveFail] = useState<Partial<S> | null>(null);
+  const patch = useCallback(async (p: Partial<S>) => {
+    try { const s = await api.updateSettings(p); setSettings(s); applyTheme(s.theme); /* another tab may have changed it: the page follows what the server holds */ setSaveFail(null); return s; }
+    catch { setSaveFail(p); return settingsRef.current as S; }
+  }, []);
 
   useEffect(() => { void api.get<{ claudeDirOk: boolean; claudeDir: string }>('/api/health').then(setHealth).catch(() => {}); }, []);
   useEffect(() => { if (live.connected) setEverConnected(true); }, [live.connected]);
@@ -282,10 +302,10 @@ export default function App() {
 
   return (
     <>
-      <Header chats={chatsBadge} greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} plan={plan} perToken={perToken} onLimits={() => openSettings('connections')}
+      <Header chats={chatsBadge} greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} perToken={perToken} onLimits={() => openSettings('connections')}
         update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => { setUpdSnap(upd.status); setShowUpdate(true); } } : undefined}
         onAgents={() => { goTab('graph'); if (settings.sessionFilter !== 'work') void patch({ sessionFilter: 'work' }); }}
-        onNeedsYou={needsYou} onHelp={() => setHelp(true)} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
+        onNeedsYou={needsYou} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
       <main>
         <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={f => openSettings(f ?? 'limits')} detected={detected} seat={seat} onTab={goTab} />
@@ -303,10 +323,12 @@ export default function App() {
       {forkOf && <ForkSession session={forkOf} models={newModels} status={newChat} fork={api.forkSession} onStarted={(id, cwd) => { setForkOf(null); setPendingNew({ id, cwd }); }} onClose={() => setForkOf(null)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph' && tab !== 'chats') setTab('graph') /* on Chats it opens there */; setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true), newSession: () => setNewAt({}) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
-      <div className="nudges">
+      <div className="nudges" ref={nudgesRef}>
         {pendingNew && <PendingStart id={pendingNew.id} cwd={pendingNew.cwd} sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} onReady={openNew} onDismiss={() => setPendingNew(null)} />}
         <IndexProgress />
         <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />
+        {saveFail && <div className="banner nudge" role="alert"><span>⚠ Couldn't save that change — Agent Monitor didn't answer.</span>
+          <button type="button" className="btn pri" onClick={() => void patch(saveFail)}>Retry</button><button type="button" className="btn" onClick={() => setSaveFail(null)}>Dismiss</button></div>}
         <NotifyNudge />
         {/* names the plan in force: a plan picked by hand (not yet confirmed) is not called "detected" */}
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}

@@ -49,7 +49,6 @@ header .hgreet .hg-t b{font-family:var(--sans)}
 
 /* narrow screens show one word on the attention chip: "completed" when it only counts finished turns (styles.css says "needs you") */
 
-header .iconbtn.kbdbtn{font:600 var(--fs-md)/1 var(--sans)}
 
 /* contrast (WCAG AA 4.5:1 on the header in both themes): the light theme's bright green / orange / blue are a shade too pale for text,
    so header text in those colours is mixed a little toward the text colour (dim keeps nearly its own colour) */
@@ -74,7 +73,7 @@ header .kpis{min-width:0;flex:0 1 auto;overflow:clip;overflow-clip-margin:4px}
 header .kpis .kpi{flex:none}
 
 @media (max-width:1180px){
-  header .kpis .kpi i{display:none}
+  header .kpis .kpi:not(.kpi-sess) i{display:none} /* "Working 1 / 10 open" keeps its word */
   header .kpis{padding:0}
 }
 @media (max-width:1024px){

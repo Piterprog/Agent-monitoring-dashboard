@@ -35,7 +35,6 @@ import { HistorySession } from './screens/HistorySession';
 import { AgentDrawer } from './components/AgentDrawer';
 import { SessionFilter, SessionSearch, filterSessions, EmptyFilter } from './components/SessionFilter';
 import { REPLAY_EVENT, readReplayDetail, type ReplayFocus } from './components/CommandPalette';
-import { openChatWindow } from './chatDock';
 import type { TipHandlers } from './tipHandlers';
 
 export interface ViewProps {
@@ -121,12 +120,12 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
           {q && !sessions.length && <NoMatch q={q} filter={settings.sessionFilter} inAll={filterSessions(all, 'all', Date.now(), q).length} onAll={() => void patch({ sessionFilter: 'all' })} onClear={() => setQ('')} />}
           {!q && !sessions.length && all.length > 0 && <EmptyFilter filter={settings.sessionFilter} counts={counts} onPick={f => void patch({ sessionFilter: f })} />}
           {connecting ? <Connecting /> : !(q && !sessions.length) && !(!q && !sessions.length && all.length > 0) && <GraphView sessions={sessions} events={live.events} alerts={live.snapshot?.alerts} tips={live.snapshot?.tips} onTip={t => t.sessionId && setFocusAgent({ sessionId: t.sessionId, agentId: 'main', pane: 'details' })} selected={focusAgent ? `${focusAgent.sessionId}/${focusAgent.agentId}` : null}
-            onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} onChat={openChatWindow} />}
+            onSelect={(s, a) => (focusAgent?.sessionId === s && focusAgent.agentId === a ? close() : setFocusAgent({ sessionId: s, agentId: a }))} />}
         </>}
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
         {tab === 'chats' && <h1 className="sr-only">Chats</h1>}
-        {tab === 'chats' && (connecting ? <Connecting /> : <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} onChat={openChatWindow} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />)}
+        {tab === 'chats' && (connecting ? <Connecting /> : <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />)}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
         {tab === 'scheduled' && (connecting ? <Connecting /> : <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }}
@@ -150,7 +149,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
       <section className={`view ${tab === 'toolkit' ? 'on' : ''}`} id="vT">
         {tab === 'toolkit' && <Toolkit tips={live.snapshot?.tips} tipHandlers={tipHandlers} loadToolkit={loadToolkit} loadAccount={loadAccount} plan={plan.label ? plan : undefined} retentionDays={settings.retentionDays} onOpenSession={id => { setHistoryId(id); onTab?.('history'); }} />}
       </section>
-      {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })} onChat={openChatWindow}
+      {live3 && fs && fa && <ErrorBoundary key={`eb-${fs.id}/${fa.id}`} label="panel"><AgentDrawer key={`${fs.id}/${fa.id}`} highlightId={focusAgent?.eventId} session={fs} agent={fa} liveEvents={live.events} loadEvents={loadEvents} onClose={close} closing={closing} onOpenAgent={id => setFocusAgent({ sessionId: fs.id, agentId: id })}
           tips={live.snapshot?.tips?.filter(t => t.sessionId === fs.id)} onTipAct={tipHandlers?.act} onTipMute={tipHandlers?.mute} onTipAsk={tipHandlers?.ask} tipAskDisabled={tipHandlers?.askDisabled}
           pane={focusAgent?.pane} draft={draft} onReply={reply} /></ErrorBoundary>}
     </CostVisibleContext.Provider></PerTokenContext.Provider>

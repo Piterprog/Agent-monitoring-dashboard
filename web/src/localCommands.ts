@@ -18,7 +18,7 @@ const text = (e: AvEvent) => (e.kind === 'prompt' ? e.snippet || e.target : e.ki
 /** the conversation as Claude Code's /export writes it: plain text, your messages after "> ", Claude's after "⏺ " */
 export function conversationText(events: AvEvent[], s: { name: string; cwd: string; id: string }): string {
   const rows = events.filter(e => e.agentId === 'main' && (e.kind === 'prompt' || e.kind === 'narration' || e.kind === 'command' || e.kind === 'command_output') && text(e).trim())
-    .sort((a, b) => a.ts - b.ts);
+    .sort((a, b) => a.ts - b.ts || +(a.kind !== 'prompt' && a.kind !== 'command') - +(b.kind !== 'prompt' && b.kind !== 'command')); // a /command before its output
   const out = [`${s.name}`, `${s.cwd} · session ${s.id}`, `Exported from Agent Monitor ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC — secrets are masked; a very long message is cut at 8000 characters.`, ''];
   for (const e of rows) {
     const t = text(e).trim();

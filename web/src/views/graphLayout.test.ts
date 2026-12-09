@@ -12,9 +12,26 @@ describe('layoutSessions', () => {
     expect(L.H - bottom).toBeGreaterThanOrEqual(56);
   });
 
-  it('a Workflow run\'s agents are not drawn one by one (the card has a run chip instead); other sub-agents still are', () => {
-    const L = layoutSessions([ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ...Array.from({ length: 12 }, (_, i) => ag(`w${i}`, 'main', { workflowRun: 'wf_1', workflowPhase: 'Find' }))])], new Set());
-    expect(L.nodes.map(n => n.id)).toEqual(['S/main', 'S/A']);
+  it('a Workflow run\'s agents are not drawn one by one: a running run is one tile with a cord; other sub-agents still are', () => {
+    const run = { id: 'wf_1', name: 'audit', status: 'running' as const, startedAt: 5, phases: [{ title: 'Find', total: 12, done: 0, running: 12 }], agents: 12, agentsDone: 0, tokens: 0, toolCalls: 0 };
+    const L = layoutSessions([{ ...ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ...Array.from({ length: 12 }, (_, i) => ag(`w${i}`, 'main', { workflowRun: 'wf_1', workflowPhase: 'Find' }))]), workflows: [run] }], new Set());
+    expect(L.nodes.map(n => n.id)).toEqual(['S/main', 'S/A', 'S/wf:wf_1']);
+    const tile = L.nodes.find(n => n.id === 'S/wf:wf_1')!;
+    expect(tile).toMatchObject({ kind: 'workflow', compact: true, w: TW, h: TH });
+    expect(tile.run?.name).toBe('audit');
+    expect(L.edges.map(e => [e.to, e.status])).toContainEqual(['S/wf:wf_1', 'running']);
+    // a finished run is no tile (the card's chip says ✓ for a while)
+    const done = layoutSessions([{ ...ses([ag('main', null, { type: 'main' })]), workflows: [{ ...run, status: 'completed' as const, endedAt: 9 }] }], new Set());
+    expect(done.nodes.map(n => n.id)).toEqual(['S/main']);
+  });
+  it('skill and MCP chips take the lines they really need (measured), not a rough guess', () => {
+    const s = { ...ses([ag('main', null)]), skills: ['superpowers:test-driven-development', 'commit-commands:commit'], mcpServers: ['context7'] };
+    const plain = layoutSessions([ses([ag('main', null)])], new Set());
+    // real widths: three chips fit on one line of the card
+    const one = layoutSessions([s], new Set(), new Set(), (t, kind) => (kind === 'chip' ? t.length * 6.2 : t.length * 9.2));
+    expect(one.nodes[0].h - plain.nodes[0].h).toBe(24);
+    const two = layoutSessions([s], new Set(), new Set(), (t, kind) => (kind === 'chip' ? t.length * 9 : t.length * 9.2));
+    expect(two.nodes[0].h - plain.nodes[0].h).toBe(48);
   });
 
   it('main → A → B: 3 nodes, 2 edges, left to right', () => {

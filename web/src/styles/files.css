@@ -10,9 +10,9 @@
 .fchanges .fc-list{display:flex;flex-direction:column;gap:1px;margin-top:4px}
 .fchanges .fc-row{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;column-gap:8px;row-gap:1px;align-items:baseline;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:var(--fs-sm)}
 .fchanges .fc-row:hover{background:var(--panel2)}
-.fchanges .fc-path{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr}
-.fchanges .fc-dir{color:var(--mut);font-size:var(--fs-xs)}
-.fchanges .fc-base{color:var(--txt);font-size:var(--fs-xs);font-weight:600}
+.fchanges .fc-path{display:flex;min-width:0;white-space:nowrap;direction:ltr} /* the folder gives way, the file's own name stays */
+.fchanges .fc-dir{flex:0 100 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--mut);font-size:var(--fs-xs)}
+.fchanges .fc-base{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--txt);font-size:var(--fs-xs);font-weight:600}
 .fchanges .fc-meta{grid-column:2 / -1;display:flex;flex-wrap:wrap;gap:0 10px;font-size:var(--fs-2xs);color:var(--mut)}
 .fchanges .fc-agents{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .fchanges .fc-bad{color:var(--err-ink)}

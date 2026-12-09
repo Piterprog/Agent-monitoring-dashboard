@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import type { UsageRec } from '@av/shared';
 import { readClaudeJson } from './claudeJson.js';
 

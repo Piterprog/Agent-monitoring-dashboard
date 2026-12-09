@@ -13,7 +13,7 @@ export function ArchivedList({ load, restore, onRestored }: { load: () => Promis
   const back = (r: ArchivedRow) => {
     setBusy(r.id); setErr('');
     restore(r.id).then(() => { setRows(x => (x ?? []).filter(y => y.id !== r.id)); onRestored?.(r.id); },
-      (e: unknown) => setErr(`Could not restore ${r.name}: ${e instanceof Error ? e.message.replace(/^\d{3}\s*/, '').replace(/^\{"error":"(.*)"\}$/, '$1') : 'no answer'}`))
+      (e: unknown) => setErr(`Could not restore ${r.name}: ${e instanceof Error ? e.message : 'no answer'}`))
       .finally(() => setBusy(null));
   };
   const now = Date.now();

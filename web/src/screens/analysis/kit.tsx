@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { duration } from '../../format';
 
 /** Analysis chart kit: a card per question, a measured width, one tooltip per chart that follows hover and keyboard focus. */
 
@@ -20,26 +21,19 @@ export function pctPts(v: number): string {
 }
 /** Exact points for a tooltip: "31.5%" */
 export const pctExact = (v: number) => (v > 0 && v < 0.1 ? '<0.1%' : `${v.toFixed(1)}%`);
-/** "2 h 05 m", "45 m", "30 s" */
-export function dur(ms: number): string {
-  const s = Math.round(ms / 1000);
-  if (s < 60) return `${s} s`;
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m} m`;
-  const h = Math.floor(m / 60);
-  return `${h} h ${String(m % 60).padStart(2, '0')} m`;
-}
+/** a length of time in the app's one style ("1h 35m", "45m", "2d 4h"), rounded to the nearest second */
+export const dur = (ms: number): string => duration(Math.round(ms / 1000) * 1000);
 const WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** "Tue 24 Nov" for a YYYY-MM-DD local day */
+/** "Tue, Nov 24" for a YYYY-MM-DD local day (month first, like the rest of the app) */
 export function dayName(day: string, weekday = true): string {
   const d = new Date(day + 'T00:00:00Z');
-  return `${weekday ? WD[d.getUTCDay()] + ' ' : ''}${d.getUTCDate()} ${MON[d.getUTCMonth()]}`;
+  return `${weekday ? WD[d.getUTCDay()] + ', ' : ''}${MON[d.getUTCMonth()]} ${d.getUTCDate()}`;
 }
-/** "Tue 24 Nov, 14:05" in the browser's zone */
+/** "Tue, Nov 24, 14:05" in the browser's zone */
 export function when(ts: number, withTime = true): string {
   const d = new Date(ts);
-  return `${WD[d.getDay()]} ${d.getDate()} ${MON[d.getMonth()]}${withTime ? `, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''}`;
+  return `${WD[d.getDay()]}, ${MON[d.getMonth()]} ${d.getDate()}${withTime ? `, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''}`;
 }
 
 /** The chart's drawable width: the container's real width, so charts fill the card at 1024 and 1280 alike. */
@@ -58,7 +52,7 @@ export function useWidth(min = 260, initial = 640) {
 
 /** One card, one question: the question is the heading, a muted line says how it is computed. */
 /** the Period switch at the top of Analysis (days); cards that follow it show it next to their question */
-/** how the charts that follow the Period switch name it: "Last 30 days" or a custom range "23–27 Nov" */
+/** how the charts that follow the Period switch name it: "Last 30 days" or a custom range "Nov 23–27" */
 export const PeriodContext = createContext<string | null>(null);
 
 export function ChartCard({ id, question, how, span = 12, tools, children, busy, periodBound }: { id: string; question: string; how: ReactNode; span?: number; tools?: ReactNode; children: ReactNode; busy?: boolean;
@@ -153,7 +147,7 @@ export function ticks(max: number, target = 4): number[] {
   return out;
 }
 
-/** "Thu 3 Dec, 16:52–22:09" on one day, "Thu 3 Dec, 21:00 – Fri 4 Dec, 08:00" across days */
+/** "Thu, Dec 3, 16:52–22:09" on one day, "Thu, Dec 3, 21:00 – Fri, Dec 4, 08:00" across days */
 export function whenRange(a: number, b: number): string {
   const da = new Date(a), db = new Date(b);
   if (da.toDateString() !== db.toDateString()) return `${when(a)} – ${when(b)}`;

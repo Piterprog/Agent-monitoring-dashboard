@@ -1,4 +1,4 @@
-import type { FileChangeKind } from '@av/shared';
+import { EDIT_TOOLS, type FileChangeKind } from '@av/shared';
 import { redact, truncate } from './redact.js';
 
 /** the most diff text stored per change (the +/− counts are always of the whole change) */
@@ -6,7 +6,7 @@ export const DIFF_CAP = 20_000;
 /** the most lines looked at per change: the rest is past the cap anyway */
 const MAX_LINES = 4_000;
 
-export const FILE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+export const FILE_TOOLS = EDIT_TOOLS; // one list with the web (@av/shared)
 
 /** a file-changing tool call, as the model asked for it (the diff comes from its input) */
 export interface FileCall {

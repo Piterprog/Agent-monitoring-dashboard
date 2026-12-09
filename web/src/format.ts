@@ -158,10 +158,17 @@ export function humanizeTool(name: string): string {
   }).join(' ');
 }
 
+/** A tool's name in words: an MCP id names its server and action ("Chrome-devtools · Take screenshot"), the rest stay as Claude Code names them. */
+export function toolName(tool: string): string {
+  if (tool === 'SubagentHandback') return 'Sub-agent hand-back';
+  if (tool.startsWith('mcp__')) { const [, srv = '', t = ''] = tool.split('__'); return `${prettyMcp(srv)} · ${humanizeTool(t)}`; }
+  return tool;
+}
+
 /** What an agent did, in words: an MCP call names its server and the tool in plain words; a hand-back reads "handed back" (not its report). */
 export function actionLabel(a: { tool: string; target?: string }): string {
   if (a.tool === 'SubagentHandback') return 'handed back';
-  if (a.tool.startsWith('mcp__')) { const [, srv = '', tool = ''] = a.tool.split('__'); return `${prettyMcp(srv)} · ${humanizeTool(tool)}`; }
+  if (a.tool.startsWith('mcp__')) return toolName(a.tool);
   return a.target ? `${a.tool} ${a.target}` : a.tool;
 }
 
@@ -176,12 +183,8 @@ export function duration(ms: number): string {
   return h % 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${Math.floor(h / 24)}d`;
 }
 
-/** User-role text Claude Code wrote itself (compaction summary, interrupt marker, command wrappers), not a prompt someone typed.
- *  Same rule as the server's transcript.ts isSyntheticPrompt, for events stored before it existed. */
-export function isSyntheticPrompt(text: string): boolean {
-  const t = text.trim();
-  return t.startsWith('<') || t.startsWith('This session is being continued from a previous conversation') || /^\[Request interrupted by user[^\]]*\]$/.test(t);
-}
+/** User-role text Claude Code wrote itself: the server's own rule (@av/shared), also for events stored before it existed */
+export { isSyntheticPrompt } from '@av/shared';
 
 /** Claude Code's StopFailure error kinds in words. */
 export function failureText(error: string): string {
