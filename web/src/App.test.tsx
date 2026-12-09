@@ -95,9 +95,10 @@ describe('App: the intro replay', () => {
     render(<App />);
     expect(await screen.findByText('PRESS START')).toBeInTheDocument();
     fireEvent.keyDown(window, { key: 'Escape' });
-    expect(await screen.findByRole('button', { name: /^Agents$/, current: 'page' }, { timeout: 5000 })).toBeInTheDocument(); // the screen loads lazily: slow on CI runners
+    // the screen loads lazily: on a busy CI runner that took over 5 s, the whole test's own limit — so both are longer
+    expect(await screen.findByRole('button', { name: /^Agents$/, current: 'page' }, { timeout: 15_000 })).toBeInTheDocument();
     expect(location.hash).toBe('#/graph');
-  });
+  }, 20_000);
 });
 
 describe('App: connection state', () => {
