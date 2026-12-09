@@ -469,10 +469,11 @@ export async function bgStart(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a
   if (typeof b.mode !== 'string' || !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
   if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
   if (b.name !== undefined && !nameOk(b.name)) return { code: 400, error: 'bad name' };
+  if (b.remote !== undefined && typeof b.remote !== 'boolean') return { code: 400, error: 'bad remote' };
   if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
   if (!folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'))) return { code: 400, error: 'folder not trusted by Claude Code' };
   const cwd = fs.realpathSync(b.cwd);
-  const r = await run(['--bg', ...(b.name ? ['--name', b.name.trim()] : []), ...bgFlags(b), '--', b.message], cwd);
+  const r = await run(['--bg', ...(b.name ? ['--name', b.name.trim()] : []), ...bgFlags(b), ...(b.remote ? ['--remote-control'] : []), '--', b.message], cwd);
   return bgIdOf(r, claudeDir, waitMs);
 }
 
@@ -485,7 +486,8 @@ export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => run
   if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return { code: 400, error: 'bad model' };
   if (b.mode !== undefined && !Object.hasOwn(MODES, b.mode)) return { code: 400, error: 'bad mode' };
   if (b.effort !== undefined && !EFFORTS.includes(b.effort)) return { code: 400, error: 'bad effort' };
-  if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
+  if (b.remote !== undefined && b.remote !== true) return { code: 400, error: 'bad remote' };
+  if (!(b.remote && b.message === undefined) && (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000)) return { code: 400, error: 'bad message' };
   if (b.takeOver !== undefined && typeof b.takeOver !== 'boolean') return { code: 400, error: 'bad takeOver' };
   if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`)) || !fs.existsSync(b.cwd)) return { code: 404, error: 'no such session in that folder' };
   const openNow = () => registryOf(claudeDir, id => id === b.sessionId).filter(e => e.pid > 1 && alive(e.pid));
@@ -528,11 +530,32 @@ export async function bgMessage(b, { claudeDir = CLAUDE_DIR, run = (a, c) => run
   // the name it was given goes with it: once off the list, Claude Code would name it anew
   const fl = Array.isArray(jb?.respawnFlags) ? jb.respawnFlags : [];
   const nm = fl.indexOf('--name') >= 0 ? fl[fl.indexOf('--name') + 1] : jb?.nameSource && jb.nameSource !== 'auto' ? jb.name : undefined;
-  const r = await run(['--resume', b.sessionId, '--bg', ...(nameOk(nm) ? ['--name', nm.trim()] : []), ...bgFlags(b), '--', b.message], b.cwd);
+  const r = await run(['--resume', b.sessionId, '--bg', ...(nameOk(nm) ? ['--name', nm.trim()] : []), ...bgFlags(b), ...(b.remote ? ['--remote-control'] : []), ...(b.message === undefined ? [] : ['--', b.message])], b.cwd);
   const id = await bgIdOf(r, claudeDir, 8000);
   if (id.code === 200) return { code: 200, sessionId: id.sessionId, copy: id.sessionId !== b.sessionId };
   // rm cannot be undone: say where the session went (its conversation is kept)
   return removed || bg ? { ...id, error: `${id.error ?? 'could not start'} — the session was stopped${removed ? " and taken off Claude Code's list" : ''}; its conversation is kept: continue it with claude --resume ${b.sessionId}` } : id;
+}
+
+/** a Remote Control session id as Claude Code writes it to the registry (bridgeSessionId) */
+export const REMOTE_ID = /^session_[A-Za-z0-9]{8,80}$/;
+/** Remote Control (the dashboard's "Remote Control…"): continue the session as a background session connected to claude.ai
+ *  (`claude --resume <id> --bg --remote-control`, no message: it waits for one, from here or the phone). Claude Code
+ *  remembers it: later resumes connect again by themselves. Already connected → left alone. Open in a terminal → 409
+ *  `terminal` (type /remote-control there) unless takeOver closes that idle terminal first, as Write into this session does. */
+export async function bgRemote(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a, c) => runCli(a, c), stop = x => stopTerminal(x, { claudeDir }), waitMs = 15000 } = {}) {
+  if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
+  if (b.takeOver !== undefined && typeof b.takeOver !== 'boolean') return { code: 400, error: 'bad takeOver' };
+  if (!fs.existsSync(path.join(claudeDir, 'projects', encodeCwd(b.cwd), `${b.sessionId}.jsonl`)) || !fs.existsSync(b.cwd)) return { code: 404, error: 'no such session in that folder' };
+  const open = registryOf(claudeDir, id => id === b.sessionId).filter(e => e.pid > 1 && alive(e.pid));
+  if (open.some(e => typeof e.bridgeSessionId === 'string' && REMOTE_ID.test(e.bridgeSessionId))) return { code: 200, sessionId: b.sessionId, already: true };
+  if (open.some(e => e.status === 'busy' || e.status === 'waiting')) return { code: 409, error: 'the session is busy - wait until it is your turn' };
+  if (open.some(e => e.kind === 'interactive') && b.takeOver !== true) return { code: 409, terminal: true, error: 'it is open in a terminal - type /remote-control there' };
+  const f = folderError(b.cwd, home, true);
+  if (f) return { code: 400, error: f };
+  if (!folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'))) return { code: 400, error: 'folder not trusted by Claude Code' };
+  return bgMessage({ sessionId: b.sessionId, cwd: b.cwd, remote: true, ...(b.takeOver ? { takeOver: true } : {}) }, { claudeDir, run, stop, waitMs });
 }
 
 /** Fork (the chat's /fork, the ⋯ menu's Fork…): a new Claude Code background session that starts from the conversation so
@@ -693,10 +716,19 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     }
     // New session / message as Claude Code's own background session (claude --bg): listed in claude agents and /resume
     // the update restarts this bridge: a hand-over cut off half-way would leave the session stopped and off Claude Code's list
-    if (req.method === 'POST' && (req.url === '/bg/start' || req.url === '/bg/message' || req.url === '/bg/fork') && updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
+    if (req.method === 'POST' && (req.url === '/bg/start' || req.url === '/bg/message' || req.url === '/bg/fork' || req.url === '/bg/remote') && updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
     if (req.method === 'POST' && req.url === '/bg/start') {
       const r = await bgStart(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
       return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId });
+    }
+    if (req.method === 'POST' && req.url === '/bg/remote') {
+      if (runs.has(b?.sessionId)) return send(res, 409, { error: 'a reply is still running' });
+      if (bgLocks.has(b?.sessionId)) return send(res, 409, { error: 'the last message is still being handed over' });
+      bgLocks.add(b?.sessionId);
+      try {
+        const r = await bgRemote(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
+        return send(res, r.code, r.code === 200 ? { sessionId: r.sessionId, ...(r.already ? { already: true } : {}) } : { error: r.error, ...(r.terminal ? { terminal: true } : {}) });
+      } finally { bgLocks.delete(b?.sessionId); }
     }
     if (req.method === 'POST' && req.url === '/bg/fork') {
       const r = await bgFork(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
