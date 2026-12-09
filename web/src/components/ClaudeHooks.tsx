@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useEscape } from '../escStack';
 import type { CCScope } from '../screens/ClaudeConfig';
 
 /** Claude Code → Hooks: the hooks and statusline of one settings file, as Claude Code's /hooks shows them. Both run commands
@@ -51,6 +52,13 @@ export function ClaudeHooks({ api, target, where }: { api: HooksApi; target: CCS
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
+  // the button that opened the form gets the cursor back when it closes; Esc closes a form with nothing changed
+  const opener = useRef<{ el: HTMLElement | null; was: string }>({ el: null, was: '' });
+  const addBtn = useRef<HTMLButtonElement>(null);
+  const openForm = (d: Draft) => { opener.current = { el: document.activeElement as HTMLElement | null, was: JSON.stringify(d) }; setDraft(d); setReview(false); };
+  const closeForm = () => { setDraft(null); setReview(false); };
+  useEffect(() => { if (!draft) { const el = opener.current.el; opener.current.el = null; if (el?.isConnected) el.focus(); else if (el) addBtn.current?.focus(); /* + Add hook is drawn again */ } }, [draft]);
+  useEscape(() => { if (draft && !busy && (review || JSON.stringify(draft) === opener.current.was)) { if (review) setReview(false); else closeForm(); } }, !!draft);
   const [review, setReview] = useState(false);
   const [gone, setGone] = useState<{ event: string; group: number; hook: number } | null>(null);
   const [line, setLine] = useState<string | null>(null);
@@ -103,11 +111,11 @@ export function ClaudeHooks({ api, target, where }: { api: HooksApi; target: CCS
         <div className="chooks-head"><h3>Hooks <span className="sub">{count || 'none'}</span></h3>
           <label className="chooks-all" title="disableAllHooks: no hook and no custom statusline of yours runs (Claude Code reads it at once)">
             <input type="checkbox" checked={f.disableAllHooks} disabled={busy || readOnly} onChange={e => void toggleAll(e.target.checked)} /> Turn all hooks off</label>
-          {!draft && <button type="button" className="btn tiny pri" disabled={busy || readOnly} onClick={() => { setDraft(blank()); setReview(false); }}>+ Add hook</button>}
+          {!draft && <button ref={addBtn} type="button" className="btn tiny pri" disabled={busy || readOnly} onClick={() => openForm(blank())}>+ Add hook</button>}
         </div>
         {f.disableAllHooks && <small className="sub warnc">All hooks are off for sessions that read this file — Agent Monitor’s too (limits and terminal prompts stop updating here).</small>}
         {draft && <HookForm draft={draft} setDraft={d => { setDraft(d); setReview(false); }} ok={draftOk} tOk={tOk} busy={busy} review={review} where={where}
-          onReview={() => setReview(true)} onCancel={() => { setDraft(null); setReview(false); }} onConfirm={() => void run(change(draft))} />}
+          onReview={() => setReview(true)} onCancel={closeForm} onConfirm={() => void run(change(draft))} />}
         {!events.length && !draft && <p className="sub">No hooks in this file. A hook runs a command at a moment of a session — format files after an edit, block a risky command, notify you when Claude is done.</p>}
         {events.map(e => <div key={e} className="chooks-ev">
           <div className="chooks-evh"><b>{e}</b> <small className="sub">{eventOf(e)?.when ?? ''}</small></div>
@@ -125,7 +133,7 @@ export function ClaudeHooks({ api, target, where }: { api: HooksApi; target: CCS
               {h.command !== undefined ? <pre className="chooks-cmd">{h.command}</pre> : <div className="sub">This {h.type} hook is changed with /hooks in Claude Code.</div>}
               {!h.ours && !readOnly && <div className="chooks-act">
                 {asking ? <><span className="sub">Remove this hook?</span><button type="button" className="btn tiny danger" disabled={busy} onClick={() => void run({ op: 'remove', event: e, group: gi, hook: hi })}>Remove</button><button type="button" className="btn tiny" onClick={() => setGone(null)}>Keep</button></>
-                  : <>{h.type === 'command' && !h.masked && <button type="button" className="btn tiny" disabled={busy || !!draft} onClick={() => { setDraft({ at: { event: e, group: gi, hook: hi }, event: e, matcher: g.matcher ?? '', command: h.command ?? '', timeout: h.timeout ? String(h.timeout) : '' }); setReview(false); }}>Edit</button>}
+                  : <>{h.type === 'command' && !h.masked && <button type="button" className="btn tiny" disabled={busy || !!draft} onClick={() => openForm({ at: { event: e, group: gi, hook: hi }, event: e, matcher: g.matcher ?? '', command: h.command ?? '', timeout: h.timeout ? String(h.timeout) : '' })}>Edit</button>}
                     <button type="button" className="btn tiny" disabled={busy} onClick={() => setGone({ event: e, group: gi, hook: hi })}>Remove…</button></>}
               </div>}
             </div>;

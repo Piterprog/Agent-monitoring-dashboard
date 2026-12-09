@@ -44,6 +44,19 @@ describe('Claude Code → Agents & skills', () => {
     await screen.findByText(/Saved — Claude uses it on its own/);
     expect(api.defWrite).toHaveBeenCalledWith({ path: `${U}/agents/reviewer.md`, cwd: '/home/me/app', hash: 'h1', text: '---\nname: reviewer\ndescription: Reviews diffs\ntools: Read, Grep\nmodel: haiku\n---\nYou review carefully.\n' });
   });
+  it('a new name can be dropped: Esc or × closes the field and the cursor goes back to "+ New …"', async () => {
+    const api = mk();
+    render(<ClaudeDefs api={api} />);
+    const addBtn = await screen.findByRole('button', { name: '+ New agent' });
+    fireEvent.click(addBtn);
+    fireEvent.keyDown(screen.getByLabelText('New agent name'), { key: 'Escape' });
+    expect(screen.queryByLabelText('New agent name')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ New agent' }));
+    fireEvent.click(screen.getByRole('button', { name: '+ New agent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel new agent' }));
+    expect(screen.queryByLabelText('New agent name')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ New agent' }));
+  });
   it('+ New command in this project starts from a template and Create writes it there', async () => {
     const api = mk();
     render(<ClaudeDefs api={api} cwd="/home/me/app" />);
