@@ -52,3 +52,12 @@ describe('Analysis cards say what they show (design review)', () => {
     expect(screen.getByText('Longest run without you (tool calls)')).toBeInTheDocument();
   });
 });
+
+describe('PaceCard past weeks', () => {
+  it('each past week draws a line (the chart style reaches it), not a filled black shape', async () => {
+    const fs = await import('node:fs'); const path = await import('node:path');
+    const css = fs.readFileSync(path.join(__dirname, '../../styles/analysis.css'), 'utf8');
+    expect(css).toMatch(/\.pastw \.pline\{[^}]*stroke:var\(--a-line\)[^}]*fill:none/);
+    expect(css).toMatch(/\.pastw \.even\{[^}]*stroke-dasharray[^}]*fill:none/);
+  });
+});

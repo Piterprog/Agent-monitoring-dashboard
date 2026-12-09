@@ -42,6 +42,9 @@
 .uchart .nowline{stroke:var(--line);stroke-width:1}
 .uchart .pline{stroke:var(--a-line);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .uchart .pline.thin,svg .pline.thin{stroke-width:1.5}
+/* the past weeks' small charts (aria-hidden, so not .uchart): the same line and even-pace marks */
+.pastw .pline{stroke:var(--a-line);stroke-width:1.5;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.pastw .even{stroke:var(--dim);stroke-width:1;stroke-dasharray:3 3;fill:none}
 .uchart .wash{fill:var(--a-line);opacity:.1}
 .uchart .ftail,.plegend .ftail{stroke:var(--a-line);stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
 .uchart .pend{fill:var(--a-line);stroke:var(--panel);stroke-width:2}
