@@ -245,6 +245,27 @@ describe('NewSession', () => {
     p.rerender({ status: { available: true } });
     expect(screen.queryByRole('checkbox', { name: /Remote Control/ })).toBeNull();
   });
+  it('Run on: Cloud — claude --cloud with the folder, task and model; no permissions, effort or Remote; remembered', async () => {
+    const c = { id: 'session_01TestCloudSession000', url: 'https://claude.ai/code/session_01TestCloudSession000', title: 'Go', cwd: '/Users/u/work/app', task: 'Go', createdAt: 1 };
+    const startCloud = vi.fn(async () => c), onCloud = vi.fn();
+    const p = setup({ status: { available: true, approvals: true, background: true }, startCloud, onCloud });
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    fireEvent.change(screen.getByLabelText('Run on'), { target: { value: 'cloud' } });
+    for (const n of ['Permissions', 'Effort']) expect(screen.queryByLabelText(n)).toBeNull();
+    expect(screen.queryByRole('checkbox', { name: /Remote Control/ })).toBeNull();
+    expect(document.querySelector('.ns-modehelp')!.textContent).toMatch(/GitHub/);
+    const box = screen.getByLabelText('What should Claude do?');
+    fireEvent.change(box, { target: { value: 'Go' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(startCloud).toHaveBeenCalledWith({ cwd: '/Users/u/work/app', task: 'Go', model: 'claude-haiku-5-5' }));
+    expect(p.start).not.toHaveBeenCalled();
+    await waitFor(() => expect(onCloud).toHaveBeenCalledWith(c));
+    expect(JSON.parse(localStorage.getItem('av.newSession')!).where).toBe('cloud');
+  });
+  it('Run on is offered only with the chat helper and a way to start in the cloud', () => {
+    setup({ status: { available: false, reason: 'no-token' }, startCloud: vi.fn() });
+    expect(screen.queryByLabelText('Run on')).toBeNull();
+  });
   it('says what the chosen permissions mean, and where Claude\'s questions reach you', () => {
     const p = setup({ status: { available: true, approvals: true, background: true } });
     const help = () => document.querySelector('.ns-modehelp')!.textContent;

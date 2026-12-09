@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { CHAT_FOLDER_COLORS, type AvEvent, type ChatFolder, type ChatFolderColor, type ChatFolders, type LiveSession } from '@av/shared';
+import { CHAT_FOLDER_COLORS, type AvEvent, type ChatFolder, type ChatFolderColor, type ChatFolders, type CloudSession as Cloud, type LiveSession } from '@av/shared';
 import { AgentDrawer } from '../components/AgentDrawer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { NEW_SESSION_EVENT } from '../components/NewSession';
-import { askFork, askRemote } from '../newSessionEvent';
+import { askFork, askRemote, CLOUD_OPEN_KEY, CLOUD_SESSION_EVENT } from '../newSessionEvent';
+import { CloudSession } from '../components/CloudSession';
 import { useEscape } from '../escStack';
 import { sessionState } from '../sessionStatus';
 import { agoShort } from '../format';
@@ -177,12 +178,15 @@ interface Props {
   loadSession?: (id: string) => Promise<LiveSession>;
   /** Rename: Claude Code's own session name (the chat helper writes it); rejects with the reason */
   rename?: (sessionId: string, name: string) => Promise<unknown>;
+  /** cloud sessions started here (claude --cloud): listed over the projects, opened in place of the chat */
+  cloud?: CloudApi;
 }
+export interface CloudApi { list: () => Promise<Cloud[]>; send: (id: string, message: string) => Promise<unknown>; remove: (id: string) => Promise<unknown> }
 
 type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string; /** the pinned group of chats waiting for you */ needs?: true };
 
 /** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
-export function Chats({ sessions: live, events, loadEvents, focus, onFocus, folders, onArchive, draft, loadSession = loadEndedSession, rename = api.renameSession }: Props) {
+export function Chats({ sessions: live, events, loadEvents, focus, onFocus, folders, onArchive, draft, loadSession = loadEndedSession, rename = api.renameSession, cloud }: Props) {
   // a closed session opened from Sessions: not in the live list any more, so it is loaded and listed until the live model has it
   const [extra, setExtra] = useState<LiveSession | null>(null);
   const want = focus?.sessionId;
@@ -219,6 +223,19 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, fold
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ kind: 'row' | 'folder' | 'project'; id: string } | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
+  // cloud sessions: the dashboard's own list; one open shows in place of the chat until a chat is picked
+  const [clouds, setClouds] = useState<Cloud[]>([]);
+  // the one open in this tab (also after a reload, or started from New session before Chats was shown)
+  const [cloudOpen, setCloudOpen] = useState<string | null>(() => { try { return sessionStorage.getItem(CLOUD_OPEN_KEY); } catch { return null; } });
+  useEffect(() => { try { if (cloudOpen) sessionStorage.setItem(CLOUD_OPEN_KEY, cloudOpen); else sessionStorage.removeItem(CLOUD_OPEN_KEY); } catch { /* private mode */ } }, [cloudOpen]);
+  const reloadCloud = useCallback(() => (cloud ? cloud.list().then(setClouds, () => {}) : Promise.resolve()), [cloud]);
+  useEffect(() => { void reloadCloud(); window.addEventListener('focus', reloadCloud); return () => window.removeEventListener('focus', reloadCloud); }, [reloadCloud]);
+  useEffect(() => {
+    const on = (e: Event) => { const id = (e as CustomEvent<{ id: string }>).detail?.id; void reloadCloud().then(() => { if (id) setCloudOpen(id); }); };
+    window.addEventListener(CLOUD_SESSION_EVENT, on); return () => window.removeEventListener(CLOUD_SESSION_EVENT, on);
+  }, [reloadCloud]);
+  const cloudShown = cloudOpen ? clouds.find(c => c.id === cloudOpen) ?? null : null;
+  const pickChat = (f: Focus) => { setCloudOpen(null); onFocus(f); };
 
   const reload = useCallback(() => { if (folders) void folders.load().then(setFold).catch(() => {}); }, [folders]);
   useEffect(() => { reload(); }, [reload]);
@@ -306,6 +323,14 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, fold
           }} />}
           {folders && !making && fold.folders.length === 0 && !q && <p className="ch-hint">Make folders to sort chats your way: drag a chat onto one, or use its ⋯ menu.</p>}
           {err && <p className="ch-err" role="alert">{err}</p>}
+          {(() => { const hit = q.trim().toLowerCase(), cs = clouds.filter(c => !hit || c.title.toLowerCase().includes(hit) || c.cwd.toLowerCase().includes(hit));
+            return cs.length > 0 && <section className="ch-proj ch-cloud">
+              <div className="ch-ph"><span className="ch-dir" aria-hidden="true"><Icon name="cloud" /></span><span className="ch-pn" title="Sessions you started in Anthropic’s cloud (claude --cloud)">Cloud</span><span className="ch-pc">{cs.length}</span></div>
+              <ul aria-label="Cloud">{cs.map(c => <li key={c.id} className={`ch-li${c.id === cloudOpen ? ' cur' : ''}`}>
+                <button type="button" className="ch-row" aria-current={c.id === cloudOpen ? 'true' : undefined} title={`${c.title} · in the cloud · ${folderName(c.cwd)}`} onClick={() => setCloudOpen(c.id)}>
+                  <span className="sd cloud" aria-hidden="true" /><span className="ch-n">{c.title}</span><span className="ch-t">{agoShort(Math.max(0, now - (c.lastMessageAt ?? c.createdAt)))}</span>
+                </button></li>)}</ul>
+            </section>; })()}
           {groups.length === 0 && <p className="ch-none">No chat matches “{q}”.</p>}
           {groups.map(g => {
             // one hidden chat is no "Show 1 more": it is simply shown
@@ -347,7 +372,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, fold
                     <button type="button" className={`ch-row ${st.key}`} aria-current={cur ? 'true' : undefined} draggable={!!folders}
                       onDragStart={e => { e.dataTransfer?.setData(DRAG, s.id); if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'; }}
                       onContextMenu={folders || onArchive ? e => { e.preventDefault(); setSure(null); setMenu({ kind: 'row', id: s.id }); } : undefined}
-                      onClick={() => onFocus({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f || g.needs ? ` · ${folderName(s.cwd)}` : ''}`}>
+                      onClick={() => pickChat({ sessionId: s.id, agentId: 'main', pane: 'chat' })} title={`${s.name} · ${st.label}${f || g.needs ? ` · ${folderName(s.cwd)}` : ''}`}>
                       <span className={`sd ${st.dot}`} aria-hidden="true" />
                       <span className="ch-n">{s.name}</span>
                       {flag ? <span className="ch-flag">{flag}</span> : <span className="ch-t">{st.key === 'working' ? 'now' : agoShort(Math.max(0, now - (s.lastEventAt ?? now)))}</span>}
@@ -380,7 +405,9 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, fold
         </div>
       </nav>}
       <div className="ch-conv">
-        {open && agent && <ErrorBoundary key={`eb-${open.id}/${agent.id}`} label="chat">
+        {cloudShown && cloud ? <CloudSession key={cloudShown.id} session={cloudShown} send={(id, m) => cloud.send(id, m).then(r => { void reloadCloud(); return r; })}
+          remove={id => cloud.remove(id).then(() => { setCloudOpen(null); return reloadCloud(); })} />
+        : open && agent && <ErrorBoundary key={`eb-${open.id}/${agent.id}`} label="chat">
           <AgentDrawer key={`${open.id}/${agent.id}`} layout="page" side={sidePref} sideOver={!wide} session={open} agent={agent} liveEvents={events} loadEvents={loadEvents}
             onClose={() => {}} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onToggleSide={toggleSide} />
         </ErrorBoundary>}

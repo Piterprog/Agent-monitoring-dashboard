@@ -119,6 +119,11 @@ export const api = {
     throw new Error(o.error ?? `HTTP ${r.status}`);
   },
   /** Remote Control: continue the session connected to claude.ai (its link then comes with the card) */
+  /** cloud sessions started here (claude --cloud) */
+  cloudSessions: () => j<{ sessions: import('@av/shared').CloudSession[] }>('/api/cloud').then(r => r.sessions),
+  startCloud: (b: { cwd: string; task: string; model: string }) => j<import('@av/shared').CloudSession>('/api/cloud', { method: 'POST', body: JSON.stringify(b) }),
+  cloudSend: (id: string, message: string) => j<{ ok: true }>(`/api/cloud/${encodeURIComponent(id)}/message`, { method: 'POST', body: JSON.stringify({ message }) }),
+  cloudRemove: (id: string) => j<{ ok: true }>(`/api/cloud/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   remoteSession: async (id: string, b: { takeOver?: boolean }): Promise<import('./components/RemoteControl').RemoteResult> => {
     const r = await fetch(`/api/sessions/${encodeURIComponent(id)}/remote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
     const o = await r.json().catch(() => ({})) as { error?: string; sessionId?: string; already?: boolean; terminal?: boolean };
