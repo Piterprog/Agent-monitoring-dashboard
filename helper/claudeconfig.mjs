@@ -647,7 +647,16 @@ export async function mcpRemove(b, deps) {
 const PLUGIN_ID = /^[A-Za-z0-9][\w.-]{0,127}@[A-Za-z0-9][\w.-]{0,127}$/;
 const MARKET = /^[A-Za-z0-9][\w.-]{0,127}$/;
 const SHA = /^[0-9a-f]{64}$/;
-const lastJson = out => { for (const l of String(out).trim().split('\n').reverse()) { try { return JSON.parse(l); } catch { /* not json */ } } try { return JSON.parse(out); } catch { return null; } };
+// Claude Code prints its --json answer pretty-printed over many lines (verified with 2.1.339), sometimes after a progress
+// line: the whole output first, then from the first line that opens an object or array; a lone line is never the answer
+// (a string or number on its own line parses as JSON too).
+const lastJson = out => {
+  const t = String(out).trim();
+  try { return JSON.parse(t); } catch { /* not one document */ }
+  const lines = t.split('\n');
+  for (let i = 0; i < lines.length; i++) { if (!/^\s*[[{]/.test(lines[i])) continue; try { return JSON.parse(lines.slice(i).join('\n')); } catch { /* not from here */ } }
+  return null;
+};
 
 async function inFolder(b, deps) {
   if (b.scope === 'user' || b.scope === undefined) return { cwd: b.cwd === undefined ? deps.home : (mcpFolder(b, deps).real ?? deps.home) };
@@ -663,7 +672,8 @@ export async function pluginList(b, deps) {
   const cwd = f.real ?? deps.home;
   const r = await deps.run(['plugin', 'list', '--available', '--json'], cwd, { maxBuffer: 64_000_000, timeout: 60_000 });
   if (r.code !== 0) return { code: 409, error: cliError(r) };
-  const j = lastJson(r.out) ?? {};
+  const j = lastJson(r.out);
+  if (!j || typeof j !== 'object' || (!Array.isArray(j) && !Array.isArray(j.installed))) return { code: 409, error: 'could not read the plugin list Claude Code printed — update Claude Code and try again' };
   const installed = (Array.isArray(j.installed) ? j.installed : Array.isArray(j) ? j : []).filter(p => p && typeof p.id === 'string').map(p => ({
     id: p.id, version: typeof p.version === 'string' ? p.version : '', scope: p.scope, enabled: p.enabled !== false,
     ...(p.projectEnabled ? { projectEnabled: true } : {}), mcpServers: p.mcpServers && typeof p.mcpServers === 'object' ? Object.keys(p.mcpServers) : [],

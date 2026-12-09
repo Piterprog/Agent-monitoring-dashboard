@@ -24,6 +24,20 @@ describe('plugins and marketplaces from the dashboard (claude plugin …)', () =
     expect(calls.map(c => c.args)).toEqual([['plugin', 'list', '--available', '--json'], ['plugin', 'marketplace', 'list', '--json']]);
     expect(calls[0]!.cwd).toBe(real);
   });
+  it('reads Claude Code\'s real output: pretty-printed JSON over many lines (a line on its own is never taken for the list)', async () => {
+    const list = JSON.stringify({ installed: [{ id: 'a@m', version: '1.0', scope: 'user', enabled: true, mcpServers: { s: {} } }], available: [{ pluginId: 'b@m', name: 'b', marketplaceName: 'm', keywords: ['x', 'last'] }] }, null, 2);
+    const mk = JSON.stringify([{ name: 'm', repo: 'o/r' }], null, 2);
+    const run: Run = async args => ({ code: 0, out: args.includes('marketplace') ? mk : list, err: '' });
+    const r = await pluginList({}, deps(run));
+    expect(r.installed.map((p: { id: string }) => p.id)).toEqual(['a@m']);
+    expect(r.available.map((p: { id: string }) => p.id)).toEqual(['b@m']);
+    expect(r.marketplaces).toEqual([{ name: 'm', source: 'o/r' }]);
+  });
+  it('output that is not the list is an error, never an empty list', async () => {
+    const r = await pluginList({}, deps(async () => ({ code: 0, out: 'Updating marketplaces…\n"done"', err: '' })));
+    expect(r.code).toBe(409);
+    expect(r.error).toMatch(/could not read/);
+  });
   it('install / uninstall / enable / disable / update run claude plugin with a scope; a project scope needs a folder', async () => {
     await pluginAction({ action: 'install', id: 'b@m', scope: 'project', cwd: proj }, deps(ok()));
     await pluginAction({ action: 'uninstall', id: 'a@m', scope: 'user' }, deps(ok()));
