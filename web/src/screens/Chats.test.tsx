@@ -497,6 +497,8 @@ describe('Chats: cloud sessions started here', () => {
     const cloud = cloudApi();
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} cloud={cloud} />);
     const grp = await screen.findByRole('list', { name: 'Cloud' });
+    // under the projects: the chats waiting for you stay first
+    const lists = screen.getAllByRole('list'); expect(lists[lists.length - 1]).toBe(grp);
     fireEvent.click(within(grp).getByRole('button', { name: /Fix it in the cloud/ }));
     expect(screen.getByRole('heading', { name: 'Fix it in the cloud' })).toBeInTheDocument();
     fireEvent.click(rows(screen.getAllByRole('list').find(u => u.getAttribute('aria-label') !== 'Cloud')!)[0]);

@@ -323,14 +323,6 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, fold
           }} />}
           {folders && !making && fold.folders.length === 0 && !q && <p className="ch-hint">Make folders to sort chats your way: drag a chat onto one, or use its ⋯ menu.</p>}
           {err && <p className="ch-err" role="alert">{err}</p>}
-          {(() => { const hit = q.trim().toLowerCase(), cs = clouds.filter(c => !hit || c.title.toLowerCase().includes(hit) || c.cwd.toLowerCase().includes(hit));
-            return cs.length > 0 && <section className="ch-proj ch-cloud">
-              <div className="ch-ph"><span className="ch-dir" aria-hidden="true"><Icon name="cloud" /></span><span className="ch-pn" title="Sessions you started in Anthropic’s cloud (claude --cloud)">Cloud</span><span className="ch-pc">{cs.length}</span></div>
-              <ul aria-label="Cloud">{cs.map(c => <li key={c.id} className={`ch-li${c.id === cloudOpen ? ' cur' : ''}`}>
-                <button type="button" className="ch-row" aria-current={c.id === cloudOpen ? 'true' : undefined} title={`${c.title} · in the cloud · ${folderName(c.cwd)}`} onClick={() => setCloudOpen(c.id)}>
-                  <span className="sd cloud" aria-hidden="true" /><span className="ch-n">{c.title}</span><span className="ch-t">{agoShort(Math.max(0, now - (c.lastMessageAt ?? c.createdAt)))}</span>
-                </button></li>)}</ul>
-            </section>; })()}
           {groups.length === 0 && <p className="ch-none">No chat matches “{q}”.</p>}
           {groups.map(g => {
             // one hidden chat is no "Show 1 more": it is simply shown
@@ -402,6 +394,15 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, fold
                 {all ? 'Show fewer' : `Show ${g.sessions.length - FIRST} more`}</button>}
             </section>;
           })}
+          {/* cloud sessions: last, under your projects (the chats waiting for you stay on top) */}
+          {(() => { const hit = q.trim().toLowerCase(), cs = clouds.filter(c => !hit || c.title.toLowerCase().includes(hit) || c.cwd.toLowerCase().includes(hit));
+            return cs.length > 0 && <section className="ch-proj ch-cloud">
+              <div className="ch-ph"><span className="ch-dir" aria-hidden="true"><Icon name="cloud" /></span><span className="ch-pn" title="Sessions you started in Anthropic’s cloud (claude --cloud)">Cloud</span><span className="ch-pc">{cs.length}</span></div>
+              <ul aria-label="Cloud">{cs.map(c => <li key={c.id} className={`ch-li${c.id === cloudOpen ? ' cur' : ''}`}>
+                <button type="button" className="ch-row" aria-current={c.id === cloudOpen ? 'true' : undefined} title={`${c.title} · in the cloud · ${folderName(c.cwd)}`} onClick={() => setCloudOpen(c.id)}>
+                  <span className="sd cloud" aria-hidden="true" /><span className="ch-n">{c.title}</span><span className="ch-t">{agoShort(Math.max(0, now - (c.lastMessageAt ?? c.createdAt)))}</span>
+                </button></li>)}</ul>
+            </section>; })()}
         </div>
       </nav>}
       <div className="ch-conv">

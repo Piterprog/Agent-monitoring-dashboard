@@ -22,6 +22,8 @@ const SHOTS = [
   { name: 'chats', hash: '#/chats', w: 1600, h: 900, run: `[...document.querySelectorAll('.chats button, [role=button]')].find(b => b.textContent.trim().startsWith('Per-tenant'))?.click()` },
   // Chats with the side panel on its Workflow section (the run's phases and agents)
   { name: 'workflow', hash: '#/chats', w: 1600, h: 900, run: `localStorage.setItem('av.chats.sideView', 'workflow'); [...document.querySelectorAll('.chats button, [role=button]')].find(b => b.textContent.trim().startsWith('Release audit'))?.click(); setTimeout(() => document.querySelector('.btn.dpanel:not(.on)')?.click(), 700)` },
+  { name: 'remote', hash: '#/graph', w: 1600, h: 900, settings: { sessionFilter: 'work' }, run: `[...document.querySelectorAll('.node.root')].find(n => n.textContent.includes('Per-tenant'))?.click(); setTimeout(() => document.querySelector('.rcbtn')?.click(), 700)` },
+  { name: 'cloud', hash: '#/chats', w: 1600, h: 900, run: `document.querySelector('ul[aria-label="Cloud"] .ch-row')?.click()` },
   { name: 'tips', hash: '#/tips', w: 1600, h: 1000 },
   { name: 'scheduled', hash: '#/scheduled', w: 1360, h: 620 },
   { name: 'usage', hash: '#/usage', w: 1360, h: 1100 },

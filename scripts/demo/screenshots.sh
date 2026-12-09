@@ -39,4 +39,6 @@ kill $PID; wait $PID 2>/dev/null || true
 
 serve "$H/claude"
 sleep 4 # first ingest
+# one cloud session started from the dashboard (the stand-in helper answers it): Chats → Cloud
+api POST /api/cloud '{"cwd":"/home/alex/projects/web-shop","task":"Upgrade the payments SDK to v5 and fix what breaks"}'
 node scripts/demo/shoot.mjs "http://localhost:$PORT" "$OUT" ${2:-}

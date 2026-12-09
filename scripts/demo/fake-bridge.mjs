@@ -1,6 +1,6 @@
 // A stand-in chat helper for the README screenshots: answers /health (current, answering on) and the Claude Code
-// screen's reads from the made-up home — the real readers in helper/claudeconfig.mjs, nothing else. It runs no claude,
-// starts no chat and writes nothing (every write is refused).
+// screen's reads from the made-up home — the real readers in helper/claudeconfig.mjs, nothing else — and a made-up cloud
+// session for Chats → Cloud. It runs no claude, starts no chat and writes nothing (every write is refused).
 //
 //   BPORT=7439 AV_V=<version> node scripts/demo/fake-bridge.mjs <demo-home>
 import http from 'node:http';
@@ -15,6 +15,8 @@ http.createServer((q, r) => {
   q.on('data', c => { body += c; });
   q.on('end', () => {
     r.setHeader('content-type', 'application/json');
+    // Run on: Cloud — a made-up cloud session (no claude runs; the link leads nowhere real)
+    if (q.method === 'POST' && q.url === '/cloud/start') return r.end(JSON.stringify({ id: 'session_01DemoCloudSession0', url: 'https://claude.ai/code/session_01DemoCloudSession0', title: 'Upgrade the payments SDK to v5' }));
     if (q.url === '/health') return r.end(JSON.stringify({ ok: true, running: [], version: process.env.AV_V, approvals: true }));
     if (q.method === 'POST' && Object.hasOwn(READS, q.url)) {
       let b = {}; try { b = JSON.parse(body || '{}'); } catch { /* empty */ }
