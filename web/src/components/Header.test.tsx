@@ -150,8 +150,6 @@ describe('Header limit mini bars', () => {
   });
 });
 
-import fs from 'node:fs';
-import path from 'node:path';
 describe('Header tabs', () => {
   it('in order: Agents, Scheduled tasks, Tips, Usage, Analysis, Toolkit, History', () => {
     const onTab = vi.fn();

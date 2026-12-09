@@ -195,7 +195,6 @@ export const projectRow = ([key, v]: [string, number]): Row => key.startsWith('/
   : key === 'Temporary folders' ? [key, v, undefined, "The dashboard's own throwaway chat tests (~/.agents-view/…) and OS temp folders (/tmp, /private/tmp, /var/folders)"] : [key, v];
 /** "Most used tools": MCP servers by the names the cards use, the raw id in the tooltip. */
 export const toolRow = ([key, v]: [string, number]): Row => key.startsWith('mcp:') ? [`MCP ${prettyMcp(key.slice(4))}`, v, undefined, key] : [toolName(key), v, undefined, key];
-export const agentTypeRow = ([key, v]: [string, number]): Row => key === 'sub-agent' ? ['sub-agent (type unknown)', v, undefined, 'Sub-agents whose type is not recorded in the transcript (no subagent_type)'] : [key, v];
 
 /** plan: how the plan in force is shown (planDisplay); left out = the account is still unknown (a plan, never a bill). */
 /** onOpenSession: open a session (By task, the planner's biggest users); left out = names are plain text. */

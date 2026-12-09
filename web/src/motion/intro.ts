@@ -7,4 +7,3 @@ export function firstReveal(view: string): boolean {
   played.add(view);
   return true;
 }
-export function resetReveal(): void { played = new Set(); }

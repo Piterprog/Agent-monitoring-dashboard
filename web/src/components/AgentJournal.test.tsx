@@ -194,7 +194,6 @@ describe('AgentJournal chat view', () => {
       const { container, rerender } = render(inPanel(talk));
       const p = panel(container);
       p.getBoundingClientRect = () => rect(800);
-      const end = () => container.querySelector('.cend') as HTMLElement;
       Object.defineProperty(p, 'scrollHeight', { configurable: true, value: 3000 });
       act(() => seen!([{ isIntersecting: true }]));
       rerender(inPanel([...talk, { ...m, id: 'n3', ts: 5000, kind: 'narration', snippet: 'And one more.' }]));

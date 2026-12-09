@@ -247,7 +247,7 @@ describe('Usage follows the plan (every plan id)', () => {
   });
 
   it('a plan without limits.json asks to enable limits and never calls $ a bill', async () => {
-    const { container } = show(pd('max'), null);
+    show(pd('max'), null);
     await screen.findAllByText('$3.00', { selector: '.big' });
     expect(screen.getAllByText(/enable limits/i).length).toBeGreaterThan(0);
     expect(screen.getByText(/Limits not set up/)).toBeInTheDocument();
