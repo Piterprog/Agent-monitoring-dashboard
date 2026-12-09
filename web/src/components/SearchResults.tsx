@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useEscape } from '../escStack';
-import { agoShort, fmtWhen } from '../format';
+import { agoShort, fmtWhen, toolName } from '../format';
 import '../styles/search.css';
 
 /** One hit of GET /api/search (server/src/search/searchIndex.ts). */
@@ -44,7 +44,7 @@ const KIND_LABEL: Record<SearchHit['kind'], string> = {
 };
 /** "Prompt", "Bash", "Answer · Explore audit"… */
 export function hitLabel(h: SearchHit): string {
-  const what = h.kind === 'tool_call' && h.tool ? h.tool : KIND_LABEL[h.kind] ?? h.kind;
+  const what = h.kind === 'tool_call' && h.tool ? toolName(h.tool) : KIND_LABEL[h.kind] ?? h.kind;
   return h.agentId !== 'main' && h.agentName ? `${what} · ${h.agentName}` : what;
 }
 

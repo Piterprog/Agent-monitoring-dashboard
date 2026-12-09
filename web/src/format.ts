@@ -158,10 +158,17 @@ export function humanizeTool(name: string): string {
   }).join(' ');
 }
 
+/** A tool's name in words: an MCP id names its server and action ("Chrome-devtools · Take screenshot"), the rest stay as Claude Code names them. */
+export function toolName(tool: string): string {
+  if (tool === 'SubagentHandback') return 'Sub-agent hand-back';
+  if (tool.startsWith('mcp__')) { const [, srv = '', t = ''] = tool.split('__'); return `${prettyMcp(srv)} · ${humanizeTool(t)}`; }
+  return tool;
+}
+
 /** What an agent did, in words: an MCP call names its server and the tool in plain words; a hand-back reads "handed back" (not its report). */
 export function actionLabel(a: { tool: string; target?: string }): string {
   if (a.tool === 'SubagentHandback') return 'handed back';
-  if (a.tool.startsWith('mcp__')) { const [, srv = '', tool = ''] = a.tool.split('__'); return `${prettyMcp(srv)} · ${humanizeTool(tool)}`; }
+  if (a.tool.startsWith('mcp__')) return toolName(a.tool);
   return a.target ? `${a.tool} ${a.target}` : a.tool;
 }
 

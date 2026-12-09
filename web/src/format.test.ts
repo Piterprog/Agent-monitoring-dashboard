@@ -145,3 +145,12 @@ describe('fmtWhen / fmtDay — one date style for the whole app (24-hour)', () =
     expect(fmtDay('garbage', now)).toBe('garbage');
   });
 });
+
+describe('toolName', () => {
+  it('names a tool in words: an MCP id by its server and action, a hand-back plainly, the rest as is', async () => {
+    const { toolName } = await import('./format');
+    expect(toolName('mcp__plugin_chrome-devtools-mcp_chrome-devtools__take_screenshot')).toBe('Chrome-devtools · Take screenshot');
+    expect(toolName('SubagentHandback')).toBe('Sub-agent hand-back');
+    expect(toolName('Bash')).toBe('Bash');
+  });
+});
