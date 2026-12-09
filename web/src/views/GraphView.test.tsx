@@ -10,6 +10,31 @@ const NOW = Date.now();
 const ag = (id: string, p: Partial<LiveAgent> = {}): LiveAgent => ({ id, parentId: id === 'main' ? null : 'main', type: 'general-purpose', description: id, task: '', status: 'running', startedAt: NOW - 11_000, tokens: 44_800, toolCalls: 2, children: 0, ...p });
 const s: LiveSession = { id: 'S', name: 'S', cwd: '/w', branch: '', source: 'cli', status: 'running', startedAt: NOW - 60_000, lastEventAt: NOW, tokens: 1, costUsd: 0, agents: [ag('main', { type: 'main' }), ag('QA probe', { last: { tool: 'Bash', target: 'sleep 15', ts: NOW } })] };
 
+describe('GraphView Workflow run tile', () => {
+  const run = { id: 'wf_1', name: 'agent-monitor-full-qa', status: 'running' as const, startedAt: NOW - 50_000, phases: [{ title: 'Audit', total: 8, done: 3, running: 5 }, { title: 'Report', total: 0, done: 0, running: 0 }], agents: 8, agentsDone: 3, tokens: 863_783, toolCalls: 261 };
+  const wf = (i: number) => ag(`w${i}`, { type: 'workflow', workflowRun: 'wf_1', workflowPhase: 'Audit', status: i < 3 ? 'done' : 'running' });
+  const ses: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ...Array.from({ length: 8 }, (_, i) => wf(i))], workflows: [run] };
+  it('a running run is one tile: its name, phase, progress and who runs; the status row has no chip for it', () => {
+    const onSelect = vi.fn();
+    const { container } = render(<GraphView sessions={[ses]} selected={null} onSelect={onSelect} events={[]} />);
+    const tile = container.querySelector('.node.wftile')!;
+    expect(tile.querySelector('.tnm')!.textContent).toBe('agent-monitor-full-qa');
+    expect(tile.querySelector('.tl1 .ago')!.textContent).toBe('50s');
+    expect(tile.querySelector('.tl2')!.textContent).toBe('1/2 Audit3/8 done · 5 running');
+    expect(tile.querySelector('.wfbar i:not(.run)')!.getAttribute('style')).toContain('width: 37.5%');
+    expect(tile.querySelector('.wfbar i.run')!.getAttribute('style')).toContain('width: 100%');
+    expect(tile.getAttribute('aria-label')).toBe('Workflow agent-monitor-full-qa — phase 1 of 2 (Audit), 3 of 8 agents done, 5 running');
+    expect(container.querySelector('.node.root .rwf')).toBeNull();
+    fireEvent.click(tile);
+    expect(onSelect).toHaveBeenCalledWith('S', 'main');
+  });
+  it('a finished run keeps its ✓ chip on the card and has no tile', () => {
+    const { container } = render(<GraphView sessions={[{ ...ses, workflows: [{ ...run, status: 'completed', endedAt: NOW - 1000, agentsDone: 8 }] }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.wftile')).toBeNull();
+    expect(container.querySelector('.node.root .rwf')!.textContent).toBe('◇ agent-monitor-full-qa ✓');
+  });
+});
+
 describe('GraphView sub-agent card', () => {
   it('time sits next to the current action; the bottom row has room for the full type', () => {
     const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
@@ -17,7 +42,9 @@ describe('GraphView sub-agent card', () => {
     // every leaf sub-agent is a tile: time next to its task, its full type on the second line
     expect(card.classList.contains('agtile')).toBe(true);
     expect(card.querySelector('.tl1 .ago')!.textContent).toBe('11s');
-    expect(card.querySelector('.tl2 .tg')!.textContent).toBe('general-purpose');
+    // the default type says nothing: the tile leaves it out (its tooltip still names it)
+    expect(card.querySelector('.tl2 .tg')).toBeNull();
+    expect(card.querySelector('.tl1')!.getAttribute('title')).toMatch(/^general-purpose · /);
   });
   it("a sub-agent tile names its own model (it may differ from the session's)", () => {
     const mixed: LiveSession = { ...s, model: 'claude-opus-5-5', agents: [ag('main', { type: 'main', model: 'claude-opus-5-5' }), ag('Scout', { type: 'Explore', model: 'claude-haiku-5-5' }), ag('NoModelYet')] };
@@ -105,8 +132,21 @@ describe('GraphView tile action', () => {
     const { container } = render(<GraphView sessions={[t]} selected={null} onSelect={() => {}} events={[]} />);
     const tile = [...container.querySelectorAll('.node:not(.root)')].find(n => n.textContent!.includes('Long'))!;
     const prose = tile.querySelector('.tl2 .prose')!;
-    expect(prose.getAttribute('title')).toBe(prose.textContent);
-    expect(tile.querySelector('.tl2 .tg')!.getAttribute('title')).toBe('Agent type: general-purpose');
+    // the tool's icon stands right before it: the line keeps only what it acts on; the tooltip has the whole line
+    expect(prose.textContent).toBe('AgentDrawer.tsx');
+    expect(prose.getAttribute('title')).toBe('Read · AgentDrawer.tsx');
+    expect(tile.querySelector('.tl2 .tg')).toBeNull();
+  });
+});
+
+describe('GraphView tile text', () => {
+  it('a plugin agent type is named without its plugin; whole minutes after the first, like the card', () => {
+    const t: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Rev', { type: 'feature-dev:code-reviewer', startedAt: NOW - 241_000 })] };
+    const { container } = render(<GraphView sessions={[t]} selected={null} onSelect={() => {}} events={[]} />);
+    const tile = [...container.querySelectorAll('.node.agtile')].find(n => n.textContent!.includes('Rev'))!;
+    expect(tile.querySelector('.tl2 .tg')!.textContent).toBe('code-reviewer');
+    expect(tile.querySelector('.tl2 .tg')!.getAttribute('title')).toBe('Agent type: feature-dev:code-reviewer');
+    expect(tile.querySelector('.tl1 .ago')!.textContent).toBe('4m');
   });
 });
 
@@ -274,7 +314,7 @@ describe('GraphView — honest sub-agent counts', () => {
   it('a sub-agent held by a permission prompt says so, timed from when the session started waiting', () => {
     const node = (a: LiveAgent) => ({ id: 'x', kind: 'agent' as const, sessionId: 'S', agent: a, root: false, x: 0, y: 0, w: 0, h: 0 });
     const w: LiveSession = { ...s, status: 'waiting', statusSince: NOW - 90_000, lastEventAt: NOW - 30 * 60_000 };
-    expect(statusLine(w, node(ag('A', { status: 'waiting' })), NOW)).toBe('⏸ waiting for your approval · 1m 30s');
+    expect(statusLine(w, node(ag('A', { status: 'waiting' })), NOW)).toBe('⏸ Approval needed · 1m');
   });
 });
 

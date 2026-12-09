@@ -27,6 +27,9 @@
 .canvas .node.root .rnow.recapline .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}.canvas .node.root .rnow .rcp{color:var(--mut);flex:none}
 /* the fold button: always there, quiet, above the arrow's start (not on it) */
 .canvas .collapse{opacity:1;top:10px;transform:none;font-family:var(--sans);gap:4px}
+/* a folded card keeps a quiet "+N": outlined, not a filled orange pill next to a calm card */
+.canvas .collapse.closed{background:var(--panel);border-color:color-mix(in srgb,var(--brand) 55%,var(--line));color:var(--brand-ink,var(--brand));font-weight:600}
+.canvas .collapse.closed:hover{background:color-mix(in srgb,var(--brand) 10%,var(--panel))}
 .spill.stuck{--stc:var(--wait)}.canvas .node .stuckt{color:var(--wait-ink)}
 .canvas .node.root .rmeta .slb{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font:500 var(--fs-2xs)/16px var(--sans);color:var(--mut);white-space:nowrap}
 .canvas .node.root .rnow.ask .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--wait-ink)}.canvas .node.root .rnow.fail{color:var(--err-ink)}.canvas .node.root .rnow.fail .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -62,21 +65,22 @@
 .canvas .node.agtile .ago{flex:none;font:500 var(--fs-2xs)/1 var(--mono);color:var(--dim)}
 .canvas .node.agtile .tl2{display:flex;align-items:center;gap:6px;min-width:0;padding-left:0;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap}
 /* the type (plain grey text) gives way first (full type in its tooltip); the action always keeps room for a few words */
-.canvas .node.agtile .tl2 .tg{flex:0 3 auto!important;min-width:40px;max-width:150px;overflow:hidden;text-overflow:ellipsis;margin:0;font:500 var(--fs-2xs)/16px var(--sans);padding:0;border:0;color:var(--mut)}
+.canvas .node.agtile .tl2 .tg{flex:none!important;min-width:0;max-width:110px;overflow:hidden;text-overflow:ellipsis;margin:0;font:500 var(--fs-2xs)/16px var(--sans);padding:0;border:0;color:var(--mut)}
 .canvas .node.agtile .tl2 .prose{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.canvas .node.agtile .tl2 .prose:empty{display:none}
 .canvas .node.agtile .tl2 .toolico{flex:none}
 .canvas .node.agtile.done .tmark,.canvas .node.agtile.ended .tmark{color:var(--ok-ink);background:color-mix(in srgb,var(--ok) 14%,transparent)}
 .canvas .node.agtile.waiting .tmark{color:var(--wait-ink);background:color-mix(in srgb,var(--wait) 16%,transparent)}
 /* a running tile: a thin strip along its top with a soft light sweeping across (like the session card) */
-.canvas .node.agtile.running::before{content:"";position:absolute;top:0;left:10px;right:10px;height:2px;border-radius:0 0 2px 2px;
-  background:linear-gradient(90deg,transparent,var(--live) 18%,var(--live) 82%,transparent);opacity:.85}
-.canvas .node.agtile.running::after{content:"";position:absolute;top:0;left:10px;width:30%;height:2px;pointer-events:none;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.8),transparent);transform:translateX(-100%);animation:tsweep 1.8s cubic-bezier(.4,0,.2,1) infinite;animation-delay:calc(var(--ti,0) * -180ms)}
+.canvas .node.agtile.running::before{content:"";position:absolute;top:0;left:10px;right:10px;height:2px;border-radius:0 0 2px 2px;opacity:.85;pointer-events:none;
+  /* the sweep is a background of the strip itself, so it never leaves the tile (a tile with sub-agents does not clip) */
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.8),transparent) no-repeat,linear-gradient(90deg,transparent,var(--live) 18%,var(--live) 82%,transparent);
+  background-size:30% 100%,100% 100%;background-position:-50% 0,0 0;animation:tsweep-strip 1.8s cubic-bezier(.4,0,.2,1) infinite;animation-delay:calc(var(--ti,0) * -180ms)}
+@keyframes tsweep-strip{to{background-position:150% 0,0 0}}
 /* entrance: each tile slides out of its session one after another, its cord drawing in with it */
 .canvas .node.agtile.new{animation:tile-in .38s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--ti,0) * 45ms)}
 @keyframes tile-in{from{opacity:0;transform:translateX(-18px) scale(.97)}}
 .canvas .node.agtile:hover{border-color:color-mix(in srgb,var(--live) 55%,var(--line))}
-@media (prefers-reduced-motion:reduce){.canvas .node.agtile.new,.canvas .node.agtile.running::after{animation:none}}
+@media (prefers-reduced-motion:reduce){.canvas .node.agtile.new,.canvas .node.agtile.running::before{animation:none}}
 /* the tile's mark is Claude Code's own spinner glyph: it turns (· ✢ ✳ ✶ ✻ ✽) while the agent works, rests as ✻ otherwise */
 .canvas .node.agtile .tmark{font:600 13px/1 var(--sans)}
 .canvas .node.agtile .cspin::before{content:"✻";display:block;width:12px;text-align:center}
@@ -109,3 +113,11 @@
 
 /* a card scrolled into view clears the floating filter bar above and the "more below" pill under it (its folder label too) */
 .node.root{scroll-margin:84px 0 64px}
+
+/* a running Workflow run: one tile with its phase and a progress bar (its agents are listed in the session panel) */
+.canvas .node.wftile .tmark{font:600 12px/1 var(--sans)}
+.canvas .node.wftile .tl2 .tg{flex:0 1 auto!important;max-width:110px}
+.canvas .node.wftile .wfbar{flex:0 0 44px;height:4px;border-radius:2px;background:color-mix(in srgb,var(--live) 16%,transparent);overflow:hidden}
+.canvas .node.wftile .wfbar{position:relative}
+.canvas .node.wftile .wfbar i{position:absolute;inset:0 auto 0 0;border-radius:inherit;background:var(--live);transition:width .4s ease}
+.canvas .node.wftile .wfbar i.run{background:color-mix(in srgb,var(--live) 38%,transparent)}
