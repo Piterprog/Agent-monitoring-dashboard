@@ -2,7 +2,7 @@ import { Md } from './Markdown';
 import { liveTip, useDoingHabits } from '../liveTips';
 import '../styles/chat.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { AvEvent, FileChange } from '@av/shared';
+import { EDIT_TOOLS, type AvEvent, type FileChange } from '@av/shared';
 import { api } from '../api';
 import { DiffTable } from './FileChanges';
 import { fmtDay, fmtTime, ktok, shortPath } from '../format';
@@ -64,7 +64,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string, forked =
 }
 
 const dur = (ms?: number) => (ms === undefined ? '' : ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms + 'ms');
-export const FILE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+export const FILE_TOOLS = EDIT_TOOLS; // the server's list (@av/shared)
 
 export function journalToMarkdown(name: string, task: string, rows: JRow[]): string {
   const out = [`# ${name}`, '', `**Task:** ${task}`, ''];

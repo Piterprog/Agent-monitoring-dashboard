@@ -183,12 +183,8 @@ export function duration(ms: number): string {
   return h % 24 ? `${Math.floor(h / 24)}d ${h % 24}h` : `${Math.floor(h / 24)}d`;
 }
 
-/** User-role text Claude Code wrote itself (compaction summary, interrupt marker, command wrappers), not a prompt someone typed.
- *  Same rule as the server's transcript.ts isSyntheticPrompt, for events stored before it existed. */
-export function isSyntheticPrompt(text: string): boolean {
-  const t = text.trim();
-  return t.startsWith('<') || t.startsWith('This session is being continued from a previous conversation') || /^\[Request interrupted by user[^\]]*\]$/.test(t);
-}
+/** User-role text Claude Code wrote itself: the server's own rule (@av/shared), also for events stored before it existed */
+export { isSyntheticPrompt } from '@av/shared';
 
 /** Claude Code's StopFailure error kinds in words. */
 export function failureText(error: string): string {

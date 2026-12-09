@@ -2,6 +2,7 @@ import type { PlanId } from './plan.js';
 export * from './plan.js';
 export * from './analysis.js';
 export * from './tips.js';
+export * from './prompts.js';
 import type { Tip, TipsMode } from './tips.js';
 export type SessionStatus = 'running' | 'waiting' | 'idle' | 'stale' | 'ended';
 export type AgentStatus = 'running' | 'waiting' | 'idle' | 'done' | 'stale' | 'ended';
