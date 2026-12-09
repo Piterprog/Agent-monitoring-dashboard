@@ -183,6 +183,8 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
           </g>);
         })}
       </svg>
+      {/* room for the floating nudges under the last card (App.tsx sets --nudge-h while one shows) */}
+      <div aria-hidden="true" style={{ position: 'absolute', left: 0, top: L.H, width: 1, height: 'var(--nudge-h,0px)', pointerEvents: 'none' }} />
       {L.groups.map(g => (
         <div key={g.key} data-flip={`g:${g.key}`} className={`ggroup ${g.cls}`} style={{ top: g.y }} title={g.hint}>
           <span className="gi">{g.icon}</span><b>{g.label}</b><span className="gc">{g.count}</span><i />

@@ -34,6 +34,7 @@ import { alertChanges, alertTitle, attentionChanges, attentionList, notDismissed
 import { AttentionPanel, attKey } from './components/AttentionPanel';
 import { IndexProgress } from './components/IndexProgress';
 import { useRef } from 'react';
+import { readNudgeArea } from './nudgeArea';
 import './styles/shell.css';
 import './styles/phone.css';
 import './styles/tips.css';
@@ -130,6 +131,20 @@ export default function App() {
   // the server checks when the switch turns on: ask again shortly after
   useEffect(() => { upd.refresh(); if (!checkOn) return; const t = setTimeout(upd.refresh, 3000); return () => clearTimeout(t); }, [checkOn, upd.refresh]);
   const [palette, setPalette] = useState(false);
+  // the floating nudges sit over the free part of the screen (never on a side panel or the rail) and the views leave room under them
+  const nudgesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const place = () => {
+      const el = nudgesRef.current; if (!el) return;
+      const a = readNudgeArea();
+      if (a) { el.style.setProperty('--nudge-cx', `${a.cx}px`); el.style.setProperty('--nudge-w', `${a.w}px`); }
+      document.documentElement.style.setProperty('--nudge-h', `${el.children.length ? Math.ceil(el.getBoundingClientRect().height) + 24 : 0}px`);
+    };
+    place();
+    const id = setInterval(place, 400); // panels open, close and get dragged: a cheap read, no observers on the whole app
+    window.addEventListener('resize', place);
+    return () => { clearInterval(id); window.removeEventListener('resize', place); };
+  }, []);
   useHelperCmds(); // the helper commands with their full path, for the hints that are not inside Settings
   const [kiosk, setKiosk] = useState(false);
   const [health, setHealth] = useState<{ claudeDirOk: boolean; claudeDir: string } | null>(null);
@@ -303,7 +318,7 @@ export default function App() {
       {forkOf && <ForkSession session={forkOf} models={newModels} status={newChat} fork={api.forkSession} onStarted={(id, cwd) => { setForkOf(null); setPendingNew({ id, cwd }); }} onClose={() => setForkOf(null)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph' && tab !== 'chats') setTab('graph') /* on Chats it opens there */; setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true), newSession: () => setNewAt({}) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
-      <div className="nudges">
+      <div className="nudges" ref={nudgesRef}>
         {pendingNew && <PendingStart id={pendingNew.id} cwd={pendingNew.cwd} sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} onReady={openNew} onDismiss={() => setPendingNew(null)} />}
         <IndexProgress />
         <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />

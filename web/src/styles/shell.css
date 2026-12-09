@@ -2,8 +2,11 @@
    Loaded after styles.css (imported from App.tsx). */
 
 /* the bottom nudges (notifications, plan question) share one stack, never on top of each other */
-.nudges{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;z-index:30;
-  display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(calc(100 * var(--vw)) - 32px);pointer-events:none}
+.nudges{position:fixed;left:var(--nudge-cx,50%);transform:translateX(-50%);bottom:24px;z-index:30;
+  display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(var(--nudge-w,calc(100 * var(--vw))) - 32px);pointer-events:none}
+/* App.tsx centres the stack over the free part of the screen (--nudge-cx / --nudge-w: never on a side panel or the rail)
+   and sets --nudge-h while it shows, so a scrolled view's last rows can come out from under it */
+main>.view.on:is(#vU,#vH,#vT,#vS,#vA,#vCfg)::after{content:"";display:block;height:var(--nudge-h,0px)}
 .nudges:empty{display:none}
 .nudges .banner.nudge{position:static;transform:none;pointer-events:auto;max-width:100%;animation-name:fadein}
 .nudges .banner.nudge button{white-space:nowrap;flex:none} /* the text wraps, the buttons keep one line */
@@ -23,7 +26,6 @@
 
 /* on the Chats page the bottom is the live part (the "Thinking…" line, then the message box):
    the nudges sit at the top instead, under the app header and the conversation's own header */
-body:has(.chats .dcompose) .nudges{top:calc(56px + 64px);bottom:auto;left:auto;right:24px;transform:none;align-items:flex-end;max-width:min(760px,calc(100 * var(--vw) - 420px))}
-@media (max-width:760px){body:has(.chats .dcompose) .nudges{left:16px;right:16px;width:auto;max-width:none}} /* the list sits above the chat here: the whole width is free */
+body:has(.chats .dcompose) .nudges{top:calc(56px + 64px);bottom:auto;max-width:min(760px,calc(var(--nudge-w,calc(100 * var(--vw))) - 32px))}
 /* an API error in a replayed session: named as one, in the error ink */
 .ll.bad .lt{color:var(--err-ink)}
