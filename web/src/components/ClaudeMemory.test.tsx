@@ -60,6 +60,32 @@ describe('Claude Code → Memory', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await vi.waitFor(() => expect(api.memoryWrite).toHaveBeenCalledWith({ path: `${P}/.claude/rules/testing.md`, cwd: P, hash: 'none', text: 'Always run the tests\n' }));
   });
+  it('a new rule can be dropped: Cancel, Esc, or leaving it empty', async () => {
+    const api = mk();
+    render(<ClaudeMemory api={api} cwd={P} />);
+    await screen.findByLabelText('Text of CLAUDE.md');
+    const open = () => fireEvent.click(screen.getAllByRole('button', { name: '+ New rule' })[1]!);
+    open();
+    fireEvent.change(screen.getByLabelText('New rule name'), { target: { value: 'half' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel new rule' }));
+    expect(screen.queryByLabelText('New rule name')).toBeNull();
+    expect(screen.getAllByRole('button', { name: '+ New rule' })[1]).toHaveFocus();
+    open();
+    const outer = vi.fn();
+    document.addEventListener('keydown', outer);
+    fireEvent.keyDown(screen.getByLabelText('New rule name'), { key: 'Escape' });
+    document.removeEventListener('keydown', outer);
+    expect(screen.queryByLabelText('New rule name')).toBeNull();
+    expect(outer).not.toHaveBeenCalled();
+    open();
+    fireEvent.blur(screen.getByLabelText('New rule name'));
+    expect(screen.queryByLabelText('New rule name')).toBeNull();
+    open();
+    fireEvent.change(screen.getByLabelText('New rule name'), { target: { value: 'kept' } });
+    fireEvent.blur(screen.getByLabelText('New rule name'));
+    expect(screen.getByLabelText('New rule name')).toHaveValue('kept');
+    expect(api.memoryWrite).not.toHaveBeenCalled();
+  });
   it('without a project only your own files; a stale file offers Reload', async () => {
     const api = mk({
       memoryList: vi.fn().mockResolvedValue({ files: files.slice(0, 2), ruleDirs: { user: `${U}/rules` } }),

@@ -50,6 +50,7 @@
 .cmem-add{font-size:var(--fs-xs);margin:4px 8px 0}
 .cmem-new{display:flex;align-items:center;gap:4px;margin-top:4px}
 .cmem-new input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:3px 6px;font:inherit;font-size:var(--fs-xs)}
+.cmem-x{padding-inline:6px;color:var(--mut)}
 .cmem-doc{display:flex;flex-direction:column;gap:10px;min-width:0}
 .cmem-h{display:flex;align-items:flex-start;gap:12px}.cmem-h>div:first-child{flex:1;min-width:0}
 .cmem-h b{font-size:var(--fs-sm);overflow-wrap:anywhere}
