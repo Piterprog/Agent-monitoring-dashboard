@@ -564,9 +564,16 @@ export function ptyArgv(bin, args, platform = process.platform) {
   const q = a => `'${String(a).replace(/'/g, `'\\''`)}'`;
   return ['script', ['-q', '-e', '-c', [bin, ...args].map(q).join(' '), '/dev/null']];
 }
+/** where `script` is missing (Alpine, a slim image): Python's pty module, the arguments passed as they are */
+export function ptyArgvPython(bin, args) {
+  return ['python3', ['-c', 'import pty,sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)', bin, ...args]];
+}
 /** run the claude CLI under a pseudo-terminal, stdin closed: its exit code and what it printed (escapes left in) */
-function runPty(args, cwd, bin = CLAUDE, { timeout = 120_000 } = {}) {
-  const [cmd, argv] = ptyArgv(bin, args);
+export function runPty(args, cwd, bin = CLAUDE, { timeout = 120_000, argv: pick = ptyArgv } = {}) {
+  return runPtyOnce(pick(bin, args), cwd, timeout).then(r =>
+    r.missing && pick === ptyArgv ? runPtyOnce(ptyArgvPython(bin, args), cwd, timeout).then(p => p.missing ? { code: 1, out: '', err: 'no pseudo-terminal: install script (util-linux) or python3' } : p) : r);
+}
+function runPtyOnce([cmd, argv], cwd, timeout) {
   return new Promise(res => {
     let out = '', done = false;
     const p = spawn(cmd, argv, { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -574,7 +581,7 @@ function runPty(args, cwd, bin = CLAUDE, { timeout = 120_000 } = {}) {
     const add = d => { if (out.length < 1_000_000) out += d; };
     p.stdout.on('data', add); p.stderr.on('data', add);
     const end = (code, err = '') => { if (done) return; done = true; clearTimeout(t); res({ code, out, err }); };
-    p.on('error', e => end(1, e.code === 'ENOENT' ? 'script (a pseudo-terminal) is not installed' : 'could not start claude'));
+    p.on('error', e => { if (e.code === 'ENOENT' && !done) { done = true; clearTimeout(t); return res({ code: 1, out: '', err: '', missing: true }); } end(1, 'could not start claude'); });
     p.on('close', (code, sig) => end(code ?? 1, sig ? 'claude took too long and was stopped' : ''));
   });
 }
