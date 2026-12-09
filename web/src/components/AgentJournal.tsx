@@ -30,9 +30,12 @@ export type JRow = (
 /** an answer with nothing to read: blank, or Claude Code's "(no content)" placeholder (a turn of tool calls only) */
 export const blankAnswer = (e: AvEvent) => e.tool !== 'ApiError' && /^(?:\(no content\))?$/.test((e.snippet ?? '').trim());
 
+const typedFirst = (e: AvEvent) => (e.kind === 'prompt' || e.kind === 'command' ? 0 : 1);
+
 /** `forked`: this conversation is a fork you made — what comes before its own first line is the conversation it was forked from */
 export function buildJournal(events: AvEvent[], homeSessionId?: string, forked = false): JRow[] {
-  const sorted = events.slice().sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id));
+  // same second: what you typed (a prompt, a /command) comes before what answered it
+  const sorted = events.slice().sort((a, b) => a.ts - b.ts || typedFirst(a) - typedFirst(b) || a.id.localeCompare(b.id));
   const ownFrom = forked && homeSessionId ? sorted.find(e => e.sessionId === homeSessionId)?.ts ?? Infinity : -Infinity;
   const results = new Map<string, AvEvent>();
   for (const e of sorted) if (e.kind === 'tool_result' && e.callId) results.set(e.callId, e);

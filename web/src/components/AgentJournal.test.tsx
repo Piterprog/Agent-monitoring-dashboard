@@ -15,6 +15,18 @@ const evs: AvEvent[] = [
 ];
 
 describe('AgentJournal', () => {
+  it('a slash command comes before its output when both have the same second', () => {
+    const j = buildJournal([
+      { ...base, id: 'z-out', ts: 7000, kind: 'command_output', snippet: 'Resume cancelled' },
+      { ...base, agentId: 'main', id: 'a-cmd', ts: 7000, kind: 'command', target: '/resume' },
+    ] as never);
+    expect(j.map(r => r.id)).toEqual(['a-cmd', 'z-out']);
+    const k = buildJournal([
+      { ...base, id: 'a-out', ts: 7000, kind: 'command_output', snippet: 'Resume cancelled' },
+      { ...base, agentId: 'main', id: 'z-cmd', ts: 7000, kind: 'command', target: '/resume' },
+    ] as never);
+    expect(k.map(r => r.id)).toEqual(['z-cmd', 'a-out']);
+  });
   it('pairs calls with results (status, duration, ±) in time order', () => {
     const j = buildJournal(evs);
     expect(j.map(r => r.type)).toEqual(['narration', 'tool', 'tool', 'denied', 'narration']);
