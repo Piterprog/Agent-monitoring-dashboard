@@ -1,5 +1,5 @@
 import { NEW_SESSION_EVENT } from '../components/NewSession';
-import { ModelBadge, ForkBadge, PermBadge, BranchChip } from '../components/ModelBadge';
+import { ModelBadge, ForkBadge, PermBadge, BranchChip, RemoteBadge } from '../components/ModelBadge';
 import { schedulesLine, schedulesTip } from '../schedule';
 import { cardRuns, currentPhase, runChip, runTip } from '../workflows';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -239,7 +239,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
               const openWord = busy || !running ? 'running' : 'unfinished';
               const hasSubs = s.agents.some(x => x.id !== 'main');
               return <>
-                <div className="t"><span className="tnm" title={s.name}>{cardTitle(s.name)}</span>{s.kind === 'bg' && <span className="bgbadge" title="Background session (claude agents)">BG</span>}<BranchChip branches={s.branches} />{s.forkOf && !s.branches?.length && <ForkBadge of={sessions.find(x => x.id === s.forkOf)?.name ?? s.forkOf.slice(0, 8)} />}<ModelBadge model={a.model ?? s.model} fast={a.fast ?? s.fast} effort={(s.status !== 'ended' && s.statusline?.effort) || a.effort /* the live /effort first; a Closed card keeps the one it ran with */} /></div>
+                <div className="t"><span className="tnm" title={s.name}>{cardTitle(s.name)}</span>{s.kind === 'bg' && <span className="bgbadge" title="Background session (claude agents)">BG</span>}<RemoteBadge url={s.remoteUrl} /><BranchChip branches={s.branches} />{s.forkOf && !s.branches?.length && <ForkBadge of={sessions.find(x => x.id === s.forkOf)?.name ?? s.forkOf.slice(0, 8)} />}<ModelBadge model={a.model ?? s.model} fast={a.fast ?? s.fast} effort={(s.status !== 'ended' && s.statusline?.effort) || a.effort /* the live /effort first; a Closed card keeps the one it ran with */} /></div>
                 <div className="rmeta">{(() => { const stuck = ss.key === 'working' ? alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && !x.agentId) : undefined;
                   if (s.compacting) return <span className="spill working compacting" title="Claude Code is compacting the conversation (summarising it to free the context)"><span className="lbl">Compacting…</span></span>;
                   return stuck

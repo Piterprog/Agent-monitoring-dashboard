@@ -118,6 +118,14 @@ export const api = {
     if (r.status === 409 && o.terminal && o.resume && o.cwd) return { error: o.error ?? 'The dashboard cannot fork it here.', terminal: { resume: o.resume, cwd: o.cwd } };
     throw new Error(o.error ?? `HTTP ${r.status}`);
   },
+  /** Remote Control: continue the session connected to claude.ai (its link then comes with the card) */
+  remoteSession: async (id: string, b: { takeOver?: boolean }): Promise<import('./components/RemoteControl').RemoteResult> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(id)}/remote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    const o = await r.json().catch(() => ({})) as { error?: string; sessionId?: string; already?: boolean; terminal?: boolean };
+    if (r.ok && typeof o.sessionId === 'string') return { sessionId: o.sessionId, ...(o.already ? { already: true } : {}) };
+    if (r.status === 409) return { error: o.error ?? 'The dashboard cannot connect it here.', ...(o.terminal ? { terminal: true } : {}) };
+    throw new Error(o.error ?? `HTTP ${r.status}`);
+  },
   /** New session's folder browser (through the chat helper); rejects with the helper's reason */
   browseFolders: async (path?: string) => {
     const r = await fetch('/api/folders' + (path ? `?path=${encodeURIComponent(path)}` : ''));
