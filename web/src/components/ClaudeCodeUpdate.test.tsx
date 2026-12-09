@@ -54,6 +54,12 @@ describe('Update Claude Code', () => {
     const { container } = await act(async () => render(<ClaudeCodeUpdate installed="2.1.341" latest="2.1.341" sessions={[]} status={ST} ops={ops()} quiet />));
     expect(container.textContent).toBe('');
   });
+  it('quiet with an older session: the list only (the heading above already names the version)', async () => {
+    await act(async () => { render(<ClaudeCodeUpdate installed="2.1.341" latest="2.1.341" sessions={[s(1, { ccVersion: '2.1.337' })]} status={ST} ops={ops()} quiet />); });
+    expect(screen.queryByRole('button', { name: 'Update Claude Code' })).toBeNull();
+    expect(screen.queryByText(/up to date/)).toBeNull();
+    expect(screen.getByText(/1 open session still runs/)).toBeInTheDocument();
+  });
   it('without the chat helper: the command to copy, no button', () => {
     render(<ClaudeCodeUpdate installed="2.1.340" latest="2.1.341" sessions={[]} status={{ available: false } as never} ops={ops()} />);
     expect(screen.queryByRole('button', { name: 'Update Claude Code' })).toBeNull();

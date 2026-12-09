@@ -410,7 +410,6 @@ function ClaudeCodeAbout({ api, sessions, checks }: { api: Api; sessions: LiveSe
   const [news, setNews] = useState<ClaudeCodeNews | null>(null);
   useEffect(() => { let on = true; void api.claudeCodeNews?.().then(n => { if (on) setNews(n); }).catch(() => {}); return () => { on = false; }; }, [api, checks]);
   return (<div className="setsec ccu-about">
-    <b className="ccu-title">Claude Code</b>
     <ClaudeCodeUpdate installed={news?.installed ?? null} latest={news?.enabled ? news.latest : null} sessions={sessions} status={status} />
     <p className="sub">Update runs Claude Code's own <code>claude update</code> on this computer (it picks the way Claude Code was installed). A running session keeps its version until it is restarted: a background one can restart here, in the same conversation.</p>
   </div>);

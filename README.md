@@ -48,6 +48,7 @@ can leave open on a second monitor. You can also answer a session from the dashb
 - 🖥 **Installable app** — its own window with a launcher icon, light and dim themes, kiosk mode, keyboard shortcuts.
 - 🔒 **Private by design** — `127.0.0.1` only, a Host / Origin guard, `~/.claude` mounted read-only (Claude Code's files change only when you confirm a change, with a backup), secrets redacted before anything is stored.
 - ⬆️ **Updates in one click** — a check for new releases (Agent Monitor and Claude Code), release notes, and **Update now** with live progress (Settings → About shows your version).
+- 🔄 **Update Claude Code from here** — **Update Claude Code** runs Claude Code's own `claude update` and shows what it printed; the open sessions still on an older version are listed, and a background one restarts on the new version in the same conversation (`claude respawn`).
 - 🐳 **One command** — `sh start.sh` builds and starts it, or `npx @piterprog/agents-view` without git; prebuilt images for amd64 and arm64 on ghcr.io.
 
 ## Quick start

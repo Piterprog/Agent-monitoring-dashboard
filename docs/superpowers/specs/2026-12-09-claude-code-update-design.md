@@ -23,10 +23,10 @@ older version, restarting the ones it can.
   escapes), version}`; `POST /claude/version` → `claude --version`; `POST /session/respawn` {sessionId} → only a live
   `bg` registry entry whose status is `idle` → `claude respawn <first 8 of the id>`.
 - Server: registry keeps `version` (only `N.N.N`) → `LiveSession.ccVersion`; the Claude Code checker takes the version
-  the helper reports over the newest transcript's; `POST /api/claude/update`, `GET /api/claude/version`,
+  the helper reports over the newest transcript's; `POST /api/claude/update`, `POST /api/claude/version` (POST: each runs a command),
   `POST /api/sessions/:id/respawn`.
 - Web: `ClaudeCodeUpdate` in Settings → About and in Tips → What's new (in place of the copy line): installed / latest,
   **Update Claude Code** (its output, then the new version), and the open sessions on an older version — a background
   one idle: **Restart** (confirm); busy: wait; a terminal one: `/exit`, then `claude --resume <id>` to copy. The side
-  panel header shows "Claude Code <v> · older" for such a session. Without the chat helper: the command to copy, as today.
+  panel header shows "Claude Code <v>" (an amber badge) for such a session; in Tips the block shows only when behind or a session is older. Without the chat helper: the command to copy, as today.
 - Not done: restarting terminal sessions; updating while the version check is off still works (it is your command).

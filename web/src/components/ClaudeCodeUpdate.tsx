@@ -89,12 +89,12 @@ export function ClaudeCodeUpdate({ installed: guess, latest, sessions, status, o
   };
   return (
     <div className="ccu">
-      <div className="ccu-head"><b>Claude Code {installed ?? ''}</b>
-        {latest && <span className="sub">{behind ? <> · <b>{latest} is out</b></> : installed ? ' · up to date' : ''}</span>}</div>
-      {helper
+      {!quiet && <div className="ccu-head"><b>Claude Code {installed ?? ''}</b>
+        {latest && <span className="sub">{behind ? <> · <b>{latest} is out</b></> : installed ? ' · up to date' : ''}</span>}</div>}
+      {(!quiet || behind || running || res) && (helper
         ? <div className="ccu-act"><button type="button" className={`btn${behind ? ' pri' : ''}`} disabled={running} onClick={() => void run()}>{running ? 'Updating…' : 'Update Claude Code'}</button>
             {running && <span className="sub">Claude Code checks and installs the newest version — this can take a minute</span>}</div>
-        : <div className="cmdrow"><code className="cmd">claude update</code><CopyButton text="claude update" label="Copy command" /></div>}
+        : <div className="cmdrow"><code className="cmd">claude update</code><CopyButton text="claude update" label="Copy command" /></div>)}
       {res && ('error' in res
         ? <small className="warnc" role="alert">{res.error}</small>
         : <>{res.ok ? <small className="upd-ok" role="status">✓ {res.version ? `Claude Code ${res.version} is installed` : 'Done'}{old.length ? ' — restart the sessions below to use it' : ' — new sessions use it'}</small>
