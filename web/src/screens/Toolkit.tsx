@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
-import { ago, agoShort, fmtDay, fmtWhen, tierName, usd, duration } from '../format';
+import { agoShort, fmtDay, fmtWhen, tierName, usd, duration } from '../format';
 import { planDisplay, type PlanDisplay } from '../plan';
 import { STATUS_MEANING, humanTool, statusNote, summaryOf, cleanMcpError } from './mcpText';
 import { useTick } from '../useTick';

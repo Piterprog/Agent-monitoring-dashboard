@@ -376,8 +376,6 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 .openterm{display:flex;flex-direction:column;gap:6px;margin:10px 0 2px}.openterm .btn{align-self:flex-start}
 .openterm .ot-acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .openterm .ot-acts .btn{align-self:auto}
-.chatbtn{display:inline-flex;align-items:center;gap:6px}
-.chatbtn .ti{width:14px;height:14px;opacity:1}
 .openterm .cmd{font-size:var(--fs-2xs);overflow-wrap:anywhere}.openterm small{color:var(--wait-ink);font-size:var(--fs-xs);line-height:var(--lh-ui)}
 /* journal rows: line 1 = tool + status, line 2 = full target */
 .jr{grid-template-columns:62px minmax(0,1fr)!important}

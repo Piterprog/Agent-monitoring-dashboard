@@ -5,7 +5,7 @@ import { prettyMcp } from '../components/ToolChips';
 import { useEffect, useRef, useState } from 'react';
 import { parseBudget } from '../budget';
 import type { Limits } from '@av/shared';
-import { ago, dupTags, ktok, toolName, usd } from '../format';
+import { dupTags, ktok, toolName, usd } from '../format';
 import { download, csvCell } from '../download';
 import { useTick } from '../useTick';
 import { TaskCost, type ByTask } from '../components/TaskCost';
@@ -32,7 +32,6 @@ function groupModels(entries: [string, DayModel][]): ModelRow[] {
 /** which models did a day's work */
 export const dayModels = (d: Pick<Day, 'byModel'>): ModelRow[] => groupModels(Object.entries(d.byModel ?? {}));
 /** the models of the last `n` calendar days (1 = today) */
-const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 /** a share as Analysis shows it: never "100%" while another part has some, "<1%" for a sliver */
 export function sharePct(v: number, of: number): string {
   if (v <= 0 || of <= 0) return '0%';

@@ -21,7 +21,7 @@ describe('AgentDrawer + dashboard chat', () => {
   });
   it('the side panel has no message box: Open in Chats, in the header, is where you talk to it', async () => {
     const onReply = vi.fn();
-    const { container } = render(<AgentDrawer session={{ ...session, status: 'idle' }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onChat={vi.fn()} onReply={onReply} />);
+    const { container } = render(<AgentDrawer session={{ ...session, status: 'idle' }} agent={main} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onReply={onReply} />);
     expect(container.querySelector('.chat')).toBeNull();
     expect(screen.queryByLabelText('Message to this session')).toBeNull();
     const btn = screen.getByRole('button', { name: 'Open in Chats' });
@@ -31,7 +31,7 @@ describe('AgentDrawer + dashboard chat', () => {
   });
   it('a sub-agent cannot be chatted with: its panel has no Chat button', () => {
     const sub = { ...main, id: 'A1', parentId: 'main', type: 'Explore', description: 'Research' };
-    render(<AgentDrawer session={{ ...session, agents: [main, sub] }} agent={sub} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} onChat={vi.fn()} />);
+    render(<AgentDrawer session={{ ...session, agents: [main, sub] }} agent={sub} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
     expect(screen.queryByRole('button', { name: /^Chat/ })).toBeNull();
   });
   it('the session panel shows where the cost goes, so the tokens and the dollars add up', async () => {
@@ -61,7 +61,7 @@ describe('AgentDrawer in Chats (page): write from the Chat tab', () => {
     { ...m, id: 'n1', ts: 2000, kind: 'narration' as const, snippet: 'Found it.' },
   ];
   const idle = { ...session, status: 'idle' as const };
-  const open = (onChat = vi.fn()) => render(<AgentDrawer layout="page" session={idle} agent={main} liveEvents={talk} loadEvents={async () => []} onClose={() => {}} onChat={onChat} />);
+  const open = () => render(<AgentDrawer layout="page" session={idle} agent={main} liveEvents={talk} loadEvents={async () => []} onClose={() => {}} />);
 
   it('the Chat tab has the message box under the conversation, outside its scroll', async () => {
     const { container } = open();

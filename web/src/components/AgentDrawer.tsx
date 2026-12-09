@@ -44,8 +44,6 @@ interface Props {
   session: LiveSession; agent: LiveAgent; liveEvents: AvEvent[];
   loadEvents: (q: { sessionId: string; agentId: string; limit: number }) => Promise<AvEvent[]>;
   onClose: () => void; closing?: boolean; onOpenAgent?: (agentId: string) => void; highlightId?: string;
-  /** open this session's chat in its own floating window (sessions only: a sub-agent cannot be chatted with) */
-  onChat?: (sessionId: string) => void;
   /** smart tips of this session (Details shows them first) and what they do */
   tips?: Tip[]; onTipAct?: TipAct; onTipMute?: (rule: string) => void; onTipAsk?: (tip: Tip) => void; tipAskDisabled?: (tip: Tip) => string | undefined;
   /** open on this tab (a tip opens Details; Ask Claude opens Chat) */
@@ -78,7 +76,7 @@ export function seenIn(rows: { type: string; ts: number; text?: string }[], msg:
 /** how long the side panel's slide-out runs (sidepanel.css) */
 const SIDE_OUT_MS = 200;
 
-export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, sideOver = false, actions, onReply, onToggleSide }: Props) {
+export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, sideOver = false, actions, onReply, onToggleSide }: Props) {
   const page = layout === 'page';
   const Root = page ? 'section' : 'aside';
   if (!page) side = false;
@@ -449,11 +447,6 @@ function CostSplit({ sessionId }: { sessionId: string }) {
     </div>
   );
 }
-
-/** The panel's Chat button: the chat opens in its own floating window (several can be open at once). */
-const ChatButton = ({ onChat }: { onChat: () => void }) => (
-  <button className="btn chatbtn" onClick={onChat} title="Chat with this session in its own window — the graph stays usable"><Icon name="chat" /> Chat</button>
-);
 
 /** the page layout's quiet way back to the terminal: one small button that copies the resume / attach command */
 function TermButton({ session, viaChat }: { session: LiveSession; viaChat?: boolean }) {

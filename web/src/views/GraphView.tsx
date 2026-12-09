@@ -7,7 +7,6 @@ import type { LiveAlert, AvEvent, LiveSession, Tip } from '@av/shared';
 import { cardTip } from '../tips';
 import { isCollapsed, layoutSessions, subAgentCounts, RW, type GNode } from './graphLayout';
 import { useExiting } from '../useExiting';
-import { StatusDot } from '../components/StatusDot';
 import { ToolIcon } from '../components/ToolIcon';
 import { ToolChips } from '../components/ToolChips';
 import { ago, cardTitle, contextHint, duration, failureText, fmtDay, ktok, shortPath, stateTime, tokTitle, usd } from '../format';
@@ -64,8 +63,6 @@ function measureTitle(t: string, kind: 'title' | 'chip' = 'title'): number {
 }
 
 interface Props {
-  /** unused: chat opens from the side panel, never from a card */
-  onChat?: (sessionId: string) => void;
   sessions: LiveSession[]; selected: string | null; onSelect: (sessionId: string, agentId: string) => void; events: AvEvent[];
   /** smart tips: one line on the card it belongs to; a click opens it in the side panel */
   tips?: Tip[]; onTip?: (tip: Tip) => void;

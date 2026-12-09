@@ -83,7 +83,6 @@ export function ClaudeHooks({ api, target, where }: { api: HooksApi; target: CCS
   const events = Object.keys(f.hooks).sort((a, b) => (EVENTS.findIndex(e => e.id === a) + 1 || 99) - (EVENTS.findIndex(e => e.id === b) + 1 || 99));
   const count = events.reduce((n, e) => n + f.hooks[e]!.reduce((k, g) => k + g.hooks.length, 0), 0);
 
-  const ev = draft ? eventOf(draft.event) : undefined;
   const t = draft?.timeout.trim() ?? '';
   const tOk = !t || (/^\d+$/.test(t) && +t >= 1 && +t <= 3600);
   const draftOk = !!draft && cmdOk(draft.command) && tOk && !draft.command.includes('[REDACTED]') && draft.matcher.length <= 500;

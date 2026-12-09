@@ -167,8 +167,6 @@ interface Props {
   loadEvents: (q: { sessionId: string; agentId: string; limit: number }) => Promise<AvEvent[]>;
   /** the open chat (shared with the Agents screen's panel); none → the newest */
   focus: Focus | null; onFocus: (f: Focus | null) => void;
-  /** open a chat in its own window */
-  onChat?: (sessionId: string) => void;
   /** your folders (absent: the list shows projects only) */
   folders?: FolderApi;
   /** archive a chat: hidden from the dashboard (its transcript stays in ~/.claude, its cost in Usage) */
@@ -184,7 +182,7 @@ interface Props {
 type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string; /** the pinned group of chats waiting for you */ needs?: true };
 
 /** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
-export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onChat, folders, onArchive, draft, loadSession = loadEndedSession, rename = api.renameSession }: Props) {
+export function Chats({ sessions: live, events, loadEvents, focus, onFocus, folders, onArchive, draft, loadSession = loadEndedSession, rename = api.renameSession }: Props) {
   // a closed session opened from Sessions: not in the live list any more, so it is loaded and listed until the live model has it
   const [extra, setExtra] = useState<LiveSession | null>(null);
   const want = focus?.sessionId;
@@ -383,7 +381,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
       <div className="ch-conv">
         {open && agent && <ErrorBoundary key={`eb-${open.id}/${agent.id}`} label="chat">
           <AgentDrawer key={`${open.id}/${agent.id}`} layout="page" side={sidePref} sideOver={!wide} session={open} agent={agent} liveEvents={events} loadEvents={loadEvents}
-            onClose={() => {}} onChat={onChat} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onToggleSide={toggleSide} />
+            onClose={() => {}} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onToggleSide={toggleSide} />
         </ErrorBoundary>}
       </div>
     </div>
