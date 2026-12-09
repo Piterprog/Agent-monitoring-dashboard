@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import '../styles/config.css';
+import { shortPath } from '../format';
 import { ClaudeMemory, type MemoryApi } from '../components/ClaudeMemory';
 import { ClaudeMcp, type McpApi } from '../components/ClaudeMcp';
 import { ClaudePlugins, type PluginsApi } from '../components/ClaudePlugins';
 import { ClaudeDefs, type DefsApi } from '../components/ClaudeDefs';
 import { ClaudeHooks, type HooksApi } from '../components/ClaudeHooks';
+
+/** A project in the picker: its path with home as ~, and its name only when the folder is called otherwise. */
+export const folderLabel = (f: { cwd: string; name: string }) => {
+  const path = shortPath(f.cwd);
+  return f.cwd.split('/').pop() === f.name ? path : `${f.name} — ${path}`;
+};
 
 /** Claude Code → Settings: Claude Code's own settings.json, edited here and written to its file only on Apply (by the chat
  *  helper on your computer; the old file is kept as <file>.agents-view.bak). Only these keys are read or written; anything
@@ -148,7 +155,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
       <div className="ccfg-scope">
       <div className="seg" role="radiogroup" aria-label="Where the settings apply">{SCOPES.map(([id, name, tip]) => <button key={id} type="button" role="radio" aria-checked={scope === id} className={scope === id ? 'on' : ''} title={tip} onClick={() => { setScope(id); setSaved(false); }}>{name}</button>)}</div>
       {scope !== 'user' && (folders.length
-        ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => { setCwd(e.target.value); setSaved(false); }}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label>
+        ? <label className="ccfg-folder">Project <select aria-label="Project folder" title={cwd} value={cwd} onChange={e => { setCwd(e.target.value); setSaved(false); }}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{folderLabel(f)}</option>)}</select></label>
         : <span className="sub">No project folders yet — start a session in one first.</span>)}
       <small className="sub ccfg-tip">{SCOPES.find(s => s[0] === scope)![2]}. {section === 'hooks' ? 'Hooks from user, project and local files all run.' : 'Project and local settings win over user settings; rule lists add up.'}</small>
     </div>
@@ -161,20 +168,20 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
       <div className="seg ccfg-sec" role="tablist" aria-label="Claude Code">{([['settings', 'Settings'], ['memory', 'Memory'], ['defs', 'Agents & skills'], ['hooks', 'Hooks'], ['mcp', 'MCP servers'], ['plugins', 'Plugins']] as const).map(([id, name]) => <button key={id} type="button" role="tab" aria-selected={section === id} className={section === id ? 'on' : ''} onClick={() => setSection(id)}>{name}</button>)}</div>
       {helper?.notice && <div className="ccfg-helper">{off && <p className="sub">Claude Code’s files are read and written on this computer by the chat helper — the dashboard in Docker only reads them. This section opens as soon as it runs.</p>}{helper.notice}</div>}
       {off ? null : section === 'defs' ? <>
-        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}</div>
+        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" title={cwd} value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{folderLabel(f)}</option>)}</select></label> : null}</div>
         <ClaudeDefs key={linkN} api={api} cwd={cwd || undefined} />
       </> : section === 'hooks' ? <>
         {scopeBar}
         {target && <ClaudeHooks api={api} target={target} where={scope === 'user' ? '~/.claude/settings.json' : `.claude/${scope === 'project' ? 'settings.json' : 'settings.local.json'}`} />}
       </> : section === 'plugins' ? <>
-        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}
+        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" title={cwd} value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{folderLabel(f)}</option>)}</select></label> : null}
           <small className="sub ccfg-tip">Plugins bring skills, agents, commands, hooks and MCP servers in one package. Everything here runs Claude Code’s own <code>claude plugin</code>.</small></div>
         <ClaudePlugins api={api} cwd={cwd || undefined} />
       </> : section === 'mcp' ? <>
-        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : null}</div>
+        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" title={cwd} value={cwd} onChange={e => setCwd(e.target.value)}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{folderLabel(f)}</option>)}</select></label> : null}</div>
         <ClaudeMcp api={api} cwd={cwd || undefined} />
       </> : section === 'memory' ? <>
-        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" value={cwd} onChange={e => { setCwd(e.target.value); setSaved(false); }}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{f.name} — {f.cwd}</option>)}</select></label> : <span className="sub">No project folders yet — your own files are below; start a session in a project to see its files.</span>}
+        <div className="ccfg-scope">{folders.length ? <label className="ccfg-folder">Project <select aria-label="Project folder" title={cwd} value={cwd} onChange={e => { setCwd(e.target.value); setSaved(false); }}>{folders.map(f => <option key={f.cwd} value={f.cwd}>{folderLabel(f)}</option>)}</select></label> : <span className="sub">No project folders yet — your own files are below; start a session in a project to see its files.</span>}
           <small className="sub ccfg-tip">What Claude reads at the start of every session: your CLAUDE.md and rules, this project’s, and Claude’s own notes for it. <code>@path</code> imports another file.</small></div>
         <ClaudeMemory api={api} cwd={cwd || undefined} />
       </> : <>

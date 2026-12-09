@@ -4,7 +4,8 @@
 .ccfg{display:flex;flex-direction:column;gap:14px;padding-bottom:24px}
 .ccfg-scope{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .ccfg-folder{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:var(--fs-sm)}
-.ccfg-folder select{max-width:520px}
+.ccfg-folder{min-width:0;max-width:100%}
+.ccfg-folder select{field-sizing:content;max-width:min(100%,640px);text-overflow:ellipsis}
 .ccfg-tip{flex:1 1 100%}
 .ccfg-file{font-size:var(--fs-xs);word-break:break-all}
 .ccfg-err{padding:8px 12px;border-radius:8px;border:1px solid var(--wait);background:color-mix(in srgb,var(--wait) 10%,transparent);font-size:var(--fs-sm)}

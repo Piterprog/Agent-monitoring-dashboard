@@ -32,6 +32,14 @@ describe('Claude Code → the chat helper', () => {
 });
 
 describe('Claude Code → Settings', () => {
+  it('the project picker fits: home as ~, the name only when the folder is called otherwise', async () => {
+    const api = mk({ folders: vi.fn().mockResolvedValue([{ cwd: '/home/me/app', name: 'app' }, { cwd: '/Users/me/code/x', name: 'Renamed' }]) });
+    render(<ClaudeConfig api={api} helper={{ ok: true }} />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Memory' }));
+    const pick = await screen.findByLabelText('Project folder');
+    expect([...pick.querySelectorAll('option')].map(o => o.textContent)).toEqual(['~/app', 'Renamed — ~/code/x']);
+    expect(pick).toHaveAttribute('title', '/home/me/app');
+  });
   it('shows the user settings, lists the other keys by name only, and applies only what changed', async () => {
     const api = mk();
     render(<ClaudeConfig api={api} />);
@@ -129,7 +137,7 @@ describe('Claude Code → unsaved work is kept while you look elsewhere', () => 
     unmount();
     render(<ClaudeConfig api={api} />);
     fireEvent.click(screen.getByRole('tab', { name: 'MCP servers' }));
-    expect(await screen.findByDisplayValue(/api — \/home\/me\/api/)).toBeInTheDocument();
+    expect(await screen.findByDisplayValue(/^~\/api$/)).toBeInTheDocument();
   });
 });
 
