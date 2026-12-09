@@ -655,6 +655,8 @@ export class LiveState {
       ...union('skills'), ...union('mcpServers'),
       // Remote Control: the link of whichever part is connected (a background copy of a closed original, say)
       ...(() => { const u = all.find(x => x.e.remoteUrl)?.e.remoteUrl; return u ? { remoteUrl: u } : {}; })(),
+      // the Claude Code version of the part whose process runs (the one Stop and Restart reach)
+      ...(() => { const v = lead.e.ccVersion ?? all.find(x => x.e.ccVersion)?.e.ccVersion; return v ? { ccVersion: v } : {}; })(),
       ...(lastPrompt ? { lastPrompt } : {}),
       // a Workflow run started in a copy belongs to the one card too (its agents come with `extra`)
       ...(() => { const w = all.flatMap(x => x.e.workflows ?? []).sort((a, b) => b.startedAt - a.startedAt); return w.length ? { workflows: w } : {}; })(),

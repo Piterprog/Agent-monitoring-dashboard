@@ -123,6 +123,14 @@ describe('LiveState', () => {
     expect(l.snapshot(NOW).sessions.find(s => s.id === 'V')).not.toHaveProperty('ccVersion');
   });
 
+  it('a background copy running for a closed original gives the card its version (the process that runs)', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('O', NOW - 60_000));
+    l.setForkOf('K', 'O'); l.applySession(sess('K', NOW - 100));
+    l.applyRegistry([{ ...reg('K', 'idle'), pid: 77, kind: 'bg', version: '2.1.339' }]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'O')).toMatchObject({ ccVersion: '2.1.339', stopId: 'K' });
+  });
+
   it('Remote Control: an open session connected to claude.ai carries its link; it goes when the process ends', () => {
     const l = new LiveState(600_000);
     l.applySession(sess('R', NOW - 60_000));
