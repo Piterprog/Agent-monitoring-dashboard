@@ -552,8 +552,7 @@ export async function bgRemote(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (
   if (open.some(e => typeof e.bridgeSessionId === 'string' && REMOTE_ID.test(e.bridgeSessionId))) return { code: 200, sessionId: b.sessionId, already: true };
   if (open.some(e => e.status === 'busy' || e.status === 'waiting')) return { code: 409, error: 'the session is busy - wait until it is your turn' };
   if (open.some(e => e.kind === 'interactive') && b.takeOver !== true) return { code: 409, terminal: true, error: 'it is open in a terminal - type /remote-control there' };
-  const f = folderError(b.cwd, home, true);
-  if (f) return { code: 400, error: f };
+  // an existing session (as a message to it): its folder is where Claude Code keeps it; a background session cannot ask for trust
   if (!folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'))) return { code: 400, error: 'folder not trusted by Claude Code' };
   return bgMessage({ sessionId: b.sessionId, cwd: b.cwd, remote: true, ...(b.takeOver ? { takeOver: true } : {}) }, { claudeDir, run, stop, waitMs });
 }

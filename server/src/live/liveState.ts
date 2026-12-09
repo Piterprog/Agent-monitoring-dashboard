@@ -181,6 +181,8 @@ export class LiveState {
     // the job file keeps its last state after the process is gone: only a running session is "needs input" / "working"
     if (!j || !s.inRegistry) return null;
     if (j.state === 'blocked') return { status: 'waiting', since: j.updatedAt };
+    // a session continued with no message (Remote Control) waits for one: its file says working, its tempo and the registry do not
+    if (j.state === 'working' && j.tempo && j.tempo !== 'active' && s.status === 'idle') return null;
     if (j.state === 'working') return { status: 'running', since: j.updatedAt };
     if (j.state === 'done') return { status: s.status === 'running' || s.status === 'waiting' ? s.status : 'idle', since: j.updatedAt };
     return null; // stopped: whatever the registry says (usually closed)

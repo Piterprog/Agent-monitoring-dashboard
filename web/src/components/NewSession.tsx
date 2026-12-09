@@ -270,7 +270,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
               {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             {canRemote && !cont && <label className="ns-chip ns-rc" title="Remote Control: continue it on your phone or at claude.ai/code while it runs here (its conversation goes through Anthropic’s servers while connected)">
-              <input type="checkbox" checked={remote} disabled={!!run} onChange={e => setRemote(e.target.checked)} /> Remote Control</label>}
+              <input type="checkbox" checked={remote} disabled={!!run} onChange={e => setRemote(e.target.checked)} aria-label="Remote Control" /> Remote</label>}
           </div>
         </div>
         {pickerOpen && <div className="ns-pick">

@@ -226,6 +226,10 @@ describe('LiveState', () => {
     l.applyJobs([J('A', 'blocked', { tempo: 'active', detail: 'reading files' })]);
     l.applyRegistry([reg('B', 'idle'), reg('W', 'idle'), reg('D', 'idle'), reg('A', 'idle')]);
     expect(s('A')).toMatchObject({ status: 'running', job: { state: 'working' } });
+    // continued with no message (Remote Control): Claude Code's file says working, its tempo and the registry say it waits
+    l.applyJobs([J('R', 'working', { tempo: 'blocked', detail: '(idle — send a prompt to start)', needs: 'send a prompt to start' })]);
+    l.applyRegistry([reg('B', 'idle'), reg('W', 'idle'), reg('D', 'idle'), reg('A', 'idle'), reg('R', 'idle')]);
+    expect(s('R')!.status).toBe('idle');
   });
 
   it('a closed background job keeps no question on its card (nothing can answer it); an answered one is no reason for a later prompt', () => {
