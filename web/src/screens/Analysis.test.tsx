@@ -172,7 +172,7 @@ describe('Analysis tab', () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
     await waitFor(() => expect(container.querySelector('[data-chart=models] .burnchart')).not.toBeNull());
     const labels = [...container.querySelectorAll('[data-chart=models] .burnchart text.dlabel')].map(t => t.textContent);
-    expect(labels).toEqual(['11-30', '12-01']);
+    expect(labels).toEqual(['30 Nov', '1 Dec']);
   });
   it('a tooltip with the exact value on hover and on keyboard focus', async () => {
     const { container } = render(<Analysis load={loader(FULL)} retentionDays={30} />);
