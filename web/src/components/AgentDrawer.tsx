@@ -401,7 +401,7 @@ function TaskBox({ text }: { text: string }) {
   );
 }
 
-const BRANCH_STATE: Record<string, string> = { running: 'Working', waiting: 'Needs you', idle: 'Completed', stale: 'No response', ended: 'Closed' };
+const BRANCH_STATE: Record<string, string> = { running: 'Working', waiting: 'Approval needed', idle: 'Completed', stale: 'No response', ended: 'Closed' }; // the card's words
 
 /** The dashboard chat branches folded into this conversation: copies Claude Code made when the chat continued it while it was open in a terminal. */
 function ChatBranches({ session, now }: { session: LiveSession; now: number }) {

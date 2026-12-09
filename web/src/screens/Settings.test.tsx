@@ -43,7 +43,7 @@ describe('Settings: desktop notifications permission', () => {
     try {
       render(<Settings api={api} profile={{ name: 'P', createdAt: 0 }} settings={base} onChange={() => {}} onClose={() => {}} />);
       const allow = screen.getByRole('button', { name: 'Allow desktop notifications' });
-      const first = screen.getByText('Needs approval');
+      const first = screen.getByText('Needs input');
       expect(allow.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     } finally { vi.unstubAllGlobals(); }
   });
@@ -74,7 +74,7 @@ describe('Settings: saving', () => {
   it('a failed save says so instead of failing silently', async () => {
     const save = vi.fn().mockRejectedValue(new Error('500 boom'));
     render(<Settings api={{ ...(api as object), updateSettings: save } as never} profile={profile} settings={team} onChange={() => {}} onClose={() => {}} />);
-    fireEvent.click(screen.getByLabelText(/When a session needs my approval/));
+    fireEvent.click(screen.getByLabelText(/^Needs input: when a session needs my approval/));
     expect(await screen.findByRole('alert')).toHaveTextContent(/Couldn't save/);
   });
   it('the seat price is saved once you stop typing, not on every keystroke', async () => {

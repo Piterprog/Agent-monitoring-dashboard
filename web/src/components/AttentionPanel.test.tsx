@@ -18,6 +18,14 @@ describe('AttentionPanel', () => {
     render(<AttentionPanel items={[it2('approval')]} onShow={() => {}} onClose={() => {}} />);
     expect(screen.getByRole('dialog').textContent).toContain('Needs input');
   });
+  it('a row names the state as its card does; any approval makes the title Needs input', () => {
+    const ask: AttItem = { session: { ...s('a'), status: 'waiting', waitingFor: 'approve Bash' }, kind: 'approval', since: Date.now() };
+    render(<AttentionPanel items={[ask, it2('turn')]} onShow={() => {}} onClose={() => {}} />);
+    const d = screen.getByRole('dialog');
+    expect(d.textContent).toContain('Approval needed · approve Bash');
+    expect(d.textContent).not.toContain('Needs you · approve Bash');
+    expect(d.querySelector('.attn-h b')!.textContent).toBe('Needs input');
+  });
   it('a click outside the panel closes it, after a short fade', async () => {
     const onClose = vi.fn();
     render(<div><button>elsewhere</button><AttentionPanel items={[it2('turn')]} onShow={() => {}} onClose={onClose} /></div>);
