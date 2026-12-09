@@ -24,6 +24,8 @@ export const SETTINGS_KEYS = {
   alwaysThinkingEnabled: v => typeof v === 'boolean',
   disableAllHooks: v => typeof v === 'boolean',
   autoMemoryEnabled: v => typeof v === 'boolean',
+  // Remote Control at every interactive start (claude.ai/code, the Claude app); Claude Code reads it only from User settings
+  remoteControlAtStartup: v => typeof v === 'boolean',
   language: v => plain(v, 64),
   cleanupPeriodDays: v => Number.isInteger(v) && v >= 1 && v <= 3650,
   'permissions.defaultMode': v => DEFAULT_MODES.includes(v),
@@ -161,6 +163,7 @@ export function writeSettings(b, deps) {
     if (v !== null && !SETTINGS_KEYS[k](v)) return { code: 400, error: `bad ${k}` };
   }
   if (b.scope !== 'user' && set['permissions.defaultMode'] === 'auto') return { code: 400, error: 'Auto mode works only in your own settings (User) — Claude Code ignores it in a project’s files' };
+  if (b.scope !== 'user' && set.remoteControlAtStartup !== undefined) return { code: 400, error: 'Remote Control for every session works only in your own settings (User) — Claude Code ignores it in a project’s files' };
   if (typeof b.hash !== 'string') return { code: 400, error: 'bad hash' };
   const l = load(f.file);
   if (l.error) return { code: 409, error: l.error };

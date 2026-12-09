@@ -23,7 +23,8 @@ import { useChatModels, useChatStatus } from './components/SessionChat';
 import { useChatBadge } from './chatBadge';
 import { NEW_SESSION_EVENT, NewSession, PendingStart } from './components/NewSession';
 import { ForkSession } from './components/ForkSession';
-import { FORK_SESSION_EVENT, type ForkTarget } from './newSessionEvent';
+import { RemoteControl } from './components/RemoteControl';
+import { FORK_SESSION_EVENT, REMOTE_CONTROL_EVENT, type ForkTarget } from './newSessionEvent';
 import type { LiveSession } from '@av/shared';
 import { TipToast } from './components/TipToast';
 import { SessionPicker } from './components/SessionPicker';
@@ -103,6 +104,13 @@ export default function App() {
     const h = (e: Event) => { const d = (e as CustomEvent<ForkTarget>).detail; if (d?.id && !modalOpen()) setForkOf(d); };
     window.addEventListener(FORK_SESSION_EVENT, h);
     return () => window.removeEventListener(FORK_SESSION_EVENT, h);
+  }, []);
+  // Remote Control… (a chat's ⋯ menu, the side panel): the dialog for one session, which follows the live card
+  const [remoteOf, setRemoteOf] = useState<string | null>(null);
+  useEffect(() => {
+    const h = (e: Event) => { const d = (e as CustomEvent<{ id: string }>).detail; if (d?.id && !modalOpen()) setRemoteOf(d.id); };
+    window.addEventListener(REMOTE_CONTROL_EVENT, h);
+    return () => window.removeEventListener(REMOTE_CONTROL_EVENT, h);
   }, []);
   // the version check (on by default): the header button and its dialog ("Later" is remembered per browser, per version)
   const upd = useUpdate(api);
@@ -320,6 +328,7 @@ export default function App() {
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {newAt && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} browse={api.browseFolders} start={api.newSession}
         sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} history={cwd => api.sessions({ cwd, limit: 8 })} send={api.chat} onOpen={id => { setNewOpen(false); openNew(id); }} initialCwd={newAt.cwd} initialText={newAt.text} onStarted={id => { setNewOpen(false); openNew(id); }} onBackground={backgroundNew} onClose={() => setNewOpen(false)} />}
+      {remoteOf && (() => { const s = live.snapshot?.sessions.find(x => x.id === remoteOf); return <RemoteControl session={s ? { id: s.id, name: s.name, kind: s.kind, status: s.status, remoteUrl: s.remoteUrl } : { id: remoteOf, name: 'this session' }} status={newChat} connect={api.remoteSession} onClose={() => setRemoteOf(null)} />; })()}
       {forkOf && <ForkSession session={forkOf} models={newModels} status={newChat} fork={api.forkSession} onStarted={(id, cwd) => { setForkOf(null); setPendingNew({ id, cwd }); }} onClose={() => setForkOf(null)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph' && tab !== 'chats') setTab('graph') /* on Chats it opens there */; setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true), newSession: () => setNewAt({}) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}

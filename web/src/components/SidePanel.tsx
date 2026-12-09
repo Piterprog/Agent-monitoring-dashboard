@@ -1,4 +1,5 @@
 import { WorkflowRuns } from './WorkflowRuns';
+import { askRemote } from '../newSessionEvent';
 import { currentPhase, RUN_STATUS, runTip } from '../workflows';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useEscape } from '../escStack';
@@ -323,6 +324,10 @@ export function SidePanel({ session, agent, events: live, details, activity, cha
           <span className="sp-rl"><span className="sp-rt">{r.label}{r.n !== undefined && <span className="sp-count" aria-hidden="true">{r.n}</span>}</span><small id={`${titleId}-${r.v}`}>{r.hint}</small></span>
           <span className="sp-chev fwd" aria-hidden="true" />
         </button>{r.v === 'terminal' && term && <QuickCopy text={term.cmd} />}</div>)}
+        {agent.id === 'main' && <div className="sp-rw"><button type="button" className="sp-row sp-act" aria-haspopup="dialog" onClick={() => askRemote(session.id)} aria-describedby={`${titleId}-rc`}>
+          <span className="sp-ic"><Icon name="phone" /></span>
+          <span className="sp-rl"><span className="sp-rt">Remote Control{session.remoteUrl && <span className="sp-rc-on" aria-label="connected"> ●</span>}</span><small id={`${titleId}-rc`}>{session.remoteUrl ? 'Connected · open it on your phone' : 'Continue it on your phone or at claude.ai/code'}</small></span>
+        </button></div>}
         {empty.length > 0 && <div className="sp-empty">
           <small>Nothing yet</small>
           <div className="sp-echips">{empty.map(r => <button key={r.v} ref={el => { rowRefs.current[r.v] = el; }} type="button" className="sp-echip" title={r.empty} onClick={() => setView(r.v)}><Icon name={r.icon} />{r.label}</button>)}</div>

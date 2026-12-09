@@ -208,9 +208,10 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   /** Start a new session in a folder of yours: the server makes the id, the bridge checks the folder and runs `claude --session-id`.
    *  The answer is the id at once; the server reads the run itself and the browser follows it like any chat (attach). */
   app.post('/api/sessions/new', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
-    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; images?: unknown; trust?: unknown; name?: unknown; background?: unknown };
+    const b = (req.body ?? {}) as { cwd?: unknown; message?: unknown; model?: unknown; mode?: unknown; effort?: unknown; images?: unknown; trust?: unknown; name?: unknown; background?: unknown; remote?: unknown };
     if (badImages(b.images)) return reply.code(400).send({ error: 'bad images' });
     if (badEffort(b.effort)) return reply.code(400).send({ error: 'bad effort' });
+    if (b.remote !== undefined && typeof b.remote !== 'boolean') return reply.code(400).send({ error: 'bad remote' });
     if (b.trust !== undefined && typeof b.trust !== 'boolean') return reply.code(400).send({ error: 'bad trust' });
     if (b.name !== undefined && b.name !== '' && !nameOk(b.name)) return reply.code(400).send({ error: 'bad name' });
     if (typeof b.cwd !== 'string' || !b.cwd.startsWith('/') || b.cwd.includes('\0') || b.cwd.length > 1024) return reply.code(400).send({ error: 'bad folder' });
@@ -223,7 +224,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     if (b.background === true && !b.images && b.trust !== true && await bgAnswerable()) {
       let bg: Response;
       try {
-        bg = await call('/bg/start', { method: 'POST', body: JSON.stringify({ cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(name ? { name } : {}) }) });
+        bg = await call('/bg/start', { method: 'POST', body: JSON.stringify({ cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(name ? { name } : {}), ...(b.remote === true ? { remote: true } : {}) }) });
       } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
       const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string };
       if (bg.ok && typeof o.sessionId === 'string') { onChange(); return { sessionId: o.sessionId, background: true }; }
@@ -269,6 +270,35 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     live.setForkOf(o.sessionId, t.root, true, true); repo?.setForkOf(o.sessionId, t.root, true);
     onChange();
     return { sessionId: o.sessionId };
+  });
+
+  /** Remote Control (the dashboard's "Remote Control…"): the session continues as a Claude Code background session connected
+   *  to claude.ai (`claude --resume <id> --bg --remote-control`), so it can be opened on a phone; its link then comes with the
+   *  card (`remoteUrl`). Open in a terminal → 409 `terminal` (type /remote-control there) unless takeOver (Write into this
+   *  session) closes that idle terminal first. Only as a background session the dashboard can answer. */
+  app.post('/api/sessions/:id/remote', async (req, reply) => {
+    const id = (req.params as { id: string }).id;
+    const b = (req.body ?? {}) as { takeOver?: unknown };
+    if (b.takeOver !== undefined && typeof b.takeOver !== 'boolean') return reply.code(400).send({ error: 'bad takeOver' });
+    const lt = UUID_RE.test(id) ? live.chatTarget(id) : null;
+    const ht = lt || !UUID_RE.test(id) ? null : repo?.chatTarget(id) ?? null;
+    const t = lt ?? (ht ? { root: ht.root, resume: ht.resume } : null);
+    const cwd = live.snapshot(now()).sessions.find(x => x.id === t?.root)?.cwd ?? (t ? live.cwdOf(t.root) : undefined) ?? ht?.cwd;
+    if (!t || !cwd) return reply.code(404).send({ error: 'session not found' });
+    const takeOver = b.takeOver === true && live.inTerminal(t.root);
+    const sessionId = takeOver ? t.root : t.resume;
+    const terminal = { terminal: true, resume: sessionId, cwd };
+    if (!await bgAnswerable()) return reply.code(409).send({ error: 'The dashboard can connect only a background session it can answer — turn on "Answer terminal prompts and questions here" in Settings → Connections, or type /remote-control in the session\'s terminal', ...terminal });
+    let bg: Response;
+    try {
+      bg = await call('/bg/remote', { method: 'POST', body: JSON.stringify({ sessionId, cwd, ...(takeOver ? { takeOver: true } : {}) }) });
+    } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
+    const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string; already?: boolean; terminal?: boolean };
+    if (bg.status === 404 && o.error === 'not found') return reply.code(409).send({ error: 'Restart the chat helper to use Remote Control from the dashboard, or type /remote-control in the session\'s terminal', ...terminal });
+    if (o.terminal) return reply.code(409).send({ error: o.error ?? 'it is open in a terminal', ...terminal });
+    if (!bg.ok || typeof o.sessionId !== 'string') return reply.code(bg.status === 401 ? 503 : bg.ok ? 502 : bg.status).send({ error: o.error ?? 'bridge error' });
+    onChange();
+    return { sessionId: o.sessionId, ...(o.already ? { already: true } : {}) };
   });
 
   /** your recent project folders; ones deleted since are left out — the chat helper checks the disk (the container cannot);

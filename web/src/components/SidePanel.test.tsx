@@ -135,6 +135,19 @@ describe('SidePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Plan/ }));
     expect(screen.getByText('Old plan')).toBeTruthy();
   });
+  it('Remote Control: a row that opens its dialog for this session and says when it is connected', async () => {
+    const seen: string[] = [];
+    const h = (e: Event) => seen.push((e as CustomEvent<{ id: string }>).detail.id);
+    window.addEventListener('av:remote-control', h);
+    try {
+      const { rerender } = render(<SidePanel session={session} agent={agent} events={[]} details={null} changes={null} get={vi.fn().mockResolvedValue([]) as never} />);
+      expect(screen.getByText('Continue it on your phone or at claude.ai/code')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: /Remote Control/ }));
+      expect(seen).toEqual(['S1']);
+      rerender(<SidePanel session={{ ...session, remoteUrl: 'https://claude.ai/code/session_01ABCDEFGHIJ' } as LiveSession} agent={agent} events={[]} details={null} changes={null} get={vi.fn().mockResolvedValue([]) as never} />);
+      expect(screen.getByText('Connected · open it on your phone')).toBeTruthy();
+    } finally { window.removeEventListener('av:remote-control', h); }
+  });
   it('a conversation continued under a new id also brings the old id’s plans and links', async () => {
     const get = vi.fn(async (u: string) => (u.includes('/OLD/') ? [ev({ id: 'op', ts: 1, sessionId: 'OLD', tool: 'ExitPlanMode', snippet: '# From before' })] : []));
     render(<SidePanel session={{ ...session, continuesFrom: 'OLD' } as LiveSession} agent={agent} events={[]} details={null} changes={null} get={get as never} />);

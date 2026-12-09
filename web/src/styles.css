@@ -432,6 +432,8 @@ body.dragging-x{cursor:ew-resize;user-select:none}body.dragging-x .drawer{transi
 .mcp-steps q{font-style:italic}
 
 .bgbadge{flex:none;font:600 var(--fs-2xs)/16px var(--sans);padding:0 5px;border-radius:4px;background:var(--panel2);border:1px solid var(--line);color:var(--mut);margin-left:4px}
+.rcbtn{cursor:pointer;font:600 var(--fs-2xs)/16px var(--sans)}
+.bgbadge.rcbadge,.canvas .node.root .t .bgbadge.rcbadge{color:var(--ok-ink);border-color:color-mix(in srgb,var(--ok) 45%,transparent)}
 /* pill dot uses the same shape language as status dots */
 .spill i{width:7px;height:7px;border-radius:50%;background:var(--stc);flex:none;align-self:center}
 .spill.approval i,.spill.waiting i{border-radius:1px;transform:rotate(45deg)}

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, bgFork, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, bgFork, bgRemote, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -881,6 +881,42 @@ describe('background sessions (claude --bg): the dashboard starts real Claude Co
     expect((await bgMessage({ sessionId: '../x', cwd: proj, message: 'x' }, { claudeDir: cd, run: g.run })).code).toBe(400);
     expect((await bgMessage({ sessionId: FULL, cwd: '/nope', message: 'x' }, { claudeDir: cd, run: g.run })).code).toBe(404);
   });
+  it('Remote Control: a new session starts with --remote-control before the task', async () => {
+    const f = fake();
+    expect(await bgStart({ ...START(), remote: true }, { claudeDir: cd, home, run: f.run })).toEqual({ code: 200, sessionId: FULL });
+    expect(f.calls[0].args).toEqual(['--bg', '--name', 'Fix login', '--model', 'claude-haiku-5-5', '--permission-mode', 'manual', '--remote-control', '--', '--do the thing']);
+    expect((await bgStart({ ...START(), remote: 'yes' }, { claudeDir: cd, home, run: f.run })).code).toBe(400);
+  });
+  it('Remote Control on an idle background session: stop, take it off the list, continue it with --remote-control and no message', async () => {
+    transcript(FULL); reg(process.pid, { sessionId: FULL, cwd: proj }); job('abcdef12', { bgIsolation: 'none', respawnFlags: ['--name', 'Fix login'] });
+    const f = fake();
+    expect(await bgRemote({ sessionId: FULL, cwd: proj }, { claudeDir: cd, home, run: f.run, waitMs: 2000 })).toEqual({ code: 200, sessionId: FULL, copy: false });
+    expect(f.calls.map(c => c.args[0])).toEqual(['stop', 'rm', '--resume']);
+    expect(f.calls[2].args).toEqual(['--resume', FULL, '--bg', '--name', 'Fix login', '--remote-control']);
+  });
+  it('Remote Control: an already connected session is left as it is; busy, open in a terminal or an untrusted folder are refused and nothing runs', async () => {
+    transcript(FULL);
+    reg(process.pid, { sessionId: FULL, cwd: proj, bridgeSessionId: 'session_01ABCDEFGH' });
+    const f = fake();
+    expect(await bgRemote({ sessionId: FULL, cwd: proj }, { claudeDir: cd, home, run: f.run })).toEqual({ code: 200, sessionId: FULL, already: true });
+    reg(process.pid, { sessionId: FULL, cwd: proj, status: 'busy' });
+    expect((await bgRemote({ sessionId: FULL, cwd: proj }, { claudeDir: cd, home, run: f.run })).code).toBe(409);
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    expect(await bgRemote({ sessionId: FULL, cwd: proj }, { claudeDir: cd, home, run: f.run })).toMatchObject({ code: 409, terminal: true });
+    fs.rmSync(path.join(cd, 'sessions', `${process.pid}.json`));
+    fs.writeFileSync(path.join(home, '.claude.json'), '{}');
+    expect(await bgRemote({ sessionId: FULL, cwd: proj }, { claudeDir: cd, home, run: f.run })).toMatchObject({ code: 400, error: 'folder not trusted by Claude Code' });
+    expect((await bgRemote({ sessionId: '../x', cwd: proj }, { claudeDir: cd, home, run: f.run })).code).toBe(400);
+    expect(f.calls).toEqual([]);
+  });
+  it('Remote Control with takeOver: the idle terminal is closed, then the session continues connected', async () => {
+    transcript(FULL);
+    reg(process.pid, { sessionId: FULL, cwd: proj, kind: 'interactive' });
+    const stop = () => { for (const n of fs.readdirSync(path.join(cd, 'sessions'))) fs.rmSync(path.join(cd, 'sessions', n)); return { code: 200 }; };
+    const f = fake();
+    expect(await bgRemote({ sessionId: FULL, cwd: proj, takeOver: true }, { claudeDir: cd, home, run: f.run, stop, waitMs: 2000 })).toEqual({ code: 200, sessionId: FULL, copy: false });
+    expect(f.calls[0].args).toEqual(['--resume', FULL, '--bg', '--remote-control']);
+  });
   it('fork: a new background session from the conversation so far (claude --resume <id> --fork-session --bg); the original is never stopped or taken off the list', async () => {
     transcript(FULL); job('abcdef12', {}); reg(process.pid + 1, { sessionId: FULL, cwd: proj, kind: 'bg' });
     const FORK = '77777777-1111-4222-8333-444444444444';
@@ -927,6 +963,8 @@ describe('bridge routes for background sessions', () => {
     expect((await post('/bg/start', {}, {})).status).toBe(401);
     expect((await post('/bg/fork', { sessionId: 'nope', cwd, message: 'x', mode: 'ask' })).status).toBe(400);
     expect((await post('/bg/fork', {}, {})).status).toBe(401);
+    expect((await post('/bg/remote', { sessionId: 'nope', cwd })).status).toBe(400);
+    expect((await post('/bg/remote', {}, {})).status).toBe(401);
   });
 });
 
