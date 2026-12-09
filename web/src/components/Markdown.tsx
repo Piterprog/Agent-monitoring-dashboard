@@ -68,9 +68,16 @@ function pctCell(c: string): ReactNode {
   return m ? <span className="mdbar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(m[1]))}%` }} /></span> : null;
 }
 
-function inline(s: string): ReactNode[] {
-  return s.split(/(`[^`]+`|\*\*[^*]+\*\*)/).map((t, i) => (t.startsWith('`') && t.endsWith('`') && t.length > 1 ? <code key={i}>{t.slice(1, -1)}</code>
-    : t.startsWith('**') && t.endsWith('**') && t.length > 3 ? <b key={i}>{t.slice(2, -2)}</b> : t));
+/** `code`, **bold** (with code and links inside) and [text](https://…) links — only http(s), opened in a new tab */
+const LINK = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/;
+function inline(s: string, k = ''): ReactNode[] {
+  return s.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/).map((t, i) => {
+    if (t.startsWith('`') && t.endsWith('`') && t.length > 1) return <code key={k + i}>{t.slice(1, -1)}</code>;
+    if (t.startsWith('**') && t.endsWith('**') && t.length > 3) return <b key={k + i}>{inline(t.slice(2, -2), `${k}${i}.`)}</b>;
+    const m = LINK.exec(t);
+    if (m) return <a key={k + i} href={m[2]} target="_blank" rel="noopener noreferrer">{m[1]}</a>;
+    return t;
+  });
 }
 
 /** a code block with its own Copy (the copied text is the code only) */

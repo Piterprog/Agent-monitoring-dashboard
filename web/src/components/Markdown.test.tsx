@@ -29,4 +29,21 @@ describe('Md: a list right under a line of text', () => {
     expect(container.querySelector('p')!.textContent).toBe('Checked:');
     expect([...container.querySelectorAll('li')].map(l => l.textContent)).toEqual(['Version: 0.7.0', 'Chat works']);
   });
+  it('a link opens in a new tab (http and https only); anything else stays text', () => {
+    const { container } = render(<Md text={'See the [release on GitHub](https://github.com/o/r/releases) or [this](javascript:alert(1)).'} />);
+    const a = container.querySelectorAll('a');
+    expect(a).toHaveLength(1);
+    expect(a[0]!.textContent).toBe('release on GitHub');
+    expect(a[0]!.getAttribute('href')).toBe('https://github.com/o/r/releases');
+    expect(a[0]!.getAttribute('target')).toBe('_blank');
+    expect(a[0]!.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(container.textContent).toContain('[this](javascript:alert(1))');
+  });
+  it('code inside bold is code, not backticks', () => {
+    const { container } = render(<Md text={'Try **`/resume`, `/context`** now'} />);
+    const b = container.querySelector('b')!;
+    expect([...b.querySelectorAll('code')].map(c => c.textContent)).toEqual(['/resume', '/context']);
+    expect(b.textContent).toBe('/resume, /context');
+  });
 });
+
