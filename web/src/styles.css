@@ -546,7 +546,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 .node:not(.root) .tchip{max-width:120px}
 .node.summary{width:244px}
 .node.root .tchips{max-width:calc(100% - 28px)}.node.root .tchip{max-width:150px}
-.node.root .rk{gap:12px;white-space:nowrap;overflow:hidden}.node.root .rk span{flex:none}
+.node.root .rk{gap:12px;white-space:nowrap;overflow:hidden;padding-bottom:2px /* the g of Running was cut */}.node.root .rk span{flex:none}
 .iconbtn .ti{width:17px;height:17px}
 
 /* history: select + remove */

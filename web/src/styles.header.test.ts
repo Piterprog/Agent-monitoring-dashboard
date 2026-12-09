@@ -13,8 +13,8 @@ describe('header at narrow widths', () => {
     expect(css).toMatch(/header>\.hgreet[^{]*\{[^}]*flex:none/);
     expect(css).toMatch(/header \.kpis\{[^}]*min-width:0/);
   });
-  it('KPI labels go first, then Tokens / min, then the sessions figure', () => {
-    expect(media(1180)).toMatch(/header \.kpis \.kpi i\{[^}]*display:none/);
+  it('KPI labels go first (the sessions KPI keeps "Working"), then Tokens / min, then the sessions figure', () => {
+    expect(media(1180)).toMatch(/header \.kpis \.kpi:not\(\.kpi-sess\) i\{[^}]*display:none/);
     expect(media(1024)).toMatch(/header \.kpis \.kpi-tpm\{[^}]*display:none/);
     expect(media(760)).toMatch(/header \.kpis \.kpi-sess\{[^}]*display:none/);
     expect(tsx).toMatch(/className="kpi inl kpi-tpm"/);
@@ -103,5 +103,13 @@ describe('rail icons come alive on hover', () => {
   it('Claude Code (settings): the cog turns and its hub pulses', () => {
     for (const k of ['c-cog', 'c-hub']) expect(icons).toContain(`class="${k}"`);
     for (const k of ['c-cog', 'c-hub']) expect(all).toMatch(new RegExp(`nav\\.tabs\\.rail button:hover \\.${k}\\{`));
+  });
+});
+
+describe('header KPI on a narrow window', () => {
+  const h = fs.readFileSync(path.join(__dirname, 'styles/header.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('the sessions KPI keeps its "Working" label (it read "1 / 10 open" alone)', () => {
+    expect(h).not.toMatch(/header \.kpis \.kpi i\{display:none\}/);
+    expect(h).toMatch(/header \.kpis \.kpi:not\(\.kpi-sess\) i\{display:none\}/);
   });
 });

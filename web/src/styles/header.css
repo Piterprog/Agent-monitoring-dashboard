@@ -73,7 +73,7 @@ header .kpis{min-width:0;flex:0 1 auto;overflow:clip;overflow-clip-margin:4px}
 header .kpis .kpi{flex:none}
 
 @media (max-width:1180px){
-  header .kpis .kpi i{display:none}
+  header .kpis .kpi:not(.kpi-sess) i{display:none} /* "Working 1 / 10 open" keeps its word */
   header .kpis{padding:0}
 }
 @media (max-width:1024px){

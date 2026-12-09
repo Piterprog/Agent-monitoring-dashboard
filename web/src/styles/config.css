@@ -7,7 +7,7 @@
 .ccfg-folder{min-width:0;max-width:100%}
 .ccfg-folder select{field-sizing:content;max-width:min(100%,640px);text-overflow:ellipsis}
 .ccfg-tip{flex:1 1 100%}
-.ccfg-file{font-size:var(--fs-xs);word-break:break-all}
+.ccfg-file{font-size:var(--fs-xs);overflow-wrap:anywhere}
 .ccfg-err{padding:8px 12px;border-radius:8px;border:1px solid var(--wait);background:color-mix(in srgb,var(--wait) 10%,transparent);font-size:var(--fs-sm)}
 .ccfg-grid{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .ccfg-grid .ccfg-perm{grid-column:1/-1}
