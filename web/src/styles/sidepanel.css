@@ -61,10 +61,10 @@ body.dragging-x .drawer.page .dside.sp{animation:none}
 .sp-rl{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .sp-rt{display:flex;align-items:center;gap:7px;font-size:var(--fs-sm);font-weight:600}
 .sp-count{min-width:18px;height:18px;padding:0 6px;border-radius:99px;display:inline-grid;place-items:center;background:color-mix(in srgb,var(--txt) 9%,transparent);color:var(--mut);font-size:var(--fs-2xs);font-weight:600;font-variant-numeric:tabular-nums}
-.sp-rl small{display:flex;align-items:center;gap:6px;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.sp-rl small>span{overflow:hidden;text-overflow:ellipsis}
+/* a block, not flex: bare text in a flex box is cut mid-letter, here the line ends in "…" */
+.sp-rl small{display:block;font-size:var(--fs-2xs);color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sp-rl small .mono{font-family:var(--mono)}
-.sp-mini{flex:none;width:42px;height:4px;border-radius:99px;background:var(--line);overflow:hidden}
+.sp-mini{display:inline-block;vertical-align:middle;margin:-2px 6px 0 0;width:42px;height:4px;border-radius:99px;background:var(--line);overflow:hidden}
 .sp-mini i{display:block;height:100%;background:var(--ok)}
 /* sections with nothing in them yet: small chips at the bottom, not full rows */
 .sp-empty{margin-top:8px;padding:10px 4px 0;border-top:1px dashed var(--line)}

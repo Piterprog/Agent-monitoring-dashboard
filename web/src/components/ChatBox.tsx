@@ -413,6 +413,8 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
               if (((e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) && !exact) || e.key === 'Tab') { e.preventDefault(); pickCmd(cmdList[Math.min(cmdSel, cmdList.length - 1)]); return; }
               if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setCmdShut(text); return; }
             }
+            // Esc in an empty box leaves it: the app's keys (1–9, T, N, P) work again (the box takes the cursor when a chat opens)
+            if (e.key === 'Escape' && !text) { e.preventDefault(); e.currentTarget.blur(); return; }
             // like Claude Code: Tab in an empty box takes the suggested reply
             if (e.key === 'Tab' && !e.shiftKey && sug && !text) { e.preventDefault(); setText(sug); return; }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); return; }

@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { GitChangesResponse } from '@av/shared';
 import { GitChanges, splitDiff } from './GitChanges';
+import { HttpError } from '../api';
 
 const DIFF = `diff --git a/src/a.ts b/src/a.ts
 index 111..222 100644
@@ -72,10 +73,10 @@ describe('GitChanges', () => {
     expect(await screen.findByText('Nothing uncommitted')).toBeTruthy();
   });
   it('not a repository / helper off: says why, in words', async () => {
-    const { unmount } = render(<GitChanges sessionId="s1" load={vi.fn().mockRejectedValue(new Error('400 {"error":"not a git repository"}'))} />);
+    const { unmount } = render(<GitChanges sessionId="s1" load={vi.fn().mockRejectedValue(new HttpError('not a git repository', 400))} />);
     expect(await screen.findByText('This folder is not a git repository.')).toBeTruthy();
     unmount();
-    render(<GitChanges sessionId="s1" load={vi.fn().mockRejectedValue(new Error('503 {"error":"chat helper is not running"}'))} />);
+    render(<GitChanges sessionId="s1" load={vi.fn().mockRejectedValue(new HttpError('chat helper is not running', 503))} />);
     expect(await screen.findByText(/chat helper/i)).toBeTruthy();
   });
   it('a cut diff says it was cut; Refresh asks again', async () => {

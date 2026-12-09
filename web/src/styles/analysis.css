@@ -42,6 +42,9 @@
 .uchart .nowline{stroke:var(--line);stroke-width:1}
 .uchart .pline{stroke:var(--a-line);stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .uchart .pline.thin,svg .pline.thin{stroke-width:1.5}
+/* the past weeks' small charts (aria-hidden, so not .uchart): the same line and even-pace marks */
+.pastw .pline{stroke:var(--a-line);stroke-width:1.5;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.pastw .even{stroke:var(--dim);stroke-width:1;stroke-dasharray:3 3;fill:none}
 .uchart .wash{fill:var(--a-line);opacity:.1}
 .uchart .ftail,.plegend .ftail{stroke:var(--a-line);stroke-width:2;stroke-dasharray:5 4;stroke-linecap:round}
 .uchart .pend{fill:var(--a-line);stroke:var(--panel);stroke-width:2}
@@ -181,7 +184,9 @@
 .wbars .wbar{fill:color-mix(in srgb,var(--run) 45%,var(--panel2))}.wbars .wbar.now{fill:var(--run)}
 .wbars text.bval{font-size:var(--fs-xs);font-weight:600;font-family:var(--mono);fill:var(--txt)}
 /* rows whose value is a phrase ("86% · 56 sessions", "260 failed of 9,261 · 2.8%"): the bar takes the room, the value its own width */
-.opuswork .abar,.acard[data-chart=friction] .abar{grid-template-columns:minmax(120px,260px) 1fr auto}
+.opuswork .abar{grid-template-columns:minmax(120px,260px) 1fr auto}
+/* failed calls: the name gives way first, then the bar; the count never leaves the card */
+.acard[data-chart=friction] .abar{grid-template-columns:minmax(60px,260px) minmax(32px,1fr) auto}
 .opuswork .abar .v,.acard[data-chart=friction] .abar .v{white-space:nowrap;text-align:right}
 .glance{transition:opacity .2s}.glance.busy{opacity:.55}
 /* the name may end in "…"; the cheaper-model chip next to it keeps its whole outline */

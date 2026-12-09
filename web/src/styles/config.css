@@ -4,9 +4,10 @@
 .ccfg{display:flex;flex-direction:column;gap:14px;padding-bottom:24px}
 .ccfg-scope{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
 .ccfg-folder{display:flex;align-items:center;gap:8px;color:var(--mut);font-size:var(--fs-sm)}
-.ccfg-folder select{max-width:520px}
+.ccfg-folder{min-width:0;max-width:100%}
+.ccfg-folder select{field-sizing:content;max-width:min(100%,640px);text-overflow:ellipsis}
 .ccfg-tip{flex:1 1 100%}
-.ccfg-file{font-size:var(--fs-xs);word-break:break-all}
+.ccfg-file{font-size:var(--fs-xs);overflow-wrap:anywhere}
 .ccfg-err{padding:8px 12px;border-radius:8px;border:1px solid var(--wait);background:color-mix(in srgb,var(--wait) 10%,transparent);font-size:var(--fs-sm)}
 .ccfg-grid{border:0;margin:0;padding:0;min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .ccfg-grid .ccfg-perm{grid-column:1/-1}
@@ -50,6 +51,7 @@
 .cmem-add{font-size:var(--fs-xs);margin:4px 8px 0}
 .cmem-new{display:flex;align-items:center;gap:4px;margin-top:4px}
 .cmem-new input{flex:1;min-width:0;background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:6px;padding:3px 6px;font:inherit;font-size:var(--fs-xs)}
+.cmem-x{padding-inline:6px;color:var(--mut)}
 .cmem-doc{display:flex;flex-direction:column;gap:10px;min-width:0}
 .cmem-h{display:flex;align-items:flex-start;gap:12px}.cmem-h>div:first-child{flex:1;min-width:0}
 .cmem-h b{font-size:var(--fs-sm);overflow-wrap:anywhere}
@@ -100,7 +102,7 @@
 .cplug-find input,.cplug-find select{padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);color:var(--txt);font:inherit;font-size:var(--fs-sm)}
 .cplug-find input{flex:1;min-width:220px}
 .cplug-find .ccfg-folder{margin-left:auto}
-.cplug-accept{border-color:var(--warn,#c9a227);display:flex;flex-direction:column;gap:8px}
+.cplug-accept{border-color:var(--wait);display:flex;flex-direction:column;gap:8px}
 .cplug-accept pre{margin:0;padding:8px 10px;border-radius:6px;background:var(--panel2);white-space:pre-wrap;word-break:break-all}
 .cplug-acts{display:flex;gap:8px;justify-content:flex-end}
 

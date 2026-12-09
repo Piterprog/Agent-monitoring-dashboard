@@ -253,6 +253,19 @@ describe('ChatBox', () => {
 describe('ChatBox docked in the Chat tab', () => {
   const slotted = () => { const slot = document.createElement('div'); slot.className = 'slot'; document.body.appendChild(slot); return slot; };
 
+  it('Esc in an empty box leaves it, so the app\'s keys (1–9, T, N, P) work again; with text it stays', () => {
+    const slot = document.createElement('div'); document.body.appendChild(slot);
+    render(<ChatBox docked focusOnOpen composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);
+    const box = screen.getByRole('combobox', { name: 'Message to this session' });
+    box.focus();
+    fireEvent.change(box, { target: { value: 'half a thought' } });
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(document.activeElement).toBe(box);
+    fireEvent.change(box, { target: { value: '' } });
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(document.activeElement).not.toBe(box);
+    slot.remove();
+  });
   it('focusOnOpen puts the cursor in the box when the chat opens (typed letters are not the app\'s shortcuts)', () => {
     const slot = slotted();
     render(<ChatBox docked focusOnOpen composeInto={slot} session={sess()} status={{ available: true }} models={models} send={vi.fn()} stop={vi.fn()} />);

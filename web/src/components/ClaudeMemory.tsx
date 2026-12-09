@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { SCOPE_LABEL } from '../ccScopes';
 import { Md } from './Markdown';
 
@@ -52,6 +52,8 @@ export function ClaudeMemory({ api, cwd }: { api: MemoryApi; cwd?: string }) {
   const [saved, setSaved] = useState(false);
   const [reload, setReload] = useState(0);
   const [newRule, setNewRule] = useState<{ where: 'user' | 'project'; name: string } | null>(null);
+  const refocusAdd = useRef<'user' | 'project' | null>(null);
+  const cancelRule = () => { refocusAdd.current = newRule?.where ?? null; setNewRule(null); };
 
   useEffect(() => {
     let live = true;
@@ -113,8 +115,8 @@ export function ClaudeMemory({ api, cwd }: { api: MemoryApi; cwd?: string }) {
               <span className="mono">{f.kind.endsWith('rule') ? `rules/${f.name}` : f.kind === 'auto' ? f.name : f.kind === 'project' && f.path.endsWith('/.claude/CLAUDE.md') ? '.claude/CLAUDE.md' : f.name}</span>
               {!f.exists && <small>create</small>}</button></li>)}</ul>
             {ruleWhere && (newRule?.where === ruleWhere
-              ? <div className="cmem-new"><input aria-label="New rule name" autoFocus value={newRule.name} placeholder="testing" onChange={e => setNewRule({ where: ruleWhere, name: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') addRule(); if (e.key === 'Escape') setNewRule(null); }} /><span className="sub">.md</span><button type="button" className="btn tiny" disabled={!NAME_OK.test(newRule.name.trim().replace(/\.md$/, ''))} onClick={addRule}>Add</button></div>
-              : <button type="button" className="linkbtn cmem-add" onClick={() => setNewRule({ where: ruleWhere, name: '' })}>+ New rule</button>)}
+              ? <div className="cmem-new"><input aria-label="New rule name" autoFocus value={newRule.name} placeholder="testing" onChange={e => setNewRule({ where: ruleWhere, name: e.target.value })} onBlur={() => { if (!newRule.name.trim()) setNewRule(null); }} onKeyDown={e => { if (e.key === 'Enter') addRule(); if (e.key === 'Escape') { e.stopPropagation(); cancelRule(); } }} /><span className="sub">.md</span><button type="button" className="btn tiny" disabled={!NAME_OK.test(newRule.name.trim().replace(/\.md$/, ''))} onClick={addRule}>Add</button><button type="button" className="btn tiny cmem-x" aria-label="Cancel new rule" title="Cancel (Esc)" onMouseDown={e => e.preventDefault()} onClick={cancelRule}>×</button></div>
+              : <button type="button" className="linkbtn cmem-add" ref={el => { if (el && refocusAdd.current === ruleWhere) { refocusAdd.current = null; el.focus(); } }} onClick={() => setNewRule({ where: ruleWhere, name: '' })}>+ New rule</button>)}
           </div>;
         })}
       </nav>

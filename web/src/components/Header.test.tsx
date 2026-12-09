@@ -7,10 +7,10 @@ const settings = { theme: 'light' } as never;
 describe('Header theme button', () => {
   it('switches Light ↔ Dim from the top bar', () => {
     const onTheme = vi.fn();
-    const { rerender } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={settings} onTheme={onTheme} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const { rerender } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={settings} onTheme={onTheme} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Switch to dim theme' }));
     expect(onTheme).toHaveBeenCalledWith('dim');
-    rerender(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'dim' } as never} onTheme={onTheme} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    rerender(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'dim' } as never} onTheme={onTheme} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Switch to light theme' }));
     expect(onTheme).toHaveBeenLastCalledWith('light');
   });
@@ -27,7 +27,7 @@ describe('Header counts', () => {
       ses('D', 'ended', [ag('main', 'ended')]),
       ses('E', 'running', [ag('main', 'stale')]), // "No response": still in the Working group and tab, so counted here too
     ] };
-    const { container } = render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const { container } = render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const kpis = [...container.querySelectorAll('.kpi')].map(k => k.textContent);
     expect(kpis[0]).toBe('Working2 / 4 open'); // label first in the DOM too, so a screen reader says it in the order you see
     expect(document.querySelector('.kpi-sess.on')).not.toBeNull(); // an orange dot while anything works, like the Working filter
@@ -35,11 +35,11 @@ describe('Header counts', () => {
   });
   it('the Agents tab carries a live badge with how many sessions work right now, only while one does', () => {
     const snap = (st: string) => ({ kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, limits: null, serverTime: 0, sessions: [ses('A', st, [ag('main', st)])] });
-    const { container, rerender } = render(<Header tab="usage" onTab={() => {}} snap={snap('running') as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const { container, rerender } = render(<Header tab="usage" onTab={() => {}} snap={snap('running') as never} settings={settings} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const badge = () => container.querySelector('nav.tabs .tabbadge');
     expect(badge()!.textContent).toBe('1');
     expect(badge()!.closest('button')!.getAttribute('title')).toBe('Agents — 1 session working · key 1');
-    rerender(<Header tab="usage" onTab={() => {}} snap={snap('idle') as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    rerender(<Header tab="usage" onTab={() => {}} snap={snap('idle') as never} settings={settings} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(badge()).toBeNull();
   });
 });
@@ -47,7 +47,7 @@ describe('Header counts', () => {
 describe('Header limits chip', () => {
   const snap = (limits: object | null) => ({ kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, limits, serverTime: 0, sessions: [] });
   const lim = { ts: Date.now(), stale: false, fiveHour: { usedPct: 42.4, resetsAt: Date.now() + 3_600_000 }, sevenDay: { usedPct: 18, resetsAt: Date.now() + 86_400_000 } };
-  const h = (s: object, perToken = false) => render(<Header tab="graph" onTab={() => {}} snap={s as never} settings={settings} onTheme={() => {}} plan={null} perToken={perToken} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+  const h = (s: object, perToken = false) => render(<Header tab="graph" onTab={() => {}} snap={s as never} settings={settings} onTheme={() => {}} perToken={perToken} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
   it('shows both windows when Claude Code reports limits', () => {
     expect(h(snap(lim)).container.querySelector('.limchip')!.textContent).toBe('5h 42% · wk 18%');
   });
@@ -65,7 +65,7 @@ describe('Header limits chip', () => {
   });
   it('the limits chip opens Analysis, where Plan & limits live', () => {
     const onTab = vi.fn();
-    render(<Header tab="graph" onTab={onTab} snap={snap(lim) as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    render(<Header tab="graph" onTab={onTab} snap={snap(lim) as never} settings={settings} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     fireEvent.click(document.querySelector('.limchip')!);
     expect(onTab).toHaveBeenCalledWith('analysis');
   });
@@ -79,7 +79,7 @@ describe('Header limits chip', () => {
 describe('Header on a plan vs per token', () => {
   const snap = (limits: object | null) => ({ kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 287.6 }, limits, serverTime: 0, sessions: [] });
   const lim = { ts: Date.now(), stale: false, fiveHour: { usedPct: 42, resetsAt: Date.now() + 3_600_000 }, sevenDay: { usedPct: 18, resetsAt: Date.now() + 86_400_000 } };
-  const h = (s: object, perToken: boolean, onLimits = () => {}) => render(<Header tab="graph" onTab={() => {}} snap={s as never} settings={settings} onTheme={() => {}} plan={null} perToken={perToken} onLimits={onLimits} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+  const h = (s: object, perToken: boolean, onLimits = () => {}) => render(<Header tab="graph" onTab={() => {}} snap={s as never} settings={settings} onTheme={() => {}} perToken={perToken} onLimits={onLimits} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
   it('on a plan the header shows the plan limits, not API-equivalent dollars', () => {
     const { container } = h(snap(lim), false);
     expect(container.textContent).not.toContain('$287.60');
@@ -103,7 +103,7 @@ describe('Header after a reset', () => {
   it('a window whose reset passed is not shown with its old percentage', () => {
     const snap = { kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, serverTime: 0, sessions: [],
       limits: { ts: Date.now() - 3 * 3_600_000, stale: true, fiveHour: { usedPct: 85, resetsAt: Date.now() - 60_000 }, sevenDay: { usedPct: 18, resetsAt: Date.now() + 86_400_000 } } };
-    const { container } = render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const { container } = render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(container.querySelector('.limchip')!.textContent).toBe('5h reset · wk 18%');
     expect(container.querySelector('.limchip')!.className).not.toContain('warn');
   });
@@ -112,14 +112,14 @@ describe('Header after a reset', () => {
 describe('Header while the account loads', () => {
   it('plan not known yet: no dollars presented as spend', () => {
     const snap = { kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 287.6 }, limits: null, serverTime: 0, sessions: [] };
-    const { container } = render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} perToken={undefined} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const { container } = render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} perToken={undefined} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(container.textContent).not.toContain('$287.60');
   });
 });
 
 describe('Header limit mini bars', () => {
   const snap = (limits: object | null) => ({ kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, limits, serverTime: 0, sessions: [] });
-  const h = (s: object) => render(<Header tab="graph" onTab={() => {}} snap={s as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+  const h = (s: object) => render(<Header tab="graph" onTab={() => {}} snap={s as never} settings={settings} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
   it('one text-free bar per window, filled to its percentage and coloured at 80% / 95%', () => {
     const lim = { ts: Date.now(), stale: false, fiveHour: { usedPct: 96.2, resetsAt: Date.now() + 3_600_000 }, sevenDay: { usedPct: 81, resetsAt: Date.now() + 86_400_000 } };
     const { container } = h(snap(lim));
@@ -150,12 +150,10 @@ describe('Header limit mini bars', () => {
   });
 });
 
-import fs from 'node:fs';
-import path from 'node:path';
 describe('Header tabs', () => {
   it('in order: Agents, Scheduled tasks, Tips, Usage, Analysis, Toolkit, History', () => {
     const onTab = vi.fn();
-    render(<Header tab="graph" onTab={onTab} snap={null} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    render(<Header tab="graph" onTab={onTab} snap={null} settings={settings} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const nav = screen.getByRole('navigation', { name: 'Views' });
     expect([...nav.querySelectorAll('button')].map(b => b.textContent)).toEqual(['Agents', 'Chats', 'Scheduled tasks', 'Tips', 'Usage', 'Analysis', 'Extensions', 'Sessions', 'Claude Code']);
     fireEvent.click(screen.getByRole('button', { name: 'Analysis' }));
@@ -173,7 +171,7 @@ describe('tab names', () => {
 import { REPO_URL, NPM_URL } from '../repo';
 describe('left rail: project link', () => {
   it('ends with a GitHub link that opens the project in a new tab (safe rel)', () => {
-    const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const a = container.querySelector('nav.rail a.railgh') as HTMLAnchorElement;
     expect(a.href).toBe(REPO_URL);
     expect(a.target).toBe('_blank');
@@ -182,7 +180,7 @@ describe('left rail: project link', () => {
     expect(a.querySelector('svg')).not.toBeNull();
   });
   it('next to it, the npm package (it is public): a box that opens on hover', () => {
-    const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const a = container.querySelector('nav.rail a.railnpm') as HTMLAnchorElement;
     expect(NPM_URL).toBe('https://www.npmjs.com/package/@piterprog/agents-view');
     expect(a.href).toBe(NPM_URL);
@@ -233,13 +231,13 @@ describe('Tips tab badge', () => {
   it('counts new tips', () => {
     const tip = (key: string, isNew: boolean) => ({ key, rule: 'r', level: 'tip', topic: 'context', subject: '*', title: 't', why: 'w', action: { kind: 'command', text: '/x' }, docUrl: 'https://code.claude.com/docs/en/x', firedAt: 1, isNew });
     const snap = { sessions: [], kpis: { agentsRunning: 0, needsYou: 0, tokensPerMin: 0, tokensToday: 0, costTodayUsd: 0 }, serverTime: 0, tips: [tip('a', true), tip('b', true), tip('c', false)] };
-    render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    render(<Header tab="graph" onTab={() => {}} snap={snap as never} settings={settings} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(screen.getByRole('button', { name: /Tips/ }).querySelector('.tabbadge')!.textContent).toBe('2');
     expect(screen.getByRole('button', { name: /Tips/ })).toHaveAttribute('title', 'Tips — 2 new tips · key 4'); // the number key is its place in the rail
   });
 
   it('the header has no New button: a new session starts in Chats (New session, N, Ctrl K)', () => {
-    render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    render(<Header tab="graph" onTab={() => {}} snap={null} settings={{ theme: 'light' } as never} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     expect(screen.queryByRole('button', { name: /New/ })).toBeNull();
   });
 });
@@ -247,7 +245,7 @@ describe('Tips tab badge', () => {
 describe('Chats rail icon', () => {
   it('comes alive on hover like the others: a bubble whose three dots type', async () => {
     const fs = await import('node:fs'); const path = await import('node:path');
-    const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{} as never} onTheme={() => {}} plan={null} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
+    const { container } = render(<Header tab="graph" onTab={() => {}} snap={null} settings={{} as never} onTheme={() => {}} onNeedsYou={() => {}} connected onSettings={() => {}} attention={[]} attnOpen={false} />);
     const btn = container.querySelector('nav.rail button[data-label="Chats"]')!;
     expect(btn.querySelectorAll('.c-dot')).toHaveLength(3);
     const css = fs.readFileSync(path.join(__dirname, '..', 'styles.css'), 'utf8');

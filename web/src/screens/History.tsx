@@ -221,7 +221,7 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
         {list.length > 0 && tinyHidden > 0 && <> · <button type="button" className="linkbtn" onClick={() => setHideTiny(false)} title="Sessions shorter than 1 minute are hidden — show them">{tinyHidden} short hidden</button></>}
         {showCost && <> · <span className="hcost" title={`${costName} ${period}, counted inside the period only${filtered || tinyHidden ? ' — of the sessions shown' : ''}`}>{usd(total)} {perToken ? 'spent' : 'API-equivalent cost'}</span></>}
         {truncated && <span className="hremoved" title={`More than ${LIMIT} sessions were active ${period}. Pick a shorter range to see the rest.`}>. Showing the {LIMIT} most recent</span>}
-        {showCost && removedCost >= 0.01 && usageTotal !== null && <span className="hremoved" title={`Usage counts ${usd(usageTotal)} for the same days. Removed sessions keep their cost in Usage, but they are no longer listed here.`}>. Usage also counts {usd(removedCost)} from sessions removed from the dashboard</span>}
+        {showCost && removedCost >= 0.01 && usageTotal !== null && <span className="hremoved" title={`Usage counts ${usd(usageTotal)} for the same days. Archived sessions keep their cost in Usage; they are listed under Sessions → Archived.`}>. Usage also counts {usd(removedCost)} from archived sessions</span>}
       </p>}
 
       {api.get && <DaySummary get={api.get} onOpen={onOpen} />}

@@ -36,6 +36,13 @@ describe('Claude Code memory from the dashboard (CLAUDE.md, rules, auto memory)'
     expect(memoryFiles({}, deps).files.every((f: { kind: string }) => f.kind.startsWith('user'))).toBe(true);
     expect(memoryFiles({ cwd: path.join(home, '.ssh') }, deps).code).toBe(400);
   });
+  it('your own CLAUDE.md is listed (to create) when it does not exist yet; a project\'s .claude/CLAUDE.md only when it is there', () => {
+    fs.rmSync(path.join(cd, 'CLAUDE.md'));
+    const r = memoryFiles({ cwd: proj }, deps);
+    const by = Object.fromEntries(r.files.map((f: { path: string; kind: string; exists: boolean }) => [f.path, [f.kind, f.exists]]));
+    expect(by[path.join(cd, 'CLAUDE.md')]).toEqual(['user', false]);
+    expect(by[path.join(real, '.claude', 'CLAUDE.md')]).toBeUndefined();
+  });
   it('reads and writes a file with a hash; a stale hash is refused; a backup is kept; new files are created', () => {
     const f = path.join(real, 'CLAUDE.md');
     const r = readMemory({ path: f, cwd: proj }, deps);

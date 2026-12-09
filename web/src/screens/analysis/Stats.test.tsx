@@ -20,7 +20,7 @@ describe('statTiles (Claude Code /stats, the same eight answers)', () => {
     expect(t['Active days']).toBe('72/113');
     expect(t['Longest streak']).toBe('21 days');
     expect(t['Current streak']).toBe('3 days');
-    expect(t['Most active day']).toBe('26 Nov'); // the app's own date style
+    expect(t['Most active day']).toBe('Nov 26'); // the app's own date style
   });
   it('unknowns are a dash, never 0', () => {
     const t = Object.fromEntries(statTiles({ ...st, favoriteModel: null, longestSessionMs: null, mostActiveDay: null }).map(x => [x.label, x.value]));

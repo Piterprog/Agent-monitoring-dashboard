@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { ClaudeHooks, type HooksApi, type HooksFile } from './ClaudeHooks';
 
 const file = (o: Partial<HooksFile> = {}): HooksFile => ({ file: '/h/.claude/settings.json', exists: true, plain: true, hash: 'h1', hooks: {}, statusLine: null, disableAllHooks: false, ...o });
@@ -14,6 +14,17 @@ const mk = (f: HooksFile) => {
 const view = (api: HooksApi) => render(<ClaudeHooks api={api} target={{ scope: 'user' }} where="~/.claude/settings.json" />);
 
 describe('Claude Code → Hooks', () => {
+  it('a form closed by Cancel or Esc (nothing changed) gives the cursor back to the button that opened it', async () => {
+    view(mk(file()));
+    const add = await screen.findByRole('button', { name: '+ Add hook' });
+    add.focus(); fireEvent.click(add);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Add hook' })));
+    screen.getByRole('button', { name: '+ Add hook' }).focus(); fireEvent.click(screen.getByRole('button', { name: '+ Add hook' }));
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Review…' })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ Add hook' }));
+  });
   it('says plainly that hooks run commands, and lists each hook with its event, matcher and command', async () => {
     view(mk(file({ hooks: { PostToolUse: [{ matcher: 'Edit|Write', hooks: [{ type: 'command', command: 'npx prettier --write .', timeout: 30 }] }], Stop: [{ hooks: [{ type: 'http' }] }] } })));
     expect(await screen.findByText(/Hooks run commands on this computer/)).toBeInTheDocument();

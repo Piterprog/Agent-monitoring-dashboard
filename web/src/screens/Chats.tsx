@@ -142,7 +142,7 @@ function RenameForm({ session: s, onSave, onCancel }: { session: LiveSession; on
   const save = () => {
     if (!ok || busy || inTerminal) return;
     setBusy(true); setErr(null);
-    onSave(v).catch((e: unknown) => { setErr(e instanceof Error ? e.message.replace(/^\d+ /, '') : 'could not rename'); setBusy(false); });
+    onSave(v).catch((e: unknown) => { setErr(e instanceof Error ? e.message : 'could not rename'); setBusy(false); });
   };
   return <div className="ch-ff ch-ren">
     <input className="ch-q" aria-label={`New name for ${s.name}`} maxLength={80} autoFocus value={name} onFocus={e => e.currentTarget.select()}
@@ -167,8 +167,6 @@ interface Props {
   loadEvents: (q: { sessionId: string; agentId: string; limit: number }) => Promise<AvEvent[]>;
   /** the open chat (shared with the Agents screen's panel); none → the newest */
   focus: Focus | null; onFocus: (f: Focus | null) => void;
-  /** open a chat in its own window */
-  onChat?: (sessionId: string) => void;
   /** your folders (absent: the list shows projects only) */
   folders?: FolderApi;
   /** archive a chat: hidden from the dashboard (its transcript stays in ~/.claude, its cost in Usage) */
@@ -184,7 +182,7 @@ interface Props {
 type Group = { key: string; name: string; title: string; sessions: LiveSession[]; folder?: ChatFolder; cwd?: string; /** the pinned group of chats waiting for you */ needs?: true };
 
 /** `#/chats`: your folders and the projects with their chats on the left, the open one on the rest of the screen (the side panel as a page). */
-export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onChat, folders, onArchive, draft, loadSession = loadEndedSession, rename = api.renameSession }: Props) {
+export function Chats({ sessions: live, events, loadEvents, focus, onFocus, folders, onArchive, draft, loadSession = loadEndedSession, rename = api.renameSession }: Props) {
   // a closed session opened from Sessions: not in the live list any more, so it is loaded and listed until the live model has it
   const [extra, setExtra] = useState<LiveSession | null>(null);
   const want = focus?.sessionId;
@@ -226,12 +224,12 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
   useEffect(() => { reload(); }, [reload]);
   // folders live on the server and are shared by every open tab: pick up changes made elsewhere when this tab comes back
   useEffect(() => { window.addEventListener('focus', reload); return () => window.removeEventListener('focus', reload); }, [reload]);
-  const act = (p: Promise<unknown>) => { setErr(null); void p.then(reload, (e: Error) => { setErr(`Could not save: ${e.message.replace(/^\d+ /, '')}`); reload(); }); };
+  const act = (p: Promise<unknown>) => { setErr(null); void p.then(reload, (e: Error) => { setErr(`Could not save: ${e.message}`); reload(); }); };
   const archive = (s: LiveSession) => {
     setMenu(null); setSure(null); setErr(null);
     setGone(g => new Set(g).add(s.id));
     if (focus?.sessionId === s.id) onFocus(null);
-    void onArchive!(s.id).catch((e: Error) => { setGone(g => { const n = new Set(g); n.delete(s.id); return n; }); setErr(`Could not archive ${s.name}: ${e.message.replace(/^\d+ /, '')}`); });
+    void onArchive!(s.id).catch((e: Error) => { setGone(g => { const n = new Set(g); n.delete(s.id); return n; }); setErr(`Could not archive ${s.name}: ${e.message}`); });
   };
   const move = (sid: string, fid: string | null) => { setMenu(null); setFold(f => { const items = { ...f.items }; if (fid) items[sid] = fid; else delete items[sid]; return { ...f, items }; }); if (folders) act(folders.move(sid, fid)); };
 
@@ -304,7 +302,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
           </div>}
           {making && folders && <FolderForm onCancel={() => setMaking(null)} onDone={(name, color) => {
             const then = making.thenMove; setMaking(null); setErr(null);
-            void folders.add(name, color).then(f => (then ? folders.move(then, f.id) : undefined)).then(reload, (e: Error) => setErr(`Could not save: ${e.message.replace(/^\d+ /, '')}`));
+            void folders.add(name, color).then(f => (then ? folders.move(then, f.id) : undefined)).then(reload, (e: Error) => setErr(`Could not save: ${e.message}`));
           }} />}
           {folders && !making && fold.folders.length === 0 && !q && <p className="ch-hint">Make folders to sort chats your way: drag a chat onto one, or use its ⋯ menu.</p>}
           {err && <p className="ch-err" role="alert">{err}</p>}
@@ -366,7 +364,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                           <button type="button" role="menuitem" onClick={() => { setMenu(null); setRenamingChat(s.id); }}><Icon name="edit" /><span><b>Rename…</b><small>its name in Claude Code too</small></span></button>
                           <button type="button" role="menuitem" onClick={() => { setMenu(null); askFork(s); }}><Icon name="branch" /><span><b>Fork…</b><small>a new session from this conversation</small></span></button>
                           {folders && fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
-                          {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}>New folder…</button>}
+                          {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}><Icon name="folder" />New folder…</button>}
                           {folders && inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}
                           {onArchive && (() => { const busy = st.key === 'working'; return <button type="button" role="menuitem" className="danger" disabled={busy} title={busy ? 'Claude is working in it: archive it when it is done' : 'Hide it from the dashboard; the transcript stays'} onClick={() => setSure(s.id)}><Icon name="trash" /><span><b>Archive chat</b><small>{busy ? 'when it is done' : 'hide it from the dashboard'}</small></span></button>; })()}
                         </>}
@@ -383,7 +381,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
       <div className="ch-conv">
         {open && agent && <ErrorBoundary key={`eb-${open.id}/${agent.id}`} label="chat">
           <AgentDrawer key={`${open.id}/${agent.id}`} layout="page" side={sidePref} sideOver={!wide} session={open} agent={agent} liveEvents={events} loadEvents={loadEvents}
-            onClose={() => {}} onChat={onChat} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onToggleSide={toggleSide} />
+            onClose={() => {}} onOpenAgent={id => onFocus({ sessionId: open.id, agentId: id })} pane={focus?.sessionId === open.id ? focus.pane : undefined} draft={focus?.sessionId === open.id ? draft : undefined} onToggleSide={toggleSide} />
         </ErrorBoundary>}
       </div>
     </div>

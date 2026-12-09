@@ -19,7 +19,7 @@ import { ToolChips } from './ToolChips';
 import { dotFor, sessionState } from '../sessionStatus';
 import { ago, failureText, ktok, usd } from '../format';
 import { useCostVisible } from '../plan';
-import { AgentJournal, buildJournal, journalToMarkdown } from './AgentJournal';
+import { AgentJournal, buildJournal, isWorkRow, journalToMarkdown } from './AgentJournal';
 
 type PanelTab = 'chat' | 'details' | 'activity';
 import { download } from '../download';
@@ -44,8 +44,6 @@ interface Props {
   session: LiveSession; agent: LiveAgent; liveEvents: AvEvent[];
   loadEvents: (q: { sessionId: string; agentId: string; limit: number }) => Promise<AvEvent[]>;
   onClose: () => void; closing?: boolean; onOpenAgent?: (agentId: string) => void; highlightId?: string;
-  /** open this session's chat in its own floating window (sessions only: a sub-agent cannot be chatted with) */
-  onChat?: (sessionId: string) => void;
   /** smart tips of this session (Details shows them first) and what they do */
   tips?: Tip[]; onTipAct?: TipAct; onTipMute?: (rule: string) => void; onTipAsk?: (tip: Tip) => void; tipAskDisabled?: (tip: Tip) => string | undefined;
   /** open on this tab (a tip opens Details; Ask Claude opens Chat) */
@@ -78,7 +76,7 @@ export function seenIn(rows: { type: string; ts: number; text?: string }[], msg:
 /** how long the side panel's slide-out runs (sidepanel.css) */
 const SIDE_OUT_MS = 200;
 
-export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, onChat, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, sideOver = false, actions, onReply, onToggleSide }: Props) {
+export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, closing, onOpenAgent, highlightId, tips, onTipAct, onTipMute, onTipAsk, tipAskDisabled, pane, draft, layout = 'panel', side = false, sideOver = false, actions, onReply, onToggleSide }: Props) {
   const page = layout === 'page';
   const Root = page ? 'section' : 'aside';
   if (!page) side = false;
@@ -197,7 +195,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pinned.current = pinKey;
     else if (up) pinned.current = null;
   };
-  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.filter(r => r.type !== 'thought' && r.type !== 'compact').length]]; // the same count as its All filter
+  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.filter(isWorkRow).length /* the same rows as its All filter */]]; // the same count as its All filter
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
   const name = agent.id === 'main' ? session.name : agent.description || agent.id;
   // the original of a copy / the conversation this one continues, by name (as the card shows it); the id only until it is known
@@ -209,7 +207,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   let sideDetails: React.ReactNode = null, sideActivity: React.ReactNode = null;
   return (
     <Root role="region" className={`drawer${page ? ' page' : ''}${sideShown ? ' withside' : ''}${sideShown && sideOver ? ' sideover' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
-      {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0} aria-valuenow={width} title="Drag to resize · double-click to reset · arrow keys"
+      {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0} aria-valuemin={340} aria-valuemax={Math.max(340, window.innerWidth - 240)} aria-valuenow={width} aria-valuetext={`${width} px wide`} title="Drag to resize · double-click to reset · arrow keys"
         onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); setWidth(clampW(width + (e.key === 'ArrowLeft' ? 24 : -24))); }}
         onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
         onPointerMove={e => { if (drag.current) { const w = clampW(drag.current.w + drag.current.x - e.clientX); setWidth(w); } }}
@@ -401,7 +399,7 @@ function TaskBox({ text }: { text: string }) {
   );
 }
 
-const BRANCH_STATE: Record<string, string> = { running: 'Working', waiting: 'Needs you', idle: 'Completed', stale: 'No response', ended: 'Closed' };
+const BRANCH_STATE: Record<string, string> = { running: 'Working', waiting: 'Approval needed', idle: 'Completed', stale: 'No response', ended: 'Closed' }; // the card's words
 
 /** The dashboard chat branches folded into this conversation: copies Claude Code made when the chat continued it while it was open in a terminal. */
 function ChatBranches({ session, now }: { session: LiveSession; now: number }) {
@@ -449,11 +447,6 @@ function CostSplit({ sessionId }: { sessionId: string }) {
     </div>
   );
 }
-
-/** The panel's Chat button: the chat opens in its own floating window (several can be open at once). */
-const ChatButton = ({ onChat }: { onChat: () => void }) => (
-  <button className="btn chatbtn" onClick={onChat} title="Chat with this session in its own window — the graph stays usable"><Icon name="chat" /> Chat</button>
-);
 
 /** the page layout's quiet way back to the terminal: one small button that copies the resume / attach command */
 function TermButton({ session, viaChat }: { session: LiveSession; viaChat?: boolean }) {

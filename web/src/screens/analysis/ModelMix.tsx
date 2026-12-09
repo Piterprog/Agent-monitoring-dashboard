@@ -78,7 +78,7 @@ export function ModelMixCard({ r, busy }: { r: ModelMixReport | null; busy?: boo
                     return <g key={d.day}>
                       <rect x={cx(i) - bw / 2} y={4 + ih2 - Math.max(h, 1)} width={bw} height={Math.max(h, 1)} rx={Math.min(2, bw / 4)} className="burn"
                         {...tipsBot.mark({ value: `${pctPts(d.burnPct ?? 0)} of the weekly limit`, label: dayName(d.day) })} />
-                      {(n - 1 - i) % every === 0 && <text className="dlabel" x={cx(i)} y={H2 - 6} textAnchor="middle">{d.day.slice(5)}</text>}
+                      {(n - 1 - i) % every === 0 && <text className="dlabel" x={cx(i)} y={H2 - 6} textAnchor="middle">{dayName(d.day, false) /* "Dec 1", as the other charts */}</text>}
                     </g>;
                   })}
                 </svg>

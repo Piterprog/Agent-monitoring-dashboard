@@ -5,6 +5,7 @@ import { LimitsBar, limitRows, limitsAge } from './LimitsBar';
 import { useInstallCmd } from '../installCmd';
 import { dismiss, isDismissed, warningText } from '../limitAlerts';
 import type { PlanDisplay } from '../plan';
+import { fmtWhen } from '../format';
 
 export const SESSION_INFO = "“Current session” is Claude Code's 5-hour window for your whole account (all sessions, claude.ai and Desktop), not one chat.";
 
@@ -70,7 +71,7 @@ export function CreditsRow({ c }: { c: Credits }) {
     : OFF[x.disabledReason ?? ''] ?? (x.userDisabled ? OFF.user_disabled : 'Off');
   return (
     <div className="credrow">
-      <div className="credrow-h"><b>Usage credits</b> <small className="sub">keep working past your plan limits, paid per use · as of {new Date(c.fetchedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false })}</small></div>
+      <div className="credrow-h"><b>Usage credits</b> <small className="sub">keep working past your plan limits, paid per use · as of {fmtWhen(c.fetchedAt) /* the day too when it is not today */}</small></div>
       {state && <div className={`credrow-s ${x?.enabled ? 'on' : 'off'}`}>{state}{x?.spendLimitReached && <b className="warnc"> · monthly limit reached</b>}</div>}
       {c.balance && <div className="sub">Balance {money(c.balance.amount, c.balance.currency)}{c.autoReload !== undefined ? ` · auto-reload ${c.autoReload ? 'on' : 'off'}` : ''}</div>}
       {c.grant?.available && !c.grant.granted && <div className="credrow-g" role="status">🎁 A free credit grant{c.grant.amount !== undefined ? ` of ${money(c.grant.amount, c.grant.currency)}` : ''} is available for your account — Claude Code shows it in <code>/usage</code>.</div>}

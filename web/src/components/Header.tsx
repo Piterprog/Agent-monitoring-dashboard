@@ -17,7 +17,7 @@ export const TABS: [Tab, string, string][] = [['graph', 'Agents', 'graph'], ['ch
 
 interface Props {
   tab: Tab; onTab: (t: Tab) => void; snap: LiveSnapshot | null; settings: Settings; onTheme: (t: 'light' | 'dim') => void;
-  plan?: { tier: string; seat?: string; since?: string } | null; /** billed per token: $ is real spend */ perToken?: boolean; /** open Settings at Plan & limits */ onLimits?: () => void; onNeedsYou: () => void; /** open the keyboard shortcut list */ onHelp?: () => void; connected: boolean; /** false until the first live connection: then it is "Connecting…", not "Reconnecting…" */ everConnected?: boolean; onSettings: () => void;
+  /** billed per token: $ is real spend */ perToken?: boolean; /** open Settings at Plan & limits */ onLimits?: () => void; onNeedsYou: () => void; connected: boolean; /** false until the first live connection: then it is "Connecting…", not "Reconnecting…" */ everConnected?: boolean; onSettings: () => void;
   attention: AttItem[]; attnOpen: boolean;
   /** attention items already seen in the bell's panel */
   attnSeen?: Set<string>;
@@ -32,7 +32,7 @@ interface Props {
   chats?: ChatBadge;
 }
 
-export function Header({ tab, onTab, snap, settings, onTheme, plan, perToken = false, onLimits, onNeedsYou, onHelp, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents, chats }: Props) {
+export function Header({ tab, onTab, snap, settings, onTheme, perToken = false, onLimits, onNeedsYou, connected, everConnected = true, onSettings, attention, attnOpen, attnSeen, attnPanel, greeting, userName, update, onAgents, chats }: Props) {
   const k = snap?.kpis;
   return (
     <header>

@@ -1,13 +1,12 @@
 import { NEW_SESSION_EVENT } from '../components/NewSession';
 import { ModelBadge, ForkBadge, PermBadge, BranchChip } from '../components/ModelBadge';
 import { schedulesLine, schedulesTip } from '../schedule';
-import { cardRuns, runChip, runTip } from '../workflows';
+import { cardRuns, currentPhase, runChip, runTip } from '../workflows';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { LiveAlert, AvEvent, LiveSession, Tip } from '@av/shared';
 import { cardTip } from '../tips';
 import { isCollapsed, layoutSessions, subAgentCounts, RW, type GNode } from './graphLayout';
 import { useExiting } from '../useExiting';
-import { StatusDot } from '../components/StatusDot';
 import { ToolIcon } from '../components/ToolIcon';
 import { ToolChips } from '../components/ToolChips';
 import { ago, cardTitle, contextHint, duration, failureText, fmtDay, ktok, shortPath, stateTime, tokTitle, usd } from '../format';
@@ -41,7 +40,7 @@ export const sentence = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
 export function statusLine(s: LiveSession, n: GNode, now: number): string {
   const a = n.agent!;
   if (n.root) { const st = sessionState(s, now); return `${st.label} · ${ago(now - st.since)}`; }
-  if (a.status === 'waiting') return `⏸ waiting for your approval · ${ago(now - (s.statusSince ?? s.lastEventAt))}`;
+  if (a.status === 'waiting') return `⏸ Approval needed · ${duration(now - (s.statusSince ?? s.lastEventAt))}`;
   if (a.status === 'idle') return `idle · ${ago(now - (a.last?.ts ?? s.lastEventAt))}`;
   if (a.status === 'ended') return `unfinished · session closed ${ago(now - s.lastEventAt)} ago`;
   if (a.status === 'stale') return `no response · no events for ${ago(now - (a.last?.ts ?? s.lastEventAt))}`;
@@ -49,18 +48,21 @@ export function statusLine(s: LiveSession, n: GNode, now: number): string {
   return agentWaitText(s, a) ?? (a.last ? shortAction(a.last) : 'starting…');
 }
 
-/** Real text width of a card title (same font as .node.root .t), so cards only grow when the name really wraps. */
+/** A tile's type tag: a plugin's agent without its plugin ("feature-dev:code-reviewer" → "code-reviewer"); the default
+ *  type (general-purpose) and a Workflow agent's say nothing, so the tile leaves them out. */
+export const tileType = (type: string): string | null => (!type || type === 'general-purpose' || type === 'workflow' ? null : type.split(':').pop()!);
+
+/** Real text width of a card title (same font as .node.root .t) or of a skill / MCP chip (.tchip), so cards only grow
+ *  when the name or the chips really wrap. */
 let ctx2d: CanvasRenderingContext2D | null | undefined;
-function measureTitle(t: string): number {
+function measureTitle(t: string, kind: 'title' | 'chip' = 'title'): number {
   if (ctx2d === undefined) { try { ctx2d = document.createElement('canvas').getContext('2d'); } catch { ctx2d = null; } }
-  if (!ctx2d) return t.length * 9.2;
-  ctx2d.font = '600 16px Inter, system-ui, sans-serif';
+  if (!ctx2d) return t.length * (kind === 'chip' ? 6.6 : 9.2);
+  ctx2d.font = kind === 'chip' ? '500 12px Inter, system-ui, sans-serif' : '600 16px Inter, system-ui, sans-serif';
   return ctx2d.measureText(t).width;
 }
 
 interface Props {
-  /** unused: chat opens from the side panel, never from a card */
-  onChat?: (sessionId: string) => void;
   sessions: LiveSession[]; selected: string | null; onSelect: (sessionId: string, agentId: string) => void; events: AvEvent[];
   /** smart tips: one line on the card it belongs to; a click opens it in the side panel */
   tips?: Tip[]; onTip?: (tip: Tip) => void;
@@ -178,6 +180,8 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
           </g>);
         })}
       </svg>
+      {/* room for the floating nudges under the last card (App.tsx sets --nudge-h while one shows) */}
+      <div aria-hidden="true" style={{ position: 'absolute', left: 0, top: L.H, width: 1, height: 'var(--nudge-h,0px)', pointerEvents: 'none' }} />
       {L.groups.map(g => (
         <div key={g.key} data-flip={`g:${g.key}`} className={`ggroup ${g.cls}`} style={{ top: g.y }} title={g.hint}>
           <span className="gi">{g.icon}</span><b>{g.label}</b><span className="gc">{g.count}</span><i />
@@ -191,6 +195,21 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
           return <button key={n.id} data-flip={n.id} className={`node done summary ${n.expanded ? 'open' : ''} ${leaving ? 'leaving' : ''}`} style={{ left: n.x, top: n.y, height: n.h, width: n.w }} onClick={() => toggleDone(n.parentKey!)}
             title={n.expanded ? 'Hide the finished sub-agents' : 'Show every finished sub-agent'} aria-expanded={!!n.expanded}>
             <div className="t"><span className="tnm">{n.expanded ? `▴ Hide ${n.count} finished` : `▾ Show ${n.count} finished`}</span></div><div className="s">{n.expanded ? 'collapse the list again' : 'click to see what they did'}</div></button>;
+        }
+        if (n.kind === 'workflow') {
+          const r = n.run!;
+          const ph = currentPhase(r);
+          const running = r.phases.reduce((m, p) => m + p.running, 0);
+          const pct = r.agents ? (r.agentsDone / r.agents) * 100 : 0;
+          const label = `Workflow ${r.name} — ${ph ? `phase ${ph.index + 1} of ${r.phases.length} (${ph.title}), ` : ''}${r.agentsDone} of ${r.agents} agents done${running ? `, ${running} running` : ''}`;
+          return (
+            <div key={n.id} data-flip={n.id} data-sid={s.id} data-key={n.id} role="button" tabIndex={0} aria-label={label} title={runTip(r)}
+              className={`node running agtile wftile ${fresh.has(n.id) && !firstRender ? 'new' : ''} ${leaving ? 'leaving' : ''}`}
+              style={{ left: n.x, top: n.y, height: n.h, width: n.w, '--ti': String(tileIdx.get(n.id) ?? 0) } as React.CSSProperties}
+              onClick={() => onSelect(s.id, 'main')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(s.id, 'main'); } }}>
+              <div className="tl1"><span className="tmark" aria-hidden="true">◇</span><span className="tnm">{r.name}</span><span className="ago" title={`Running for ${ago(now - r.startedAt)}`}>{duration(now - r.startedAt)}</span></div>
+              <div className="tl2">{ph && <span className="tg">{ph.index + 1}/{r.phases.length} {ph.title}</span>}<span className="wfbar" aria-hidden="true"><i className="run" style={{ width: `${r.agents ? ((r.agentsDone + running) / r.agents) * 100 : 0}%` }} /><i style={{ width: `${pct}%` }} /></span><span className="prose">{r.agentsDone}/{r.agents} done{running ? ` · ${running} running` : ''}</span></div>
+            </div>);
         }
         const a = n.agent!;
         const key = `${s.id}/${a.id}`;
@@ -225,7 +244,9 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
                   if (s.compacting) return <span className="spill working compacting" title="Claude Code is compacting the conversation (summarising it to free the context)"><span className="lbl">Compacting…</span></span>;
                   return stuck
                     ? <span className="spill stuck" title={`Working, but nothing new for ${duration(now - stuck.since)} — it may be stuck (threshold in Settings → Notifications)`}><span className="lbl">No output</span><span className="tm">· {duration(now - stuck.since)}</span></span>
-                    : <span className={`spill ${ss.key}`} title={`${ss.label} · ${stateTime(ss.key, ss.since, now)}${ss.key === 'turn' && s.lastTurn ? ` · the last turn took ${ago(s.lastTurn.ms)}` : ''}`}><span className="lbl">{ss.key === 'approval' && s.permissionAsk ? ss.label.split(' · ')[0] /* the permission line under it says the rest */ : ss.label}</span><span className="tm">· {ss.key === 'closed' ? stateTime(ss.key, ss.since, now) : duration(now - ss.since) /* whole minutes after the first: no ticking seconds */}</span></span>; })()}<PermBadge mode={s.permissionMode} />{(() => { const sl = schedulesLine(s.schedules, now); return sl ? <span className="rsch" role="img" aria-label={`Scheduled: ${sl.text}`} title={schedulesTip(s.schedules!, now)}>{sl.chip}</span> : null; })()}{cardRuns(s.workflows, now).slice(0, 2).map(r => { const c = runChip(r); return <span key={r.id} className={`rsch rwf ${r.status}`} role="img" aria-label={c.label} title={runTip(r)}>{c.chip}</span>; })}{s.branch ? <span className="mono rbr" title={s.branch}>⎇ {s.branch}</span> : null}{(s.status === 'ended' ? [] : cardBits(s.statusline, now)).map(b => <span key={b.text} className="slb" title={b.tip ?? b.text}>{b.text}</span>)}{s.conflicts?.length ? (() => { const other = sessions.find(x => x.id === s.conflicts![0].with[0])?.name ?? s.conflicts![0].with[0].slice(0, 8);
+                    : <span className={`spill ${ss.key}`} title={`${ss.label} · ${stateTime(ss.key, ss.since, now)}${ss.key === 'turn' && s.lastTurn ? ` · the last turn took ${ago(s.lastTurn.ms)}` : ''}`}><span className="lbl">{ss.key === 'approval' && s.permissionAsk ? ss.label.split(' · ')[0] /* the permission line under it says the rest */ : ss.label}</span><span className="tm">· {ss.key === 'closed' ? stateTime(ss.key, ss.since, now) : duration(now - ss.since) /* whole minutes after the first: no ticking seconds */}</span></span>; })()}<PermBadge mode={s.permissionMode} />{(() => { const sl = schedulesLine(s.schedules, now); return sl ? <span className="rsch" role="img" aria-label={`Scheduled: ${sl.text}`} title={schedulesTip(s.schedules!, now)}>{sl.chip}</span> : null; })()}{cardRuns(s.workflows, now).filter(r => r.status !== 'running' /* a running run is its own tile */).slice(0, 2).map(r => { const c = runChip(r);
+                  // the name gives way, the ✓ / ✕ stays in sight
+                  return <span key={r.id} className={`rsch rwf ${r.status}`} role="img" aria-label={c.label} title={runTip(r)}>◇ <span className="rwn">{r.name}</span> {r.status === 'completed' ? '✓' : '✕'}</span>; })}{s.branch ? <span className="mono rbr" title={s.branch}>⎇ {s.branch}</span> : null}{(s.status === 'ended' ? [] : cardBits(s.statusline, now)).map(b => <span key={b.text} className="slb" title={b.tip ?? b.text}>{b.text}</span>)}{s.conflicts?.length ? (() => { const other = sessions.find(x => x.id === s.conflicts![0].with[0])?.name ?? s.conflicts![0].with[0].slice(0, 8);
                   return <span className="conflict" title={`Also edited lately by another open session — they may overwrite each other:\n${s.conflicts!.map(c => `${shortPath(c.file)} — with ${c.with.map(w => sessions.find(x => x.id === w)?.name ?? w.slice(0, 8)).join(', ')}`).join('\n')}`}>⚠ same file as {other}</span>; })() : null}{s.source !== 'cli' && <span className="tsrc">{s.source.toUpperCase()}</span> /* CLI is the usual: only another source is news */}</div>
                 {/* only a job's question belongs on the card; its running commentary does not */}
                 {s.job?.state === 'blocked' && (s.job.needs || s.job.detail) && <div className="rjob j-blocked" title={`${s.job.needs ?? s.job.detail}${s.job.suggestedReply ? ` — suggested reply: ${s.job.suggestedReply}` : ''}`}>❓ {s.job.needs ?? s.job.detail}{s.job.suggestedReply && <span className="rsug">suggested: {s.job.suggestedReply}</span>}</div>}
@@ -261,7 +282,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
                     if (s.contextLeftPct !== undefined && h?.tone !== 'full') {
                       const left = Math.max(0, Math.round(s.contextLeftPct));
                       const tone = left <= 20 ? 'low' : '';
-                      return <span className={`rctx ${tone}`} title={`${left}% until auto-compact (Claude Code compacts the conversation there) · ${ctx}% of the context window used`}><CtxRing pct={100 - left} tone={tone} /><span className="rcol"><Num value={left} format={pctText} /><i>Context left</i></span></span>;
+                      return <span className={`rctx ${tone}`} title={`${left}% until auto-compact (Claude Code compacts the conversation there) · ${ctx}% of the context window used`}><CtxRing pct={left} tone={tone} />{/* the ring shows what is left, like the number */}<span className="rcol"><Num value={left} format={pctText} /><i>Context left</i></span></span>;
                     }
                     return <span className={`rctx ${h?.tone ?? ''}`} title={h?.title ?? 'Context window used'}><CtxRing pct={ctx} tone={h?.tone ?? (ctx >= 80 ? 'hot' : '')} /><span className="rcol"><Num value={ctx} format={pctText} /><i>{sentence(h?.label ?? 'ctx')}</i></span></span>;
                   })()}
@@ -269,8 +290,11 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
               </>;
             })() : n.compact ? <>
               {/* a small tile: the agent mark, its task, how long; then its type and what it does right now */}
-              <div className="tl1" title={`${a.task || a.description || a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tmark" aria-hidden="true"><span className="cspin" /></span><span className="tnm">{a.description || a.type || a.id}</span>{n.doneCount ? <span className="tdone" title={`${n.doneCount} finished sub-agent${n.doneCount === 1 ? '' : 's'} — open the session to see them`}>✓ {n.doneCount}</span> : null /* a tile clips and sits 8px from the next: no floating badge */}{(a.status === 'running' || a.status === 'waiting') && <span className="ago" title="Running for">{ago(now - a.startedAt)}</span>}</div>
-              <div className="tl2"><span className="tg" title={`Agent type: ${a.type}`}>{a.type}</span>{/* every tile names its model, the session's own too */}<ModelBadge model={a.model} fast={a.fast} effort={a.effort} />{a.status !== 'done' && a.last && <ToolIcon tool={a.last.tool} target={a.last.target} ts={a.last.ts} live={a.status === 'running'} />}{(() => { const st = alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && x.agentId === a.id); return st ? <span className="prose stuckt" title="Working, but nothing new — it may be stuck">No output · {duration(now - st.since)}</span> : (() => { const line = statusLine(s, n, now); return <span className="prose" title={line}>{line}</span>; })(); })()}</div>
+              <div className="tl1" title={`${a.type} · ${a.task || a.description || a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tmark" aria-hidden="true"><span className="cspin" /></span><span className="tnm">{a.description || a.type || a.id}</span>{n.doneCount ? <span className="tdone" title={`${n.doneCount} finished sub-agent${n.doneCount === 1 ? '' : 's'} — open the session to see them`}>✓ {n.doneCount}</span> : null /* a tile clips and sits 8px from the next: no floating badge */}{(a.status === 'running' || a.status === 'waiting') && <span className="ago" title={`Running for ${ago(now - a.startedAt)}`}>{duration(now - a.startedAt)}</span>}</div>
+              <div className="tl2">{tileType(a.type) && <span className="tg" title={`Agent type: ${a.type}`}>{tileType(a.type)}</span>}{/* every tile names its model, the session's own too */}<ModelBadge model={a.model} fast={a.fast} effort={a.effort} />{a.status !== 'done' && a.last && <ToolIcon tool={a.last.tool} target={a.last.target} ts={a.last.ts} live={a.status === 'running'} />}{(() => { const st = alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && x.agentId === a.id); return st ? <span className="prose stuckt" title="Working, but nothing new — it may be stuck">No output · {duration(now - st.since)}</span> : (() => { const line = statusLine(s, n, now);
+                // the tool's icon stands right before the line: "Read · a.ts" reads "a.ts" next to it (the tooltip keeps the whole line)
+                const shown = a.status !== 'done' && a.last && line.startsWith(`${a.last.tool} · `) ? line.slice(a.last.tool.length + 3) : line;
+                return <span className="prose" title={line}>{shown}</span>; })(); })()}</div>
             </> : <>
               <div className="t" title={`${a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tnm">{a.description || a.type || a.id}</span><ModelBadge model={a.model} fast={a.fast} effort={a.effort} /></div>
               <div className="s mono">{a.status !== 'done' && a.last && <ToolIcon tool={a.last.tool} target={a.last.target} ts={a.last.ts} live={a.status === 'running'} />}{(() => { const st = alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && x.agentId === a.id); return st ? <span className="prose stuckt" title="Working, but nothing new — it may be stuck">No output · {duration(now - st.since)}</span> : null; })() ?? (a.status === 'running' && a.last ? <TickerText text={statusLine(s, n, now)} /> : <span className="prose">{statusLine(s, n, now)}</span>)}

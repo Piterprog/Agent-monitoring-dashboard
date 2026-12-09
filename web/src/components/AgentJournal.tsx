@@ -2,7 +2,7 @@ import { Md } from './Markdown';
 import { liveTip, useDoingHabits } from '../liveTips';
 import '../styles/chat.css';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { AvEvent, FileChange } from '@av/shared';
+import { EDIT_TOOLS, type AvEvent, type FileChange } from '@av/shared';
 import { api } from '../api';
 import { DiffTable } from './FileChanges';
 import { fmtDay, fmtTime, ktok, shortPath } from '../format';
@@ -30,9 +30,14 @@ export type JRow = (
 /** an answer with nothing to read: blank, or Claude Code's "(no content)" placeholder (a turn of tool calls only) */
 export const blankAnswer = (e: AvEvent) => e.tool !== 'ApiError' && /^(?:\(no content\))?$/.test((e.snippet ?? '').trim());
 
+/** the rows the Activity tab counts and its All filter lists: the work, not thoughts, compactions or recaps */
+export const isWorkRow = (r: JRow): r is Exclude<JRow, { type: 'thought' | 'compact' | 'recap' }> => r.type !== 'thought' && r.type !== 'compact' && r.type !== 'recap';
+const typedFirst = (e: AvEvent) => (e.kind === 'prompt' || e.kind === 'command' ? 0 : 1);
+
 /** `forked`: this conversation is a fork you made — what comes before its own first line is the conversation it was forked from */
 export function buildJournal(events: AvEvent[], homeSessionId?: string, forked = false): JRow[] {
-  const sorted = events.slice().sort((a, b) => a.ts - b.ts || a.id.localeCompare(b.id));
+  // same second: what you typed (a prompt, a /command) comes before what answered it
+  const sorted = events.slice().sort((a, b) => a.ts - b.ts || typedFirst(a) - typedFirst(b) || a.id.localeCompare(b.id));
   const ownFrom = forked && homeSessionId ? sorted.find(e => e.sessionId === homeSessionId)?.ts ?? Infinity : -Infinity;
   const results = new Map<string, AvEvent>();
   for (const e of sorted) if (e.kind === 'tool_result' && e.callId) results.set(e.callId, e);
@@ -59,7 +64,7 @@ export function buildJournal(events: AvEvent[], homeSessionId?: string, forked =
 }
 
 const dur = (ms?: number) => (ms === undefined ? '' : ms >= 1000 ? (ms / 1000).toFixed(1) + 's' : ms + 'ms');
-export const FILE_TOOLS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit']);
+export const FILE_TOOLS = EDIT_TOOLS; // the server's list (@av/shared)
 
 export function journalToMarkdown(name: string, task: string, rows: JRow[]): string {
   const out = [`# ${name}`, '', `**Task:** ${task}`, ''];
@@ -94,7 +99,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const chat = rows.filter(r => r.type === 'prompt' || r.type === 'narration');
   // the chat also shows the work between messages, folded into steps
   const chatSteps = rows.filter(r => r.type !== 'done');
-  const work = rows.filter((r): r is Exclude<JRow, { type: 'thought' | 'compact' | 'recap' }> => r.type !== 'thought' && r.type !== 'compact' && r.type !== 'recap');
+  const work = rows.filter(isWorkRow);
   const allShown = f === 'chat' ? [] : work.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' || (r.type === 'narration' && !!r.error) : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
   // opened from the activity log: jump to that event (also past the first page) and flash it
   const hlRow = highlightId ? rows.find(r => r.id === highlightId || (r.type === 'tool' && r.resultId === highlightId))?.id : undefined;

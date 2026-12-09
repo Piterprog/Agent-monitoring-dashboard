@@ -1,4 +1,4 @@
-import type { LiveAgent, LiveSession } from '@av/shared';
+import type { LiveAgent, LiveSession, WorkflowRun } from '@av/shared';
 import { cardTitle } from '../format';
 import { prettyMcp } from '../components/ToolChips';
 import { statusSections, type Sectioner } from '../sessionStatus';
@@ -9,9 +9,10 @@ export const TITLE_LINE = 20;
 export const JOB_LINE = 22;
 /** a session card's tip line (💡 + title) */
 export const TIP_LINE = 22;
-/** Width of a title in px; the view passes a real canvas measurement, tests use this estimate. */
-export type MeasureText = (text: string) => number;
-const estimate: MeasureText = t => t.length * 9.2; // 600 16px Inter
+/** Width of a card title (`title`, 600 16px Inter) or of a skill / MCP chip's text with its icon (`chip`, 500 12px Inter)
+ *  in px; the view passes a real canvas measurement, tests use this estimate. */
+export type MeasureText = (text: string, kind?: 'title' | 'chip') => number;
+const estimate: MeasureText = (t, kind) => t.length * (kind === 'chip' ? 6.6 : 9.2);
 /** room for the title: card width − padding − status dot − model/BG badges */
 /** width of the "⑂ N chat" chip (or the fallback "⑂ copy" badge) next to the title */
 const forkRoom = (s: LiveSession) => (s.branches?.length ? 68 : s.forkOf ? 60 : 0);
@@ -21,9 +22,11 @@ export const NW = 282, NH = 108, RW = 360, RH = 156, GX = 84, GY = 12, PAD_X = 4
 
 export interface GNode {
   id: string; // `${sessionId}/${agentId}` or `${sessionId}/${parentId}:done`
-  kind: 'agent' | 'summary';
+  kind: 'agent' | 'summary' | 'workflow';
   sessionId: string;
   agent?: LiveAgent;
+  /** kind workflow: a running Workflow run of the session, drawn as one tile instead of its agents */
+  run?: WorkflowRun;
   root: boolean;
   /** drawn as a small sub-agent tile */
   compact?: boolean;
@@ -45,7 +48,7 @@ export interface GLabel { sessionId: string; x: number; y: number; text: string 
 export interface GGroup { key: string; label: string; icon: string; hint: string; cls: string; count: number; y: number }
 export interface GLayout { nodes: GNode[]; edges: GEdge[]; labels: GLabel[]; groups: GGroup[]; W: number; H: number }
 
-interface TreeItem { kind: 'agent' | 'summary'; agent?: LiveAgent; count?: number; expanded?: boolean; doneCount?: number; parentId?: string; children: TreeItem[]; hidden?: number }
+interface TreeItem { kind: 'agent' | 'summary' | 'workflow'; agent?: LiveAgent; run?: WorkflowRun; count?: number; expanded?: boolean; doneCount?: number; parentId?: string; children: TreeItem[]; hidden?: number }
 
 
 /**
@@ -85,6 +88,8 @@ function buildTree(s: LiveSession, collapsed: Set<string>, showDone: Set<string>
     const shown = open ? list : list.filter(hasLive); // a finished sub-agent leaves at once (it is counted as done)
     item.doneCount = list.length - list.filter(hasLive).length;
     item.children = shown.map(make);
+    // a running Workflow run is one tile beside the main conversation's sub-agents (its agents are not drawn one by one)
+    if (a === main) for (const r of (s.workflows ?? []).filter(r => r.status === 'running').sort((x, y) => x.startedAt - y.startedAt)) item.children.push({ kind: 'workflow', run: r, children: [] });
     return item;
   };
   return make(main);
@@ -108,12 +113,14 @@ export const STACK_IN = 24;
 export const TILE_MIN = 1;
 /** every skill / MCP the session used is shown inside the card; they wrap onto as many lines as needed */
 export const CHIP_LINE = 24; // an 18px chip + the 6px gap above the first row (4px between wrapped rows)
-const chipText = (k: 'skill' | 'mcp', n: string) => (k === 'mcp' ? prettyMcp(n) : n.split(':').pop() ?? n);
-export function chipLines(s: LiveSession): number {
+const chipText = (k: 'skill' | 'mcp', n: string) => (k === 'mcp' ? `⏚ ${prettyMcp(n)}` : `✦ ${n.split(':').pop() ?? n}`);
+/** a chip is its text + 12px padding + 2px border; chips sit 4px apart in the card's inner width (padding 15px a side) */
+const CHIP_PAD = 14, CHIP_GAP = 4, CHIP_ROOM = RW - 32;
+export function chipLines(s: LiveSession, measure: MeasureText = estimate): number {
   const chips = [...(s.skills ?? []).map(n => chipText('skill', n)), ...(s.mcpServers ?? []).map(n => chipText('mcp', n))];
   if (!chips.length) return 0;
-  const room = RW - 30; let lines = 1, used = 0;
-  for (const c of chips) { const w = Math.min(room, c.length * 6.4 + 30); if (used && used + w > room) { lines++; used = 0; } used += w + 5; }
+  let lines = 1, used = 0;
+  for (const c of chips) { const w = Math.min(CHIP_ROOM, Math.ceil(measure(c, 'chip')) + CHIP_PAD); if (used && used + w > CHIP_ROOM) { lines++; used = 0; } used += w + CHIP_GAP; }
   return lines;
 }
 
@@ -123,12 +130,12 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   const padX = width < 520 ? 12 : PAD_X;
   const nodes: GNode[] = [], edges: GEdge[] = [], labels: GLabel[] = [], groups: GGroup[] = [];
   let y = 16;
-  const rootH = (s: LiveSession) => RH + chipLines(s) * CHIP_LINE + (measure(cardTitle(s.name)) > titleRoom(s) ? TITLE_LINE : 0) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && (s.agents.find(x => x.id === 'main')?.last || s.recap) ? JOB_LINE : 0) /* the question over the activity (or recap) line, as GraphView draws it */ + (tipped.has(s.id) ? TIP_LINE : 0);
+  const rootH = (s: LiveSession) => RH + chipLines(s, measure) * CHIP_LINE + (measure(cardTitle(s.name), 'title') > titleRoom(s) ? TITLE_LINE : 0) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && (s.agents.find(x => x.id === 'main')?.last || s.recap) ? JOB_LINE : 0) /* the question over the activity (or recap) line, as GraphView draws it */ + (tipped.has(s.id) ? TIP_LINE : 0);
   const cols = Math.max(1, Math.floor((width - padX) / (RW + COL_GAP)));
 
   /** 4+ parallel sub-agents that have none of their own are drawn as small tiles, each with its own cord */
   // every sub-agent is a tile (one look at every level); a "show finished" summary row keeps its own card
-  const tiles = (t: TreeItem) => t.children.length + (t.doneCount ?? 0) >= TILE_MIN && t.children.every(c => c.kind === 'agent');
+  const tiles = (t: TreeItem) => t.children.length + (t.doneCount ?? 0) >= TILE_MIN && t.children.every(c => c.kind !== 'summary');
   /** how wide a session's block is: its card, then each level of sub-agents (tiles are narrower) */
   const treeW = (t: TreeItem, root = true, tile = false): number => {
     const w = root ? RW : tile ? TW : NW;
@@ -143,7 +150,9 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
     const place = (t: TreeItem, x: number, parent: GNode | null, tile = false): GNode => {
       const root = parent === null;
       const w = root ? RW : tile ? TW : NW, h = root ? rootH(s) : tile ? TH : NH, gy = tile ? TGY : GY;
-      const node: GNode = t.kind === 'summary'
+      const node: GNode = t.kind === 'workflow'
+        ? { id: `${s.id}/wf:${t.run!.id}`, kind: 'workflow', sessionId: s.id, run: t.run, root: false, x, y: 0, w, h, compact: true }
+        : t.kind === 'summary'
         ? { id: `${s.id}/${t.parentId}:done`, kind: 'summary', sessionId: s.id, root: false, count: t.count, expanded: t.expanded, parentKey: `${s.id}/${t.parentId}`, x, y: 0, w, h }
         : { id: `${s.id}/${t.agent!.id}`, kind: 'agent', sessionId: s.id, agent: t.agent, root, x, y: 0, w, h, ...(tile ? { compact: true } : {}), ...(t.doneCount ? { doneCount: t.doneCount } : {}), ...(t.hidden ? { collapsedCount: t.hidden } : {}) };
       node.visibleChildren = t.children.length;
@@ -172,7 +181,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
           const first = kids[0], last = kids[kids.length - 1];
           node.y = Math.min((first.y + first.h / 2 + last.y + last.h / 2) / 2 - h / 2, first.y + MAX_PARENT_DROP);
         }
-        for (const k of kids) edges.push({ id: `${node.id}->${k.id}`, from: node.id, to: k.id, status: k.agent?.status ?? 'done', d: '', ...(stack ? { down: true } : {}) });
+        for (const k of kids) edges.push({ id: `${node.id}->${k.id}`, from: node.id, to: k.id, status: k.kind === 'workflow' ? 'running' : k.agent?.status ?? 'done', d: '', ...(stack ? { down: true } : {}) });
       }
       return node;
     };

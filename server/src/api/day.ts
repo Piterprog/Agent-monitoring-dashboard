@@ -56,10 +56,10 @@ const round = (x: number) => Math.round(x * 1e6) / 1e6;
 /** "$4.20"; from $100 whole dollars */
 export function dollars(x: number): string { return x >= 100 ? `$${Math.round(x).toLocaleString('en-US')}` : `$${x.toFixed(2)}`; }
 
-/** "Today", or "Sun 29 Nov" for an earlier day */
+/** "Today", or "Sun, Nov 29" for an earlier day (month first, like the app) */
 export function dayLabel(date: string, today: boolean): string {
   if (today) return 'Today';
-  return new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  return new Date(date + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 /** The table the file-change tracking keeps (when present): its name, the column naming the file, whether calls carry a status

@@ -3,10 +3,18 @@ import { noteBgChat } from './bgChats';
 import type { HooksFile, HookChange } from './components/ClaudeHooks';
 import type { AvEvent, ClaudeCodeNews, LibraryReport, LiveSnapshot, Profile, SessionSummary, Settings, LiveAgent, UpdateStatus } from '@av/shared';
 
+/** A refused request: the message is the server's own reason (or "HTTP 502"), the status and parsed body stay on it. */
+export class HttpError extends Error {
+  constructor(message: string, readonly status: number, readonly body: Record<string, unknown> | null = null) { super(message); this.name = 'HttpError'; }
+}
 async function j<T>(url: string, init?: RequestInit): Promise<T> {
   // content-type only with a body: Fastify rejects an empty JSON body (DELETE without body)
   const r = await fetch(url, { ...init, headers: { ...(init?.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(init?.headers ?? {}) } });
-  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  if (!r.ok) {
+    let o: Record<string, unknown> | null = null;
+    try { o = JSON.parse(await r.text()) as Record<string, unknown>; } catch { /* not JSON: a proxy page, an empty body */ }
+    throw new HttpError(typeof o?.error === 'string' && o.error ? o.error : `HTTP ${r.status}`, r.status, o);
+  }
   return r.json() as Promise<T>;
 }
 /** like j, but a refusal rejects with the server's own reason (shown as is) */

@@ -1,7 +1,7 @@
 import { bridgeCmd } from '../installCmd';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GitChangesResponse, GitFile } from '@av/shared';
-import { api } from '../api';
+import { api, HttpError } from '../api';
 import { shortPath } from '../format';
 import { DiffTable } from './FileChanges';
 import '../styles/files.css';
@@ -54,10 +54,10 @@ export function splitDiff(diff: string): Map<string, string> {
 
 const WORD: Record<GitFile['status'], string> = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'Conflict', '?': 'New, not in git yet' };
 const why = (e: unknown): string => {
-  const m = /^(\d{3}) (.*)$/s.exec(e instanceof Error ? e.message : '');
-  let msg = ''; try { msg = (JSON.parse(m?.[2] ?? '') as { error?: string }).error ?? ''; } catch { /* not JSON */ }
+  const status = e instanceof HttpError ? e.status : 0;
+  const msg = e instanceof HttpError && !/^HTTP \d+$/.test(e.message) ? e.message : '';
   if (msg === 'not a git repository') return 'This folder is not a git repository.';
-  if (m?.[1] === '503') return msg.startsWith('restart') ? `Restart the chat helper (${bridgeCmd()}) to see git changes.` : `Start the chat helper (${bridgeCmd()}) to see what git shows as changed.`;
+  if (status === 503) return msg.startsWith('restart') ? `Restart the chat helper (${bridgeCmd()}) to see git changes.` : `Start the chat helper (${bridgeCmd()}) to see what git shows as changed.`;
   return msg ? `Git changes are not available: ${msg}.` : 'Git changes are not available right now.';
 };
 

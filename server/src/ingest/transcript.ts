@@ -1,6 +1,6 @@
 import { scriptMeta } from './workflows.js';
 import { createHash } from 'node:crypto';
-import { MAIN, type AvEvent, type PrRef, type Source, type UsageRec } from '@av/shared';
+import { MAIN, isSyntheticPrompt, type AvEvent, type PrRef, type Source, type UsageRec } from '@av/shared';
 import { redact, redactUrl, truncate } from './redact.js';
 import { fileCallOf, fileResultOf, type FileCall, type FileResult } from './fileChanges.js';
 
@@ -111,10 +111,8 @@ function planSnippetOf(name: string, input: J | undefined): string | undefined {
   return undefined;
 }
 
-/** User-role text that Claude Code wrote itself (compaction summary, interrupt marker), not something the user typed. */
-export function isSyntheticPrompt(text: string): boolean {
-  return text.startsWith('This session is being continued from a previous conversation') || /^\[Request interrupted by user[^\]]*\]$/.test(text.trim());
-}
+/** User-role text Claude Code wrote itself: one rule for server and web, in @av/shared */
+export { isSyntheticPrompt };
 
 /** A file dragged into the terminal is pasted as its temp path: keep only the file name, so the question itself fits. */
 const TEMP_FILE = /'(?:\/private)?\/var\/folders\/[^'\n]*\/([^/'\n]+\.(?:png|jpe?g|gif|webp|heic|tiff?|pdf))'|(?:\/private)?\/var\/folders\/\S*\/([^/\s]+\.(?:png|jpe?g|gif|webp|heic|tiff?|pdf))\b/gi;
@@ -409,7 +407,7 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
     const human = a.type === 'queued_command' && a.commandMode === 'prompt' && a.origin?.kind === 'human' && !a.isMeta && !d.isMeta;
     if (human && ctx.agentId === MAIN && typeof a.prompt === 'string') {
       const shown = cleanPrompt(a.prompt);
-      if (shown.trim() && !shown.startsWith('<') && !isSyntheticPrompt(shown)) { out.userText = a.prompt; out.events.push(promptEvent(base, String(d.uuid), shown)); }
+      if (shown.trim() && !isSyntheticPrompt(shown)) { out.userText = a.prompt; out.events.push(promptEvent(base, String(d.uuid), shown)); }
     }
     return out;
   }
@@ -429,7 +427,7 @@ export function parseLine(line: string, ctx: LineCtx): ParsedLine {
       // a slash command you typed (/clear, /context …): its name only, for the Library's habits; never its arguments
       const slash = ctx.agentId === MAIN && shown.startsWith('<') ? /<command-name>\s*(\/[A-Za-z0-9:_-]{1,48})\s*<\/command-name>/.exec(shown) : null;
       if (slash) out.events.push({ ...base, id: `${d.uuid}:cmd`, kind: 'command', target: slash[1]! });
-      if (ctx.agentId === MAIN && !shown.startsWith('<') && !isSyntheticPrompt(shown)) {
+      if (ctx.agentId === MAIN && !isSyntheticPrompt(shown)) {
         out.events.push(promptEvent(base, String(d.uuid), shown));
       }
     }

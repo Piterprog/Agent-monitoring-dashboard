@@ -10,7 +10,7 @@ const RET_INFO: Record<Retention, [string, string]> = {
   1: ['Today only', 'lightest, forgets overnight'],
   7: ['A week', 'enough for a sprint review'],
   14: ['Two weeks', 'recommended'],
-  30: ['A month', 'maximum — Claude Code keeps ~30 days'],
+  30: ['A month', 'as long as Claude Code keeps transcripts by default'],
 };
 
 /** The start screen's background: a quiet dot grid (the brand glow is the page gradient). */

@@ -3,7 +3,7 @@ import { render, act } from '@testing-library/react';
 import { useRef } from 'react';
 import type { AvEvent } from '@av/shared';
 import { createTicker, easeOut, tweenAt } from './ticker';
-import { traceBuckets, tracePath, traceMode, traceY, TRACE_N, TRACE_B, TRACE_H } from './trace';
+import { traceBuckets, tracePath, traceMode, traceY, TRACE_N, TRACE_H } from './trace';
 import { Trace } from './LiveTrace';
 import { trackState, trackSeen, trackDone } from './track';
 import { staggerDelay } from './intro';

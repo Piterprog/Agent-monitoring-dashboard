@@ -24,7 +24,6 @@ import { loadPrices, priceFor } from '../ingest/pricing.js';
 import { scanToolkit, type ToolkitReport } from '../ingest/toolkit.js';
 import { readAccount, extraModelLabel } from '../ingest/account.js';
 import { currentIngestStatus } from '../ingest/ingestStats.js';
-import { isSyntheticPrompt } from '../ingest/transcript.js';
 import { DayError, dayReport } from './day.js';
 import { swrCache } from './swrCache.js';
 import type { TipEngine } from '../tips/engine.js';
