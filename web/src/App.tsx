@@ -165,7 +165,12 @@ export default function App() {
   const [focusAgent, setFocusAgent] = useState<Focus | null>(null);
 
   useEffect(() => { void Promise.all([api.getProfile(), api.getSettings()]).then(([p, s]) => { setProfile(p); setSettings(s); setTab(tabFromHash(location.hash) ?? 'graph'); /* the graph is the one live view (a saved 'wall' from before it was removed opens it too) */ applyTheme(s.theme); }).catch(() => setProfile(null)); }, []);
-  const patch = useCallback(async (p: Partial<S>) => { const s = await api.updateSettings(p); setSettings(s); applyTheme(s.theme); /* another tab may have changed it: the page follows what the server holds */ return s; }, []);
+  // a save that fails (the server restarting, a refused request) keeps what was there and says so, with Retry
+  const [saveFail, setSaveFail] = useState<Partial<S> | null>(null);
+  const patch = useCallback(async (p: Partial<S>) => {
+    try { const s = await api.updateSettings(p); setSettings(s); applyTheme(s.theme); /* another tab may have changed it: the page follows what the server holds */ setSaveFail(null); return s; }
+    catch { setSaveFail(p); return settingsRef.current as S; }
+  }, []);
 
   useEffect(() => { void api.get<{ claudeDirOk: boolean; claudeDir: string }>('/api/health').then(setHealth).catch(() => {}); }, []);
   useEffect(() => { if (live.connected) setEverConnected(true); }, [live.connected]);
@@ -322,6 +327,8 @@ export default function App() {
         {pendingNew && <PendingStart id={pendingNew.id} cwd={pendingNew.cwd} sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} onReady={openNew} onDismiss={() => setPendingNew(null)} />}
         <IndexProgress />
         <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />
+        {saveFail && <div className="banner nudge" role="alert"><span>⚠ Couldn't save that change — Agent Monitor didn't answer.</span>
+          <button type="button" className="btn pri" onClick={() => void patch(saveFail)}>Retry</button><button type="button" className="btn" onClick={() => setSaveFail(null)}>Dismiss</button></div>}
         <NotifyNudge />
         {/* names the plan in force: a plan picked by hand (not yet confirmed) is not called "detected" */}
         {!settings.planConfirmed && plan && detected && (() => { const inForce = effectivePlan(settings, detected); return <PlanConfirmBanner planLabel={PLANS.find(p => p.id === inForce)?.label ?? 'your plan'} detected={inForce === detected} onConfirm={() => void patch({ planConfirmed: true })} onChange={() => openSettings('limits')} />; })()}
