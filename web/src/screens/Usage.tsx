@@ -236,7 +236,7 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             : perToken
             ? <>With an API key these dollars are charged. The exact bill is in the Anthropic Console (Usage / Cost); Claude Code's <code>/cost</code> runs about 5–15% higher than here, because background calls (titles, summaries, auto-mode checks) are not written to transcripts.</>
             : <>On a subscription this is not a bill: it is what the same work would cost through the API. What you really use is your plan's limits — {limits?.fiveHour || limits?.sevenDay ? 'shown in Analysis.' : <>{onEnableLimits ? <button className="linkbtn" onClick={onEnableLimits}>enable limits</button> : 'enable limits in Settings → Connections'} to see it here.</>} Claude Code's <code>/cost</code> runs about 5–15% higher than here (background calls are not written to transcripts).</>}</div></div>
-        <button className="btn" onClick={exportCsv}>⬇ Export CSV</button><button className="btn" onClick={() => download('agents-view-usage.json', JSON.stringify(r, null, 2), 'application/json')}>⬇ Export JSON</button></div>
+        <span className="uexp">{/* the two exports stay together */}<button className="btn" onClick={exportCsv}>⬇ Export CSV</button><button className="btn" onClick={() => download('agents-view-usage.json', JSON.stringify(r, null, 2), 'application/json')}>⬇ Export JSON</button></span></div>
       <div className="ugrid">
         <div className={`card ktiles n${tiles.length + 1}`} style={{ gridColumn: 'span 12' }}>
           {tiles.map(([h, t]) => <div key={h}><h3 aria-level={2}>{h}</h3>{showCost

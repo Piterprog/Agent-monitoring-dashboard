@@ -1340,3 +1340,5 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 .tabs .tabbadge.tips{background:linear-gradient(180deg,#A78BFA,#7C3AED);color:#fff}
 .tabs .tabbadge.tips::after{display:none}
 body:has(.onb) .av-update{display:none!important}
+
+.uexp{display:inline-flex;gap:8px;flex-wrap:nowrap} /* Export CSV and Export JSON stay one group */

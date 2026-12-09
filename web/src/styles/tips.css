@@ -197,6 +197,7 @@
 .sk-seg i{position:relative}
 .sk-seg span{position:absolute;left:0;top:11px;font-size:10px;line-height:1;color:var(--dim);white-space:nowrap}
 .sk-seg.on span{color:var(--txt);font-weight:700}
+.sk-seg.end span{left:auto;right:0}.sk-seg.end:not(:last-of-type) span{right:6px} /* the last level ends at the scale's end: "Advanced" and "Expert" ran together */
 .sk-mark{position:absolute;top:-4px;width:3px;height:16px;margin-left:-1.5px;border-radius:2px;background:var(--txt);box-shadow:0 0 0 2px var(--panel)}
 .sk-spark{width:100%;height:30px;display:block}
 .sk-spark polyline{fill:none;stroke:var(--brand);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round}
