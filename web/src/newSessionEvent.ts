@@ -7,3 +7,7 @@ export const askFork = (s: ForkTarget) => window.dispatchEvent(new CustomEvent<F
 /** Remote Control… (a chat's ⋯ menu, the side panel): asks App to open the Remote Control dialog; detail: { id } */
 export const REMOTE_CONTROL_EVENT = 'av:remote-control';
 export const askRemote = (id: string) => window.dispatchEvent(new CustomEvent<{ id: string }>(REMOTE_CONTROL_EVENT, { detail: { id } }));
+/** a cloud session was started (New session → Run on: Cloud): Chats lists it again and opens it */
+export const CLOUD_SESSION_EVENT = 'av:cloud-session';
+export const CLOUD_OPEN_KEY = 'av.chats.cloud';
+export const showCloud = (id: string) => { try { sessionStorage.setItem(CLOUD_OPEN_KEY, id); } catch { /* private mode */ } window.dispatchEvent(new CustomEvent<{ id: string }>(CLOUD_SESSION_EVENT, { detail: { id } })); };

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 // @ts-expect-error plain ESM helper without types
-import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, bgFork, bgRemote, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
+import { createBridge, validate, claudeArgs, encodeCwd, loadToken, listFolders, startableFolders, answerOf, userContent, folderTrusted, realCwd, stopTerminal, procTicks, addAllowRule, renameSession, bgStart, bgMessage, bgFork, bgRemote, cloudStart, cloudMessage, parseCloudStart, ptyArgv, stopSchedule, approvalsDefault } from '../../helper/bridge.mjs';
 
 const SID = '3e30fe47-2961-4207-8967-49e1c2a2d302';
 let dir: string, claudeDir: string, cwd: string, bin: string, srv: any, base: string;
@@ -965,6 +965,9 @@ describe('bridge routes for background sessions', () => {
     expect((await post('/bg/fork', {}, {})).status).toBe(401);
     expect((await post('/bg/remote', { sessionId: 'nope', cwd })).status).toBe(400);
     expect((await post('/bg/remote', {}, {})).status).toBe(401);
+    expect((await post('/cloud/start', { cwd: '/etc', task: 'x' })).status).toBe(400);
+    expect((await post('/cloud/message', { id: 'nope', message: 'x' })).status).toBe(400);
+    expect((await post('/cloud/start', {}, {})).status).toBe(401);
   });
 });
 
@@ -989,5 +992,53 @@ describe('stopSchedule: a scheduled task to stop at its next run (the hook reads
     expect(stopSchedule({ sessionId: SIDX, id: 'a', via: 'other', prompt: 'p' }, st).code).toBe(400);
     expect(stopSchedule({ sessionId: SIDX, id: 'a', via: 'cron', prompt: '  ' }, st).code).toBe(400);
     expect(fs.existsSync(path.join(st, 'stops'))).toBe(false);
+  });
+});
+
+describe('cloud sessions (claude --cloud): started under a pseudo-terminal, followed up with -p --cloud <id>', () => {
+  let home: string, cd: string, proj: string;
+  const ID = 'session_01TestCloudSession000';
+  const OUT = `\x1b[2J\x1b[HCreated cloud session: Fix the \x1b[1mlogin\x1b[22m test\r\nView: https://claude.ai/code/${ID}?from=cli&m=0\r\nResume with: claude --teleport ${ID}\r\n`;
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'av-cloud-')); cd = path.join(home, '.claude'); proj = path.join(home, 'proj');
+    fs.mkdirSync(proj); fs.mkdirSync(cd, { recursive: true });
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [fs.realpathSync(proj)]: { hasTrustDialogAccepted: true } } }));
+  });
+  const fake = (out = OUT, code = 0) => { const calls: { args: string[]; cwd: string }[] = []; return { calls, run: async (args: string[], cwd: string) => { calls.push({ args, cwd }); return { code, out, err: '' }; } }; };
+  it('reads the title and the link Claude Code prints; only its own link form', () => {
+    expect(parseCloudStart(OUT)).toEqual({ id: ID, url: `https://claude.ai/code/${ID}`, title: 'Fix the login test' });
+    expect(parseCloudStart('View: https://evil.example/code/session_01TestCloudSession000')).toBeNull();
+    expect(parseCloudStart('Created cloud session: x')).toBeNull();
+  });
+  it('start: claude --cloud <task> [--model] in the folder; answers id, link and title', async () => {
+    const f = fake();
+    expect(await cloudStart({ cwd: proj, task: 'Fix the login test', model: 'claude-haiku-5-5' }, { claudeDir: cd, home, pty: f.run })).toEqual({ code: 200, id: ID, url: `https://claude.ai/code/${ID}`, title: 'Fix the login test' });
+    expect(f.calls[0]).toEqual({ args: ['--cloud', 'Fix the login test', '--model', 'claude-haiku-5-5'], cwd: fs.realpathSync(proj) });
+  });
+  it('start refused: a task that reads as a flag, bad input, a folder Claude Code never trusted; nothing runs', async () => {
+    const f = fake();
+    for (const bad of [{ task: '--dangerously-skip-permissions' }, { task: ' ' }, { task: 'x'.repeat(20001) }, { model: 'a b' }, { cwd: '/etc' }, { cwd: 'rel' }])
+      expect((await cloudStart({ cwd: proj, task: 'x', ...bad }, { claudeDir: cd, home, pty: f.run })).code).toBe(400);
+    fs.writeFileSync(path.join(home, '.claude.json'), '{}');
+    expect(await cloudStart({ cwd: proj, task: 'x' }, { claudeDir: cd, home, pty: f.run })).toMatchObject({ code: 400, error: 'folder not trusted by Claude Code' });
+    expect(f.calls).toEqual([]);
+  });
+  it('start: no link in what Claude printed → its last words as the error', async () => {
+    const r = await cloudStart({ cwd: proj, task: 'x' }, { claudeDir: cd, home, pty: fake('\x1b[31mError: Branch is not on GitHub\x1b[0m\r\n', 1).run });
+    expect(r).toMatchObject({ code: 502, error: 'Error: Branch is not on GitHub' });
+  });
+  it('a follow-up: claude -p --cloud <id> --output-format json -- <message>', async () => {
+    const f = fake(JSON.stringify({ ok: true, session_id: ID, url: `https://claude.ai/code/${ID}?from=cli&m=0` }));
+    expect(await cloudMessage({ id: ID, message: '--also update the docs', cwd: proj }, { home, run: f.run })).toEqual({ code: 200 });
+    expect(f.calls[0]).toEqual({ args: ['-p', '--cloud', ID, '--output-format', 'json', '--', '--also update the docs'], cwd: proj });
+    const g = fake(JSON.stringify({ ok: false, session_id: ID, error: 'session archived' }), 1);
+    expect(await cloudMessage({ id: ID, message: 'x' }, { home, run: g.run })).toMatchObject({ code: 502, error: 'session archived' });
+    expect(g.calls[0].cwd).toBe(home); // no folder: from home
+    for (const bad of [{ id: 'cse_x' }, { id: '../x' }, { message: '' }])
+      expect((await cloudMessage({ id: ID, message: 'x', ...bad }, { home, run: f.run })).code).toBe(400);
+  });
+  it('the pseudo-terminal: script with the arguments as they are on macOS; each one single-quoted for script -c on Linux', () => {
+    expect(ptyArgv('/bin/claude', ['--cloud', "it's $(rm -rf ~)"], 'darwin')).toEqual(['script', ['-q', '/dev/null', '/bin/claude', '--cloud', "it's $(rm -rf ~)"]]);
+    expect(ptyArgv('/bin/claude', ['--cloud', "it's $(rm -rf ~)"], 'linux')).toEqual(['script', ['-q', '-e', '-c', "'/bin/claude' '--cloud' 'it'\\''s $(rm -rf ~)'", '/dev/null']]);
   });
 });

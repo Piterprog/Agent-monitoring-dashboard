@@ -1,7 +1,7 @@
 import { bridgeCmd } from '../installCmd';
 import { helpFor } from '../chatStream';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-import type { ChatEffort, LiveSession, SessionSummary } from '@av/shared';
+import type { ChatEffort, CloudSession, LiveSession, SessionSummary } from '@av/shared';
 import { sessionState } from '../sessionStatus';
 import { agoShort } from '../format';
 import { useEscape } from '../escStack';
@@ -25,6 +25,10 @@ export interface NewSessionProps {
   browse?: (path?: string) => Promise<FolderList>;
   /** `trust`: you said in this dialog that you trust the folder (Claude Code's own trust dialog was never accepted there) */
   start: (b: { cwd: string; message: string; model: string; mode: ChatMode; effort?: ChatEffort; trust?: boolean; /** Claude Code's session name (claude --name) */ name?: string; /** Remote Control (claude --remote-control) */ remote?: boolean }) => Promise<{ sessionId: string }>;
+  /** Run on: Cloud (claude --cloud): a session in Anthropic's cloud; answers when Claude Code made it (it may take a minute) */
+  startCloud?: (b: { cwd: string; task: string; model: string }) => Promise<CloudSession>;
+  /** a cloud session was started: show it */
+  onCloud?: (c: CloudSession) => void;
   /** the live sessions: the dialog waits until the new one is among them */
   sessions: LiveSession[];
   attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
@@ -61,7 +65,7 @@ const askWhere = (s: ChatStatus | null | undefined) => (s?.available && s.backgr
 
 /** what the dialog remembers for next time, in this browser only */
 const KEY = 'av.newSession';
-interface Saved { cwd?: string; model?: string; mode?: ChatMode; effort?: ChatEffort | ''; draft?: string; remote?: boolean }
+interface Saved { cwd?: string; model?: string; mode?: ChatMode; effort?: ChatEffort | ''; draft?: string; remote?: boolean; where?: 'here' | 'cloud' }
 const load = (): Saved => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Saved; } catch { return {}; } };
 const save = (s: Saved) => { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* private mode */ } };
 
@@ -91,7 +95,7 @@ function crumbs(p: string, home: string): { name: string; path: string }[] {
 const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
 /** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat. */
-export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, sessions, attach, history, send, onOpen, initialCwd, initialText, onStarted, onBackground, onClose }: NewSessionProps) {
+export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, startCloud, onCloud, sessions, attach, history, send, onOpen, initialCwd, initialText, onStarted, onBackground, onClose }: NewSessionProps) {
   const saved = useRef(load()).current;
   const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
   // while it starts, Esc hides it like Hide and a click outside do: the start goes on in the banner, never dropped unseen
@@ -112,6 +116,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   // Remote Control: only a Claude Code background session (the dashboard's own run cannot be connected)
   const [remote, setRemote] = useState(saved.remote === true);
   const canRemote = !!status?.available && !!status.background;
+  // Run on: this computer, or Anthropic's cloud (claude --cloud; started by the chat helper)
+  const [where, setWhere] = useState<'here' | 'cloud'>(saved.where === 'cloud' ? 'cloud' : 'here');
+  const canCloud = !!startCloud && !!status?.available;
   const [effort, setEffort] = useState<ChatEffort | ''>(EFFORTS.some(([v]) => v === saved.effort) ? saved.effort ?? '' : '');
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
   const [busy, setBusy] = useState(false);
@@ -161,7 +168,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   }, [folders, recipes]);
   useEffect(() => { if (!model || (models.length && !models.some(m => m.id === model))) { const m = defaultModel ?? models[0]?.id; if (m) setModel(m); } }, [models, defaultModel, model]);
   // remember the choices and an unsent task
-  useEffect(() => { if (!run) save({ cwd, model, mode, effort, draft: text, remote }); }, [cwd, model, mode, effort, text, run, remote]);
+  useEffect(() => { if (!run) save({ cwd, model, mode, effort, draft: text, remote, where }); }, [cwd, model, mode, effort, text, run, remote, where]);
   // focus moves in on open and back to the opener on close
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -210,6 +217,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   };
 
   const off = !!status && !status.available;
+  const cloud = where === 'cloud' && canCloud && !cont;
   const ready = !off && !busy && cwd.trim().startsWith('/') && !!text.trim();
   const go = async (trust = false) => {
     if (!ready) return;
@@ -221,6 +229,13 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         const stream = await send({ sessionId: cont.id, message: text, model, mode, ...(effort ? { effort } : {}) }, new AbortController().signal);
         save({ cwd: folder, model, mode, effort, draft: '' });
         setRun({ id: cont.id, cwd: folder, name: cont.name, stream });
+        return;
+      }
+      if (cloud && startCloud) {
+        const c = await startCloud({ cwd: folder, task: text.trim(), model });
+        save({ cwd: folder, model, mode, effort, draft: '', remote, where });
+        setBusy(false);
+        onCloud?.(c);
         return;
       }
       const r = await start({ cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(trust ? { trust: true } : {}), ...(name.trim() ? { name: name.trim() } : {}), ...(remote && canRemote && !trust ? { remote: true } : {}) });
@@ -252,7 +267,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
           <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
         <div className="ns-box">
           {/* a name for the new session: Claude Code's own (claude --name), so the terminal and /resume show it too; rename it later from its ⋯ menu */}
-          {!cont && <input className="ns-name" aria-label="Session name (optional)" placeholder="Session name (optional) — otherwise Claude names it" maxLength={80} value={name} readOnly={!!run}
+          {!cont && !cloud && <input className="ns-name" aria-label="Session name (optional)" placeholder="Session name (optional) — otherwise Claude names it" maxLength={80} value={name} readOnly={!!run}
             onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ref.current?.querySelector('textarea')?.focus(); } }} />}
           {/* always shown, also once the box has text: says what goes in it */}
           <label className="ns-cap" htmlFor={`${id}-msg`}>{cont ? 'Your next message' : 'What should Claude do?'}</label>
@@ -263,6 +278,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
               onClick={() => { setPicking(v => !v); setBr(null); }}>
               <span className="ns-fic" aria-hidden="true" /><span className="ns-fname">{folderNow ? lastPart(folderNow) : 'Pick a folder'}</span><span className="ns-caret" aria-hidden="true" /></button>
             <select className="ns-chip" aria-label="Model" title="Model" value={model} disabled={!!run} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+            {canCloud && !cont && <select className="ns-chip" aria-label="Run on" title="Where Claude runs: this computer, or Anthropic's cloud (claude --cloud; seen at claude.ai/code)" value={where} disabled={!!run || busy} onChange={e => setWhere(e.target.value as 'here' | 'cloud')}>
+              <option value="here">This computer</option><option value="cloud">Cloud</option></select>}
+            {!cloud && <>
             <select className="ns-chip" aria-label="Permissions" title="Permissions: what Claude may do without asking" value={mode} disabled={!!run} onChange={e => setMode(e.target.value as ChatMode)}>
               <option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="auto">Auto mode</option><option value="plan">Plan only</option>
             </select>
@@ -271,6 +289,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             </select>
             {canRemote && !cont && <label className="ns-chip ns-rc" title="Remote Control: continue it on your phone or at claude.ai/code while it runs here (its conversation goes through Anthropic’s servers while connected)">
               <input type="checkbox" checked={remote} disabled={!!run} onChange={e => setRemote(e.target.checked)} aria-label="Remote Control" /> Remote</label>}
+            </>}
           </div>
         </div>
         {pickerOpen && <div className="ns-pick">
@@ -329,13 +348,14 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         {ideas.length > 0 && !run && !cont && !pickerOpen && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
           {ideas.map(r => <button type="button" key={r.title} className="ns-idea" title={r.text} onClick={() => addIdea(r.text)}>{r.title}</button>)}
         </div>}
-        <p className="ns-modehelp"><b>{({ ask: 'Ask me', edits: 'Allow edits', auto: 'Auto mode', plan: 'Plan only' } as Record<string, string>)[mode]}:</b> {MODE_HELP[mode]} {askWhere(status)}</p>
+        {cloud ? <p className="ns-modehelp"><b>Cloud:</b> Claude runs in Anthropic’s cloud on this folder’s GitHub branch, as it is on GitHub (push your commits first); with no GitHub remote, Claude Code uploads the committed repo (not uncommitted changes). It uses your plan’s limits. You follow it at claude.ai/code or in the Claude app; here you can send it follow-ups.</p>
+        : <p className="ns-modehelp"><b>{({ ask: 'Ask me', edits: 'Allow edits', auto: 'Auto mode', plan: 'Plan only' } as Record<string, string>)[mode]}:</b> {MODE_HELP[mode]} {askWhere(status)}</p>}
         {err && <p className="ns-err" role="alert">{err}</p>}
         {untrusted === 'cc' && !run && (() => { const f = cwd.trim().replace(/\/+$/, ''); const cmd = `cd ${/^[\w/.~-]+$/.test(f) ? f : `'${f.replace(/'/g, `'\\''`)}'`} && claude`;
           return <div className="ns-trust" role="alert">
-            <p><b>Claude Code has not been trusted in this folder yet.</b> New sessions run as Claude Code background sessions (you see them in <code>claude agents</code> and <code>/resume</code>), and those cannot ask. Open the folder once in a terminal and accept the question, then Start again:</p>
+            <p><b>Claude Code has not been trusted in this folder yet.</b> {cloud ? 'A cloud session reads the folder’s settings to start.' : <>New sessions run as Claude Code background sessions (you see them in <code>claude agents</code> and <code>/resume</code>), and those cannot ask.</>} Open the folder once in a terminal and accept the question, then Start again:</p>
             <div className="ns-tcmd"><code className="mono">{cmd}</code><CopyButton text={cmd} label="Copy command" /></div>
-            <button type="button" className="btn" disabled={!ready} title="Trust it for the dashboard only: this session runs from here and Claude Code's own lists do not show it" onClick={() => void go(true)}>Start here only</button>
+            {!cloud && <button type="button" className="btn" disabled={!ready} title="Trust it for the dashboard only: this session runs from here and Claude Code's own lists do not show it" onClick={() => void go(true)}>Start here only</button>}
           </div>; })()}
         {untrusted === 'here' && !run && <div className="ns-trust" role="alert">
           <p><b>Claude Code has not been trusted in this folder yet.</b> Starting here loads the folder’s own settings: its hooks and MCP servers can run commands on your computer. Continue only if you know what is in it.</p>
@@ -346,7 +366,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             ? <><span className="ns-starting" role="status"><span className="ns-spin" aria-hidden="true" />{run.name ? `Continuing ${run.name}…` : `Starting Claude in ${lastPart(run.cwd)}…`}</span>
               <button type="button" className="btn" onClick={() => onBackground(run.id, run.cwd)}>Hide</button></>
             : <><button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? (cont ? 'Sending…' : 'Starting…') : cont ? 'Send' : 'Start'} <kbd>↩</kbd></button></>}
+              <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? (cont ? 'Sending…' : cloud ? 'Starting in the cloud…' : 'Starting…') : cont ? 'Send' : cloud ? 'Start in the cloud' : 'Start'} <kbd>↩</kbd></button></>}
         </div>
       </div>
     </div>

@@ -557,6 +557,78 @@ export async function bgRemote(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (
   return bgMessage({ sessionId: b.sessionId, cwd: b.cwd, remote: true, ...(b.takeOver ? { takeOver: true } : {}) }, { claudeDir, run, stop, waitMs });
 }
 
+/** a pseudo-terminal for `claude --cloud` (it starts a cloud session only from an interactive terminal): `script` with the
+ *  arguments as they are on macOS; on Linux `script -c` takes one command string, so every argument is single-quoted */
+export function ptyArgv(bin, args, platform = process.platform) {
+  if (platform === 'darwin' || platform === 'freebsd' || platform === 'openbsd') return ['script', ['-q', '/dev/null', bin, ...args]];
+  const q = a => `'${String(a).replace(/'/g, `'\\''`)}'`;
+  return ['script', ['-q', '-e', '-c', [bin, ...args].map(q).join(' '), '/dev/null']];
+}
+/** where `script` is missing (Alpine, a slim image): Python's pty module, the arguments passed as they are */
+export function ptyArgvPython(bin, args) {
+  return ['python3', ['-c', 'import pty,sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)', bin, ...args]];
+}
+/** run the claude CLI under a pseudo-terminal, stdin closed: its exit code and what it printed (escapes left in) */
+export function runPty(args, cwd, bin = CLAUDE, { timeout = 120_000, argv: pick = ptyArgv } = {}) {
+  return runPtyOnce(pick(bin, args), cwd, timeout).then(r =>
+    r.missing && pick === ptyArgv ? runPtyOnce(ptyArgvPython(bin, args), cwd, timeout).then(p => p.missing ? { code: 1, out: '', err: 'no pseudo-terminal: install script (util-linux) or python3' } : p) : r);
+}
+function runPtyOnce([cmd, argv], cwd, timeout) {
+  return new Promise(res => {
+    let out = '', done = false;
+    const p = spawn(cmd, argv, { cwd, env: process.env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const t = setTimeout(() => { p.kill('SIGTERM'); }, timeout);
+    const add = d => { if (out.length < 1_000_000) out += d; };
+    p.stdout.on('data', add); p.stderr.on('data', add);
+    const end = (code, err = '') => { if (done) return; done = true; clearTimeout(t); res({ code, out, err }); };
+    p.on('error', e => { if (e.code === 'ENOENT' && !done) { done = true; clearTimeout(t); return res({ code: 1, out: '', err: '', missing: true }); } end(1, 'could not start claude'); });
+    p.on('close', (code, sig) => end(code ?? 1, sig ? 'claude took too long and was stopped' : ''));
+  });
+}
+/** a cloud session id as Claude Code prints it; its link is https://claude.ai/code/<id> */
+const CLOUD_ID = /^session_[A-Za-z0-9]{8,80}$/;
+const plainText = s => s.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, '').replace(/\x1b\[[0-9;?<>=]*[ -\/]*[@-~]/g, '').replace(/\x1b[()][0-9A-Za-z]|\x1b[=>78]/g, '').replace(/\r/g, '');
+/** what `claude --cloud` prints: "Created cloud session: <title>", "View: <link>" — only Claude Code's own link form */
+export function parseCloudStart(out) {
+  const t = plainText(String(out ?? ''));
+  const v = /View:\s*https:\/\/claude\.ai\/code\/(session_[A-Za-z0-9]{8,80})(?=[?\s]|$)/.exec(t);
+  if (!v || !CLOUD_ID.test(v[1])) return null;
+  const title = (/Created cloud session:\s*([^\n]*)/.exec(t)?.[1] ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 200);
+  return { id: v[1], url: `https://claude.ai/code/${v[1]}`, title };
+}
+const lastWords = out => plainText(String(out ?? '')).split('\n').map(l => l.replace(/[\x00-\x1f\x7f]/g, '').trim()).filter(Boolean).slice(-2).join(' ').slice(0, 300);
+
+/** Run in the cloud (New session → Run on: Cloud): `claude --cloud <task>` in a folder of yours that Claude Code trusts — a
+ *  session in Anthropic's cloud on that folder's GitHub branch (or an upload of the committed repo), seen at claude.ai/code.
+ *  Nothing of it is kept on this computer: the dashboard keeps the id, link and title it answers. */
+export async function cloudStart(b, { claudeDir = CLAUDE_DIR, home = HOME, pty = (a, c) => runPty(a, c) } = {}) {
+  if (!b || typeof b !== 'object') return { code: 400, error: 'bad body' };
+  if (typeof b.cwd !== 'string' || !path.isAbsolute(b.cwd) || b.cwd.includes('\0')) return { code: 400, error: 'bad cwd' };
+  const f = folderError(b.cwd, home, true);
+  if (f) return { code: 400, error: f };
+  if (b.model !== undefined && !/^[a-z0-9][a-z0-9.\-[\]]{0,63}$/.test(b.model)) return { code: 400, error: 'bad model' };
+  // the task is the value of --cloud: one that reads as a flag would be taken as one
+  if (typeof b.task !== 'string' || !b.task.trim() || b.task.length > 20000 || b.task.trim().startsWith('-')) return { code: 400, error: 'bad task' };
+  if (!folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'))) return { code: 400, error: 'folder not trusted by Claude Code' };
+  const r = await pty(['--cloud', b.task.trim(), ...(b.model ? ['--model', b.model] : [])], fs.realpathSync(b.cwd));
+  const got = parseCloudStart(r.out);
+  if (got) return { code: 200, ...got };
+  return { code: 502, error: lastWords(r.out) || r.err || 'claude did not start the cloud session' };
+}
+
+/** A follow-up to a cloud session the dashboard started: `claude -p --cloud <id> --output-format json -- <message>` (queued;
+ *  the reply is at its link). From its folder when that still exists, else from home. */
+export async function cloudMessage(b, { home = HOME, run = (a, c) => runCli(a, c) } = {}) {
+  if (!b || typeof b.id !== 'string' || !CLOUD_ID.test(b.id)) return { code: 400, error: 'bad id' };
+  if (typeof b.message !== 'string' || !b.message.trim() || b.message.length > 20000) return { code: 400, error: 'bad message' };
+  const cwd = typeof b.cwd === 'string' && path.isAbsolute(b.cwd) && !b.cwd.includes('\0') && folderError(b.cwd, home) === null ? b.cwd : home;
+  const r = await run(['-p', '--cloud', b.id, '--output-format', 'json', '--', b.message], cwd);
+  let j = null;
+  try { j = JSON.parse(r.out.trim().split('\n').pop() ?? ''); } catch { /* not JSON */ }
+  if (j?.ok === true) return { code: 200 };
+  return { code: 502, error: (typeof j?.error === 'string' ? j.error.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 300) : '') || lastWords(r.err || r.out) || 'claude could not send it' };
+}
+
 /** Fork (the chat's /fork, the ⋯ menu's Fork…): a new Claude Code background session that starts from the conversation so
  *  far (`claude --resume <id> --fork-session --bg`), with its own id and card; the original is left exactly as it is —
  *  never stopped, never taken off Claude Code's list. Only in a folder Claude Code itself trusts (a background session
@@ -728,6 +800,15 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
         const r = await bgRemote(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
         return send(res, r.code, r.code === 200 ? { sessionId: r.sessionId, ...(r.already ? { already: true } : {}) } : { error: r.error, ...(r.terminal ? { terminal: true } : {}) });
       } finally { bgLocks.delete(b?.sessionId); }
+    }
+    // Run in the cloud / its follow-ups (claude --cloud): nothing of it runs here
+    if (req.method === 'POST' && req.url === '/cloud/start') {
+      const r = await cloudStart(b, { claudeDir, home, pty: (a, c) => runPty(a, c, bin) });
+      return send(res, r.code, r.code === 200 ? { id: r.id, url: r.url, title: r.title } : { error: r.error });
+    }
+    if (req.method === 'POST' && req.url === '/cloud/message') {
+      const r = await cloudMessage(b, { home, run: (a, c) => runCli(a, c, bin) });
+      return send(res, r.code, r.code === 200 ? { ok: true } : { error: r.error });
     }
     if (req.method === 'POST' && req.url === '/bg/fork') {
       const r = await bgFork(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
