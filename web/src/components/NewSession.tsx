@@ -96,7 +96,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
   // while it starts, Esc hides it like Hide and a click outside do: the start goes on in the banner, never dropped unseen
   useEscape(() => (run ? onBackground(run.id, run.cwd) : onClose()));
-  useEscape(() => setBr(null), !!br); // the browser first, then the folder picker, then the dialog
+  const brBtn = useRef<HTMLButtonElement>(null);
+  // the browser first, then the folder picker, then the dialog; the cursor goes back to Browse (not lost on the page)
+  useEscape(() => { setBr(null); brBtn.current?.focus(); }, !!br);
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
   const [known, setKnown] = useState<Folder[]>([]);
@@ -265,7 +267,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
           </div>
         </div>
         {pickerOpen && <div className="ns-pick">
-          {known.length > 0 && <div className="ns-recs" role="group" aria-label="Recent projects">
+          {known.length > 0 && !br /* browsing: the folder list gets the room */ && <div className="ns-recs" role="group" aria-label="Recent projects">
             {known.slice(0, 6).map(f => <button type="button" key={f.cwd} className="ns-rec" aria-pressed={cwd === f.cwd} title={f.cwd} onClick={() => pick(f.cwd)}>
               <b>{f.name}</b><span className="mono">{homeish(f.cwd)}</span></button>)}
           </div>}
@@ -273,7 +275,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             <label className="ns-vh" htmlFor={`${id}-in`}>Folder</label>
             <input id={`${id}-in`} className="ns-in mono" value={cwd} spellCheck={false} autoComplete="off" placeholder="/Users/you/project — or Browse" onChange={e => { setCwd(e.target.value); setCont(null); }}
               onKeyDown={e => { if (e.key === 'Enter' && folderNow.startsWith('/')) { e.preventDefault(); pick(folderNow); } }} />
-            {browse && <button type="button" className="btn ns-brbtn" aria-expanded={!!br} disabled={off} title={off ? 'Needs the chat helper: it alone sees the folders of this computer' : 'Pick a folder of your home'} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
+            {browse && <button ref={brBtn} type="button" className="btn ns-brbtn" aria-expanded={!!br} disabled={off} title={off ? 'Needs the chat helper: it alone sees the folders of this computer' : 'Pick a folder of your home'} onClick={() => (br ? setBr(null) : void openAt(cwd.trim().startsWith('/') ? cwd.trim() : undefined))}>Browse</button>}
           </div>
           {br && <div className="ns-br">
             <div className="ns-brh">
