@@ -52,6 +52,8 @@ describe('Claude Code → Settings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Read' }));
     const bar = screen.getByRole('region', { name: 'Changes to apply' });
     expect(bar.textContent).toMatch(/2 changes/);
+    expect(bar.textContent).toMatch(/to your user settings \(~\/\.claude\/settings\.json\)/); // which file Apply writes
+    expect([...(screen.getByLabelText('Default mode') as HTMLSelectElement).options].map(o => o.text).filter(t => /default/i.test(t))).toHaveLength(1);
     expect(bar.textContent).toMatch(/Model: sonnet → opus/);
     expect(bar.textContent).toMatch(/Allow rules: \+ Bash\(npm test \*\) · − Read/);
     fireEvent.click(within(bar).getByRole('button', { name: 'Apply' }));

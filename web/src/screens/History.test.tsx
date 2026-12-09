@@ -244,14 +244,14 @@ describe('History', () => {
     const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6);
     await vi.waitFor(() => expect(sessions).toHaveBeenLastCalledWith(expect.objectContaining({ from: d.getTime() })));
   });
-  it('the total reconciles with Usage: the cost of sessions removed from the dashboard is shown apart', async () => {
+  it('the total reconciles with Usage: the cost of archived sessions is shown apart', async () => {
     const rows = [row('a', '/w/alpha', 30, { periodCostUsd: 10 }), row('t', '/w/alpha', 0, { periodCostUsd: 2 })];
     const get = vi.fn().mockResolvedValue({ byDay: [{ day: 'x', costUsd: 15 }, { day: 'y', costUsd: 5 }] });
     render(<History api={{ sessions: vi.fn().mockResolvedValue(rows), get } as never} retentionDays={30} onOpen={() => {}} />);
     await screen.findByText('name-a');
     expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/api\/usage\?days=30&tz=-?\d+$/));
     // 20 in Usage, 12 in listed sessions (the short one is only hidden by the switch) → 8 in removed sessions
-    const note = await screen.findByText(/Usage also counts \$8\.00 from sessions removed from the dashboard/);
+    const note = await screen.findByText(/Usage also counts \$8\.00 from archived sessions/);
     expect(note.getAttribute('title')).toContain('$20.00');
   });
   it('no removed-sessions note when History and Usage agree', async () => {

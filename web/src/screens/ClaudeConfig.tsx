@@ -42,7 +42,7 @@ const LABEL: Record<Key, string> = {
   model: 'Model', effortLevel: 'Effort', alwaysThinkingEnabled: 'Thinking', autoMemoryEnabled: 'Auto memory', language: 'Language', outputStyle: 'Output style', cleanupPeriodDays: 'Keep transcripts',
   'permissions.defaultMode': 'Default mode', 'permissions.allow': 'Allow rules', 'permissions.ask': 'Ask rules', 'permissions.deny': 'Deny rules', 'permissions.additionalDirectories': 'Extra folders',
 };
-const MODES: [string, string][] = [['default', 'Ask me (default)'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto']];
+const MODES: [string, string][] = [['default', 'Ask me'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto']];
 /** effortLevel in a settings file (max is only for a session: --effort, /effort), named as the chat names them */
 const EFFORTS: [string, string][] = [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high']];
 const MODELS = ['default', 'fable', 'opus', 'sonnet', 'haiku', 'opusplan', 'opus[1m]', 'sonnet[1m]'];
@@ -190,7 +190,7 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
       {stale && <div className="ccfg-err" role="alert">The file changed since you opened it (Claude Code or an editor wrote it). <button type="button" className="btn tiny" onClick={() => setReload(n => n + 1)}>Reload</button> — your unsaved changes are dropped.</div>}
       {file && (changes.length > 0 || saved) && <div className="ccfg-bar" role="region" aria-label="Changes to apply">
         {changes.length ? <>
-          <div className="ccfg-diff"><b>{changes.length === 1 ? '1 change' : `${changes.length} changes`}</b> to <span className="mono">{file.file.split('/').slice(-2).join('/')}</span>
+          <div className="ccfg-diff"><b>{changes.length === 1 ? '1 change' : `${changes.length} changes`}</b> to {scope === 'user' ? 'your user settings' : scope === 'project' ? 'the project\'s shared settings' : 'your local project settings'} (<span className="mono">{shortPath(file.file)}</span>)
             <ul>{changes.map(k => <li key={k}>{changeText(k, orig[k], draft[k])}</li>)}</ul></div>
           <button type="button" className="btn" onClick={() => setDraft(flat(file.values))} disabled={busy}>Discard</button>
           <button type="button" className="btn pri" onClick={() => void apply()} disabled={busy || readOnly}>{busy ? 'Applying…' : 'Apply'}</button>
