@@ -77,3 +77,18 @@ describe('the chat page header badges', () => {
     expect(chats).toMatch(/\.drawer\.page \.hd \.sub \.slbit\{[^}]*text-overflow:ellipsis/);
   });
 });
+
+describe('chat rows, steps and files read whole (QA)', () => {
+  const chats = fs.readFileSync(path.join(__dirname, 'styles/chats.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const files = fs.readFileSync(path.join(__dirname, 'styles/files.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('every ⋯ item with a hint stacks name over hint (Rename… / Fork… ran into theirs)', () => {
+    expect(chats).toMatch(/\.ch-menu \[role=menuitem\]>span\{[^}]*flex-direction:column/);
+  });
+  it('the step count and failures of a "∴ Thought" line never wrap', () => {
+    expect(chats).toMatch(/\.cs-h>span:not\(\.cs-n\)\{[^}]*white-space:nowrap[^}]*flex:none/);
+  });
+  it('a changed file keeps its base name in sight: the folder gives way', () => {
+    expect(files).toMatch(/\.fchanges \.fc-path\{[^}]*display:flex/);
+    expect(files).toMatch(/\.fchanges \.fc-dir\{[^}]*text-overflow:ellipsis/);
+  });
+});

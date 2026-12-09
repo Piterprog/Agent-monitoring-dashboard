@@ -366,7 +366,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
                           <button type="button" role="menuitem" onClick={() => { setMenu(null); setRenamingChat(s.id); }}><Icon name="edit" /><span><b>Rename…</b><small>its name in Claude Code too</small></span></button>
                           <button type="button" role="menuitem" onClick={() => { setMenu(null); askFork(s); }}><Icon name="branch" /><span><b>Fork…</b><small>a new session from this conversation</small></span></button>
                           {folders && fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
-                          {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}>New folder…</button>}
+                          {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}><Icon name="folder" />New folder…</button>}
                           {folders && inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}
                           {onArchive && (() => { const busy = st.key === 'working'; return <button type="button" role="menuitem" className="danger" disabled={busy} title={busy ? 'Claude is working in it: archive it when it is done' : 'Hide it from the dashboard; the transcript stays'} onClick={() => setSure(s.id)}><Icon name="trash" /><span><b>Archive chat</b><small>{busy ? 'when it is done' : 'hide it from the dashboard'}</small></span></button>; })()}
                         </>}
