@@ -114,6 +114,22 @@ describe('LiveState', () => {
     expect(card).toMatchObject({ pid: 77, kind: 'bg', stopId: 'K', stopKind: 'bg', hooked: true });
   });
 
+  it('Remote Control: an open session connected to claude.ai carries its link; it goes when the process ends', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('R', NOW - 60_000));
+    l.applyRegistry([{ ...reg('R', 'idle'), kind: 'bg', bridgeSessionId: 'session_01TestRemoteSession0000' }]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'R')!.remoteUrl).toBe('https://claude.ai/code/session_01TestRemoteSession0000');
+    l.applyRegistry([]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'R')).not.toHaveProperty('remoteUrl');
+  });
+  it('Remote Control: a connected background copy gives its link to the original\'s card', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('O', NOW - 60_000));
+    l.setForkOf('K', 'O'); l.applySession(sess('K', NOW - 100));
+    l.applyRegistry([{ ...reg('K', 'idle'), pid: 77, kind: 'bg', bridgeSessionId: 'session_01ABCDEFGHIJ' }]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'O')!.remoteUrl).toBe('https://claude.ai/code/session_01ABCDEFGHIJ');
+  });
+
   it('a background copy with a question while the original is open in a terminal: the card carries the copy question (its id) and Stop reaches the copy, not the terminal', () => {
     const l = new LiveState(600_000);
     l.applySession(sess('O', NOW - 60_000));
