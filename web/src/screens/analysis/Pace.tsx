@@ -76,13 +76,15 @@ function PastCard({ p }: { p: PastWeek }) {
   const x = (t: number) => ((t - p.start) / (p.resetsAt - p.start)) * W;
   const y = (v: number) => HH - 2 - (Math.min(100, v) / 100) * (HH - 4);
   const d = p.points.map((q, i) => `${i ? 'L' : 'M'}${x(q.ts).toFixed(1)},${y(q.usedPct).toFixed(1)}`).join('');
-  const label = `Week to ${when(p.resetsAt, false)}: ${Math.round(p.finalPct)}% used${p.peakDay ? `, peak day ${dayName(p.peakDay.day)} (+${pctPts(p.peakDay.pct)})` : ''}${p.partial ? ', helper joined late' : ''}`;
+  const from = p.partial && p.points.length ? p.points[0]!.ts : p.start; // readings that start mid-week (an early reset, a late helper) say from when
+  const span = when(from, false) === when(p.resetsAt, false) ? when(p.resetsAt, false) : `${when(from, false)} – ${when(p.resetsAt, false)}`;
+  const label = `Week ${span}: ${Math.round(p.finalPct)}% used${p.peakDay ? `, peak day ${dayName(p.peakDay.day)} (+${pctPts(p.peakDay.pct)})` : ''}${p.partial ? ', readings start mid-week' : ''}`;
   return (
     <li className="pastw" tabIndex={0} aria-label={label} title={label}>
-      <div className="sub">to {when(p.resetsAt, false)}</div>
+      <div className="sub">{span}{/* a week reset early and the one after it end the same day: the first reading tells them apart */}</div>
       <svg width={W} height={HH} viewBox={`0 0 ${W} ${HH}`} aria-hidden="true"><line x1={0} y1={y(0)} x2={W} y2={y(100)} className="even" /><path d={d} className="pline thin" /></svg>
       <div><b className="mono">{Math.round(p.finalPct)}%</b> <span className="sub">final</span></div>
-      <div className="sub">{p.peakDay ? <>peak {dayName(p.peakDay.day)} · +{pctPts(p.peakDay.pct)}</> : 'peak day unknown'}{p.partial ? ' · joined late' : ''}</div>
+      <div className="sub">{p.peakDay ? <>peak {dayName(p.peakDay.day)} · +{pctPts(p.peakDay.pct)}</> : 'peak day unknown'}{p.partial ? ' · readings start mid-week' : ''}</div>
     </li>
   );
 }
