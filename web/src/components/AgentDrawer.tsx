@@ -19,7 +19,7 @@ import { ToolChips } from './ToolChips';
 import { dotFor, sessionState } from '../sessionStatus';
 import { ago, failureText, ktok, usd } from '../format';
 import { useCostVisible } from '../plan';
-import { AgentJournal, buildJournal, journalToMarkdown } from './AgentJournal';
+import { AgentJournal, buildJournal, isWorkRow, journalToMarkdown } from './AgentJournal';
 
 type PanelTab = 'chat' | 'details' | 'activity';
 import { download } from '../download';
@@ -195,7 +195,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 48) pinned.current = pinKey;
     else if (up) pinned.current = null;
   };
-  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.filter(r => r.type !== 'thought' && r.type !== 'compact').length]]; // the same count as its All filter
+  const tabList: [PanelTab, string, number?][] = [...(hasChat ? [['chat', 'Chat', jrows.filter(r => r.type === 'prompt' || r.type === 'narration').length] as [PanelTab, string, number]] : []), ...(side ? [] : [['details', 'Details'] as [PanelTab, string]]), ['activity', 'Activity', jrows.filter(isWorkRow).length /* the same rows as its All filter */]]; // the same count as its All filter
   const parent = agent.parentId ? session.agents.find(a => a.id === agent.parentId) : undefined;
   const name = agent.id === 'main' ? session.name : agent.description || agent.id;
   // the original of a copy / the conversation this one continues, by name (as the card shows it); the id only until it is known

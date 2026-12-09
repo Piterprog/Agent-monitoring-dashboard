@@ -30,6 +30,8 @@ export type JRow = (
 /** an answer with nothing to read: blank, or Claude Code's "(no content)" placeholder (a turn of tool calls only) */
 export const blankAnswer = (e: AvEvent) => e.tool !== 'ApiError' && /^(?:\(no content\))?$/.test((e.snippet ?? '').trim());
 
+/** the rows the Activity tab counts and its All filter lists: the work, not thoughts, compactions or recaps */
+export const isWorkRow = (r: JRow): r is Exclude<JRow, { type: 'thought' | 'compact' | 'recap' }> => r.type !== 'thought' && r.type !== 'compact' && r.type !== 'recap';
 const typedFirst = (e: AvEvent) => (e.kind === 'prompt' || e.kind === 'command' ? 0 : 1);
 
 /** `forked`: this conversation is a fork you made — what comes before its own first line is the conversation it was forked from */
@@ -97,7 +99,7 @@ export function AgentJournal({ events, done, onExport, highlightId, homeSessionI
   const chat = rows.filter(r => r.type === 'prompt' || r.type === 'narration');
   // the chat also shows the work between messages, folded into steps
   const chatSteps = rows.filter(r => r.type !== 'done');
-  const work = rows.filter((r): r is Exclude<JRow, { type: 'thought' | 'compact' | 'recap' }> => r.type !== 'thought' && r.type !== 'compact' && r.type !== 'recap');
+  const work = rows.filter(isWorkRow);
   const allShown = f === 'chat' ? [] : work.filter(r => f === 'all' || (f === 'errors' ? (r.type === 'tool' && r.ok === false) || r.type === 'denied' || (r.type === 'narration' && !!r.error) : f === 'files' ? r.type === 'tool' && FILE_TOOLS.has(r.tool) : r.type === 'narration')).slice().reverse();
   // opened from the activity log: jump to that event (also past the first page) and flash it
   const hlRow = highlightId ? rows.find(r => r.id === highlightId || (r.type === 'tool' && r.resultId === highlightId))?.id : undefined;
