@@ -221,6 +221,8 @@ export interface LiveSession {
   kind?: string;
   /** Remote Control: https://claude.ai/code/session_… while this session's process is connected (open it on a phone) */
   remoteUrl?: string;
+  /** the Claude Code version the open process runs (registry), e.g. 2.1.337 */
+  ccVersion?: string;
   /** false = no conversation yet (can't be resumed with --resume) */
   hasConversation?: boolean;
   pid?: number;

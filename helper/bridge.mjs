@@ -557,6 +557,38 @@ export async function bgRemote(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (
   return bgMessage({ sessionId: b.sessionId, cwd: b.cwd, remote: true, ...(b.takeOver ? { takeOver: true } : {}) }, { claudeDir, run, stop, waitMs });
 }
 
+/** `claude --version` → its N.N.N */
+export async function claudeVersion({ run = a => runCli(a, HOME, CLAUDE, { timeout: 20_000 }) } = {}) {
+  const r = await run(['--version']);
+  const v = /^\s*(\d+\.\d+\.\d+)\b/.exec(r.out)?.[1];
+  return v && r.code === 0 ? { code: 200, version: v } : { code: 502, error: lastWords(r.err || r.out) || 'claude --version did not answer' };
+}
+let ccUpdating = false;
+/** Update Claude Code (Settings → About, Tips → What's new): Claude Code's own `claude update` — it picks the way it was
+ *  installed (native, npm, Homebrew). One at a time; the output without escapes (its last 30 lines), then the version. */
+export async function claudeUpdate({ run = a => runCli(a, HOME, CLAUDE, { timeout: a[0] === 'update' ? 600_000 : 20_000 }) } = {}) {
+  if (ccUpdating) return { code: 409, error: 'an update of Claude Code is already running' };
+  ccUpdating = true;
+  try {
+    const r = await run(['update']);
+    const text = plainText(`${r.out}\n${r.err}`).split('\n').map(l => l.replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '').trimEnd()).filter(l => l.trim()).slice(-30).join('\n').slice(-4000);
+    const v = await claudeVersion({ run });
+    return { code: 200, ok: r.code === 0, output: text, ...(v.code === 200 ? { version: v.version } : {}) };
+  } finally { ccUpdating = false; }
+}
+/** Restart a background session on the current Claude Code (`claude respawn`): same id, same conversation, a new process.
+ *  Only while it is idle — on a busy one Claude Code restarts at once and cuts the running step. A terminal session cannot
+ *  be restarted from outside (its process belongs to the terminal). */
+export async function respawnSession(b, { claudeDir = CLAUDE_DIR, run = a => runCli(a, HOME) } = {}) {
+  if (!b || typeof b.sessionId !== 'string' || !UUID.test(b.sessionId)) return { code: 400, error: 'bad sessionId' };
+  const open = registryOf(claudeDir, id => id === b.sessionId).filter(e => e.pid > 1 && alive(e.pid));
+  if (!open.length) return { code: 404, error: 'it is not running' };
+  if (open.some(e => e.kind !== 'bg')) return { code: 409, terminal: true, error: 'it is open in a terminal - type /exit there, then claude --resume' };
+  if (open.some(e => e.status !== 'idle')) return { code: 409, error: 'it is working - restart it when it is free' };
+  const r = await run(['respawn', b.sessionId.slice(0, 8)]);
+  return r.code === 0 ? { code: 200 } : { code: 502, error: lastWords(r.err || r.out) || 'claude respawn failed' };
+}
+
 /** a pseudo-terminal for `claude --cloud` (it starts a cloud session only from an interactive terminal): `script` with the
  *  arguments as they are on macOS; on Linux `script -c` takes one command string, so every argument is single-quoted */
 export function ptyArgv(bin, args, platform = process.platform) {
@@ -802,6 +834,17 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       } finally { bgLocks.delete(b?.sessionId); }
     }
     // Run in the cloud / its follow-ups (claude --cloud): nothing of it runs here
+    // Claude Code itself: its version, an update, a background session restarted on the new version
+    if (req.method === 'POST' && req.url === '/claude/version') { const r = await claudeVersion({ run: a => runCli(a, home, bin, { timeout: 20_000 }) }); return send(res, r.code, r.code === 200 ? { version: r.version } : { error: r.error }); }
+    if (req.method === 'POST' && req.url === '/claude/update') {
+      if (updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
+      const r = await claudeUpdate({ run: a => runCli(a, home, bin, { timeout: a[0] === 'update' ? 600_000 : 20_000 }) });
+      return send(res, r.code, r.code === 200 ? { ok: r.ok, output: r.output, ...(r.version ? { version: r.version } : {}) } : { error: r.error });
+    }
+    if (req.method === 'POST' && req.url === '/session/respawn') {
+      const r = await respawnSession(b, { claudeDir, run: a => runCli(a, home, bin) });
+      return send(res, r.code, r.code === 200 ? { ok: true } : { error: r.error, ...(r.terminal ? { terminal: true } : {}) });
+    }
     if (req.method === 'POST' && req.url === '/cloud/start') {
       const r = await cloudStart(b, { claudeDir, home, pty: (a, c) => runPty(a, c, bin) });
       return send(res, r.code, r.code === 200 ? { id: r.id, url: r.url, title: r.title } : { error: r.error });

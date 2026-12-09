@@ -21,7 +21,7 @@ const report: LibraryReport = {
 const news = { enabled: true, installed: '2.1.334', latest: '2.1.336', behind: 2, checkedAt: 1, error: null,
   releases: [{ version: '2.1.336', notes: ['Added search to the command lists in `/help`', 'Fixed a freeze', 'Added a', 'Added b', 'Fixed c'] }, { version: '2.1.335', notes: ['Added a line that says when automatic compaction gives up'] }] };
 let newsNow: unknown = news;
-vi.mock('../api', () => ({ api: { claudeCodeNews: vi.fn(() => Promise.resolve(newsNow)), tipLibrary: vi.fn(() => Promise.resolve(report)), tipsPicked: vi.fn(() => Promise.resolve([{ rule: 'plugin-match', subject: 'typescript-lsp', at: 1, text: 'Installed typescript-lsp' }])) } }));
+vi.mock('../api', () => ({ api: { chatStatus: vi.fn(() => Promise.resolve({ available: false, reason: 'no-token' })), claudeCodeNews: vi.fn(() => Promise.resolve(newsNow)), tipLibrary: vi.fn(() => Promise.resolve(report)), tipsPicked: vi.fn(() => Promise.resolve([{ rule: 'plugin-match', subject: 'typescript-lsp', at: 1, text: 'Installed typescript-lsp' }])) } }));
 import { Tips } from './Tips';
 
 const tip = (o: Partial<Tip>): Tip => ({ key: 'k', rule: 'ctx-high', level: 'tip', topic: 'context', subject: '*', title: 'Compact at this breakpoint', why: 'w', action: { kind: 'command', text: '/compact' }, docUrl: D + 'x', firedAt: 1, ...o });

@@ -4,6 +4,7 @@ import { HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import { readCcStats, parsePeriod } from './ccStats.js';
 import { registerChat } from './chat.js';
 import { registerCloud } from './cloud.js';
+import { registerClaudeUpdate } from './claudeUpdate.js';
 import { registerSearch } from '../search/routes.js';
 import { registerAnalysis } from './analysis.js';
 import { registerTips } from './tips.js';
@@ -39,6 +40,8 @@ export interface HttpDeps { repo: Repo; live: LiveState; hub: Hub; now?: () => n
   update?: UpdateChecker;
   /** what is new in Claude Code (the same update-check setting) */
   claudeCode?: ClaudeCodeChecker;
+  /** the Claude Code version the chat helper reported (`claude --version`): wins over the newest transcript's */
+  onClaudeCodeVersion?: (v: string) => void;
   /** smart tips (index.ts): fed the toolkit scan from here */
   tips?: TipEngine }
 
@@ -356,6 +359,8 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   registerAnalysis(app, { repo, live, now }); // GET /api/analysis/<chart> (the Analysis tab)
   registerChatFolders(app, { repo, now }); // the Chats screen's folders
   registerCloud(app, { repo, now, bridgeUrl: cfg.bridgeUrl, tokenFile: cfg.bridgeTokenFile }); // cloud sessions started here
+  // Claude Code's version, `claude update`, `claude respawn` (through the chat helper)
+  registerClaudeUpdate(app, { bridgeUrl: cfg.bridgeUrl, tokenFile: cfg.bridgeTokenFile, onVersion: v => deps.onClaudeCodeVersion?.(v), onChange: () => deps.onChange?.() });
   if (deps.tips) registerTips(app, { tips: deps.tips, now, onChange: () => deps.onChange?.() }); // smart tips: Library and choices
   // Claude Code's own /stats, from its stats-cache.json; `today` is the browser's local date (YYYY-MM-DD)
   app.get('/api/analysis/stats', async req => {

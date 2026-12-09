@@ -9,19 +9,22 @@ import { useEscape } from '../escStack';
 import { ShortcutTable } from '../components/ShortcutHelp';
 import { useEffect, useRef, useState } from 'react';
 import type { PlanValue } from '../components/PlanPicker';
-import { RETENTIONS, type Limits, type Profile, type Settings as S, type TipsMode } from '@av/shared';
+import { RETENTIONS, type LiveSession, type ClaudeCodeNews, type Limits, type Profile, type Settings as S, type TipsMode } from '@av/shared';
 import { agoShort, fmtDay } from '../format';
 import { api, HttpError, type Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
 import { trapTab } from '../focusTrap';
+import { ClaudeCodeUpdate } from '../components/ClaudeCodeUpdate';
 
 const SECTIONS: [string, string][] = [['set-notify', 'Notifications'], ['set-tips', 'Tips'], ['set-plan', 'Plan'], ['set-helpers', 'Connections'], ['set-history', 'History & storage'], ['set-address', 'Open it by name'], ['set-profile', 'Profile'], ['set-keys', 'Keyboard shortcuts'], ['set-about', 'About']];
 
-export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, seat = null, focus, update }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; /** a Team seat read from the account */ seat?: DetectedSeat | null; focus?: 'limits' | 'set-tips' | 'connections';
+export function Settings({ api, profile, settings, onChange, onClose, limits, detected = null, seat = null, focus, update, sessions = [] }: { api: Api; profile: Profile; settings: S; onChange: (s: S, p?: Profile) => void; onClose: () => void; limits?: Limits | null; /** null until /api/account answers */ detected?: PlanId | null; /** a Team seat read from the account */ seat?: DetectedSeat | null; focus?: 'limits' | 'set-tips' | 'connections';
   /** the installed version and the version check (App's useUpdate) */
-  update?: UpdateHandle }) {
+  update?: UpdateHandle;
+  /** the open sessions (About → Claude Code lists the ones on an older version) */
+  sessions?: LiveSession[] }) {
   const [name, setName] = useState(profile.name);
   const [budget, setBudget] = useState(settings.dailyBudgetUsd?.toString() ?? '');
   const [budgetErr, setBudgetErr] = useState('');
@@ -179,6 +182,7 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
           <h3 className="sethead" id="set-about-h">About</h3>
           <section className="setcard" id="set-about" aria-labelledby="set-about-h">
             <AboutSection settings={settings} update={update} save={save} />
+            <ClaudeCodeAbout api={api} sessions={sessions} checks={!!settings.checkUpdates} />
           </section>
           </div>
         </div>
@@ -398,6 +402,17 @@ function AboutSection({ settings, update, save }: { settings: S; update?: Update
       {update?.open && <button className="btn primary" onClick={update.open}>Update to v{st.latest.version}</button>}</div>}
     {on && st?.checkedAt != null && !st.error && !st.available && <p className="sub upd-ok">✓ You're on the latest version.</p>}
   </>);
+}
+
+/** About → Claude Code: its version, Update (through the chat helper) and the sessions still on an older version */
+function ClaudeCodeAbout({ api, sessions, checks }: { api: Api; sessions: LiveSession[]; checks: boolean }) {
+  const status = useChatStatus(true);
+  const [news, setNews] = useState<ClaudeCodeNews | null>(null);
+  useEffect(() => { let on = true; void api.claudeCodeNews?.().then(n => { if (on) setNews(n); }).catch(() => {}); return () => { on = false; }; }, [api, checks]);
+  return (<div className="setsec ccu-about">
+    <ClaudeCodeUpdate installed={news?.installed ?? null} latest={news?.enabled ? news.latest : null} sessions={sessions} status={status} />
+    <p className="sub">Update runs Claude Code's own <code>claude update</code> on this computer (it picks the way Claude Code was installed). A running session keeps its version until it is restarted: a background one can restart here, in the same conversation.</p>
+  </div>);
 }
 
 /** 1 · the chat helper (helper/bridge.sh): what it gives, whether it runs, the exact commands to start, stop and find its log. */
