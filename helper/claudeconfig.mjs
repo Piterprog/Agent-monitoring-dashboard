@@ -379,8 +379,9 @@ export function memoryFiles(b, deps) {
   if (pl.error) return { code: 400, error: pl.error };
   const files = [];
   for (const [p, kind] of pl.fixed) {
-    // .claude/CLAUDE.md is listed only when it is there (CLAUDE.md in the folder is the usual place)
-    if (p.endsWith(`${path.sep}.claude${path.sep}CLAUDE.md`) && !isFile(p)) continue;
+    // a project's .claude/CLAUDE.md is listed only when it is there (CLAUDE.md in the folder is the usual place);
+    // your own ~/.claude/CLAUDE.md always is, so it can be created
+    if (kind === 'project' && p.endsWith(`${path.sep}.claude${path.sep}CLAUDE.md`) && !isFile(p)) continue;
     files.push({ path: p, kind, name: path.basename(p), exists: isFile(p), size: isFile(p) ? fs.statSync(p).size : 0 });
   }
   for (const [d, kind] of pl.dirs) {
