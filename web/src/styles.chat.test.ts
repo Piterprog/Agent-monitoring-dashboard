@@ -69,3 +69,11 @@ describe('the folded steps list does not style the token-mix labels (both use .c
     expect(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8')).toMatch(/\.cs-row \.cs-l\{[^}]*white-space:nowrap/);
   });
 });
+
+describe('the chat page header badges', () => {
+  const chats = fs.readFileSync(path.join(__dirname, 'styles/chats.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  it('a badge that does not fit drops whole (one row, the next row hidden), never cut mid-word', () => {
+    expect(chats).toMatch(/\.drawer\.page \.hd \.sub\{[^}]*flex-wrap:wrap[^}]*max-height:18px[^}]*overflow:hidden/);
+    expect(chats).toMatch(/\.drawer\.page \.hd \.sub \.slbit\{[^}]*text-overflow:ellipsis/);
+  });
+});

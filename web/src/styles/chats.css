@@ -50,9 +50,12 @@
 /* a long name is cut with … (whole in its tooltip): the header stays one row */
 .drawer.page .hd h2 .hname{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .drawer.page .hd h2 .spill{flex:none}
-.drawer.page .hd .sub{flex-wrap:nowrap;min-width:0}
+.drawer.page .hd .sub{min-width:0}
 .drawer.page .dacts,.drawer.page .dhead>.dtabs{flex-shrink:0}
-.drawer.page .hd .sub{flex:0 100 auto;order:1;margin-top:0;overflow:hidden} /* the badges give way first and are cut, never run under the panel button */
+/* the badges give way first, never run under the panel button: one row, and a badge that does not fit drops whole
+   onto the hidden second row (no "cach" or "thi"); a single one too wide for the row ends in "…" */
+.drawer.page .hd .sub{flex:0 100 auto;order:1;margin-top:0;flex-wrap:wrap;max-height:18px;overflow:hidden}
+.drawer.page .hd .sub .slbit{display:block;line-height:16px;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .drawer.page .dacts{display:flex;gap:6px}
 .drawer.page .dbody{flex:1;min-height:0;display:flex}
 .drawer.page .dmain{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
