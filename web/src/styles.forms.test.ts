@@ -27,4 +27,9 @@ describe('Settings cards are not darker than their dialog in the light theme', (
   it('a settings card uses the raised-card surface (the dialog colour in light, a step up in dim)', () => {
     expect(css).toMatch(/\.setcard\{[^}]*background:var\(--rootbg\)/);
   });
+  it('a disabled button looks disabled everywhere, not only in New session (QA: Send, Add server, Add rule looked live)', () => {
+    expect(css).toMatch(/\.btn:disabled[^{]*\{[^}]*opacity:\.45[^}]*cursor:not-allowed/);
+    expect(css).toMatch(/\.btn:disabled:hover\{[^}]*border-color:var\(--line\)/);
+  });
 });
+
