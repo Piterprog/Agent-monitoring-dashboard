@@ -16,7 +16,9 @@ const estimate: MeasureText = (t, kind) => t.length * (kind === 'chip' ? 6.6 : 9
 /** room for the title: card width − padding − status dot − model/BG badges */
 /** width of the "⑂ N chat" chip (or the fallback "⑂ copy" badge) next to the title */
 const forkRoom = (s: LiveSession) => (s.branches?.length ? 68 : s.forkOf ? 60 : 0);
-const titleRoom = (s: LiveSession) => RW - 80 - (s.model ? 35 : 0) - (s.kind === 'bg' ? 38 : 0) - forkRoom(s); // measured in the browser
+/** the model badge's effort ("Opus 5.5 · high"), as GraphView shows it: the live /effort first, else the one it ran with; medium is not shown */
+const effortOf = (s: LiveSession) => { const e = (s.status !== 'ended' && s.statusline?.effort) || s.agents.find(a => a.id === 'main')?.effort; return e && e !== 'medium' ? e : ''; };
+const titleRoom = (s: LiveSession) => RW - 80 - (s.model ? 35 + (effortOf(s) ? 30 : 0) : 0) - (s.kind === 'bg' ? 38 : 0) - (s.remoteUrl ? 64 : 0) - forkRoom(s); // measured in the browser
 /** sub-agents are small "agentlets"; sessions are big cards (RH includes the 18px live trace across the top: +10 net) */
 export const NW = 282, NH = 108, RW = 360, RH = 156, GX = 84, GY = 12, PAD_X = 40;
 
