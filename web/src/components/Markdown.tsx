@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { parseReport, Report } from './CommandReport';
+import { webUrl } from '../statusline';
 
 /** Small, safe markdown for agent answers: paragraphs, headings, **bold**, `code`, ``` blocks, - lists, | tables |.
  *  Text only — no HTML is ever injected. */
@@ -74,8 +75,8 @@ function inline(s: string, k = ''): ReactNode[] {
   return s.split(/(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/).map((t, i) => {
     if (t.startsWith('`') && t.endsWith('`') && t.length > 1) return <code key={k + i}>{t.slice(1, -1)}</code>;
     if (t.startsWith('**') && t.endsWith('**') && t.length > 3) return <b key={k + i}>{inline(t.slice(2, -2), `${k}${i}.`)}</b>;
-    const m = LINK.exec(t);
-    if (m) return <a key={k + i} href={m[2]} target="_blank" rel="noopener noreferrer">{m[1]}</a>;
+    const m = LINK.exec(t), href = m ? webUrl(m[2]) : null; // parsed as the browser would: only http(s) becomes a link
+    if (m && href) return <a key={k + i} href={href} target="_blank" rel="noopener noreferrer">{m[1]}</a>;
     return t;
   });
 }
