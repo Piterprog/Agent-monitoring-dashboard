@@ -113,3 +113,20 @@ select.ns-chip{padding-right:6px}
 .ns.fork .fork-what{margin:-4px 0 0;font-size:var(--fs-sm,13px);color:var(--dim);line-height:1.45}
 .ns.fork .fork-what b{color:var(--txt);font-weight:600}
 .fork-err{display:flex;flex-direction:column;gap:8px}.fork-err p{margin:0}.fork-err .ns-tcmd span{white-space:nowrap}
+
+/* Remote Control: the link with a QR code to open it on a phone */
+.ns.rc{max-width:560px}
+.ns.rc .rc-what{margin:-4px 0 0;font-size:var(--fs-sm,13px);color:var(--dim);line-height:1.45}
+.ns.rc .rc-what b{color:var(--txt);font-weight:600}
+.ns.rc .rc-on{color:var(--ok-ink);font-weight:600;margin-right:4px}
+.ns.rc .rc-terms{margin:0;padding-left:18px;font-size:var(--fs-sm,13px);color:var(--dim);line-height:1.5}
+.ns.rc .rc-link{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.ns.rc .rc-qr{flex:none;width:176px;height:176px;border-radius:8px;border:1px solid var(--line);background:#fff}
+.ns.rc .rc-side{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:8px}
+.ns.rc .rc-side p{margin:0;font-size:var(--fs-sm,13px);color:var(--dim);line-height:1.45}
+.ns.rc .rc-url{display:block;padding:6px 8px;border-radius:6px;background:var(--bg);font-size:var(--fs-xs,12px);overflow-wrap:anywhere;user-select:all}
+.ns.rc .rc-acts{display:flex;gap:8px;align-items:center}
+.ns.rc .rc-note{line-height:1.45}
+.ns.rc .rc-wait{margin:0;font-size:var(--fs-sm,13px);color:var(--dim)}
+.sp-rc-on{color:var(--ok-ink)}
+.ns-bar .ns-chip.ns-rc{flex:0 0 auto;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;cursor:pointer}.ns-chip.ns-rc input{margin:0;accent-color:var(--ok)}

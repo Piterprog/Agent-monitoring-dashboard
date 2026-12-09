@@ -789,6 +789,37 @@ describe('background sessions: what the dashboard starts or continues is a real 
     expect(r.statusCode).toBe(200);
     expect(bgArgs().slice(0, 2)).toEqual(['--resume', SID]);
   });
+  const remote = (b: object = {}, sid = SID, origin = 'http://localhost:7420') => app.inject({ method: 'POST', url: `/api/sessions/${sid}/remote`, payload: b, headers: { origin } });
+  it('New session with Remote Control: claude --bg --remote-control', async () => {
+    const r = await start({ cwd, message: 'fix it', mode: 'ask', background: true, remote: true });
+    expect(r.statusCode).toBe(200);
+    expect(bgArgs()).toEqual(['--bg', '--permission-mode', 'manual', '--remote-control', '--', 'fix it']);
+    expect((await start({ cwd, message: 'fix it', mode: 'ask', background: true, remote: 'yes' })).statusCode).toBe(400);
+  });
+  it('Remote Control on a session: continued as a background session with --remote-control and no message', async () => {
+    live.applyRegistry([]); // closed
+    const r = await remote();
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ sessionId: SID });
+    expect(bgArgs()).toEqual(['--resume', SID, '--bg', '--remote-control']);
+  });
+  it('Remote Control: open in a terminal → 409 terminal (type /remote-control there); takeOver is passed on; bad input and a foreign page refused', async () => {
+    live.applyRegistry([{ pid: process.pid, sessionId: SID, cwd, status: 'idle', kind: 'interactive', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 } as never]);
+    fs.mkdirSync(path.join(claudeDirOf(), 'sessions'), { recursive: true });
+    fs.writeFileSync(path.join(claudeDirOf(), 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: SID, cwd, kind: 'interactive', status: 'idle' }));
+    const r = await remote();
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ terminal: true, resume: SID, cwd });
+    expect((await remote({ takeOver: 'yes' })).statusCode).toBe(400);
+    expect((await remote({}, '99999999-2222-3333-4444-555555555555')).statusCode).toBe(404);
+    expect((await remote({}, SID, 'http://evil.example')).statusCode).toBe(403);
+  });
+  it('Remote Control needs a background session the dashboard can answer', async () => {
+    fs.rmSync(path.join(dir, 'state', 'approvals.on'));
+    const r = await remote();
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ terminal: true });
+  });
   it('Fork needs a background session the dashboard can answer: otherwise 409 with what to run in a terminal', async () => {
     fs.rmSync(path.join(dir, 'state', 'approvals.on'));
     const r = await fork({ message: 'go', mode: 'ask' });

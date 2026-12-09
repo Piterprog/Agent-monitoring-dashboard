@@ -3,7 +3,7 @@ import { CHAT_FOLDER_COLORS, type AvEvent, type ChatFolder, type ChatFolderColor
 import { AgentDrawer } from '../components/AgentDrawer';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { NEW_SESSION_EVENT } from '../components/NewSession';
-import { askFork } from '../newSessionEvent';
+import { askFork, askRemote } from '../newSessionEvent';
 import { useEscape } from '../escStack';
 import { sessionState } from '../sessionStatus';
 import { agoShort } from '../format';
@@ -363,6 +363,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, fold
                         : <>
                           <button type="button" role="menuitem" onClick={() => { setMenu(null); setRenamingChat(s.id); }}><Icon name="edit" /><span><b>Rename…</b><small>its name in Claude Code too</small></span></button>
                           <button type="button" role="menuitem" onClick={() => { setMenu(null); askFork(s); }}><Icon name="branch" /><span><b>Fork…</b><small>a new session from this conversation</small></span></button>
+                          <button type="button" role="menuitem" onClick={() => { setMenu(null); askRemote(s.id); }}><Icon name="phone" /><span><b>Remote Control…</b><small>{s.remoteUrl ? 'connected · open it on your phone' : 'continue it on your phone'}</small></span></button>
                           {folders && fold.folders.filter(x => x.id !== inF).map(x => <button key={x.id} type="button" role="menuitem" data-color={x.color} onClick={() => move(s.id, x.id)}><span className="ch-fi" aria-hidden="true" />{x.name}</button>)}
                           {folders && <button type="button" role="menuitem" onClick={() => { setMenu(null); setMaking({ thenMove: s.id }); }}><Icon name="folder" />New folder…</button>}
                           {folders && inF && <button type="button" role="menuitem" onClick={() => move(s.id, null)}>Back to {folderName(s.cwd)}</button>}

@@ -19,6 +19,12 @@ export function ForkBadge({ of }: { of: string }) {
   return <span className="forkbadge" title={`Fork of “${of}” — made when you chatted while the original was open in a terminal`}>⑂ fork</span>;
 }
 
+/** Remote Control is on: the session can be continued at claude.ai/code or in the Claude app (its link in the tooltip) */
+export function RemoteBadge({ url }: { url?: string }) {
+  if (!url) return null;
+  return <span className="bgbadge rcbadge" title={`Remote Control on — continue it on your phone or at ${url}`}>Remote</span>;
+}
+
 const BRANCH_STATE: Record<string, string> = { running: 'working', waiting: 'needs you', idle: 'completed', stale: 'no response', ended: 'closed' };
 
 /** A branch with no requests of its own: the copy was made, but every line in it repeats the original's history (or the chat never got a reply). */

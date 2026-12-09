@@ -101,7 +101,7 @@ export const api = {
     return r.body;
   },
   /** start Claude Code in a folder of yours (through the chat helper); the answer is the new session's id */
-  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean; name?: string }): Promise<{ sessionId: string }> => {
+  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean; name?: string; remote?: boolean }): Promise<{ sessionId: string }> => {
     // a real Claude Code background session; trusting a folder for the dashboard only (Start here only) runs it from here
     const r = await fetch('/api/sessions/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...b, ...(b.trust ? {} : { background: true }) }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
@@ -116,6 +116,14 @@ export const api = {
     const o = await r.json().catch(() => ({})) as { error?: string; sessionId?: string; terminal?: boolean; resume?: string; cwd?: string };
     if (r.ok && typeof o.sessionId === 'string') { noteBgChat(o.sessionId); return { sessionId: o.sessionId }; }
     if (r.status === 409 && o.terminal && o.resume && o.cwd) return { error: o.error ?? 'The dashboard cannot fork it here.', terminal: { resume: o.resume, cwd: o.cwd } };
+    throw new Error(o.error ?? `HTTP ${r.status}`);
+  },
+  /** Remote Control: continue the session connected to claude.ai (its link then comes with the card) */
+  remoteSession: async (id: string, b: { takeOver?: boolean }): Promise<import('./components/RemoteControl').RemoteResult> => {
+    const r = await fetch(`/api/sessions/${encodeURIComponent(id)}/remote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
+    const o = await r.json().catch(() => ({})) as { error?: string; sessionId?: string; already?: boolean; terminal?: boolean };
+    if (r.ok && typeof o.sessionId === 'string') return { sessionId: o.sessionId, ...(o.already ? { already: true } : {}) };
+    if (r.status === 409) return { error: o.error ?? 'The dashboard cannot connect it here.', ...(o.terminal ? { terminal: true } : {}) };
     throw new Error(o.error ?? `HTTP ${r.status}`);
   },
   /** New session's folder browser (through the chat helper); rejects with the helper's reason */

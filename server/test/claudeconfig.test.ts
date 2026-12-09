@@ -78,6 +78,10 @@ describe('Claude Code settings from the dashboard (settings.json: user, project,
       { 'permissions.additionalDirectories': ['bad\u0000dir'] }, { alwaysThinkingEnabled: 'yes' }, {},
     ]) expect(w(bad).code, JSON.stringify(bad)).toBe(400);
     expect(fs.existsSync(user())).toBe(false);
+    expect(w({ remoteControlAtStartup: 'yes' }).code).toBe(400);
+    expect(writeSettings({ scope: 'project', cwd: proj, hash: 'none', set: { remoteControlAtStartup: true } }, deps)).toMatchObject({ code: 400, error: expect.stringMatching(/only in your own settings/) });
+    expect(w({ remoteControlAtStartup: true }).code).toBe(200);
+    fs.rmSync(user());
     expect(w({ 'permissions.allow': ['mcp__github__get_issue', 'WebFetch(domain:docs.claude.com)', 'Skill(review *)', 'Read(~/notes/**)'], 'permissions.additionalDirectories': ['~/shared', '/opt/data'], alwaysThinkingEnabled: true, outputStyle: 'Explanatory', cleanupPeriodDays: 60 }).code).toBe(200);
   });
 });

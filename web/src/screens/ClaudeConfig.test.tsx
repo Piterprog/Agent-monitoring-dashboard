@@ -125,6 +125,24 @@ describe('Claude Code → Settings, as Claude Code reads them', () => {
   });
 });
 
+describe('Claude Code → Remote Control for every session', () => {
+  it('User only: a switch for remoteControlAtStartup with what it means; not offered in a project', async () => {
+    const api = mk();
+    render(<ClaudeConfig api={api} />);
+    await screen.findByDisplayValue('sonnet');
+    fireEvent.change(screen.getByLabelText('Remote Control'), { target: { value: 'on' } });
+    expect(screen.getByText(/claude\.ai\/code/)).toBeInTheDocument();
+    const bar = screen.getByRole('region', { name: 'Changes to apply' });
+    expect(bar.textContent).toMatch(/Remote Control/);
+    fireEvent.click(within(bar).getByRole('button', { name: 'Apply' }));
+    await screen.findByText(/Saved/);
+    expect(api.writeSettings).toHaveBeenCalledWith({ scope: 'user', hash: 'h1', set: { remoteControlAtStartup: true } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Local' }));
+    await screen.findByDisplayValue('sonnet');
+    expect(screen.queryByLabelText('Remote Control')).toBeNull();
+  });
+});
+
 describe('Claude Code → unsaved work is kept while you look elsewhere', () => {
   it('a Settings change survives going to another section and back; the project you picked is remembered', async () => {
     const api = mk();

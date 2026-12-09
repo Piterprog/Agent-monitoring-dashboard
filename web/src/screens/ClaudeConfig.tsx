@@ -28,8 +28,8 @@ export interface ConfigApi extends MemoryApi, McpApi, PluginsApi, DefsApi, Hooks
   folders: () => Promise<{ cwd: string; name: string }[]>;
 }
 
-type Key = 'model' | 'effortLevel' | 'outputStyle' | 'alwaysThinkingEnabled' | 'cleanupPeriodDays' | 'autoMemoryEnabled' | 'language' | 'permissions.defaultMode' | 'permissions.allow' | 'permissions.ask' | 'permissions.deny' | 'permissions.additionalDirectories';
-const KEYS: Key[] = ['model', 'effortLevel', 'alwaysThinkingEnabled', 'permissions.defaultMode', 'permissions.allow', 'permissions.ask', 'permissions.deny', 'permissions.additionalDirectories', 'outputStyle', 'language', 'autoMemoryEnabled', 'cleanupPeriodDays'];
+type Key = 'model' | 'effortLevel' | 'outputStyle' | 'alwaysThinkingEnabled' | 'cleanupPeriodDays' | 'autoMemoryEnabled' | 'remoteControlAtStartup' | 'language' | 'permissions.defaultMode' | 'permissions.allow' | 'permissions.ask' | 'permissions.deny' | 'permissions.additionalDirectories';
+const KEYS: Key[] = ['model', 'effortLevel', 'alwaysThinkingEnabled', 'permissions.defaultMode', 'permissions.allow', 'permissions.ask', 'permissions.deny', 'permissions.additionalDirectories', 'outputStyle', 'language', 'autoMemoryEnabled', 'remoteControlAtStartup', 'cleanupPeriodDays'];
 type Flat = Partial<Record<Key, unknown>>;
 const flat = (v: CCValues): Flat => {
   const o: Flat = {};
@@ -39,7 +39,7 @@ const flat = (v: CCValues): Flat => {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const LABEL: Record<Key, string> = {
-  model: 'Model', effortLevel: 'Effort', alwaysThinkingEnabled: 'Thinking', autoMemoryEnabled: 'Auto memory', language: 'Language', outputStyle: 'Output style', cleanupPeriodDays: 'Keep transcripts',
+  model: 'Model', effortLevel: 'Effort', alwaysThinkingEnabled: 'Thinking', autoMemoryEnabled: 'Auto memory', remoteControlAtStartup: 'Remote Control', language: 'Language', outputStyle: 'Output style', cleanupPeriodDays: 'Keep transcripts',
   'permissions.defaultMode': 'Default mode', 'permissions.allow': 'Allow rules', 'permissions.ask': 'Ask rules', 'permissions.deny': 'Deny rules', 'permissions.additionalDirectories': 'Extra folders',
 };
 const MODES: [string, string][] = [['default', 'Ask me'], ['acceptEdits', 'Accept edits'], ['plan', 'Plan'], ['auto', 'Auto']];
@@ -219,6 +219,11 @@ export function ClaudeConfig({ api, helper }: { api: ConfigApi; helper?: HelperS
               <input value={(draft.language as string) ?? ''} placeholder="Claude Code’s default" onChange={e => set('language', e.target.value.trim() || undefined)} aria-label="Language" title="The language Claude answers in, e.g. russian or japanese" /></label>
             <label className="ccfg-row"><span>Auto memory</span>
               <select aria-label="Auto memory" value={draft.autoMemoryEnabled === undefined ? '' : draft.autoMemoryEnabled ? 'on' : 'off'} onChange={e => set('autoMemoryEnabled', e.target.value === '' ? undefined : e.target.value === 'on')}><option value="">Claude Code’s default</option><option value="on">On — Claude keeps notes per project</option><option value="off">Off</option></select></label>
+            {scope === 'user' && <>
+              <label className="ccfg-row"><span>Remote Control</span>
+                <select aria-label="Remote Control" value={draft.remoteControlAtStartup === undefined ? '' : draft.remoteControlAtStartup ? 'on' : 'off'} onChange={e => set('remoteControlAtStartup', e.target.value === '' ? undefined : e.target.value === 'on')}><option value="">Claude Code’s default (off)</option><option value="on">On for every session</option><option value="off">Off</option></select></label>
+              {draft.remoteControlAtStartup === true && <small className="sub">Every session you start in a terminal can be continued at claude.ai/code or in the Claude app; its conversation goes through Anthropic’s servers while connected. Needs a claude.ai login.</small>}
+            </>}
             <label className="ccfg-row"><span>Keep transcripts</span>
               <span className="ccfg-num"><input type="number" min={1} max={3650} aria-label="Keep transcripts (days)" value={(draft.cleanupPeriodDays as number) ?? ''} placeholder="30" onChange={e => { const n = Number(e.target.value); set('cleanupPeriodDays', e.target.value === '' ? undefined : Number.isInteger(n) && n >= 1 && n <= 3650 ? n : draft.cleanupPeriodDays); }} /> days</span></label>
             <small className="sub">Claude Code deletes older transcripts at start — sessions then leave this dashboard’s history too.</small>
