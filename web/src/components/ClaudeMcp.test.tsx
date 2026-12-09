@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { ClaudeMcp, type McpApi, type McpServer } from './ClaudeMcp';
 
 const servers: McpServer[] = [
@@ -26,7 +26,8 @@ describe('Claude Code → MCP servers', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
     await screen.findByText(/Removed drawio/);
     expect(api.mcpRemove).toHaveBeenCalledWith({ scope: 'local', name: 'drawio', cwd: '/home/me/app' });
-    expect(api.mcpList).toHaveBeenCalledTimes(2);
+    // the list is read again in an effect after the note shows: wait for it (a slow CI runner checked too early)
+    await waitFor(() => expect(api.mcpList).toHaveBeenCalledTimes(2));
   });
   it('add: a local command with an env variable; a remote one with a header; Claude Code\'s refusal is shown', async () => {
     const api = mk();
