@@ -1185,12 +1185,13 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 @media (max-width:700px){.ugrid>.card{grid-column:span 12!important;min-width:0}}
 .mbadge .meff{font-style:normal;font-weight:500}
 
-/* phone width: the filter and search stay one row (scrolls sideways) instead of wrapping over the first group */
-@media (max-width:600px){
-  #vD .sbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:calc(100% - 16px)}
-  #vD .sbar::-webkit-scrollbar{display:none}
-  #vD .sbar .sfilt button{white-space:nowrap}
-}
+/* the filter and search stay one row at every width (scrolls sideways): the bar floats over the canvas, so a second row
+   would cover the first group (a docked side panel narrows it well above phone width) */
+#vD .sbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:calc(100% - 32px)}
+#vD .sbar::-webkit-scrollbar{display:none}
+#vD .sbar .sfilt button{white-space:nowrap}
+#vD .sbar>.sfilt{flex:none}
+#vD .sbar>.ssearch{flex:1 1 220px;min-width:150px;max-width:320px}
 .upd-avail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 /* an edge-to-edge card (padding 0): its table's outer columns line up with the card title */
 .card.flush .tbl :is(th,td):first-child{padding-left:16px}.card.flush .tbl :is(th,td):last-child{padding-right:16px}
@@ -1259,7 +1260,8 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 .dchat .turn .bot .ask{padding:7px 8px 7px 10px;border:1px solid color-mix(in srgb,var(--wait) 35%,var(--line));border-left:3px solid var(--wait);border-radius:8px;background:color-mix(in srgb,var(--waitbg) 60%,var(--panel))}
 /* a session with jobs that run on their own (CronCreate, /loop): what and when next, on the card */
 .node.root .rmeta .rsch{flex:none;white-space:nowrap;font:500 var(--fs-2xs)/16px var(--sans);padding:0 6px;border-radius:4px;border:1px solid var(--line2);color:var(--soft);font-variant-numeric:tabular-nums}
-.node.root .rmeta .rwf{flex:0 1 auto;min-width:48px;max-width:260px;overflow:hidden;text-overflow:ellipsis;color:var(--txt);border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
+.node.root .rmeta .rwf{flex:0 1 auto;min-width:44px;max-width:200px;display:inline-flex;gap:3px;overflow:hidden;color:var(--txt);border-color:color-mix(in srgb,var(--run) 45%,var(--line2))}
+.node.root .rmeta .rwf .rwn{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .node.root .rmeta .rwf.completed{color:var(--soft);border-color:var(--line2)}
 .node.root .rmeta .rwf.killed,.node.root .rmeta .rwf.failed{color:var(--err-ink)}
 /* the side panel's Scheduled list */

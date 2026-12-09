@@ -109,7 +109,7 @@
 /* session cards: small text at 12px (the rows keep their 16px line height, so the card height is unchanged) */
 .canvas .node.root{--fs-2xs:12px;--label-size:12px}
 /* the permission mode on a session card reads like the terminal's "⏵⏵ auto mode on": coloured text, no box */
-.canvas .node.root .rmeta .permbadge{border-color:transparent;background:none;padding:0;flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.canvas .node.root .rmeta .permbadge{border-color:transparent;background:none;padding:0;flex:none} /* the mode is never cut: the branch and a run chip give way */
 
 /* a card scrolled into view clears the floating filter bar above and the "more below" pill under it (its folder label too) */
 .node.root{scroll-margin:84px 0 64px}
