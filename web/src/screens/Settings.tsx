@@ -11,7 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PlanValue } from '../components/PlanPicker';
 import { RETENTIONS, type Limits, type Profile, type Settings as S, type TipsMode } from '@av/shared';
 import { agoShort, fmtDay } from '../format';
-import { api, type Api } from '../api';
+import { api, HttpError, type Api } from '../api';
 import type { UpdateHandle } from '../update';
 import { probeName, type ProbeResult } from '../hostProbe';
 import { webUrl } from '../statusline';
@@ -307,7 +307,7 @@ function AddressSetting({ current, onSave }: { current: string | null; onSave: (
     catch (e) {
       // only a refusal by the server (400) means the name is not allowed; anything else is a failed save
       const msg = e instanceof Error ? e.message : '';
-      setErr(msg.startsWith('400') ? `Not allowed — use a local-only name (${LOCAL_HINT}). Public domains are refused so a website can't pose as your dashboard.`
+      setErr(e instanceof HttpError && e.status === 400 ? `Not allowed — use a local-only name (${LOCAL_HINT}). Public domains are refused so a website can't pose as your dashboard.`
         : `Couldn't save the name — ${msg || 'the dashboard did not answer'}. Try again.`);
     }
   };

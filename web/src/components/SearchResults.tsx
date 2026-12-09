@@ -89,7 +89,7 @@ export function SearchResults({ query, onClose, onOpen, search = fetchSearch }: 
       setNext(p.more ? p.next : undefined); setIndexing(p.indexing); setState('idle');
     }, (e: unknown) => {
       if (ac.signal.aborted) return;
-      setError(e instanceof Error ? e.message.replace(/^\d+ /, '') : 'Search failed'); setState('error');
+      setError(e instanceof Error ? e.message : 'Search failed'); setState('error');
       if (!cursor) setHits([]);
     });
   };

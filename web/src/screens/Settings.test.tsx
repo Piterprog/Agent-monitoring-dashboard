@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { Settings } from './Settings';
+import { HttpError } from '../api';
 vi.mock('../hostProbe', () => ({ probeName: vi.fn(async (h: string, p: string) => ({ state: 'ok', url: `http://${h}:${p}` })) }));
 
 const base = { retentionDays: 30, theme: 'light', apiKeyMode: false, sessionFilter: 'work', view: 'graph', logOpen: false, logHeight: 240, notifyApproval: true, notifyTurn: true, notifySound: false, remindMin: 5, dailyBudgetUsd: null, customHost: null, plan: null, planPriceUsd: null, planConfirmed: false, notifyLimits: true } as never;
@@ -108,7 +109,7 @@ describe('Settings: saving', () => {
 
 describe('Settings: Open it by name', () => {
   it('a public name refused by the server is explained under the field', async () => {
-    const save = vi.fn().mockRejectedValue(new Error('400 not local'));
+    const save = vi.fn().mockRejectedValue(new HttpError('not local', 400));
     render(<Settings api={{ ...(api as object), updateSettings: save } as never} profile={{ name: 'P', createdAt: 0 }} settings={base} onChange={() => {}} onClose={() => {}} />);
     fireEvent.change(screen.getByLabelText('Local name'), { target: { value: 'evil.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save & check' }));

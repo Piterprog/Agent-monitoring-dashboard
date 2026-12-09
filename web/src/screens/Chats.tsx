@@ -142,7 +142,7 @@ function RenameForm({ session: s, onSave, onCancel }: { session: LiveSession; on
   const save = () => {
     if (!ok || busy || inTerminal) return;
     setBusy(true); setErr(null);
-    onSave(v).catch((e: unknown) => { setErr(e instanceof Error ? e.message.replace(/^\d+ /, '') : 'could not rename'); setBusy(false); });
+    onSave(v).catch((e: unknown) => { setErr(e instanceof Error ? e.message : 'could not rename'); setBusy(false); });
   };
   return <div className="ch-ff ch-ren">
     <input className="ch-q" aria-label={`New name for ${s.name}`} maxLength={80} autoFocus value={name} onFocus={e => e.currentTarget.select()}
@@ -226,12 +226,12 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
   useEffect(() => { reload(); }, [reload]);
   // folders live on the server and are shared by every open tab: pick up changes made elsewhere when this tab comes back
   useEffect(() => { window.addEventListener('focus', reload); return () => window.removeEventListener('focus', reload); }, [reload]);
-  const act = (p: Promise<unknown>) => { setErr(null); void p.then(reload, (e: Error) => { setErr(`Could not save: ${e.message.replace(/^\d+ /, '')}`); reload(); }); };
+  const act = (p: Promise<unknown>) => { setErr(null); void p.then(reload, (e: Error) => { setErr(`Could not save: ${e.message}`); reload(); }); };
   const archive = (s: LiveSession) => {
     setMenu(null); setSure(null); setErr(null);
     setGone(g => new Set(g).add(s.id));
     if (focus?.sessionId === s.id) onFocus(null);
-    void onArchive!(s.id).catch((e: Error) => { setGone(g => { const n = new Set(g); n.delete(s.id); return n; }); setErr(`Could not archive ${s.name}: ${e.message.replace(/^\d+ /, '')}`); });
+    void onArchive!(s.id).catch((e: Error) => { setGone(g => { const n = new Set(g); n.delete(s.id); return n; }); setErr(`Could not archive ${s.name}: ${e.message}`); });
   };
   const move = (sid: string, fid: string | null) => { setMenu(null); setFold(f => { const items = { ...f.items }; if (fid) items[sid] = fid; else delete items[sid]; return { ...f, items }; }); if (folders) act(folders.move(sid, fid)); };
 
@@ -304,7 +304,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, onCh
           </div>}
           {making && folders && <FolderForm onCancel={() => setMaking(null)} onDone={(name, color) => {
             const then = making.thenMove; setMaking(null); setErr(null);
-            void folders.add(name, color).then(f => (then ? folders.move(then, f.id) : undefined)).then(reload, (e: Error) => setErr(`Could not save: ${e.message.replace(/^\d+ /, '')}`));
+            void folders.add(name, color).then(f => (then ? folders.move(then, f.id) : undefined)).then(reload, (e: Error) => setErr(`Could not save: ${e.message}`));
           }} />}
           {folders && !making && fold.folders.length === 0 && !q && <p className="ch-hint">Make folders to sort chats your way: drag a chat onto one, or use its ⋯ menu.</p>}
           {err && <p className="ch-err" role="alert">{err}</p>}
