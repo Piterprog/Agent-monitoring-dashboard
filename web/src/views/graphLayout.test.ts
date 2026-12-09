@@ -384,3 +384,18 @@ describe('many sessions beside the side panel', () => {
   }
 });
 
+
+describe('the Remote badge takes title room', () => {
+  it('a title that fits beside the model badge wraps beside Remote too, and the card grows a line', () => {
+    const base = { ...ses([ag('main', null, { type: 'main' })]), name: 'Per-tenant rate limits', model: 'claude-opus-5-5' };
+    const h = (s: LiveSession) => layoutSessions([s], new Set(), new Set()).nodes.find(n => n.id.endsWith('main') || n.root)!.h;
+    expect(h({ ...base, remoteUrl: 'https://claude.ai/code/session_01TestRemoteSession0000' })).toBeGreaterThan(h(base));
+  });
+  it('so does the effort in the model badge ("Opus 5.5 · high"), with Remote beside it', () => {
+    const base = { ...ses([ag('main', null, { type: 'main', effort: 'high' })]), name: 'Per-tenant rate limits', model: 'claude-opus-5-5', remoteUrl: 'https://claude.ai/code/session_01TestRemoteSession0000' };
+    const measure = (t: string, kind?: string) => (kind === 'title' ? 178 : t.length * 6.6); // the real title's width at 16px
+    const h = (s: LiveSession) => layoutSessions([s], new Set(), new Set(), measure).nodes.find(n => n.root)!.h;
+    const noEffort = { ...base, agents: [ag('main', null, { type: 'main' })] };
+    expect(h(base)).toBeGreaterThan(h(noEffort));
+  });
+});

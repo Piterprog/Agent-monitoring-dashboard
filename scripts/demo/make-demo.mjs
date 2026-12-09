@@ -118,7 +118,8 @@ function finish(tx, title, mode) {
   subagent(tx, { t0: NOW - 2 * MIN, type: 'code-reviewer', desc: 'Review the migration', task: 'Review migrations/0042_tenant_limits.sql', model: MODELS.sonnet, steps: [['Read', { file_path: `${cwd}/migrations/0042_tenant_limits.sql` }], ['Bash', { command: 'npm run db:check' }]] });
   subagent(tx, { t0: NOW - 6 * MIN, type: 'Explore', desc: 'Find existing 429 handling', task: 'Find where 429 responses are produced', model: MODELS.haiku, steps: [['Grep', { pattern: '429' }]], finished: true });
   finish(tx, 'Per-tenant rate limits', 'auto');
-  register(sid, cwd, 'busy', t0, t0);
+  // connected to Remote Control (/remote-control): the card's Remote badge, the link and QR code in its dialog
+  register(sid, cwd, 'busy', t0, t0, { bridgeSessionId: 'session_01DemoRemoteControl00' });
   fs.writeFileSync(path.join(av, 'status', `${sid}.json`), JSON.stringify({ ts: NOW, effort: 'high', contextLeftPct: 71, lines: { added: 214, removed: 37 } }));
 }
 { // 2. web-shop: Sonnet, waiting for approval
