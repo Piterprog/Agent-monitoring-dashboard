@@ -207,7 +207,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   let sideDetails: React.ReactNode = null, sideActivity: React.ReactNode = null;
   return (
     <Root role="region" className={`drawer${page ? ' page' : ''}${sideShown ? ' withside' : ''}${sideShown && sideOver ? ' sideover' : ''} ${closing ? 'closing' : ''}`} aria-label={agent.id === 'main' ? `Session ${name}` : `Agent ${name}`} style={page ? undefined : { width: width }}>
-      {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0} aria-valuenow={width} title="Drag to resize · double-click to reset · arrow keys"
+      {!page && <div className="dgrip" role="separator" aria-orientation="vertical" aria-label="Resize panel" tabIndex={0} aria-valuemin={340} aria-valuemax={Math.max(340, window.innerWidth - 240)} aria-valuenow={width} aria-valuetext={`${width} px wide`} title="Drag to resize · double-click to reset · arrow keys"
         onKeyDown={e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); setWidth(clampW(width + (e.key === 'ArrowLeft' ? 24 : -24))); }}
         onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture?.(e.pointerId); drag.current = { x: e.clientX, w: width }; document.body.classList.add('dragging-x'); }}
         onPointerMove={e => { if (drag.current) { const w = clampW(drag.current.w + drag.current.x - e.clientX); setWidth(w); } }}
