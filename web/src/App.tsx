@@ -24,7 +24,7 @@ import { useChatBadge } from './chatBadge';
 import { NEW_SESSION_EVENT, NewSession, PendingStart } from './components/NewSession';
 import { ForkSession } from './components/ForkSession';
 import { RemoteControl } from './components/RemoteControl';
-import { FORK_SESSION_EVENT, REMOTE_CONTROL_EVENT, type ForkTarget } from './newSessionEvent';
+import { FORK_SESSION_EVENT, REMOTE_CONTROL_EVENT, showCloud, type ForkTarget } from './newSessionEvent';
 import type { LiveSession } from '@av/shared';
 import { TipToast } from './components/TipToast';
 import { SessionPicker } from './components/SessionPicker';
@@ -327,6 +327,7 @@ export default function App() {
       {tips.picking && <SessionPicker sessions={live.snapshot?.sessions ?? []} title={tips.picking.title} onPick={tips.pick} onNew={tips.picking.action?.kind === 'prompt' ? () => { const text = tips.picking?.action?.text; tips.cancelPick(); setNewAt({ text }); } : undefined} onClose={tips.cancelPick} />}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {newAt && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} browse={api.browseFolders} start={api.newSession}
+        startCloud={api.startCloud} onCloud={c => { setNewOpen(false); showCloud(c.id); goTab('chats'); }}
         sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} history={cwd => api.sessions({ cwd, limit: 8 })} send={api.chat} onOpen={id => { setNewOpen(false); openNew(id); }} initialCwd={newAt.cwd} initialText={newAt.text} onStarted={id => { setNewOpen(false); openNew(id); }} onBackground={backgroundNew} onClose={() => setNewOpen(false)} />}
       {remoteOf && (() => { const s = live.snapshot?.sessions.find(x => x.id === remoteOf); return <RemoteControl session={s ? { id: s.id, name: s.name, kind: s.kind, status: s.status, remoteUrl: s.remoteUrl } : { id: remoteOf, name: 'this session' }} status={newChat} connect={api.remoteSession} onClose={() => setRemoteOf(null)} />; })()}
       {forkOf && <ForkSession session={forkOf} models={newModels} status={newChat} fork={api.forkSession} onStarted={(id, cwd) => { setForkOf(null); setPendingNew({ id, cwd }); }} onClose={() => setForkOf(null)} />}

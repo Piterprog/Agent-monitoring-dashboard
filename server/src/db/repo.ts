@@ -1,7 +1,7 @@
 import type { AvEvent, EventKind, LimitSample, LimitWarning, LimitWindow, LiveAgent, Profile, SessionSummary, Settings, Source, UsageRec } from '@av/shared';
 import type { Db } from './db.js';
 import type { FileChange, FileChangesResponse, FileSummary } from '@av/shared';
-import type { ChatFolder, ChatFolderColor, ChatFolders } from '@av/shared';
+import type { ChatFolder, ChatFolderColor, CloudSession, ChatFolders } from '@av/shared';
 import type { FileCall, FileResult } from '../ingest/fileChanges.js';
 
 export interface TipStateRow { rule: string; state: 'dismissed' | 'snoozed' | 'acted' | 'shown'; until: number | null; firstAt: number; shownAt: number | null; actedAt: number | null }
@@ -495,6 +495,19 @@ export class Repo {
   }
 
   // Chats screen folders: the user's own, not transcript data (the retention purge leaves them alone)
+  /** cloud sessions you started here, newest first */
+  cloudSessions(): CloudSession[] {
+    return (this.db.prepare('SELECT id, title, cwd, task, created_at, last_message_at FROM cloud_sessions ORDER BY created_at DESC, rowid DESC').all() as Row[])
+      .map(r => ({ id: String(r.id), url: `https://claude.ai/code/${r.id}`, title: String(r.title), cwd: String(r.cwd), task: String(r.task), createdAt: Number(r.created_at),
+        ...(r.last_message_at != null ? { lastMessageAt: Number(r.last_message_at) } : {}) }));
+  }
+  cloudSession(id: string): CloudSession | null { return this.cloudSessions().find(c => c.id === id) ?? null; }
+  addCloudSession(c: { id: string; title: string; cwd: string; task: string }, at: number): void {
+    this.db.prepare('INSERT OR REPLACE INTO cloud_sessions (id, title, cwd, task, created_at) VALUES (?, ?, ?, ?, ?)').run(c.id, c.title, c.cwd, c.task, at);
+  }
+  touchCloudSession(id: string, at: number): void { this.db.prepare('UPDATE cloud_sessions SET last_message_at = ? WHERE id = ?').run(at, id); }
+  removeCloudSession(id: string): boolean { return Number(this.db.prepare('DELETE FROM cloud_sessions WHERE id = ?').run(id).changes) > 0; }
+
   chatFolders(): ChatFolders {
     const folders = (this.db.prepare('SELECT id, name, color FROM chat_folders ORDER BY created_at, rowid').all() as Row[])
       .map(r => ({ id: String(r.id), name: String(r.name), color: String(r.color) as ChatFolderColor }));

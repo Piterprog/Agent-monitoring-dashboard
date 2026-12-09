@@ -3,6 +3,7 @@ import { hostInfo, FIREWALL_RULE } from '../host.js';
 import { HOOK_VERSION, newestHookVersion } from '../ingest/hookVersion.js';
 import { readCcStats, parsePeriod } from './ccStats.js';
 import { registerChat } from './chat.js';
+import { registerCloud } from './cloud.js';
 import { registerSearch } from '../search/routes.js';
 import { registerAnalysis } from './analysis.js';
 import { registerTips } from './tips.js';
@@ -354,6 +355,7 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   registerSearch(app, { repo, now }); // GET /api/search (full-text, FTS5)
   registerAnalysis(app, { repo, live, now }); // GET /api/analysis/<chart> (the Analysis tab)
   registerChatFolders(app, { repo, now }); // the Chats screen's folders
+  registerCloud(app, { repo, now, bridgeUrl: cfg.bridgeUrl, tokenFile: cfg.bridgeTokenFile }); // cloud sessions started here
   if (deps.tips) registerTips(app, { tips: deps.tips, now, onChange: () => deps.onChange?.() }); // smart tips: Library and choices
   // Claude Code's own /stats, from its stats-cache.json; `today` is the browser's local date (YYYY-MM-DD)
   app.get('/api/analysis/stats', async req => {

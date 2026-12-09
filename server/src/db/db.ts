@@ -127,6 +127,14 @@ export const MIGRATIONS: readonly Migration[] = [
     // folded into its original (own = 0, every row stored so far)
     up: db => db.exec('ALTER TABLE session_forks ADD COLUMN own INTEGER NOT NULL DEFAULT 0'),
   },
+  {
+    version: 11,
+    name: 'cloud sessions',
+    // cloud sessions you started from the dashboard (claude --cloud): Claude Code keeps nothing of them on this computer, so
+    // this is the only list; task and title stored redacted; the user's own list, kept past retention
+    up: db => db.exec(`CREATE TABLE IF NOT EXISTS cloud_sessions (id TEXT PRIMARY KEY, title TEXT NOT NULL, cwd TEXT NOT NULL, task TEXT NOT NULL,
+      created_at INTEGER NOT NULL, last_message_at INTEGER)`),
+  },
 ];
 
 /** the schema version this build writes */

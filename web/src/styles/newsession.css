@@ -130,3 +130,5 @@ select.ns-chip{padding-right:6px}
 .ns.rc .rc-wait{margin:0;font-size:var(--fs-sm,13px);color:var(--dim)}
 .sp-rc-on{color:var(--ok-ink)}
 .ns-bar .ns-chip.ns-rc{flex:0 0 auto;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;cursor:pointer}.ns-chip.ns-rc input{margin:0;accent-color:var(--ok)}
+/* five choices (folder, model, run on, permissions, effort, Remote) do not fit one line of the dialog: they wrap, never scroll */
+.ns-bar{flex-wrap:wrap;row-gap:6px}.ns-bar .ns-fold{min-width:120px}

@@ -4,8 +4,9 @@ import type { PlanId } from '@av/shared';
 import { Scheduled } from './screens/Scheduled';
 import { useChatStatus } from './components/SessionChat';
 import { Tips } from './screens/Tips';
-import { Chats, type FolderApi } from './screens/Chats';
+import { Chats, type CloudApi, type FolderApi } from './screens/Chats';
 
+const cloudApi: CloudApi = { list: api.cloudSessions, send: api.cloudSend, remove: api.cloudRemove };
 const chatFolders: FolderApi = { load: api.chatFolders, add: api.addChatFolder, update: api.updateChatFolder, remove: api.removeChatFolder, move: api.moveToChatFolder, projectColor: api.setProjectColor };
 import { CostVisibleContext, PerTokenContext, planDisplay, type DetectedSeat } from './plan';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -125,7 +126,7 @@ export function Views({ tab, live, settings, patch, focusAgent, setFocusAgent, o
       </section>
       <section className={`view ${tab === 'chats' ? 'on' : ''}`} id="vC">
         {tab === 'chats' && <h1 className="sr-only">Chats</h1>}
-        {tab === 'chats' && (connecting ? <Connecting /> : <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} />)}
+        {tab === 'chats' && (connecting ? <Connecting /> : <Chats sessions={all} events={live.events} loadEvents={loadEvents} focus={focusAgent} onFocus={setFocusAgent} folders={chatFolders} onArchive={id => api.removeSession(id)} draft={draft} cloud={cloudApi} />)}
       </section>
       <section className={`view ${tab === 'scheduled' ? 'on' : ''}`} id="vS">
         {tab === 'scheduled' && (connecting ? <Connecting /> : <Scheduled sessions={all} onOpen={id => { onTab?.('graph'); setFocusAgent({ sessionId: id, agentId: 'main' }); }}

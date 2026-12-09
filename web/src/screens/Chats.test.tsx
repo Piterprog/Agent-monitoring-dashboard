@@ -10,6 +10,7 @@ vi.mock('../api', () => ({ api: {
 } }));
 import { Chats, projectsOf, type FolderApi } from './Chats';
 import { NEW_SESSION_EVENT } from '../components/NewSession';
+import { CLOUD_SESSION_EVENT } from '../newSessionEvent';
 
 const NOW = Date.now();
 const main = { id: 'main', parentId: null, type: 'main', description: '', task: '', status: 'idle' as const, startedAt: 0, tokens: 0, toolCalls: 0, children: 0 };
@@ -486,5 +487,33 @@ describe('Chats screen: rename a chat (Claude Code\'s own name)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/reply is running/);
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: /^Refactor cart store/ })).toBeInTheDocument();
+  });
+});
+
+describe('Chats: cloud sessions started here', () => {
+  const C = { id: 'session_01TestCloudSession000', url: 'https://claude.ai/code/session_01TestCloudSession000', title: 'Fix it in the cloud', cwd: '/w/app', task: 'Fix it', createdAt: NOW - 60_000 };
+  const cloudApi = (items = [C]) => ({ list: vi.fn(async () => items), send: vi.fn(async () => {}), remove: vi.fn(async () => {}) });
+  it('a Cloud group over the projects; one opens in place of the chat, a chat row brings the chat back', async () => {
+    const cloud = cloudApi();
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} cloud={cloud} />);
+    const grp = await screen.findByRole('list', { name: 'Cloud' });
+    fireEvent.click(within(grp).getByRole('button', { name: /Fix it in the cloud/ }));
+    expect(screen.getByRole('heading', { name: 'Fix it in the cloud' })).toBeInTheDocument();
+    fireEvent.click(rows(screen.getAllByRole('list').find(u => u.getAttribute('aria-label') !== 'Cloud')!)[0]);
+    expect(screen.queryByRole('heading', { name: 'Fix it in the cloud' })).toBeNull();
+  });
+  it('one just started (the event) is listed and opened; removed, it leaves the list', async () => {
+    const cloud = cloudApi([]);
+    render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} cloud={cloud} />);
+    await waitFor(() => expect(cloud.list).toHaveBeenCalled());
+    expect(screen.queryByRole('list', { name: 'Cloud' })).toBeNull();
+    cloud.list.mockResolvedValue([C]);
+    window.dispatchEvent(new CustomEvent(CLOUD_SESSION_EVENT, { detail: { id: C.id } }));
+    expect(await screen.findByRole('heading', { name: 'Fix it in the cloud' })).toBeInTheDocument();
+    cloud.list.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from list…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, remove' }));
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Cloud' })).toBeNull());
+    expect(cloud.remove).toHaveBeenCalledWith(C.id);
   });
 });
