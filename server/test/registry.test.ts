@@ -29,6 +29,15 @@ describe('readRegistry', () => {
     expect(r.find(e => e.pid === 1)).toMatchObject({ sessionId: 'S1', cwd: '/w', name: 'n1', kind: 'interactive', updatedAt: NOW - 60_000 });
   });
 
+  it('keeps the Claude Code version of each process, only in its N.N.N form', async () => {
+    put(1, 'idle', 1000, { version: '2.1.337' });
+    put(2, 'idle', 1000, { version: '2.1.337; rm -rf /' });
+    put(3, 'idle', 1000, { version: 2 });
+    const r = await readRegistry(dir, NOW, STALE);
+    expect(r.find(e => e.pid === 1)?.version).toBe('2.1.337');
+    for (const pid of [2, 3]) expect(r.find(e => e.pid === pid)).not.toHaveProperty('version');
+  });
+
   it('Remote Control: keeps bridgeSessionId only in the session_<id> form Claude Code writes', async () => {
     put(1, 'idle', 1000, { bridgeSessionId: 'session_01TestRemoteSession0000' });
     put(2, 'idle', 1000, { bridgeSessionId: 'cse_01TestRemoteSession0000' });

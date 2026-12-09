@@ -114,6 +114,15 @@ describe('LiveState', () => {
     expect(card).toMatchObject({ pid: 77, kind: 'bg', stopId: 'K', stopKind: 'bg', hooked: true });
   });
 
+  it('an open session carries the Claude Code version its process runs; it goes when the process ends', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('V', NOW - 60_000));
+    l.applyRegistry([{ ...reg('V', 'idle'), kind: 'bg', version: '2.1.337' }]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'V')!.ccVersion).toBe('2.1.337');
+    l.applyRegistry([]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'V')).not.toHaveProperty('ccVersion');
+  });
+
   it('Remote Control: an open session connected to claude.ai carries its link; it goes when the process ends', () => {
     const l = new LiveState(600_000);
     l.applySession(sess('R', NOW - 60_000));

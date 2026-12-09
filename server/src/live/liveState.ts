@@ -56,6 +56,8 @@ interface SessState {
   kind?: string;
   /** Remote Control link while the process is connected (registry bridgeSessionId) */
   remoteUrl?: string;
+  /** the Claude Code version the open process runs (registry) */
+  ccVersion?: string;
   hasConversation?: boolean;
   pid?: number;
   lastPrompt?: { text: string; ts: number };
@@ -263,6 +265,7 @@ export class LiveState {
       }
       s.procStart = e.startedAt || undefined; s.waitingFor = e.waitingFor; s.kind = e.kind ?? (this.jobs.has(e.sessionId) ? 'bg' : undefined); s.pid = e.pid;
       s.remoteUrl = e.bridgeSessionId ? `https://claude.ai/code/${e.bridgeSessionId}` : undefined;
+      s.ccVersion = e.version;
       if (s.status !== e.status || s.statusSince === undefined) s.statusSince = e.updatedAt || Date.now();
       s.status = e.status;
       s.inRegistry = true;
@@ -270,7 +273,7 @@ export class LiveState {
       if (e.name && (e.nameSource === 'user' ? true : !s.customName && (e.nameSource !== 'derived' || !s.hasConversation))) s.meta.name = e.name;
       s.regUserName = e.nameSource === 'user' && !!e.name;
     }
-    for (const [id, s] of this.sessions) if (!seen.has(id)) { if (s.status !== 'ended') s.statusSince = s.meta.lastEventAt; s.status = 'ended'; s.inRegistry = false; s.pid = undefined; s.remoteUrl = undefined; }
+    for (const [id, s] of this.sessions) if (!seen.has(id)) { if (s.status !== 'ended') s.statusSince = s.meta.lastEventAt; s.status = 'ended'; s.inRegistry = false; s.pid = undefined; s.remoteUrl = undefined; s.ccVersion = undefined; }
     this.registryCache = entries;
   }
   private registryCache: SessionRegistryEntry[] = [];
@@ -571,7 +574,7 @@ export class LiveState {
     });
     return {
       id: s.meta.id, ...(this.forks.has(s.meta.id) ? { forkOf: this.forks.get(s.meta.id)!, ...(this.ownForks.has(s.meta.id) ? { forkOwn: true as const } : {}) } : {}), name: s.meta.name, cwd: s.meta.cwd, branch: s.meta.branch, source: s.meta.source, status: this.effective(s, now), ...(() => { const since = this.sinceOf(s); return since !== undefined ? { statusSince: since } : {}; })(), ...(() => { const j = this.jobOf(s); const w = j?.state === 'blocked' && s.inRegistry ? (j.needs ?? j.detail) : s.status === 'waiting' ? s.waitingFor : this.chatWaits(s) ? 'permission prompt' : undefined; return w ? { waitingFor: w } : {}; })(),
-      ...(() => { const j = this.jobOf(s); return j ? { job: { state: j.state, ...(j.detail ? { detail: j.detail } : {}), ...(j.needs ? { needs: j.needs } : {}), ...(j.suggestedReply ? { suggestedReply: j.suggestedReply } : {}), ...(j.inFlight ? { inFlight: j.inFlight } : {}) } } : {}; })(), ...(s.kind ? { kind: s.kind } : {}), ...(s.remoteUrl ? { remoteUrl: s.remoteUrl } : {}), hasConversation: !!s.hasConversation, ...(s.pid ? { pid: s.pid } : {}),
+      ...(() => { const j = this.jobOf(s); return j ? { job: { state: j.state, ...(j.detail ? { detail: j.detail } : {}), ...(j.needs ? { needs: j.needs } : {}), ...(j.suggestedReply ? { suggestedReply: j.suggestedReply } : {}), ...(j.inFlight ? { inFlight: j.inFlight } : {}) } } : {}; })(), ...(s.kind ? { kind: s.kind } : {}), ...(s.remoteUrl ? { remoteUrl: s.remoteUrl } : {}), ...(s.ccVersion ? { ccVersion: s.ccVersion } : {}), hasConversation: !!s.hasConversation, ...(s.pid ? { pid: s.pid } : {}),
       startedAt: s.meta.startedAt, lastEventAt: s.meta.lastEventAt, tokens: s.tokens, cacheReadTokens: s.cacheRead, costUsd: s.costUsd,
       ...this.contextOf(s),
       ...(() => { const sk = new Set<string>(), mc = new Set<string>(); for (const a of list) { a.skillSet?.forEach(x => sk.add(x)); a.mcpSet?.forEach(x => mc.add(x)); } return { ...(sk.size ? { skills: [...sk] } : {}), ...(mc.size ? { mcpServers: [...mc] } : {}) }; })(),
