@@ -23,4 +23,12 @@ describe('banner animation', () => {
     expect(rule).toMatch(/top:calc\(/);
     expect(rule).toContain('bottom:auto');
   });
+  it('on Chats the nudges never cover the conversation: it moves down by their height (the permission box stays readable)', () => {
+    expect(shell).toMatch(/body:has\(\.chats \.dcompose\) \.drawer\.page\{[^}]*top:var\(--nudge-h/);
+    const top = /body:has\(\.chats \.dcompose\) \.nudges\{[^}]*top:calc\(([^)]*)\)/.exec(shell)?.[1] ?? '';
+    expect(top).not.toContain('64px'); // right under the app header, not over the conversation's own header
+  });
+  it('the Agents graph leaves room under its last cards for the nudges too', () => {
+    expect(shell).toMatch(/main>\.view\.on:is\([^)]*#vD[^)]*\)::after/);
+  });
 });
