@@ -66,11 +66,11 @@ describe('AgentJournal', () => {
     expect(document.querySelectorAll('.jr').length).toBe(300);
   });
   it('a long answer shows its beginning and expands to the full formatted text', () => {
-    const long = 'Checked Jira: nothing new from Sam.\n\n| Ticket | State |\n|---|---|\n| **DS-663** | waiting |\n\n' + 'More details. '.repeat(40);
+    const long = 'Checked Jira: nothing new from Sam.\n\n| Ticket | State |\n|---|---|\n| **ABC-663** | waiting |\n\n' + 'More details. '.repeat(40);
     render(<AgentJournal events={[{ id: 'n1', ts: 1, sessionId: 'S', agentId: 'main', kind: 'narration', snippet: long }]} done={false} onExport={() => {}} />);
     const btn = screen.getByRole('button', { name: /Show full answer/ });
     fireEvent.click(btn);
-    expect(screen.getByText('DS-663').tagName).toBe('B');
+    expect(screen.getByText('ABC-663').tagName).toBe('B');
     expect(screen.getByRole('table')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Show less/ })).toBeInTheDocument();
   });

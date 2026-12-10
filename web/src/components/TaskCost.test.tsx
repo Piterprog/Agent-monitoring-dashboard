@@ -5,8 +5,8 @@ import { TaskCost, taskCsv, type TaskRow } from './TaskCost';
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const row = (i: number, p: Partial<TaskRow> = {}): TaskRow => ({ key: `project:/w/p${i}`, kind: 'project', label: `/w/p${i}`, project: `/w/p${i}`, costUsd: 100 - i, tokens: 1000 * i, lastActive: NOW - i * 60_000,
   sessions: [{ id: `S${i}`, name: `Session ${i}`, project: `/w/p${i}`, costUsd: 100 - i, tokens: 1000 * i, lastActive: NOW - i * 60_000 }], ...p });
-const ds: TaskRow = { key: 'ticket:DS-615', kind: 'ticket', label: 'DS-615', costUsd: 9, tokens: 112, lastActive: NOW - 500,
-  sessions: [{ id: 'T1', name: 'DS-615 : desk', branch: 'main', project: '/w/a', costUsd: 5, tokens: 105, lastActive: NOW - 500 }, { id: 'T2', name: 'Follow-up', branch: 'feature/ds-615-fix', project: '/w/b', costUsd: 4, tokens: 7, lastActive: NOW - 3000 }] };
+const ds: TaskRow = { key: 'ticket:ABC-615', kind: 'ticket', label: 'ABC-615', costUsd: 9, tokens: 112, lastActive: NOW - 500,
+  sessions: [{ id: 'T1', name: 'ABC-615 : desk', branch: 'main', project: '/w/a', costUsd: 5, tokens: 105, lastActive: NOW - 500 }, { id: 'T2', name: 'Follow-up', branch: 'feature/abc-615-fix', project: '/w/b', costUsd: 4, tokens: 7, lastActive: NOW - 3000 }] };
 const byTask = { today: [ds], d7: [ds, row(1)], d30: [ds, ...Array.from({ length: 12 }, (_, i) => row(i + 1))] };
 
 describe('TaskCost (Usage → By task)', () => {
@@ -20,7 +20,7 @@ describe('TaskCost (Usage → By task)', () => {
   });
   it('a row reads task, $, new tokens, sessions; a ticket is marked as one', () => {
     render(<TaskCost byTask={byTask} span={30} />);
-    const r = screen.getByText('DS-615').closest('.tk-row') as HTMLElement;
+    const r = screen.getByText('ABC-615').closest('.tk-row') as HTMLElement;
     expect(within(r).getByText('$9.00')).toBeInTheDocument();
     expect(within(r).getByText('112')).toBeInTheDocument();
     expect(within(r).getByText('2')).toBeInTheDocument();
@@ -30,11 +30,11 @@ describe('TaskCost (Usage → By task)', () => {
     const { container } = render(<TaskCost byTask={byTask} span={1} showCost={false} />);
     expect(screen.queryByRole('columnheader', { name: '$' })).toBeNull();
     expect(screen.getByRole('columnheader', { name: 'Share' }).getAttribute('title')).toMatch(/share of usage/i);
-    const r = screen.getByText('DS-615').closest('.tk-row') as HTMLElement;
+    const r = screen.getByText('ABC-615').closest('.tk-row') as HTMLElement;
     expect(within(r).getByText('100%')).toBeInTheDocument();
     fireEvent.click(within(r).getByRole('button', { expanded: false }));
     expect(container.textContent).not.toContain('$');
-    expect(screen.getByText('DS-615 : desk').closest('tr')!.textContent).toContain('56%'); // 5 of 9
+    expect(screen.getByText('ABC-615 : desk').closest('tr')!.textContent).toContain('56%'); // 5 of 9
   });
   it('follows the window picked (Today / 7 days / N days, as the tiles)', () => {
     const { container } = render(<TaskCost byTask={byTask} span={30} />);
@@ -52,7 +52,7 @@ describe('TaskCost (Usage → By task)', () => {
   it('a row expands to its sessions; a session opens through the callback', () => {
     const onOpen = vi.fn();
     render(<TaskCost byTask={byTask} span={30} onOpenSession={onOpen} />);
-    const toggle = screen.getByRole('button', { name: /DS-615/ });
+    const toggle = screen.getByRole('button', { name: /ABC-615/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -61,7 +61,7 @@ describe('TaskCost (Usage → By task)', () => {
   });
   it('without a callback the session names are plain text', () => {
     render(<TaskCost byTask={byTask} span={30} />);
-    fireEvent.click(screen.getByRole('button', { name: /DS-615/ }));
+    fireEvent.click(screen.getByRole('button', { name: /ABC-615/ }));
     expect(screen.getByText('Follow-up').closest('button')).toBeNull();
   });
 });
@@ -71,7 +71,7 @@ describe('taskCsv', () => {
     const csv = taskCsv([ds, { ...row(1), label: 'a, "b"' }]);
     const lines = csv.split('\n');
     expect(lines[0]).toBe('task,kind,project,cost_usd,new_tokens,sessions,last_active');
-    expect(lines[1]).toBe(`DS-615,ticket,,9.0000,112,2,${new Date(NOW - 500).toISOString()}`);
+    expect(lines[1]).toBe(`ABC-615,ticket,,9.0000,112,2,${new Date(NOW - 500).toISOString()}`);
     expect(lines[2]).toBe(`"a, ""b""",project,/w/p1,99.0000,1000,1,${new Date(NOW - 60_000).toISOString()}`);
   });
 });

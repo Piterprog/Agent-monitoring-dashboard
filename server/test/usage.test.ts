@@ -200,7 +200,7 @@ describe('usageReport — API-equivalent $ inside the current limit windows', ()
 import { taskKeyOf } from '../src/api/usage.js';
 describe('taskKeyOf: what a session works on', () => {
   it('a ticket id in the name wins (case-insensitive, upper-cased, first match)', () => {
-    expect(taskKeyOf({ name: 'DS-615 : AI desk support ticket', branch: 'feature/x', cwd: '/w/a' })).toEqual({ key: 'ticket:DS-615', kind: 'ticket', label: 'DS-615' });
+    expect(taskKeyOf({ name: 'ABC-615 : support desk ticket', branch: 'feature/x', cwd: '/w/a' })).toEqual({ key: 'ticket:ABC-615', kind: 'ticket', label: 'ABC-615' });
     expect(taskKeyOf({ name: 'fix rs-7881 then abc-12', branch: '', cwd: '/w/a' })).toMatchObject({ key: 'ticket:RS-7881' });
   });
   it('else a ticket id in the branch', () => {
@@ -225,8 +225,8 @@ describe('taskKeyOf: what a session works on', () => {
 describe('usageReport — cost by task', () => {
   const mk = () => {
     const repo = new Repo(openDb(':memory:'));
-    repo.upsertSession({ id: 'T1', name: 'DS-615 : desk', cwd: '/w/a', branch: 'main', source: 'cli', startedAt: NOW - 10 * DAY, lastEventAt: NOW });
-    repo.upsertSession({ id: 'T2', name: 'Follow-up', cwd: '/w/b', branch: 'feature/ds-615-fix', source: 'cli', startedAt: NOW - 2 * DAY, lastEventAt: NOW });
+    repo.upsertSession({ id: 'T1', name: 'ABC-615 : desk', cwd: '/w/a', branch: 'main', source: 'cli', startedAt: NOW - 10 * DAY, lastEventAt: NOW });
+    repo.upsertSession({ id: 'T2', name: 'Follow-up', cwd: '/w/b', branch: 'feature/abc-615-fix', source: 'cli', startedAt: NOW - 2 * DAY, lastEventAt: NOW });
     repo.upsertSession({ id: 'B1', name: 'Traces', cwd: '/w/a', branch: 'feature/traces', source: 'cli', startedAt: NOW - DAY, lastEventAt: NOW });
     repo.upsertSession({ id: 'M1', name: 'Chores', cwd: '/w/a', branch: 'master', source: 'cli', startedAt: NOW - DAY, lastEventAt: NOW });
     repo.upsertSession({ id: 'P1', name: 'Notes', cwd: '/w/c', branch: '', source: 'cli', startedAt: NOW - DAY, lastEventAt: NOW });
@@ -246,20 +246,20 @@ describe('usageReport — cost by task', () => {
   it('groups $, new tokens, conversations and last activity by task; sessions listed per task', () => {
     const r = usageReport(mk(), { days: 30, now: NOW, tzOffsetMin: 0, prices: FALLBACK_PRICES });
     const d30 = r.byTask.d30;
-    expect(d30.map(t => [t.key, t.costUsd])).toEqual([['ticket:DS-615', 9], ['main:/w/a', 8], ['branch:/w/a:feature/traces', 1.5], ['project:/w/c', 0.5]]);
+    expect(d30.map(t => [t.key, t.costUsd])).toEqual([['ticket:ABC-615', 9], ['main:/w/a', 8], ['branch:/w/a:feature/traces', 1.5], ['project:/w/c', 0.5]]);
     const ds = d30[0];
-    expect(ds).toMatchObject({ kind: 'ticket', label: 'DS-615', tokens: 10 + 20 + 30 + 40 + 5 + 7, lastActive: NOW - 500 });
+    expect(ds).toMatchObject({ kind: 'ticket', label: 'ABC-615', tokens: 10 + 20 + 30 + 40 + 5 + 7, lastActive: NOW - 500 });
     // the chat branch is folded into its conversation: 2 sessions, not 3
-    expect(ds.sessions.map(s => [s.id, s.name, s.costUsd])).toEqual([['T1', 'DS-615 : desk', 5], ['T2', 'Follow-up', 4]]);
+    expect(ds.sessions.map(s => [s.id, s.name, s.costUsd])).toEqual([['T1', 'ABC-615 : desk', 5], ['T2', 'Follow-up', 4]]);
     expect(ds.sessions[0]).toMatchObject({ tokens: 105, lastActive: NOW - 500, branch: 'main', project: '/w/a' });
     // every dollar of the window is in exactly one task
     expect(d30.reduce((a, t) => a + t.costUsd, 0)).toBeCloseTo(r.totals.d30.costUsd);
   });
   it('follows the window: today and 7 days hold only what happened in them', () => {
     const r = usageReport(mk(), { days: 30, now: NOW, tzOffsetMin: 0, prices: FALLBACK_PRICES });
-    expect(r.byTask.today.map(t => [t.key, t.costUsd])).toEqual([['ticket:DS-615', 5], ['branch:/w/a:feature/traces', 1.5], ['project:/w/c', 0.5]]);
+    expect(r.byTask.today.map(t => [t.key, t.costUsd])).toEqual([['ticket:ABC-615', 5], ['branch:/w/a:feature/traces', 1.5], ['project:/w/c', 0.5]]);
     expect(r.byTask.today[0].sessions.map(s => s.id)).toEqual(['T1']);
-    expect(r.byTask.d7.map(t => [t.key, t.costUsd])).toEqual([['ticket:DS-615', 9], ['branch:/w/a:feature/traces', 1.5], ['project:/w/c', 0.5]]);
+    expect(r.byTask.d7.map(t => [t.key, t.costUsd])).toEqual([['ticket:ABC-615', 9], ['branch:/w/a:feature/traces', 1.5], ['project:/w/c', 0.5]]);
     for (const w of ['today', 'd7', 'd30'] as const) expect(r.byTask[w].reduce((a, t) => a + t.costUsd, 0)).toBeCloseTo(r.totals[w].costUsd);
   });
 });

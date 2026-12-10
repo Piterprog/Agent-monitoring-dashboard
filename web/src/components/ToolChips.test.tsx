@@ -5,10 +5,10 @@ import { ToolIcon, currentOf, describe as describeTool } from './ToolIcon';
 
 describe('ToolChips / ToolIcon', () => {
   it('shows up to 3 chips and a +N with the rest in the tooltip', () => {
-    render(<ToolChips skills={['dataviz', 'pdf']} mcp={['jenkins', 'logview']} max={3} />);
+    render(<ToolChips skills={['dataviz', 'pdf']} mcp={['jenkins', 'acme-logs']} max={3} />);
     expect(screen.getByLabelText('Skill dataviz')).toBeInTheDocument();
     expect(screen.getByLabelText('MCP jenkins')).toBeInTheDocument();
-    expect(screen.getByText('+1')).toHaveAttribute('title', 'MCP logview');
+    expect(screen.getByText('+1')).toHaveAttribute('title', 'MCP acme-logs');
   });
   it('current tool description for MCP includes server and tool', () => {
     expect(describeTool(currentOf('mcp__jenkins__getBuildLog'))).toBe('MCP · jenkins · Get build log');

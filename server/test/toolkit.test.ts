@@ -322,10 +322,10 @@ describe('toolkit QA round 4', () => {
   it('connected in one session and failing in another at about the same time: connected (it works there), the failing session listed', async () => {
     const { root, p } = mk('split');
     // your terminal session reconnected it half an hour ago; a session started earlier with an old token keeps failing at each start
-    fs.writeFileSync(path.join(p, 'U.jsonl'), delta(30 * 60_000, { addedNames: "['mcp__logview__query']" }, { sessionId: 'U' }));
-    fs.writeFileSync(path.join(p, 'M.jsonl'), delta(60_000, { failedMcpServers: [{ name: 'logview', error: 'HTTP 403' }] }, { cwd: '/x/dash', sessionId: 'M' }));
+    fs.writeFileSync(path.join(p, 'U.jsonl'), delta(30 * 60_000, { addedNames: "['mcp__acme-logs__query']" }, { sessionId: 'U' }));
+    fs.writeFileSync(path.join(p, 'M.jsonl'), delta(60_000, { failedMcpServers: [{ name: 'acme-logs', error: 'HTTP 403' }] }, { cwd: '/x/dash', sessionId: 'M' }));
     const r = await scanToolkit({ claudeDir: root, claudeJson: none(root), days: 30, now: NOW });
-    const l = r.mcp.find(m => m.name === 'logview')!;
+    const l = r.mcp.find(m => m.name === 'acme-logs')!;
     expect(l.status).toBe('connected');
     expect(l.failures?.[0]).toMatchObject({ sessionId: 'M', project: 'dash' });
   });
