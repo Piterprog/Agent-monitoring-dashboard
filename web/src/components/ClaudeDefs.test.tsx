@@ -85,9 +85,28 @@ describe('Claude Code → Agents & skills', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Create' }));
     await screen.findByText(/Saved/);
     fireEvent.change(screen.getByLabelText('Who starts it'), { target: { value: 'true' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
     await vi.waitFor(() => expect(api.defWrite).toHaveBeenLastCalledWith(expect.objectContaining({ text: expect.stringContaining('disable-model-invocation: true') })));
     expect(api.defWrite).toHaveBeenCalledWith(expect.objectContaining({ path: `${U}/skills/deploy/SKILL.md`, text: expect.stringContaining('name: deploy') }));
+  });
+  it('after a save the file stays open while it is read again (no flash, the next edit can be saved)', async () => {
+    const api = mk();
+    let slow: ((v: unknown) => void) | undefined;
+    const first = api.defRead as ReturnType<typeof vi.fn>;
+    const real = first.getMockImplementation() as (p: string) => Promise<unknown>;
+    render(<ClaudeDefs api={api} />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Skills/ }));
+    fireEvent.click(screen.getByRole('button', { name: '+ New skill' }));
+    fireEvent.change(screen.getByLabelText('New skill name'), { target: { value: 'deploy' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    await screen.findByRole('button', { name: 'Create' });
+    first.mockImplementation((p: string) => new Promise(r => { slow = () => r(real(p)); }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    await screen.findByText(/Saved/);
+    expect(screen.getByLabelText('Who starts it')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Who starts it'), { target: { value: 'true' } });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+    slow?.(undefined);
   });
   it('delete asks first; a front matter the form cannot keep is edited as text', async () => {
     const api = mk({ defRead: vi.fn().mockResolvedValue({ ...read(`${U}/agents/reviewer.md`), text: '---\nname: reviewer\ndescription: |\n  long\n---\nX\n' }) });

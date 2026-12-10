@@ -99,7 +99,8 @@ export function ClaudeDefs({ api, cwd }: { api: DefsApi; cwd?: string }) {
   useEffect(() => {
     if (!sel) { setDoc(null); return; }
     let live = true;
-    setDoc(null); setConfirmDel(false);
+    // reading the open file again (after a save): it stays on screen until the new read is in, so nothing flashes
+    setDoc(d => (d?.path === sel ? d : null)); setConfirmDel(false);
     api.defRead(sel, cwd || undefined).then(d => { if (live) setDoc(d); }).catch(e => { if (live) setErr(String((e as Error).message || e)); });
     return () => { live = false; };
   }, [api, sel, cwd, reload]);
