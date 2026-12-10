@@ -152,6 +152,15 @@ describe('Settings: deferred fixes', () => {
     await act(async () => { fireEvent.click(box); });
     expect(save).toHaveBeenCalledWith({ showCost: true });
   });
+  it('Show background runs: a switch in History & storage (off by default) that says what they are; it saves at once', async () => {
+    const save = vi.fn().mockResolvedValue({ ...(base as object), showBackground: true });
+    render(<Settings api={{ ...(api as object), updateSettings: save } as never} profile={P} settings={{ ...(base as object), showBackground: false } as never} onChange={() => {}} onClose={() => {}} />);
+    const box = screen.getByRole('checkbox', { name: /Show background runs/ });
+    expect(box).not.toBeChecked();
+    expect(screen.getByText(/temporary folder/i)).toBeInTheDocument();
+    await act(async () => { fireEvent.click(box); });
+    expect(save).toHaveBeenCalledWith({ showBackground: true });
+  });
   it('API key: no cost switch ($ is real spend, always shown)', () => {
     render(<Settings api={api} profile={P} settings={{ ...(base as object), plan: 'api', showCost: false } as never} onChange={() => {}} onClose={() => {}} />);
     expect(screen.queryByRole('checkbox', { name: /Show API-equivalent cost/ })).toBeNull();

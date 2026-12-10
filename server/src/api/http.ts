@@ -82,6 +82,7 @@ function validSettings(b: any): Partial<Settings> | string {
   if ('dailyBudgetUsd' in b) { if (b.dailyBudgetUsd !== null && (typeof b.dailyBudgetUsd !== 'number' || b.dailyBudgetUsd < 0)) return 'bad dailyBudgetUsd'; out.dailyBudgetUsd = b.dailyBudgetUsd; }
   // API-equivalent $ on a plan (an API key always shows its real spend)
   if ('showCost' in b) { if (typeof b.showCost !== 'boolean') return 'showCost must be boolean'; out.showCost = b.showCost; }
+  if ('showBackground' in b) { if (typeof b.showBackground !== 'boolean') return 'showBackground must be boolean'; out.showBackground = b.showBackground; }
   // the opt-in GitHub release check
   if ('checkUpdates' in b) { if (typeof b.checkUpdates !== 'boolean') return 'checkUpdates must be boolean'; out.checkUpdates = b.checkUpdates; }
   if ('tips' in b) { if (!['on', 'quiet', 'off'].includes(b.tips)) return 'tips must be on, quiet or off'; out.tips = b.tips; }
@@ -173,6 +174,8 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
     custom = s.customHost;
     if ('alertStuckMin' in v || 'alertWaitMin' in v) { alertCfg(s); deps.onChange?.(); }
     if (v.retentionDays && v.retentionDays < before) purgeExpired(repo, now());
+    // background runs: back everywhere, or out of the way again (their journal goes)
+    if ('showBackground' in v && v.showBackground !== cur.showBackground) { if (v.showBackground) repo.showBackground(); else repo.hideBackground(); live.setShowBackground(!!v.showBackground); deps.onChange?.(); }
     // turned the update check on: ask GitHub now, not tomorrow
     if (v.checkUpdates && !cur.checkUpdates) { void update.check(); void deps.claudeCode?.check(); }
     return s;

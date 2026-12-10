@@ -19,7 +19,7 @@ const FULL: Record<string, unknown> = {
   week: {
     windows: [{ start: NOW - 3 * DAY, resetsAt: NOW + 4 * DAY, usedPct: 42, current: true }, { start: NOW - 10 * DAY, resetsAt: NOW - 3 * DAY, usedPct: 72, current: false }],
     window: { start: NOW - 3 * DAY, resetsAt: NOW + 4 * DAY, current: true }, from: NOW - 3 * DAY, to: NOW, usedPct: 42, covered: true,
-    byProject: [{ key: '/Users/me/repo', label: '/Users/me/repo', share: 0.75, pts: 31.5 }, { key: 'Temporary folders', label: 'Temporary folders', share: 0.25, pts: 10.5 }],
+    byProject: [{ key: '/Users/me/repo', label: '/Users/me/repo', share: 0.75, pts: 31.5 }, { key: 'Background runs', label: 'Background runs', share: 0.25, pts: 10.5 }],
     byModel: [{ key: 'claude-opus-5-5', label: 'claude-opus-5-5', share: 1, pts: 42 }],
     bySession: [{ key: 'S1', label: 'Fix the login', share: 1, pts: 42 }],
   } satisfies WeekSplitReport,

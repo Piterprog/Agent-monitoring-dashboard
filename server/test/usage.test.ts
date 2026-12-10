@@ -131,7 +131,7 @@ describe('usageReport — projects', () => {
     for (const [id, cwd] of Object.entries(cwds)) repo.upsertSession({ id, name: id, cwd, branch: 'm', source: 'cli', startedAt: NOW - 1000, lastEventAt: NOW });
     repo.insertUsage(Object.keys(cwds).map((id, i) => u('k' + i, NOW - 100, { sessionId: id, costUsd: i + 1 })));
     const r = usageReport(repo, { days: 30, now: NOW, tzOffsetMin: 0, prices: FALLBACK_PRICES });
-    expect(Object.fromEntries(r.byProject)).toEqual({ '/Users/me/work/chat-test': 1, '/Users/me/play/chat-test': 2, 'Temporary folders': 3 + 4 + 5 + 6 });
+    expect(Object.fromEntries(r.byProject)).toEqual({ '/Users/me/work/chat-test': 1, '/Users/me/play/chat-test': 2, 'Background runs': 3 + 4 + 5 + 6 });
   });
 });
 
@@ -218,7 +218,7 @@ describe('taskKeyOf: what a session works on', () => {
   it('no branch (or a detached HEAD): the project folder', () => {
     expect(taskKeyOf({ name: 'Work', branch: '', cwd: '/w/a' })).toEqual({ key: 'project:/w/a', kind: 'project', label: '/w/a', project: '/w/a' });
     expect(taskKeyOf({ name: 'Work', branch: 'HEAD', cwd: '/w/a' }).kind).toBe('project');
-    expect(taskKeyOf({ name: 'Work', branch: '', cwd: '/Users/me/.agents-view/qa' })).toMatchObject({ key: 'project:Temporary folders', label: 'Temporary folders' });
+    expect(taskKeyOf({ name: 'Work', branch: '', cwd: '/Users/me/.agents-view/qa' })).toMatchObject({ key: 'project:Background runs', label: 'Background runs' });
   });
 });
 

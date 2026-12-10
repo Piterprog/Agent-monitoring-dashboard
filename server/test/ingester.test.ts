@@ -16,17 +16,17 @@ const H = 3_600_000;
 let root: string, proj: string, repo: Repo, ing: Ingester, emitted: AvEvent[];
 
 const asst = (uuid: string, msAgo: number, content: unknown[], msgId = uuid, extra: object = {}) => JSON.stringify({
-  type: 'assistant', uuid, timestamp: iso(msAgo), requestId: 'r-' + msgId, cwd: '/tmp/proj_with_underscore', gitBranch: 'main', entrypoint: 'cli',
+  type: 'assistant', uuid, timestamp: iso(msAgo), requestId: 'r-' + msgId, cwd: '/w/proj_with_underscore', gitBranch: 'main', entrypoint: 'cli',
   message: { id: msgId, model: 'claude-opus-5-5', content, usage: { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0 } }, ...extra,
 });
-const user = (uuid: string, msAgo: number, text: string) => JSON.stringify({ type: 'user', uuid, timestamp: iso(msAgo), cwd: '/tmp/proj_with_underscore', message: { role: 'user', content: text } });
+const user = (uuid: string, msAgo: number, text: string) => JSON.stringify({ type: 'user', uuid, timestamp: iso(msAgo), cwd: '/w/proj_with_underscore', message: { role: 'user', content: text } });
 const write = (rel: string, lines: string[]) => { const f = path.join(proj, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, lines.map(l => l + '\n').join('')); return f; };
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'av-ing-'));
   proj = path.join(root, 'projects', '-tmp-proj-with-underscore');
   fs.mkdirSync(path.join(root, 'sessions'), { recursive: true });
-  fs.writeFileSync(path.join(root, 'sessions', '111.json'), JSON.stringify({ pid: 111, sessionId: 'S1', cwd: '/tmp/proj_with_underscore', name: 'My session', status: 'busy', startedAt: NOW - H, updatedAt: NOW - 1000 }));
+  fs.writeFileSync(path.join(root, 'sessions', '111.json'), JSON.stringify({ pid: 111, sessionId: 'S1', cwd: '/w/proj_with_underscore', name: 'My session', status: 'busy', startedAt: NOW - H, updatedAt: NOW - 1000 }));
   write('S1.jsonl', [
     user('p1', 30 * 60_000, 'please research'),
     asst('a1', 29 * 60_000, [{ type: 'tool_use', id: 'toolu_A1', name: 'Agent', input: { description: 'Research', prompt: 'go' } }]),
@@ -52,7 +52,7 @@ describe('Ingester.scanOnce', () => {
   it('creates the session using record cwd (not decoded dir name) and registry name', async () => {
     await ing.scanOnce();
     const [s] = repo.listSessions({ limit: 10 });
-    expect(s).toMatchObject({ id: 'S1', name: 'My session', cwd: '/tmp/proj_with_underscore', branch: 'main', source: 'cli' });
+    expect(s).toMatchObject({ id: 'S1', name: 'My session', cwd: '/w/proj_with_underscore', branch: 'main', source: 'cli' });
   });
 
   it('Claude Code\'s recap (away_summary), written while you are away, is no activity: the session\'s last activity stays its turn', async () => {
@@ -76,24 +76,24 @@ describe('Ingester.scanOnce', () => {
 
   it('a session keeps the folder it started in when it later cd\'s into a subfolder (the project heading does not move)', async () => {
     await ing.scanOnce();
-    fs.appendFileSync(path.join(proj, 'S1.jsonl'), JSON.stringify({ type: 'user', uuid: 'cd1', timestamp: iso(10_000), cwd: '/tmp/proj_with_underscore/helm/deep/collector', message: { role: 'user', content: 'go on' } }) + '\n');
+    fs.appendFileSync(path.join(proj, 'S1.jsonl'), JSON.stringify({ type: 'user', uuid: 'cd1', timestamp: iso(10_000), cwd: '/w/proj_with_underscore/helm/deep/collector', message: { role: 'user', content: 'go on' } }) + '\n');
     const again = new Ingester({ ...loadConfig({ HOME: root }), claudeDir: root, claudeJson: path.join(root, 'none.json') }, repo, { prices: FALLBACK_PRICES, now: () => NOW });
     await again.scanOnce();
-    expect(repo.listSessions({ limit: 10 })[0].cwd).toBe('/tmp/proj_with_underscore');
+    expect(repo.listSessions({ limit: 10 })[0].cwd).toBe('/w/proj_with_underscore');
   });
 
   it('a re-index from the start repairs a folder that drifted before (the first line of the transcript wins)', async () => {
     await ing.scanOnce();
-    repo.upsertSession({ ...repo.listSessions({ limit: 10 })[0], cwd: '/tmp/proj_with_underscore/helm/deep' } as never);
+    repo.upsertSession({ ...repo.listSessions({ limit: 10 })[0], cwd: '/w/proj_with_underscore/helm/deep' } as never);
     for (const f of fs.readdirSync(proj, { recursive: true }) as string[]) if (f.endsWith('.jsonl')) repo.setOffset(path.join(proj, f), 0, 0);
     const again = new Ingester({ ...loadConfig({ HOME: root }), claudeDir: root, claudeJson: path.join(root, 'none.json') }, repo, { prices: FALLBACK_PRICES, now: () => NOW });
     await again.scanOnce();
-    expect(repo.listSessions({ limit: 10 })[0].cwd).toBe('/tmp/proj_with_underscore');
+    expect(repo.listSessions({ limit: 10 })[0].cwd).toBe('/w/proj_with_underscore');
   });
 
   it('a sub-agent working in its own git worktree never moves the session to that folder or branch', async () => {
     await ing.scanOnce();
-    const wt = '/tmp/proj_with_underscore/.claude/worktrees/agent-x';
+    const wt = '/w/proj_with_underscore/.claude/worktrees/agent-x';
     const sub = (uuid: string, msAgo: number) => JSON.stringify({ type: 'assistant', uuid, timestamp: iso(msAgo), requestId: 'r-' + uuid, cwd: wt, gitBranch: 'worktree-agent-x', isSidechain: true,
       message: { id: uuid, model: 'claude-opus-5-5', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } } });
     write('S1/subagents/agent-W1.jsonl', [sub('w1', 60_000), sub('w2', 30_000)]);
@@ -103,7 +103,7 @@ describe('Ingester.scanOnce', () => {
     await again.scanOnce();
     await ing.scanOnce();
     const [s] = repo.listSessions({ limit: 10 });
-    expect(s).toMatchObject({ cwd: '/tmp/proj_with_underscore', branch: 'main' });
+    expect(s).toMatchObject({ cwd: '/w/proj_with_underscore', branch: 'main' });
   });
 
   it('the session carries the latest permission mode (auto mode, plan, …)', async () => {
@@ -274,7 +274,7 @@ describe('Ingester.scanOnce', () => {
   });
 
   it('a name the user set in the transcript beats the derived registry name', async () => {
-    fs.writeFileSync(path.join(root, 'sessions', '111.json'), JSON.stringify({ pid: 111, sessionId: 'S1', cwd: '/tmp/proj_with_underscore', name: 'derived-name', nameSource: 'derived', status: 'idle', startedAt: NOW - H, updatedAt: NOW - 1000 }));
+    fs.writeFileSync(path.join(root, 'sessions', '111.json'), JSON.stringify({ pid: 111, sessionId: 'S1', cwd: '/w/proj_with_underscore', name: 'derived-name', nameSource: 'derived', status: 'idle', startedAt: NOW - H, updatedAt: NOW - 1000 }));
     fs.appendFileSync(path.join(proj, 'S1.jsonl'), JSON.stringify({ type: 'ai-title', aiTitle: 'AI title', timestamp: iso(2000) }) + '\n' + JSON.stringify({ type: 'custom-title', customTitle: 'My own name', timestamp: iso(1000) }) + '\n');
     const names: string[] = [];
     ing.on('session', (m: { name: string }) => names.push(m.name));
@@ -284,7 +284,7 @@ describe('Ingester.scanOnce', () => {
   });
 
   it('an automatic (derived) registry name is not used once the transcript gives a name', async () => {
-    fs.writeFileSync(path.join(root, 'sessions', '111.json'), JSON.stringify({ pid: 111, sessionId: 'S1', cwd: '/tmp/proj_with_underscore', name: 'proj-1e', nameSource: 'derived', status: 'busy', startedAt: NOW - H, updatedAt: NOW - 1000 }));
+    fs.writeFileSync(path.join(root, 'sessions', '111.json'), JSON.stringify({ pid: 111, sessionId: 'S1', cwd: '/w/proj_with_underscore', name: 'proj-1e', nameSource: 'derived', status: 'busy', startedAt: NOW - H, updatedAt: NOW - 1000 }));
     await ing.scanOnce();
     expect(repo.listSessions({ limit: 5 })[0].name).toBe('proj_with_underscore');
   });
@@ -336,8 +336,8 @@ describe('re-index when the transcript parser changes', () => {
 
 describe('session start time', () => {
   const stub = (msAgo: number) => [
-    JSON.stringify({ type: 'system', subtype: 'informational', uuid: 'sys', timestamp: iso(msAgo), cwd: '/tmp/x', entrypoint: 'cli', content: 'Your organization may apply…' }),
-    JSON.stringify({ type: 'user', uuid: 'cmd', timestamp: iso(msAgo), cwd: '/tmp/x', message: { role: 'user', content: '<command-name>/resume</command-name>' } }),
+    JSON.stringify({ type: 'system', subtype: 'informational', uuid: 'sys', timestamp: iso(msAgo), cwd: '/w/x', entrypoint: 'cli', content: 'Your organization may apply…' }),
+    JSON.stringify({ type: 'user', uuid: 'cmd', timestamp: iso(msAgo), cwd: '/w/x', message: { role: 'user', content: '<command-name>/resume</command-name>' } }),
   ];
   const mk = () => { const i = new Ingester({ ...loadConfig({ HOME: root }), claudeDir: root, claudeJson: path.join(root, 'none.json') }, repo, { prices: FALLBACK_PRICES, now: () => NOW }); return i; };
 

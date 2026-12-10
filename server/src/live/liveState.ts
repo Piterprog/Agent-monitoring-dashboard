@@ -1,5 +1,5 @@
 import type { WorkflowRunInfo } from '../ingest/workflows.js';
-import { MAIN, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type Tip, type UsageRec, type WorkflowRun } from '@av/shared';
+import { MAIN, BACKGROUND_HIDE, isBackgroundCwd, type AgentStatus, type AvEvent, type Kpis, type LiveAgent, type LiveSession, type LiveSnapshot, type Limits, type SessionStatus, type ScheduleInfo, type SessionStatusline, type Tip, type UsageRec, type WorkflowRun } from '@av/shared';
 import type { SessionRegistryEntry } from '../ingest/registry.js';
 import type { AgentMeta, SessionMeta } from '../ingest/ingester.js';
 import type { HookState } from '../ingest/hookFiles.js';
@@ -380,6 +380,9 @@ export class LiveState {
   }
 
   /** Removed by the user: gone from the snapshot until the session shows activity after `at`. */
+  /** background runs (a temp folder, isBackgroundCwd) are never a card unless Settings → Show background runs is on */
+  private showBackground = false;
+  setShowBackground(on: boolean): void { this.showBackground = on; if (on) for (const [id, at] of this.hidden) if (at >= BACKGROUND_HIDE) this.hidden.delete(id); }
   hide(id: string, at: number): void { this.hidden.set(id, at); }
   /** an archive undone (Sessions → Archived → Restore) */
   unhide(id: string): void { this.hidden.delete(id); }
@@ -722,6 +725,7 @@ export class LiveState {
     }
     for (const s of this.sessions.values()) {
       if (this.rootOf(s.meta.id) !== s.meta.id) continue; // shown inside its original
+      if (!this.showBackground && isBackgroundCwd(s.meta.cwd)) continue; // a plugin's helper run, an eval, a test: out of the way
       const br = branchesOf.get(s.meta.id) ?? [], all = [s, ...br];
       // the conversation's newest activity / last event, whichever part it was in
       const act = Math.max(...all.map(x => x.activityAt ?? 0)), last = Math.max(...all.map(x => x.meta.lastEventAt));
