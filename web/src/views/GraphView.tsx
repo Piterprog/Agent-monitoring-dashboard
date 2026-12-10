@@ -307,7 +307,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
             {n.root ? (s.skills?.length || s.mcpServers?.length ? <div className="ruses"><ToolChips skills={s.skills} mcp={s.mcpServers} max={Infinity} /></div> : null) : null}
             {((n.visibleChildren ?? 0) > 0 || (n.collapsedCount ?? 0) > 0) && (
               <button className={`collapse ${folded ? 'closed' : ''}`} onClick={() => toggle(key)} aria-expanded={!folded}
-                aria-label={(() => { const k = folded ? n.collapsedCount ?? a.children : n.visibleChildren ?? 0; return `${folded ? 'Expand' : 'Collapse'} ${k} sub-agent${k === 1 ? '' : 's'} of ${n.root ? s.name : a.description || a.type || a.id}`; })()}
+                aria-label={(() => { const k = folded ? n.collapsedCount ?? a.children : n.visibleChildren ?? 0; const of = `sub-agent${k === 1 ? '' : 's'} of ${n.root ? s.name : a.description || a.type || a.id}`; return folded ? `+${k} hidden ${of} — show` : `Hide ${k} ${of}`; })()}
                 title={folded ? (s.status === 'ended' && n.root ? 'Show the sub-agents that were still running when the session closed' : 'Show the hidden sub-agents') : 'Hide the sub-agents'}>
                 {folded ? `+${n.collapsedCount ?? a.children}` : `Hide ${n.visibleChildren}`}<span className="ch">▼</span>
               </button>

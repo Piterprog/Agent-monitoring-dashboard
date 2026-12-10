@@ -289,7 +289,13 @@ describe('GraphView — keyboard and screen readers', () => {
   });
   it('the fold button names the card it folds and how many sub-agents', () => {
     const { container } = render(<GraphView sessions={[tree]} selected={null} onSelect={() => {}} events={[]} />);
-    expect(container.querySelector('.collapse')!.getAttribute('aria-label')).toBe('Collapse 1 sub-agent of Fix login');
+    expect(container.querySelector('.collapse')!.getAttribute('aria-label')).toBe('Hide 1 sub-agent of Fix login');
+  });
+  it('the fold button\'s name starts with the words it shows (voice control: "click Hide")', () => {
+    const { container } = render(<GraphView sessions={[tree]} selected={null} onSelect={() => {}} events={[]} />);
+    const b = container.querySelector('.collapse')!;
+    const shown = (b.firstChild?.textContent ?? '').trim();
+    expect(b.getAttribute('aria-label')!.startsWith(shown)).toBe(true);
   });
   it('a card reads its human state, not the raw status', () => {
     const idle: LiveSession = { ...tree, status: 'idle', statusSince: NOW - 60_000, agents: [ag('main', { type: 'main', status: 'idle' })] };
