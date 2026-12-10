@@ -12,17 +12,50 @@ const SKIP = /^(cd|pushd|popd|export|set|source|\.|true)$/;
 const base = (p: string) => p.replace(/[/\\]+$/, '').split(/[/\\]/).pop() || p;
 const clip = (t: string, n = 28) => { const ch = Array.from(t); return ch.length > n ? `${ch.slice(0, n - 1).join('')}…` : t; }; // by characters: never half an emoji
 
-/** The gist of a shell command: its program (+ subcommand or one short plain argument). */
+/** search programs: their pattern is what the card names (grep -n "foo bar" src → grep foo bar) */
+const SEARCH = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'git-grep']);
+/** a search's flags that take a value of their own (-A 3, -m 1, --glob '*.ts') */
+const VALUE_FLAG = /^-(?:[ABCmgtT]|-(?:max-count|glob|type|after-context|before-context|context))$/;
+
+/** The command's first real line (continuations joined, comments left out), split into its commands at && || ; | and each into
+ *  its words — quotes respected (a quoted pattern stays one word, a | inside quotes is no pipe), quote marks dropped. */
+function commands(cmd: string): string[][] {
+  const line = cmd.replace(/\\\r?\n/g, ' ').split('\n').map(l => l.trim()).find(l => l && !l.startsWith('#')) ?? '';
+  const out: string[][] = []; let words: string[] = [], w = '', q = '', has = false;
+  const word = () => { if (has) words.push(w); w = ''; has = false; };
+  const cut = () => { word(); if (words.length) out.push(words); words = []; };
+  for (let k = 0; k < line.length; k++) {
+    const c = line[k];
+    if (q) { if (c === q) q = ''; else w += c; continue; }
+    if (c === '"' || c === "'") { q = c; has = true; continue; }
+    if (c === '#' && !has) break; // a comment to the end of the line
+    if (c === ';' || c === '|' || (c === '&' && line[k + 1] === '&')) { cut(); if (line[k + 1] === c) k++; continue; }
+    if (/\s/.test(c)) { word(); continue; }
+    w += c; has = true;
+  }
+  cut();
+  return out;
+}
+
+/** The gist of a shell command: its program (+ subcommand, a search's pattern, or one short plain argument). */
 export function bashGist(cmd: string): string {
-  const parts = cmd.split('\n')[0].split(/&&|\|\||;|\|/).map(p => p.trim()).filter(Boolean);
-  for (const p of parts) {
-    const words = p.split(/\s+/).map(w => w.replace(/^['"]|['"]$/g, ''));
+  for (const words of commands(cmd)) {
     // VAR=$(cmd …): the command inside is what runs
-    const sub = /^[A-Za-z_][A-Za-z0-9_]*=["']?\$\((.+)$/.exec(words[0] ?? '');
-    if (sub) { words.splice(0, 1, ...sub[1].split(/\s+/)); words[words.length - 1] = words[words.length - 1].replace(/\)["']?$/, ''); }
+    const sub = /^[A-Za-z_][A-Za-z0-9_]*=\$\((.+)$/.exec(words[0] ?? '');
+    if (sub) { words.splice(0, 1, ...sub[1].split(/\s+/)); words[words.length - 1] = words[words.length - 1].replace(/\)$/, ''); }
     while (words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || words[0] === 'sudo' || words[0] === 'env' || words[0] === 'time')) words.shift();
     const prog = base(words[0] ?? '');
     if (!prog || SKIP.test(prog)) continue;
+    if (SEARCH.has(prog) || prog === 'find') {
+      const args = words.slice(1);
+      for (let k = 0; k < args.length; k++) {
+        const a = args[k];
+        if (a === '-e' || a === '--regexp') return args[k + 1] ? `${prog} ${args[k + 1]}` : prog;
+        if (a.startsWith('-')) { if (prog !== 'find' && VALUE_FLAG.test(a)) k++; continue; }
+        return `${prog} ${a}`;
+      }
+      return prog;
+    }
     // for git / npm …: skip a short flag's value too (git -C dir diff, npm -w pkg run)
     const next = words.slice(1).find((w, i, r) => !w.startsWith('-') && !w.startsWith('<') && !(SUB.has(prog) && i > 0 && /^-[A-Za-z]$/.test(r[i - 1])));
     if (next && (SUB.has(prog) ? /^[a-z][\w:-]*$/.test(next) : /^[A-Za-z0-9][\w.-]{0,11}$/.test(next) && !/[/,]/.test(next))) return `${prog} ${next}`;

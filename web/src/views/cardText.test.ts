@@ -30,6 +30,16 @@ describe('shortAction — a card says what kind of work, never a full path or co
     expect(shortAction({ tool: 'WebFetch', target: 'https://docs.example.com/a/b?c=1' })).toBe('WebFetch · docs.example.com');
     expect(shortAction({ tool: 'Agent', target: 'a really long description of a task that goes on and on' }).length).toBeLessThanOrEqual(40);
   });
+  it('a search names what it looks for (quoted, with spaces), cut on the card', () => {
+    expect(bashGist('cd ~/repo/backend && grep -n "at: new Date(l.created)" src/k8s/deploys.ts; grep -n x y')).toBe('grep at: new Date(l.created)');
+    expect(bashGist("rg -n 'siblingsOf\\b' src")).toBe('rg siblingsOf\\b');
+    expect(bashGist('grep -rn TODO src')).toBe('grep TODO');
+    expect(bashGist('find . -name "*.ts"')).toBe('find .');
+  });
+  it('a comment line or a line continuation never hides the command', () => {
+    expect(bashGist('# list the routes\nnpm run routes')).toBe('npm run');
+    expect(bashGist('cd /x && \\\n  sort calls.log | uniq -c')).toBe('sort calls.log');
+  });
   it('bashGist skips sudo and leading env assignments', () => {
     expect(bashGist('sudo docker compose up -d')).toBe('docker compose');
     expect(bashGist('A=1 B=2 make test')).toBe('make test');
