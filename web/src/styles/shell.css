@@ -25,10 +25,12 @@ main>.view.on:is(#vD,#vU,#vH,#vT,#vS,#vA,#vCfg)::after{content:"";display:block;
 .fld small.warnc{color:var(--wait-ink)}
 
 /* on the Chats page the bottom is the live part (the "Thinking…" line, then the message box):
-   the nudges sit at the top instead, right under the app header, and the conversation moves down by their height
+   the nudges sit at the top instead, right under the app header, and the conversation's header moves down by their height
    (--nudge-h) — never over its header or the permission box with the command to approve */
 body:has(.chats .dcompose) .nudges{top:calc(56px + 12px);bottom:auto;max-width:min(760px,calc(var(--nudge-w,calc(100 * var(--vw))) - 32px))}
-body:has(.chats .dcompose) .drawer.page{top:var(--nudge-h,0px)}
+body:has(.chats .dcompose) .drawer.page .dhead{padding-top:var(--nudge-h,0px)} /* the header only: the side panel beside it keeps its full height */
+/* a narrow window: the side panel slides over the chat; it starts under the nudges too (they sit on top of everything) */
+body:has(.chats .dcompose) .drawer.page.sideover>.dside.sp{top:var(--nudge-h,0px)}
 /* an API error in a replayed session: named as one, in the error ink */
 .ll.bad .lt{color:var(--err-ink)}
 

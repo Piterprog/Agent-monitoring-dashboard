@@ -23,10 +23,15 @@ describe('banner animation', () => {
     expect(rule).toMatch(/top:calc\(/);
     expect(rule).toContain('bottom:auto');
   });
-  it('on Chats the nudges never cover the conversation: it moves down by their height (the permission box stays readable)', () => {
-    expect(shell).toMatch(/body:has\(\.chats \.dcompose\) \.drawer\.page\{[^}]*top:var\(--nudge-h/);
+  it('on Chats the nudges never cover the conversation: its header moves down by their height (the permission box stays readable)', () => {
+    // only the conversation's header grows by their height: the side panel beside it keeps its full height (moving the page left a strip over it)
+    expect(shell).toMatch(/body:has\(\.chats \.dcompose\) \.drawer\.page \.dhead\{padding-top:var\(--nudge-h/);
+    expect(shell).not.toMatch(/\.drawer\.page\{top:var\(--nudge-h/);
     const top = /body:has\(\.chats \.dcompose\) \.nudges\{[^}]*top:calc\(([^)]*)\)/.exec(shell)?.[1] ?? '';
     expect(top).not.toContain('64px'); // right under the app header, not over the conversation's own header
+  });
+  it('a narrow window: the side panel that slides over the chat starts under the nudges (they hid its title and ✕)', () => {
+    expect(shell).toMatch(/body:has\(\.chats \.dcompose\) \.drawer\.page\.sideover>\.dside\.sp\{top:var\(--nudge-h/);
   });
   it('the Agents graph leaves room under its last cards for the nudges too', () => {
     expect(shell).toMatch(/main>\.view\.on:is\([^)]*#vD[^)]*\)::after/);
