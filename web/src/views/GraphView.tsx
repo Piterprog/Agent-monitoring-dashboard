@@ -43,7 +43,7 @@ export function statusLine(s: LiveSession, n: GNode, now: number): string {
   if (a.status === 'waiting') return `⏸ Approval needed · ${duration(now - (s.statusSince ?? s.lastEventAt))}`;
   if (a.status === 'idle') return `idle · ${ago(now - (a.last?.ts ?? s.lastEventAt))}`;
   if (a.status === 'ended') return `unfinished · session closed ${ago(now - s.lastEventAt)} ago`;
-  if (a.status === 'stale') return `no response · no events for ${ago(now - (a.last?.ts ?? s.lastEventAt))}`;
+  if (a.status === 'stale') return `no response · ${duration(now - (a.last?.ts ?? s.lastEventAt))}`;
   if (a.status === 'done') return `✓ done in ${duration((a.endedAt ?? now) - a.startedAt)}`;
   return agentWaitText(s, a) ?? (a.last ? shortAction(a.last) : 'starting…');
 }
@@ -239,7 +239,7 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
               const openWord = busy || !running ? 'running' : 'unfinished';
               const hasSubs = s.agents.some(x => x.id !== 'main');
               return <>
-                <div className="t"><span className="tnm" title={s.name}>{cardTitle(s.name)}</span>{s.kind === 'bg' && <span className="bgbadge" title="Background session (claude agents)">BG</span>}<RemoteBadge url={s.remoteUrl} /><BranchChip branches={s.branches} />{s.forkOf && !s.branches?.length && <ForkBadge of={sessions.find(x => x.id === s.forkOf)?.name ?? s.forkOf.slice(0, 8)} />}<ModelBadge model={a.model ?? s.model} fast={a.fast ?? s.fast} effort={(s.status !== 'ended' && s.statusline?.effort) || a.effort /* the live /effort first; a Closed card keeps the one it ran with */} /></div>
+                <div className="t">{(() => { const t = cardTitle(s.name); return <span className="tnm" title={t !== s.name.trim().replace(/\s+/g, ' ') ? s.name : undefined}>{t}</span>; })()}{s.kind === 'bg' && <span className="bgbadge" title="Background session (claude agents)">BG</span>}<RemoteBadge url={s.remoteUrl} /><BranchChip branches={s.branches} />{s.forkOf && !s.branches?.length && <ForkBadge of={sessions.find(x => x.id === s.forkOf)?.name ?? s.forkOf.slice(0, 8)} />}<ModelBadge model={a.model ?? s.model} fast={a.fast ?? s.fast} effort={(s.status !== 'ended' && s.statusline?.effort) || a.effort /* the live /effort first; a Closed card keeps the one it ran with */} /></div>
                 <div className="rmeta">{(() => { const stuck = ss.key === 'working' ? alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && !x.agentId) : undefined;
                   if (s.compacting) return <span className="spill working compacting" title="Claude Code is compacting the conversation (summarising it to free the context)"><span className="lbl">Compacting…</span></span>;
                   return stuck
@@ -290,10 +290,12 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
               </>;
             })() : n.compact ? <>
               {/* a small tile: the agent mark, its task, how long; then its type and what it does right now */}
-              <div className="tl1" title={`${a.type} · ${a.task || a.description || a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tmark" aria-hidden="true"><span className="cspin" /></span><span className="tnm">{a.description || a.type || a.id}</span>{n.doneCount ? <span className="tdone" title={`${n.doneCount} finished sub-agent${n.doneCount === 1 ? '' : 's'} — open the session to see them`}>✓ {n.doneCount}</span> : null /* a tile clips and sits 8px from the next: no floating badge */}{(a.status === 'running' || a.status === 'waiting') && <span className="ago" title={`Running for ${ago(now - a.startedAt)}`}>{duration(now - a.startedAt)}</span>}</div>
+              <div className="tl1" title={`${a.type} · ${a.task || a.description || a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tmark" aria-hidden="true"><span className="cspin" /></span><span className="tnm">{a.description || a.type || a.id}</span>{n.doneCount ? <span className="tdone" title={`${n.doneCount} finished sub-agent${n.doneCount === 1 ? '' : 's'} — open the session to see them`}>✓ {n.doneCount}</span> : null /* a tile clips and sits 8px from the next: no floating badge */}{(a.status === 'running' || a.status === 'waiting') && <span className="ago" title={`Running for ${ago(now - a.startedAt)}`}>{duration(now - a.startedAt)}</span>}
+                {a.status === 'stale' && (() => { const q = now - (a.last?.ts ?? s.lastEventAt); return <span className="ago" title={`No events for ${ago(q)}`}>{duration(q)}</span>; })()}</div>
               <div className="tl2">{tileType(a.type) && <span className="tg" title={`Agent type: ${a.type}`}>{tileType(a.type)}</span>}{/* every tile names its model, the session's own too */}<ModelBadge model={a.model} fast={a.fast} effort={a.effort} />{a.status !== 'done' && a.last && <ToolIcon tool={a.last.tool} target={a.last.target} ts={a.last.ts} live={a.status === 'running'} />}{(() => { const st = alerts.find(x => x.kind === 'stuck' && x.sessionId === s.id && x.agentId === a.id); return st ? <span className="prose stuckt" title="Working, but nothing new — it may be stuck">No output · {duration(now - st.since)}</span> : (() => { const line = statusLine(s, n, now);
                 // the tool's icon stands right before the line: "Read · a.ts" reads "a.ts" next to it (the tooltip keeps the whole line)
-                const shown = a.status !== 'done' && a.last && line.startsWith(`${a.last.tool} · `) ? line.slice(a.last.tool.length + 3) : line;
+                // a silent one: its time is on the top line, so the words fit here
+                const shown = a.status === 'stale' ? 'no response' : a.status !== 'done' && a.last && line.startsWith(`${a.last.tool} · `) ? line.slice(a.last.tool.length + 3) : line;
                 return <span className="prose" title={line}>{shown}</span>; })(); })()}</div>
             </> : <>
               <div className="t" title={`${a.type} · ${ktok(a.tokens)} tokens · ${a.toolCalls} tool calls`}><span className="tnm">{a.description || a.type || a.id}</span><ModelBadge model={a.model} fast={a.fast} effort={a.effort} /></div>

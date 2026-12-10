@@ -64,6 +64,16 @@ describe('small controls', () => {
   });
 });
 
+describe('graph cards', () => {
+  it('a session name on two lines is balanced, never one word left alone ("Per-tenant rate / limits")', () => {
+    expect(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8')).toMatch(/\.node\.root \.t \.tnm\{[^}]*text-wrap:balance/);
+  });
+  it('on a small sub-agent tile the Hide N button sits above the arrow that leaves its middle (it covered the line)', () => {
+    const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+    expect(g).toMatch(/\.canvas \.node\.agtile \.collapse\{top:-4px\}/);
+  });
+});
+
 describe('header', () => {
   it('the app name is in the text colour: the orange mark is the one accent (blue name and orange mark competed)', () => {
     expect(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8')).toMatch(/\.logo span\{color:var\(--txt\)\}/);
