@@ -27,7 +27,7 @@ describe('helpers', () => {
     expect(repoRoot('/w/repo/.claude/worktrees/feat-x')).toBe('/w/repo');
     expect(repoRoot('/w/repo/.claude/worktrees/feat-x/sub')).toBe('/w/repo');
     expect(repoRoot('/w/repo/')).toBe('/w/repo');
-    expect(repoRoot('/private/tmp/x')).toBe('Temporary folders');
+    expect(repoRoot('/private/tmp/x')).toBe('Background runs');
     expect(repoRoot(null)).toBe('(unknown)');
   });
   it('modelFamily', () => {

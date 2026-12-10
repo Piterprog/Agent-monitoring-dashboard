@@ -86,7 +86,7 @@ describe('dayReport: sessions and totals', () => {
     const r = dayReport(repo, base());
     expect(r.sessions.map(s => s.id)).toEqual(['S1', 'S2']);
     expect(r.sessions[0]).toMatchObject({ name: 'Root', activeMs: 15 * MIN, costUsd: 3, subAgents: 2 });
-    expect(r.sessions[1].project).toBe('Temporary folders');
+    expect(r.sessions[1].project).toBe('Background runs');
     expect(r.totals).toMatchObject({ sessions: 2, activeMs: 16 * MIN, costUsd: 3.5, subAgents: 2, tokens: 3 * 160 });
     expect(r.sessions[0].firstAt).toBe(t);
     expect(r.sessions[0].lastAt).toBe(t + 25 * MIN);

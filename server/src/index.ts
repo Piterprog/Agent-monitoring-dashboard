@@ -33,6 +33,9 @@ export function broadcastable(events: AvEvent[], ready: boolean, max = 500): AvE
 
 /** Rebuild the live model from the DB (the ingester only emits *new* lines after a restart). */
 export function hydrate(repo: Repo, live: LiveState, now: number, retentionDays = repo.getSettings().retentionDays): void {
+  const showBg = repo.getSettings().showBackground;
+  if (!showBg) repo.hideBackground(); // plugin helper runs, evals and tests in temp folders: out of the way (also ones stored before)
+  live.setShowBackground(showBg);
   for (const h of repo.hiddenSessions()) live.hide(h.id, h.hiddenAt);
   for (const f of repo.forks()) live.setForkOf(f.id, f.forkOf, false, f.own); // links only: the stored sessions come next
   // the whole kept history: a session idle for days can still be open in a terminal and must not show zeros

@@ -3,6 +3,7 @@ import type { Db } from './db.js';
 import type { FileChange, FileChangesResponse, FileSummary } from '@av/shared';
 import type { ChatFolder, ChatFolderColor, CloudSession, ChatFolders } from '@av/shared';
 import type { FileCall, FileResult } from '../ingest/fileChanges.js';
+import { BACKGROUND_HIDE, BACKGROUND_SQL, isBackgroundCwd } from '@av/shared';
 
 export interface TipStateRow { rule: string; state: 'dismissed' | 'snoozed' | 'acted' | 'shown'; until: number | null; firstAt: number; shownAt: number | null; actedAt: number | null }
 export interface TipRestRow { rule: string; subject: string; until: number | null; reason: 'acted' | 'adopted' | 'muted' }
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: Settings = {
   planConfirmed: false,
   notifyLimits: true,
   showCost: false,
+  showBackground: false,
   checkUpdates: true,
   tips: 'on',
   sessionFilter: 'all',
@@ -251,8 +253,9 @@ export class Repo {
   recentFolders(limit = 30): { cwd: string; name: string; lastUsed: number; sessions: number }[] {
     const rows = this.db.prepare(`SELECT cwd, MAX(COALESCE(last_event_at, started_at)) AS last, COUNT(*) AS n FROM sessions
       WHERE cwd IS NOT NULL AND cwd <> '' GROUP BY cwd ORDER BY last DESC`).all() as { cwd: string; last: number; n: number }[];
+    const show = this.getSettings().showBackground; // background runs' temp folders: not offered while they are hidden
     // Claude Code's and the dashboard's own folders: the bridge never starts a session there
-    return rows.filter(r => !/\/\.(claude|agents-view)(\/|$)/.test(r.cwd)).slice(0, limit).map(r => ({ cwd: r.cwd, name: r.cwd.split(/[\\/]/).filter(Boolean).pop() ?? r.cwd, lastUsed: Number(r.last), sessions: Number(r.n) }));
+    return rows.filter(r => !/\/\.(claude|agents-view)(\/|$)/.test(r.cwd) && (show || !isBackgroundCwd(r.cwd))).slice(0, limit).map(r => ({ cwd: r.cwd, name: r.cwd.split(/[\\/]/).filter(Boolean).pop() ?? r.cwd, lastUsed: Number(r.last), sessions: Number(r.n) }));
   }
 
   sessionPlace(id: string): { cwd: string; branch: string } | null {
@@ -378,7 +381,7 @@ export class Repo {
   /** Archived sessions (the hide still holds: no activity since), newest archive first, for the Sessions screen's Archived list. */
   archivedSessions(limit = 500): { id: string; name: string; cwd: string; branch: string; lastEventAt: number; archivedAt: number }[] {
     return (this.db.prepare(`SELECT s.id, s.name, s.cwd, s.branch, s.last_event_at, h.hidden_at FROM hidden_sessions h JOIN sessions s ON s.id = h.id
-      WHERE s.last_event_at <= h.hidden_at AND s.id NOT IN (SELECT id FROM session_forks WHERE own = 0) ORDER BY h.hidden_at DESC LIMIT ?`).all(limit) as Row[])
+      WHERE s.last_event_at <= h.hidden_at AND h.hidden_at < ? AND s.id NOT IN (SELECT id FROM session_forks WHERE own = 0) ORDER BY h.hidden_at DESC LIMIT ?`).all(BACKGROUND_HIDE, limit) as Row[])
       .map(r => ({ id: r.id, name: r.name, cwd: r.cwd, branch: r.branch, lastEventAt: r.last_event_at, archivedAt: r.hidden_at }));
   }
 
@@ -395,6 +398,20 @@ export class Repo {
     });
     return true;
   }
+
+  /** Background runs (isBackgroundCwd) are kept out of the way: hidden like an archive that new activity never undoes, their
+   *  journal, agent tree and edits dropped (their usage stays, so Usage is true). Returns the sessions hidden just now. */
+  hideBackground(): string[] {
+    const ids = (this.db.prepare(`SELECT id FROM sessions WHERE ${BACKGROUND_SQL('cwd')} AND id NOT IN (SELECT id FROM hidden_sessions WHERE hidden_at = ?) ORDER BY id`).all(BACKGROUND_HIDE) as Row[]).map(r => String(r.id));
+    this.tx(() => {
+      for (const id of ids) this.db.prepare('INSERT OR REPLACE INTO hidden_sessions (id, hidden_at) VALUES (?, ?)').run(id, BACKGROUND_HIDE);
+      for (const t of ['events', 'agents', 'file_changes']) this.db.prepare(`DELETE FROM ${t} WHERE session_id IN (SELECT id FROM hidden_sessions WHERE hidden_at = ?)`).run(BACKGROUND_HIDE);
+    });
+    return ids;
+  }
+
+  /** Settings → Show background runs: they come back everywhere (what was dropped of their journal stays dropped) */
+  showBackground(): void { this.db.prepare('DELETE FROM hidden_sessions WHERE hidden_at = ?').run(BACKGROUND_HIDE); }
 
   hiddenSessions(): { id: string; hiddenAt: number }[] {
     return (this.db.prepare('SELECT id, hidden_at FROM hidden_sessions').all() as Row[]).map(r => ({ id: r.id, hiddenAt: r.hidden_at }));
@@ -566,7 +583,7 @@ export class Repo {
       this.db.prepare('DELETE FROM file_changes WHERE ts < ?').run(ts);
       this.db.prepare('DELETE FROM agents WHERE session_id IN (SELECT id FROM sessions WHERE last_event_at < ?)').run(ts);
       const s = this.db.prepare('DELETE FROM sessions WHERE last_event_at < ?').run(ts);
-      this.db.prepare('DELETE FROM hidden_sessions WHERE hidden_at < ? AND id NOT IN (SELECT id FROM sessions)').run(ts);
+      this.db.prepare('DELETE FROM hidden_sessions WHERE (hidden_at < ? OR hidden_at = ?) AND id NOT IN (SELECT id FROM sessions)').run(ts, BACKGROUND_HIDE);
       res = { events: Number(e.changes), usage: Number(u.changes), sessions: Number(s.changes) };
     });
     return res;

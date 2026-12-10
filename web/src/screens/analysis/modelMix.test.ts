@@ -29,6 +29,6 @@ describe('projectName', () => {
     expect(projectName('~')).toBe('Home folder (~)');
     expect(projectName('/Users/someone')).toBe('Home folder (~)');
     expect(projectName('/Users/someone/repo')).toBe('~/repo');
-    expect(projectName('Temporary folders')).toBe('Temporary folders');
+    expect(projectName('Background runs')).toBe('Background runs');
   });
 });

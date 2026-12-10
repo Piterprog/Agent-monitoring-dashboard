@@ -3,6 +3,7 @@ export * from './plan.js';
 export * from './analysis.js';
 export * from './tips.js';
 export * from './prompts.js';
+export * from './background.js';
 import type { Tip, TipsMode } from './tips.js';
 export type SessionStatus = 'running' | 'waiting' | 'idle' | 'stale' | 'ended';
 export type AgentStatus = 'running' | 'waiting' | 'idle' | 'done' | 'stale' | 'ended';
@@ -370,6 +371,8 @@ export interface Settings {
   notifyLimits: boolean;
   /** show API-equivalent $ on a plan (off: limits and shares instead); with an API key $ is real spend and always shown */
   showCost: boolean;
+  /** show background runs (sessions in a temp folder: plugin helper runs, evals, tests) like any other session; off by default */
+  showBackground: boolean;
   /** opt-in: ask GitHub once a day whether a newer Agent Monitor release exists (off = no request leaves the machine) */
   checkUpdates: boolean;
   /** smart tips: on · quiet (no pop-ups) · off */
@@ -440,7 +443,7 @@ export interface SessionSummary {
 export interface DaySession {
   id: string;
   name: string;
-  /** the folder's last part (or "Temporary folders") */
+  /** the folder's last part (or "Background runs") */
   project: string;
   cwd: string;
   /** first and last activity inside the day */

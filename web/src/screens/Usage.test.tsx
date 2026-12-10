@@ -398,14 +398,14 @@ describe('Usage with $ hidden (a plan, Settings → Show API-equivalent cost off
 });
 
 describe('Usage lists read like the rest of the app', () => {
-  const r2 = { ...report, byProject: [['/Users/me/work/chat-test', 5], ['/Users/me/play/chat-test', 4], ['Temporary folders', 2]], byAgentType: [['main', 8], ['sub-agent', 2]], topTools: [['mcp:claude_ai_Atlassian', 6], ['mcp:plugin_atlassian_atlassian', 3], ['Bash', 2]] };
+  const r2 = { ...report, byProject: [['/Users/me/work/chat-test', 5], ['/Users/me/play/chat-test', 4], ['Background runs', 2]], byAgentType: [['main', 8], ['sub-agent', 2]], topTools: [['mcp:claude_ai_Atlassian', 6], ['mcp:plugin_atlassian_atlassian', 3], ['Bash', 2]] };
   const show = async () => { render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(r2)} limits={null} budget={null} onBudget={() => {}} />); await screen.findByText('Top projects'); };
   it('projects: the full folder with ~ for home, the full path in the tooltip; temporary folders explained', async () => {
     await show();
     const a = screen.getByText('~/work/chat-test'), b = screen.getByText('~/play/chat-test');
     expect(a.closest('[title]')).toHaveAttribute('title', '/Users/me/work/chat-test');
     expect(b.closest('[title]')).toHaveAttribute('title', '/Users/me/play/chat-test');
-    expect(screen.getByText('Temporary folders').closest('[title]')!.getAttribute('title')).toMatch(/agents-view.*temp/i);
+    expect(screen.getByText('Background runs').closest('[title]')!.getAttribute('title')).toMatch(/temporary folder.*agents-view/i);
   });
   it('tools: MCP servers by their human names (as on the cards), the raw id in the tooltip', async () => {
     await show();

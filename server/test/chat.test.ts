@@ -56,9 +56,11 @@ readline.createInterface({ input: process.stdin }).once('line', l => {
   fs.mkdirSync(path.join(dir, 'av')); fs.writeFileSync(path.join(dir, 'av', 'bridge.token'), 'TT\n');
   const cfg = loadConfig({ HOME: dir, AV_LIMITS_FILE: path.join(dir, 'av', 'limits.json'), AV_BRIDGE_URL: `http://127.0.0.1:${(bridge.address() as AddressInfo).port}` });
   live = new LiveState(600_000);
+  live.setShowBackground(true); // these sessions run in a real temp folder (os.tmpdir), which counts as a background run
   live.applySession({ id: SID, name: 'n', cwd, branch: 'm', source: 'cli', startedAt: NOW - 1e5, lastEventAt: NOW - 1e4 });
   live.applyRegistry([{ pid: 1, sessionId: SID, cwd, status: 'idle', startedAt: NOW - 1e5, updatedAt: NOW - 1e4 }]);
   repo = new Repo(openDb(':memory:'));
+  repo.updateSettings({ showBackground: true });
   app = await buildHttp(cfg, { repo, live, hub: new Hub(), now: () => NOW });
 });
 afterEach(async () => { await app.close(); bridge.close(); });
@@ -269,6 +271,7 @@ readline.createInterface({ input: process.stdin }).once('line', () => {
     expect(started.status).toBe(200);
     void started.body?.cancel();
     const live2 = new LiveState(600_000);
+    live2.setShowBackground(true);
     live2.applySession({ id: SID, name: 'n', cwd, branch: 'm', source: 'cli', startedAt: NOW - 1e5, lastEventAt: NOW - 1e4 });
     const app5 = await buildHttp(cfg, { repo: new Repo(openDb(':memory:')), live: live2, hub: new Hub(), now: () => Date.now() });
     const card = () => live2.snapshot(Date.now()).sessions.find(x => x.id === SID)!;
