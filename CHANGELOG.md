@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.16.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.16.1...v0.16.2) (2026-12-10)
+
+
+### Fixed
+
+* card titles beside badges, safe tip links ([#120](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/120)) ([ea9b247](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/ea9b2470127944a4b08c3c55c2510e998b8b6221))
+
 ## [0.16.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.16.0...v0.16.1) (2026-12-10)
 
 
