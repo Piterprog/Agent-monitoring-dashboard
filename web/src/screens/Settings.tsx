@@ -154,6 +154,9 @@ export function Settings({ api, profile, settings, onChange, onClose, limits, de
               <button className="btn" onClick={() => setLower(null)}>Cancel</button>
             </div>)}
           <small>Up to 30 days — Claude Code itself keeps transcripts about 30 days by default (cleanupPeriodDays). Lowering this deletes older history now.</small></div>
+        <div className="fld setsec">
+          <label className="fld chk"><input type="checkbox" className="switch" checked={!!settings.showBackground} aria-describedby="bg-why" onChange={e => void save({ showBackground: e.target.checked })} /><span>Show background runs</span></label>
+          <small id="bg-why">Sessions started in a temporary folder — a plugin's helper run (such as a memory summarizer), an eval or a script. Hidden by default: no card, no chat, no alert, and their journal is not kept; their usage is one "Background runs" row in Usage.</small></div>
         <StorageInfo api={api} />
           </section>
           </div>

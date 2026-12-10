@@ -1,5 +1,8 @@
 import type { Repo } from '../db/repo.js';
 import { rateFor, type PriceTable } from '../ingest/pricing.js';
+import { isBackgroundCwd } from '@av/shared';
+/** the one Usage row every background run counts under (session and task) */
+const BG_KEY = 'background';
 
 export interface DayModel { requests: number; tokens: number; costUsd: number; last: number }
 export interface DayRow { day: string; input: number; output: number; cacheWrite: number; cacheRead: number; costUsd: number; costByType: { input: number; output: number; cacheWrite: number; cacheRead: number }; /** which models did the day's work, by model id */ byModel: Record<string, DayModel> }
@@ -31,14 +34,13 @@ const rate = (r: R, prices: PriceTable) => rateFor({ model: r.model, speed: r.sp
 const tok = (r: R) => r.input + r.output + r.cache_write + r.cache_write_1h;
 
 /** The row a session's folder counts under in "Top projects". */
-export const TEMP_PROJECT = 'Temporary folders';
+export const TEMP_PROJECT = 'Background runs';
 /** The dashboard's own throwaway chat tests (~/.agents-view/…) and OS temp dirs. */
-const isTempDir = (p: string) => /(^|\/)\.agents-view(\/|$)/.test(p) || /^(\/private)?\/(tmp|var\/folders)(\/|$)/.test(p);
-/** The full folder (two folders with the same name never merge); temporary folders are one row. */
+/** The full folder (two folders with the same name never merge); background runs (temp folders) are one row. */
 export function projectKey(cwd: unknown): string {
   const p = String(cwd ?? '').replace(/\/+$/, '');
   if (!p) return '(unknown)';
-  return isTempDir(p) ? TEMP_PROJECT : p;
+  return isBackgroundCwd(p) ? TEMP_PROJECT : p;
 }
 
 /** Words that look like ABC-123 but name a version or a format, not a ticket. */
@@ -113,6 +115,7 @@ export function usageReport(repo: Repo, o: { days: number; now: number; tzOffset
   const info = new Map<string, { name: string; cwd?: string; branch?: string; startedAt?: number; task: TaskKey }>();
   const infoOf = (key: string) => {
     let v = info.get(key);
+    if (!v && key === BG_KEY) { v = { name: TEMP_PROJECT, cwd: undefined, task: { key: `project:${TEMP_PROJECT}`, kind: 'project', label: TEMP_PROJECT, project: TEMP_PROJECT } }; info.set(key, v); }
     if (!v) {
       const x = repo.raw.prepare('SELECT name, cwd, branch, started_at FROM sessions WHERE id = ?').get(key) as R | undefined;
       v = { name: x?.name ?? key.slice(0, 8), cwd: x?.cwd ?? undefined, branch: x?.branch || undefined, ...(x?.started_at ? { startedAt: Number(x.started_at) } : {}), task: taskKeyOf({ name: x?.name, branch: x?.branch, cwd: x?.cwd }) };
@@ -151,8 +154,9 @@ export function usageReport(repo: Repo, o: { days: number; now: number; tzOffset
     proj.set(project, (proj.get(project) ?? 0) + r.cost_usd);
     // a dashboard chat branch is part of its conversation: one row, named and dated after the original
     const root = roots.get(r.session_id);
-    const key = root ?? r.session_id;
+    const key = project === TEMP_PROJECT ? BG_KEY : root ?? r.session_id;
     let s = sess.get(key);
+    if (!s && key === BG_KEY) { s = { id: BG_KEY, name: TEMP_PROJECT, costUsd: 0 }; sess.set(key, s); }
     if (!s) {
       const o = root ? (repo.raw.prepare('SELECT name, started_at FROM sessions WHERE id = ?').get(root) as R | undefined) : { name: r.sname, started_at: r.sstart };
       s = { id: key, name: o?.name ?? key.slice(0, 8), ...(o?.started_at ? { startedAt: Number(o.started_at) } : {}), costUsd: 0 };

@@ -192,7 +192,7 @@ function Stacked({ days: raw, span, share = false, title }: { days: UsageReport[
 /** "Top projects": the full folder with ~ for home (two folders with the same name stay apart), the full path in the tooltip. */
 export const projectRow = ([key, v]: [string, number]): Row => key.startsWith('/')
   ? [projectName(key), v, undefined, key]
-  : key === 'Temporary folders' ? [key, v, undefined, "The dashboard's own throwaway chat tests (~/.agents-view/…) and OS temp folders (/tmp, /private/tmp, /var/folders)"] : [key, v];
+  : key === 'Background runs' ? [key, v, undefined, "Sessions in a temporary folder (/tmp, /private/tmp, /var/folders, ~/.agents-view/…): plugin helper runs, evals, scripts, test chats — hidden elsewhere, counted here"] : [key, v];
 /** "Most used tools": MCP servers by the names the cards use, the raw id in the tooltip. */
 export const toolRow = ([key, v]: [string, number]): Row => key.startsWith('mcp:') ? [`MCP ${prettyMcp(key.slice(4))}`, v, undefined, key] : [toolName(key), v, undefined, key];
 

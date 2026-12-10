@@ -216,6 +216,8 @@ export class Ingester extends EventEmitter {
       insertedUsage = b.usage.length ? this.repo.insertUsage(b.usage) : [];
       this.repo.applyFileChanges(b.fileCalls, b.fileResults);
       for (const [f, o] of offsets) this.repo.setOffset(f, o.offset, o.size);
+      // a background run (plugin helper, eval, test in a temp folder) keeps only its usage
+      if (!this.repo.getSettings().showBackground) this.repo.hideBackground();
     });
     for (const [f, o] of offsets) this.stats.set(f, o.stat);
     for (const sid of b.touched) this.flushSession(sid);
