@@ -458,15 +458,15 @@ describe('usageUrl', () => {
 
 describe('Usage — by task and the weekly planner', () => {
   const NOW = Date.now();
-  const byTask = { today: [], d7: [], d30: [{ key: 'ticket:DS-615', kind: 'ticket', label: 'DS-615', costUsd: 9, tokens: 112, lastActive: NOW - 500, sessions: [{ id: 'T1', name: 'DS-615 : desk', project: '/w/a', costUsd: 9, tokens: 112, lastActive: NOW - 500 }] }] };
-  const rep = { ...report, byTask, windowTop: { sevenDay: [{ id: 'T1', name: 'DS-615 : desk', costUsd: 9 }] }, windowCost: { sevenDay: 12 } };
+  const byTask = { today: [], d7: [], d30: [{ key: 'ticket:ABC-615', kind: 'ticket', label: 'ABC-615', costUsd: 9, tokens: 112, lastActive: NOW - 500, sessions: [{ id: 'T1', name: 'ABC-615 : desk', project: '/w/a', costUsd: 9, tokens: 112, lastActive: NOW - 500 }] }] };
+  const rep = { ...report, byTask, windowTop: { sevenDay: [{ id: 'T1', name: 'ABC-615 : desk', costUsd: 9 }] }, windowCost: { sevenDay: 12 } };
   const limits = { ts: NOW, stale: false, sevenDay: { usedPct: 40, resetsAt: NOW + 3 * 86_400_000 }, forecast: { sevenDay: { ratePctPerHour: 0.2, runsOutAt: null, beforeReset: false } } };
   it('a "By task" card; a session in it opens through onOpenSession', async () => {
     const onOpen = vi.fn();
     render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(rep)} limits={null} budget={null} onBudget={() => {}} onOpenSession={onOpen} />);
     expect(await screen.findByText('By task')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /DS-615/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'DS-615 : desk' }));
+    fireEvent.click(screen.getByRole('button', { name: /ABC-615/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'ABC-615 : desk' }));
     expect(onOpen).toHaveBeenCalledWith('T1');
   });
   it('the weekly planner is gone from Usage (Analysis → week split answers who used the week)', async () => {

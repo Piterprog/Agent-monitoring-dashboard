@@ -348,8 +348,8 @@ describe('Toolkit QA round 4', () => {
 
   it('the same start-up error in several sessions is shown once', async () => {
     const failures = ['s1', 's2', 's3'].map((id, i) => ({ sessionId: id, project: 'repo-a', at: Date.now() - (i + 1) * 3600_000, error: 'AUTH_HEADER_REJECTED: bad token' }));
-    const { container } = show({ mcp: [row('logview', 'connected', { failures, tools: [{ name: 'lb_overview', calls: 1 }] })] });
-    fireEvent.click(await screen.findByRole('button', { name: /logview/ }));
+    const { container } = show({ mcp: [row('acme-logs', 'connected', { failures, tools: [{ name: 'lb_overview', calls: 1 }] })] });
+    fireEvent.click(await screen.findByRole('button', { name: /acme-logs/ }));
     expect(container.querySelectorAll('.tk-err').length).toBe(1);
     expect(screen.getAllByText('same error as above').length).toBe(2);
   });

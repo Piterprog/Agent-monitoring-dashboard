@@ -10,12 +10,12 @@ const job = (dir: string, id: string, state: object) => { fs.mkdirSync(path.join
 describe('JobsReader (Claude Code background jobs: ~/.claude/jobs/<id>/state.json)', () => {
   it('reads only the safe fields, redacts text, reports changes once', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'av-jobs-'));
-    job(dir, '14236d49', { state: 'blocked', tempo: 'blocked', detail: 'Start now? token=sk-ant-abcdefghijk12345', needs: 'Start now?', suggestedReply: 'yes', sessionId: SID, name: 'DS-420 : Replace driver', cwd: '/w', createdAt: '2026-10-30T10:00:00Z', updatedAt: '2026-10-30T11:00:00Z', providerEnv: { ANTHROPIC_API_KEY: 'sk-ant-secret' }, output: { result: 'x' } });
+    job(dir, '14236d49', { state: 'blocked', tempo: 'blocked', detail: 'Start now? token=sk-ant-abcdefghijk12345', needs: 'Start now?', suggestedReply: 'yes', sessionId: SID, name: 'ABC-420 : Replace driver', cwd: '/w', createdAt: '2026-10-30T10:00:00Z', updatedAt: '2026-10-30T11:00:00Z', providerEnv: { ANTHROPIC_API_KEY: 'sk-ant-secret' }, output: { result: 'x' } });
     job(dir, 'broken', {}); fs.writeFileSync(path.join(dir, 'broken', 'state.json'), '{');
     const r = new JobsReader(dir);
     const [j, ...rest] = r.poll();
     expect(rest).toEqual([]);
-    expect(j).toEqual({ sessionId: SID, name: 'DS-420 : Replace driver', cwd: '/w', state: 'blocked', tempo: 'blocked', detail: expect.stringContaining('Start now?'), needs: 'Start now?', suggestedReply: 'yes', createdAt: Date.parse('2026-10-30T10:00:00Z'), updatedAt: Date.parse('2026-10-30T11:00:00Z') });
+    expect(j).toEqual({ sessionId: SID, name: 'ABC-420 : Replace driver', cwd: '/w', state: 'blocked', tempo: 'blocked', detail: expect.stringContaining('Start now?'), needs: 'Start now?', suggestedReply: 'yes', createdAt: Date.parse('2026-10-30T10:00:00Z'), updatedAt: Date.parse('2026-10-30T11:00:00Z') });
     expect(JSON.stringify(j)).not.toContain('sk-ant');
     expect(r.poll()).toEqual([]);
     expect(new JobsReader(path.join(dir, 'none')).poll()).toEqual([]);

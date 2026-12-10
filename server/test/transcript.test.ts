@@ -157,7 +157,7 @@ describe('parseLine', () => {
   });
 
   it('a dragged-in screenshot path is shortened to its file name, so the question itself fits in the prompt', () => {
-    const text = "'/var/folders/pd/nv7pz_g96mx3frnfsdwgf7pc0000gn/T/TemporaryItems/NSIRD_screencaptureui_DV1zI4/Screenshot 2026-11-30 at 13.16.26.png' why are the tiles different sizes";
+    const text = "'/var/folders/ab/xyz123/T/TemporaryItems/NSIRD_screencaptureui_DV1zI4/Screenshot 2026-11-30 at 13.16.26.png' why are the tiles different sizes";
     const line = JSON.stringify({ type: 'user', uuid: 'q', timestamp: ts, message: { role: 'user', content: text } });
     expect(parseLine(line, ctx).events[0].target).toBe('[Screenshot 2026-11-30 at 13.16.26.png] why are the tiles different sizes');
     const two = JSON.stringify({ type: 'user', uuid: 'q2', timestamp: ts, message: { role: 'user', content: '/var/folders/x/T/a.png /var/folders/x/T/b.png compare' } });

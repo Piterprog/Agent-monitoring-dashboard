@@ -18,7 +18,7 @@ Last 24h · 516 requests · 5 sessions
   24%  See what fills your context · run /context
   14%  Check which model "general-purpose" subagents use
   Top skills: /superpowers:systematic-debugging 2%
-  Top MCP servers: claude-in-chrome 3%, logview 3%, jenkins 1%`;
+  Top MCP servers: claude-in-chrome 3%, acme-logs 3%, jenkins 1%`;
 
 describe('command reports (/usage and the like) in the chat', () => {
   it('reads limits, shares and tops out of the text', () => {
@@ -29,7 +29,7 @@ describe('command reports (/usage and the like) in the chat', () => {
       { t: 'meter', label: 'Current week (Sonnet)', pct: 3, reset: 'Dec 6 at 6pm (Europe/Berlin)' },
     ]);
     expect(r.find(b => b.t === 'share')).toEqual({ t: 'share', pct: 81, text: 'Start fresh when you switch tasks', hint: 'run /clear' });
-    expect(r.find(b => b.t === 'tops' && b.label === 'Top MCP servers')).toEqual({ t: 'tops', label: 'Top MCP servers', items: [{ name: 'claude-in-chrome', pct: 3 }, { name: 'logview', pct: 3 }, { name: 'jenkins', pct: 1 }] });
+    expect(r.find(b => b.t === 'tops' && b.label === 'Top MCP servers')).toEqual({ t: 'tops', label: 'Top MCP servers', items: [{ name: 'claude-in-chrome', pct: 3 }, { name: 'acme-logs', pct: 3 }, { name: 'jenkins', pct: 1 }] });
     expect(r.find(b => b.t === 'head' && b.text === "What's contributing to your usage?")).toMatchObject({ sub: 'Approximate · sessions on this machine only · shares overlap' });
   });
 

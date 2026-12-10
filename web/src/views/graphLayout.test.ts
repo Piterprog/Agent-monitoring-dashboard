@@ -178,7 +178,7 @@ describe('layoutSessions', () => {
   it('a card grows by one line per row of skill / MCP chips, so none are hidden', () => {
     const none = layoutSessions([{ ...ses([ag('main', null)]), name: 'x' }], new Set());
     const few = layoutSessions([{ ...ses([ag('main', null)]), name: 'x', mcpServers: ['jenkins'] }], new Set());
-    const many = layoutSessions([{ ...ses([ag('main', null)]), name: 'x', skills: ['superpowers:systematic-debugging', 'superpowers:brainstorming', 'dataviz'], mcpServers: ['plugin_atlassian_atlassian', 'claude-in-chrome', 'jenkins', 'logview'] }], new Set());
+    const many = layoutSessions([{ ...ses([ag('main', null)]), name: 'x', skills: ['superpowers:systematic-debugging', 'superpowers:brainstorming', 'dataviz'], mcpServers: ['plugin_atlassian_atlassian', 'claude-in-chrome', 'jenkins', 'acme-logs'] }], new Set());
     expect(few.nodes[0].h).toBeGreaterThan(none.nodes[0].h);
     expect(many.nodes[0].h).toBeGreaterThan(few.nodes[0].h);
   });
