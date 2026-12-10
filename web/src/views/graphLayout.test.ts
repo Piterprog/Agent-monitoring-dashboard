@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { LiveAgent, LiveSession } from '@av/shared';
-import { layoutSessions, subAgentCounts, isCollapsed, RH, NH, RW, NW, TH, TW } from './graphLayout';
+import { layoutSessions, subAgentCounts, isCollapsed, RH, NH, RW, NW, TH, TW, BADGE_LINE, TITLE_LINE } from './graphLayout';
 
 const ag = (id: string, parentId: string | null, p: Partial<LiveAgent> = {}): LiveAgent => ({ id, parentId, type: 'Explore', description: '', task: '', status: 'running', startedAt: 1, tokens: 0, toolCalls: 0, children: 0, ...p });
 const ses = (agents: LiveAgent[]): LiveSession => ({ id: 'S', name: 'S', cwd: '/w', branch: 'main', source: 'cli', status: 'running', startedAt: 0, lastEventAt: 0, tokens: 0, costUsd: 0, agents });
@@ -384,6 +384,19 @@ describe('many sessions beside the side panel', () => {
   }
 });
 
+
+describe('a title that does not fit beside its badges: the badges move to a line of their own, the title keeps one line', () => {
+  const base = { ...ses([ag('main', null, { type: 'main', effort: 'high' })]), name: 'Per-tenant rate limits', model: 'claude-opus-5-5', remoteUrl: 'https://claude.ai/code/session_01TestRemoteSession0000' };
+  const h = (s: LiveSession, w: number) => layoutSessions([s], new Set(), new Set(), (t, kind) => (kind === 'title' ? w : t.length * 6.6)).nodes.find(n => n.root)!.h;
+  it('fits beside the badges: no extra line', () => { expect(h(base, 100)).toBe(RH); });
+  it('too wide beside them but fits the whole row: one badge line, the title stays on one', () => { expect(h(base, 178)).toBe(RH + BADGE_LINE); });
+  it('wider than the whole row: two title lines and the badge line', () => { expect(h(base, 400)).toBe(RH + BADGE_LINE + TITLE_LINE); });
+  it('no badges at all: a long title wraps as before (one extra line)', () => {
+    const bare = { ...ses([ag('main', null, { type: 'main' })]), name: 'x' };
+    expect(h(bare, 400)).toBe(RH + TITLE_LINE);
+    expect(h(bare, 200)).toBe(RH);
+  });
+});
 
 describe('the Remote badge takes title room', () => {
   it('a title that fits beside the model badge wraps beside Remote too, and the card grows a line', () => {

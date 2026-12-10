@@ -5,6 +5,8 @@ import { statusSections, type Sectioner } from '../sessionStatus';
 
 /** extra height when a session title wraps to a second line (~26 characters fit on one line next to the badges) */
 export const TITLE_LINE = 20;
+/** a line of its own for the badges (Remote, model, BG, ⑂) when the title does not fit beside them: the title then keeps one line */
+export const BADGE_LINE = 26;
 /** the background-job status line (like the right column of `claude agents`) */
 export const JOB_LINE = 22;
 /** a session card's tip line (💡 + title) */
@@ -19,6 +21,14 @@ const forkRoom = (s: LiveSession) => (s.branches?.length ? 68 : s.forkOf ? 60 : 
 /** the model badge's effort ("Opus 5.5 · high"), as GraphView shows it: the live /effort first, else the one it ran with; medium is not shown */
 const effortOf = (s: LiveSession) => { const e = (s.status !== 'ended' && s.statusline?.effort) || s.agents.find(a => a.id === 'main')?.effort; return e && e !== 'medium' ? e : ''; };
 const titleRoom = (s: LiveSession) => RW - 80 - (s.model ? 35 + (effortOf(s) ? 30 : 0) : 0) - (s.kind === 'bg' ? 38 : 0) - (s.remoteUrl ? 64 : 0) - forkRoom(s); // measured in the browser
+/** extra height for the title row: none when the title fits beside its badges; else the badges go to a line of their own
+ *  (the title keeps one line when the whole row holds it, two otherwise); a card without badges just wraps its title */
+const titleExtra = (s: LiveSession, measure: MeasureText) => {
+  const w = measure(cardTitle(s.name), 'title'), room = titleRoom(s), full = RW - 80;
+  if (w <= room) return 0;
+  if (room >= full) return TITLE_LINE;
+  return BADGE_LINE + (w > full ? TITLE_LINE : 0);
+};
 /** sub-agents are small "agentlets"; sessions are big cards (RH includes the 18px live trace across the top: +10 net) */
 export const NW = 282, NH = 108, RW = 360, RH = 156, GX = 84, GY = 12, PAD_X = 40;
 
@@ -132,7 +142,7 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
   const padX = width < 520 ? 12 : PAD_X;
   const nodes: GNode[] = [], edges: GEdge[] = [], labels: GLabel[] = [], groups: GGroup[] = [];
   let y = 16;
-  const rootH = (s: LiveSession) => RH + chipLines(s, measure) * CHIP_LINE + (measure(cardTitle(s.name), 'title') > titleRoom(s) ? TITLE_LINE : 0) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && (s.agents.find(x => x.id === 'main')?.last || s.recap) ? JOB_LINE : 0) /* the question over the activity (or recap) line, as GraphView draws it */ + (tipped.has(s.id) ? TIP_LINE : 0);
+  const rootH = (s: LiveSession) => RH + chipLines(s, measure) * CHIP_LINE + titleExtra(s, measure) + (s.job?.state === 'blocked' && (s.job.detail || s.job.needs) && (s.agents.find(x => x.id === 'main')?.last || s.recap) ? JOB_LINE : 0) /* the question over the activity (or recap) line, as GraphView draws it */ + (tipped.has(s.id) ? TIP_LINE : 0);
   const cols = Math.max(1, Math.floor((width - padX) / (RW + COL_GAP)));
 
   /** 4+ parallel sub-agents that have none of their own are drawn as small tiles, each with its own cord */

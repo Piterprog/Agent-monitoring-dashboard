@@ -84,7 +84,7 @@ Stop: `docker compose down` · Start again: `sh start.sh` (or `docker compose up
 
 ## Screenshots
 
-| **Session panel** — details, usage, scheduled tasks, the command to reopen it | **Dim theme** — a session waiting for approval |
+| **Session panel** — details, token mix, scheduled tasks, running sub-agents | **Dim theme** — a session waiting for approval |
 |---|---|
 | ![Session panel](docs/screenshots/panel.png) | ![Agents in the dim theme](docs/screenshots/agents-dim.png) |
 | **Usage** — tokens by day, task, project and session | **Analysis** — will you run out before the reset, where the week went |
