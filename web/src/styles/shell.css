@@ -6,7 +6,7 @@
   display:flex;flex-direction:column;align-items:center;gap:8px;width:max-content;max-width:calc(var(--nudge-w,calc(100 * var(--vw))) - 32px);pointer-events:none}
 /* App.tsx centres the stack over the free part of the screen (--nudge-cx / --nudge-w: never on a side panel or the rail)
    and sets --nudge-h while it shows, so a scrolled view's last rows can come out from under it */
-main>.view.on:is(#vU,#vH,#vT,#vS,#vA,#vCfg)::after{content:"";display:block;height:var(--nudge-h,0px)}
+main>.view.on:is(#vD,#vU,#vH,#vT,#vS,#vA,#vCfg)::after{content:"";display:block;height:var(--nudge-h,0px)}
 .nudges:empty{display:none}
 .nudges .banner.nudge{position:static;transform:none;pointer-events:auto;max-width:100%;animation-name:fadein}
 .nudges .banner.nudge button{white-space:nowrap;flex:none} /* the text wraps, the buttons keep one line */
@@ -25,12 +25,24 @@ main>.view.on:is(#vU,#vH,#vT,#vS,#vA,#vCfg)::after{content:"";display:block;heig
 .fld small.warnc{color:var(--wait-ink)}
 
 /* on the Chats page the bottom is the live part (the "Thinking…" line, then the message box):
-   the nudges sit at the top instead, under the app header and the conversation's own header */
-body:has(.chats .dcompose) .nudges{top:calc(56px + 64px);bottom:auto;max-width:min(760px,calc(var(--nudge-w,calc(100 * var(--vw))) - 32px))}
+   the nudges sit at the top instead, right under the app header, and the conversation's header moves down by their height
+   (--nudge-h) — never over its header or the permission box with the command to approve */
+body:has(.chats .dcompose) .nudges{top:calc(56px + 12px);bottom:auto;max-width:min(760px,calc(var(--nudge-w,calc(100 * var(--vw))) - 32px))}
+body:has(.chats .dcompose) .drawer.page .dhead{padding-top:var(--nudge-h,0px)} /* the header only: the side panel beside it keeps its full height */
+/* a narrow window: the side panel slides over the chat; it starts under the nudges too (they sit on top of everything) */
+body:has(.chats .dcompose) .drawer.page.sideover>.dside.sp{top:var(--nudge-h,0px)}
 /* an API error in a replayed session: named as one, in the error ink */
 .ll.bad .lt{color:var(--err-ink)}
 
 /* small controls get a hit area of at least 24 px (WCAG 2.5.8) without growing what you see */
 :is(.ainfo,.lb-info,.sl-new,.chat-take){position:relative}
 :is(.ainfo,.lb-info,.sl-new,.chat-take)::after{content:"";position:absolute;inset:-4px}
+/* the graph's fold button (Hide N / +N, 22 px tall): already absolute, so its pseudo-element reaches 24 px+ */
+.collapse::after{content:"";position:absolute;inset:-3px}
 .lb-info::after{inset:-6px}
+
+/* "Skip to content": hidden until a keyboard reaches it (the first Tab stop), then a small chip over the header */
+.skiplink{position:fixed;left:12px;top:8px;z-index:100;padding:8px 14px;border-radius:8px;background:var(--panel);color:var(--txt);
+  border:1px solid var(--line);font:600 var(--fs-sm)/1 var(--sans);text-decoration:none;box-shadow:0 6px 16px -6px var(--shadow);transform:translateY(-200%)}
+.skiplink:focus{transform:none}
+main:focus{outline:none} /* it takes focus only from the skip link; the controls inside keep their rings */

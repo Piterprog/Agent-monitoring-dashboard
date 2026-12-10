@@ -6,11 +6,11 @@
  --run:#2563EB;--run2:#1D4ED8;--wait:#966C1E;--waitbg:#F6EDD9;--done:#A7AEBA;--ok:#2C7A39;--live:#D77757;
  --brand:#D77757;--brand2:#F59575;--onbrand:#FFFFFF;--err:#AB2B3F;--errbg:#F9E1E5;
  /* inks: the status colours darkened for text (AA 4.5:1 on the page and on cards); dots, rings, bars and borders keep the bright ones */
- --run-ink:#1E40AF;--ok-ink:#1F6430;--wait-ink:#74510F;--err-ink:#962336;--brand-ink:#8A3B1C;
+ --run-ink:#1E40AF;--ok-ink:#1F6430;--err-ink:#962336;--brand-ink:#8A3B1C;
  --c-out:#2563EB;--c-cw:#7FA6F2;--c-cr:#94A3B8;--c-inp:#1E3A8A;--c-skill:#7C3AED;--c-mcp:#0D9488;
  --drawer:#DADDE3;--inl:#D3D7DE;--hover:#98A1AF;--edge:#A2AAB7;--scrim:rgba(201,206,214,.86);--shadow:rgba(15,23,42,.10);
  /* small coloured text needs a darker ink than the fill it names (WCAG AA 4.5:1 on the light panels) */
- --ink-mix:55%;--live-ink:#8A3F24;--wait-ink:#7A5612;
+ --ink-mix:55%;--live-ink:#8A3F24;--wait-ink:#694A0D;
  /* AA fills and surfaces: a primary button's fill under white text, the welcome button's ink, session cards a step above the canvas, tiles inside a panel */
  --pri:#B4532F;--press-ink:#843E26;--rootbg:#DADDE3;--tile:#CFD3DA}
 [data-theme=dim]{
@@ -34,7 +34,7 @@ html,body{height:100%;background:var(--bg);color:var(--txt);font-family:var(--sa
 html{overflow:clip}body{position:fixed;inset:0;overflow:clip}header{position:relative;z-index:13}
 .mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
 header{height:56px;display:flex;align-items:center;gap:22px;padding:0 20px;border-bottom:1px solid var(--line);background:var(--hdr)}
-.logo{font-weight:700;letter-spacing:.02em}.logo span{color:var(--run-ink)}
+.logo{font-weight:700;letter-spacing:.02em}.logo span{color:var(--txt)}
 .tabs{display:flex;gap:4px;background:var(--panel);padding:4px;border-radius:9px}
 .tabs button{background:none;border:0;color:var(--mut);padding:6px 12px;border-radius:6px;cursor:pointer;font:inherit;font-size:var(--fs-sm);font-weight:500}
 .tabs button.on{background:var(--panel);color:var(--txt);box-shadow:inset 0 0 0 1px var(--line),inset 0 -2px 0 var(--brand)}
@@ -633,7 +633,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 
 /* full session titles (≤65 chars) wrap to two lines instead of being cut */
 .node.root .t{align-items:flex-start;white-space:normal}
-.node.root .t .tnm{white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:20px;word-break:break-word;text-overflow:clip}
+.node.root .t .tnm{white-space:normal;text-wrap:balance;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:20px;word-break:break-word;text-overflow:clip}
 .node.root .t .sd,.node.root .t>span:first-child{margin-top:5px}
 .node.root .t .mbadge,.node.root .t .bgbadge,.node.root .t .forkbadge{margin-top:2px}
 

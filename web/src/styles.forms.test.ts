@@ -54,4 +54,28 @@ describe('small controls', () => {
   it('the info marks, + New session in a folder and "Write into this session" have a 24 px hit area', () => {
     expect(shell).toMatch(/:is\(\.ainfo,\.lb-info,\.sl-new,\.chat-take\)::after\{content:"";position:absolute;inset:-4px\}/);
   });
+  it('the graph\'s Hide N / +N fold button has a 24 px hit area too (it stays absolutely placed)', () => {
+    expect(shell).toMatch(/\.collapse::after\{content:"";position:absolute;inset:-3px\}/);
+  });
+  it('+ New session in a folder shows the same focus ring as every other control (it had a 1px border only)', () => {
+    const ns = fs.readFileSync(path.join(__dirname, 'styles/newsession.css'), 'utf8');
+    expect(ns).not.toMatch(/\.sl-new:focus-visible\{[^}]*outline:none/);
+    expect(ns).not.toMatch(/\.sl-new:hover,\.sl-new:focus-visible\{[^}]*outline:none/);
+  });
+});
+
+describe('graph cards', () => {
+  it('a session name on two lines is balanced, never one word left alone ("Per-tenant rate / limits")', () => {
+    expect(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8')).toMatch(/\.node\.root \.t \.tnm\{[^}]*text-wrap:balance/);
+  });
+  it('on a small sub-agent tile the Hide N button sits above the arrow that leaves its middle (it covered the line)', () => {
+    const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');
+    expect(g).toMatch(/\.canvas \.node\.agtile \.collapse\{top:-4px\}/);
+  });
+});
+
+describe('header', () => {
+  it('the app name is in the text colour: the orange mark is the one accent (blue name and orange mark competed)', () => {
+    expect(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8')).toMatch(/\.logo span\{color:var\(--txt\)\}/);
+  });
 });

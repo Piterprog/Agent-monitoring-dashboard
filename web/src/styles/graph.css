@@ -27,6 +27,8 @@
 .canvas .node.root .rnow.recapline .lastact{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--soft)}.canvas .node.root .rnow .rcp{color:var(--mut);flex:none}
 /* the fold button: always there, quiet, above the arrow's start (not on it) */
 .canvas .collapse{opacity:1;top:10px;transform:none;font-family:var(--sans);gap:4px}
+/* a small tile's arrow leaves its middle (~29px down): its fold button sits above the line, not on it */
+.canvas .node.agtile .collapse{top:-4px}
 /* a folded card keeps a quiet "+N": outlined, not a filled orange pill next to a calm card */
 .canvas .collapse.closed{background:var(--panel);border-color:color-mix(in srgb,var(--brand) 55%,var(--line));color:var(--brand-ink,var(--brand));font-weight:600}
 .canvas .collapse.closed:hover{background:color-mix(in srgb,var(--brand) 10%,var(--panel))}

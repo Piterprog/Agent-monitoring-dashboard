@@ -45,6 +45,20 @@ describe('App: the tab in the address', () => {
     expect(await screen.findByRole('button', { name: /^Agents$/, current: 'page' })).toBeInTheDocument();
   });
 
+  it('the first Tab stop is "Skip to content": it moves focus into the main area, past the header and the rail', async () => {
+    setHash('#/usage');
+    render(<App />);
+    await screen.findByRole('button', { name: /Usage/, current: 'page' });
+    const skip = screen.getByRole('link', { name: 'Skip to content' });
+    const focusables = document.querySelectorAll('a[href],button,input,textarea,select,[tabindex]:not([tabindex="-1"])');
+    expect(focusables[0]).toBe(skip);
+    fireEvent.click(skip);
+    const main = document.querySelector('main')!;
+    expect(main.getAttribute('tabindex')).toBe('-1');
+    expect(document.activeElement).toBe(main);
+    expect(location.hash).toBe('#/usage'); // the route stays
+  });
+
   it('a tab in the address wins over the saved view', async () => {
     setHash('#/usage');
     render(<App />);

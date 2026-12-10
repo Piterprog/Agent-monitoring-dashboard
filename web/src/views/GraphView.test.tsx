@@ -47,6 +47,22 @@ describe('GraphView sub-agent card', () => {
     expect(card.querySelector('.tl2 .tg')).toBeNull();
     expect(card.querySelector('.tl1')!.getAttribute('title')).toMatch(/^general-purpose · /);
   });
+  it('a silent sub-agent: how long it is silent sits on the top line, the bottom one says only "no response" (the long line was cut to "no response · n…")', () => {
+    const quiet: LiveSession = { ...s, agents: [ag('main', { type: 'main' }), ag('Q', { description: 'Map every route', status: 'stale', last: { tool: 'Grep', target: 'router', ts: NOW - 720_000 } })] };
+    const { container } = render(<GraphView sessions={[quiet]} selected={null} onSelect={() => {}} events={[]} />);
+    const tile = [...container.querySelectorAll('.node.agtile')].find(n => n.textContent!.includes('Map every route'))!;
+    expect(tile.querySelector('.tl1 .ago')!.textContent).toBe('12m');
+    expect(tile.querySelector('.tl1 .ago')!.getAttribute('title')).toBe('No events for 12m 0s');
+    expect(tile.querySelector('.tl2 .prose')!.textContent).toBe('no response');
+    expect(tile.getAttribute('aria-label')).toContain('no response · 12m');
+  });
+  it('the session name has a tooltip only when the card cuts it (a full name needs none: Chrome drew it over the next card)', () => {
+    const long = 'x'.repeat(80);
+    const { container } = render(<GraphView sessions={[{ ...s, name: 'Short name' }, { ...s, id: 'L', name: long }]} selected={null} onSelect={() => {}} events={[]} />);
+    const names = [...container.querySelectorAll('.node.root .t .tnm')];
+    expect(names.find(n => n.textContent === 'Short name')!.hasAttribute('title')).toBe(false);
+    expect(names.find(n => n.textContent!.endsWith('…'))!.getAttribute('title')).toBe(long);
+  });
   it("a sub-agent tile names its own model (it may differ from the session's)", () => {
     const mixed: LiveSession = { ...s, model: 'claude-opus-5-5', agents: [ag('main', { type: 'main', model: 'claude-opus-5-5' }), ag('Scout', { type: 'Explore', model: 'claude-haiku-5-5' }), ag('NoModelYet')] };
     const { container } = render(<GraphView sessions={[mixed]} selected={null} onSelect={() => {}} events={[]} />);
@@ -191,7 +207,7 @@ describe('GraphView folder label', () => {
 describe('statusLine (sub-agent cards)', () => {
   const node = (a: LiveAgent) => ({ id: 'x', kind: 'agent' as const, sessionId: 'S', agent: a, root: false, x: 0, y: 0, w: 0, h: 0 });
   it('uses the same words as the session card: "no response", and "unfinished" once the session closed', () => {
-    expect(statusLine({ ...s, lastEventAt: NOW - 720_000 }, node(ag('A', { status: 'stale', last: { tool: 'Bash', ts: NOW - 720_000 } })), NOW)).toBe('no response · no events for 12m 0s');
+    expect(statusLine({ ...s, lastEventAt: NOW - 720_000 }, node(ag('A', { status: 'stale', last: { tool: 'Bash', ts: NOW - 720_000 } })), NOW)).toBe('no response · 12m');
     expect(statusLine({ ...s, status: 'ended', lastEventAt: NOW - 300_000 }, node(ag('A', { status: 'ended' })), NOW)).toBe('unfinished · session closed 5m 0s ago');
   });
   it('an agent that only waits for its own sub-agents says so, like the session card', () => {
@@ -289,7 +305,13 @@ describe('GraphView — keyboard and screen readers', () => {
   });
   it('the fold button names the card it folds and how many sub-agents', () => {
     const { container } = render(<GraphView sessions={[tree]} selected={null} onSelect={() => {}} events={[]} />);
-    expect(container.querySelector('.collapse')!.getAttribute('aria-label')).toBe('Collapse 1 sub-agent of Fix login');
+    expect(container.querySelector('.collapse')!.getAttribute('aria-label')).toBe('Hide 1 sub-agent of Fix login');
+  });
+  it('the fold button\'s name starts with the words it shows (voice control: "click Hide")', () => {
+    const { container } = render(<GraphView sessions={[tree]} selected={null} onSelect={() => {}} events={[]} />);
+    const b = container.querySelector('.collapse')!;
+    const shown = (b.firstChild?.textContent ?? '').trim();
+    expect(b.getAttribute('aria-label')!.startsWith(shown)).toBe(true);
   });
   it('a card reads its human state, not the raw status', () => {
     const idle: LiveSession = { ...tree, status: 'idle', statusSince: NOW - 60_000, agents: [ag('main', { type: 'main', status: 'idle' })] };

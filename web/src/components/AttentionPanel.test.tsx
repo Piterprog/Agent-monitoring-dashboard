@@ -65,6 +65,7 @@ describe('the bell (replaces the always-lit chip)', () => {
     const { container, rerender } = render(<AttentionChip items={[t1]} seen={new Set()} open={false} onToggle={() => {}} />);
     const bell = () => container.querySelector('button.bell')!;
     expect(bell().querySelector('.bell-n')!.textContent).toBe('1');
+    expect(bell().getAttribute('aria-label')).toBe('1 new: 1 finished — your turn'); // the name holds the number it shows
     expect(bell().classList.contains('urgent')).toBe(false);
     rerender(<AttentionChip items={[a, t1]} seen={new Set([attKey(t1)])} open={false} onToggle={() => {}} />);
     expect(bell().querySelector('.bell-n')!.textContent).toBe('1');
