@@ -92,6 +92,8 @@ interface SessState {
   ctxTokens?: number;
   ctxModel?: string;
   maxCtx: number;
+  /** the session's real window as Claude Code's statusline showed it (an autoCompactWindow setting can make it smaller than the model's) */
+  ccWindow?: number;
   /** latest compaction of the main conversation (compact_boundary) */
   compactedAt?: number;
   compactTrigger?: 'auto' | 'manual';
@@ -202,7 +204,22 @@ export class LiveState {
     return [m?.ts, h?.ask?.ts, h?.failure?.ts, h?.compact?.ts, h?.ended?.ts].some(t => t !== undefined && t >= since);
   }
   /** the statusline helper's latest extract for this session */
-  setStatusline(id: string, st: SessionStatusline): void { this.statuslines.set(id, st); }
+  setStatusline(id: string, st: SessionStatusline): void {
+    this.statuslines.set(id, st);
+    const s = this.sessions.get(id);
+    if (s) this.learnWindow(s);
+  }
+  /** A statusline at least as new as the last main request read the same context: its "% left" tells the real window. */
+  private freshLeft(s: SessState): number | undefined {
+    const st = this.statuslines.get(s.meta.id);
+    return st && typeof st.contextLeftPct === 'number' && st.ts >= s.ctxTs && s.ctxTs > 0 ? Math.max(0, Math.min(100, st.contextLeftPct)) : undefined;
+  }
+  private learnWindow(s: SessState): void {
+    const left = this.freshLeft(s);
+    if (left === undefined || left >= 100 || !s.ctxTokens) return;
+    const w = s.ctxTokens / (1 - left / 100);
+    if (w >= 50_000 && w <= 1.05 * CONTEXT_WINDOW) { s.ccWindow = w; this.updateContextPct(s); }
+  }
   private modeOf(s: SessState): string | undefined {
     const h = this.hookModes.get(s.meta.id);
     return h && h.ts >= (s.modeAt ?? 0) ? h.mode : s.meta.permissionMode;
@@ -392,7 +409,7 @@ export class LiveState {
     const s = this.sessions.get(sessionId); // never creates a session (hidden or out of retention ones stay out)
     if (!s) return;
     s.maxCtx = Math.max(s.maxCtx, maxContext, contextTokens);
-    if (ts >= s.ctxTs) { s.ctxTs = ts; s.ctxTokens = contextTokens; s.ctxModel = model; }
+    if (ts >= s.ctxTs) { this.learnWindow(s); s.ctxTs = ts; s.ctxTokens = contextTokens; s.ctxModel = model; }
     this.updateContextPct(s);
   }
 
@@ -401,13 +418,20 @@ export class LiveState {
     const pending = s.compactedAt !== undefined && s.compactedAt > s.ctxTs;
     const compaction = s.compactedAt !== undefined ? { compaction: { at: s.compactedAt, ...(s.compactTrigger ? { trigger: s.compactTrigger } : {}), ...(pending ? { pending: true } : {}) } } : {};
     if (pending || s.contextPct === undefined || s.ctxTokens === undefined) return compaction;
+    if (s.ccWindow) {
+      // Claude Code's own numbers: its statusline when it read this very request, else the window it showed
+      const fresh = this.freshLeft(s), w = s.ccWindow, t = s.ctxTokens;
+      const leftPct = fresh ?? Math.max(0, Math.round((1 - t / w) * 100));
+      const level = t >= w - OUTPUT_RESERVE - AUTOCOMPACT_BUFFER ? 'full' as const : t >= w - OUTPUT_RESERVE - AUTOCOMPACT_BUFFER - WARNING_BUFFER ? 'low' as const : undefined;
+      return { contextPct: fresh !== undefined ? 100 - fresh : s.contextPct, ...(level ? { contextLevel: level } : {}), contextLeftPct: leftPct, ...compaction };
+    }
     const { level, leftPct } = contextState(s.ctxTokens, contextWindow(s.ctxModel, s.maxCtx));
     return { contextPct: s.contextPct, ...(level ? { contextLevel: level } : {}), contextLeftPct: leftPct, ...compaction };
   }
 
   private updateContextPct(s: SessState): void {
     if (s.ctxTokens === undefined) return;
-    s.contextPct = (s.ctxTokens / contextWindow(s.ctxModel, s.maxCtx)) * 100;
+    s.contextPct = (s.ctxTokens / (s.ccWindow ?? contextWindow(s.ctxModel, s.maxCtx))) * 100;
   }
 
   seedTotals(sessionId: string, agentId: string, tokens: number, toolCalls?: number): void {
@@ -457,7 +481,8 @@ export class LiveState {
       if (u.agentId === MAIN) {
         const c = u.input + u.cacheRead + u.cacheWrite + u.cacheWrite1h;
         // the largest context counts only for the model in use: a 1M window earned on one model is not another's
-        if (u.ts >= s.ctxTs && s.ctxModel !== undefined && u.model !== s.ctxModel) s.maxCtx = 0;
+        if (u.ts >= s.ctxTs) this.learnWindow(s); // before the newer reading replaces the one the statusline saw
+        if (u.ts >= s.ctxTs && s.ctxModel !== undefined && u.model !== s.ctxModel) { s.maxCtx = 0; s.ccWindow = undefined; }
         if (u.ts >= s.ctxTs || u.model === s.ctxModel) s.maxCtx = Math.max(s.maxCtx, c);
         if (u.ts >= s.ctxTs) { s.ctxTs = u.ts; s.ctxTokens = c; s.ctxModel = u.model; }
         this.updateContextPct(s);
