@@ -56,6 +56,12 @@ describe('GraphView sub-agent card', () => {
     expect(tile.querySelector('.tl2 .prose')!.textContent).toBe('no response');
     expect(tile.getAttribute('aria-label')).toContain('no response · 12m');
   });
+  it('a session card\'s badges sit in one group after the name, so they wrap together', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, name: 'Per-tenant rate limits', model: 'claude-opus-5-5', remoteUrl: 'https://claude.ai/code/session_01TestRemoteSession0000' }]} selected={null} onSelect={() => {}} events={[]} />);
+    const t = container.querySelector('.node.root .t')!;
+    expect([...t.children].map(e => e.className)).toEqual(['tnm', 'tbadges']);
+    expect(t.querySelector('.tbadges .mbadge')).not.toBeNull();
+  });
   it('the session name has a tooltip only when the card cuts it (a full name needs none: Chrome drew it over the next card)', () => {
     const long = 'x'.repeat(80);
     const { container } = render(<GraphView sessions={[{ ...s, name: 'Short name' }, { ...s, id: 'L', name: long }]} selected={null} onSelect={() => {}} events={[]} />);
