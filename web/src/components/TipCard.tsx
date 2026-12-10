@@ -28,6 +28,10 @@ const unbroken = (t: string) => t.split(/(\s+|@)/).map((x, i) => (x === '@' ? <F
 const LEVEL: Record<Tip['level'], string> = { urgent: 'Now', tip: 'Tip', idea: 'Idea' };
 
 /** One tip: the habit, the reason from your own data, one action (Copy / Ask Claude / Open), Docs · Not now · Got it. */
+/** a tip's links come from the server: only a dashboard route, and only an https page on Claude's own docs hosts */
+const ROUTE = /^#\/[\w\-/]*$/;
+const DOCS = /^https:\/\/(?:code\.claude\.com|docs\.claude\.com|docs\.anthropic\.com|claude\.ai)\/[\w\-./#?=&%]*$/;
+
 export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessionLabel, sessions, addRule = api.addAllowRule }: Props) {
   const [copied, setCopied] = useState<'idle' | 'ok' | 'fail'>('idle');
   // Add rule: ask → (busy) → added / already there / error
@@ -68,11 +72,11 @@ export function TipCard({ tip, onAct, onMute, onAsk, askDisabled, compact, sessi
         {rule.error && <small className="warnc" role="alert">{rule.error}</small>}
       </div>}
       {rule.done && <div className="tc-rule ok" role="status">{rule.done === 'added' ? '✓ Added — Claude Code stops asking for it (new sessions and the next prompt of open ones)' : '✓ Already in your settings'}</div>}
-      {a.kind === 'open' && a.route && <div className="tc-act"><a className="btn tiny" href={a.route} onClick={() => onAct(tip.key, 'acted')}>{a.text}</a></div>}
+      {a.kind === 'open' && a.route && ROUTE.test(a.route) && <div className="tc-act"><a className="btn tiny" href={a.route} onClick={() => onAct(tip.key, 'acted')}>{a.text}</a></div>}
       <div className="tc-foot">
         <span className="tc-links">
           {tip.learn && <a href={`#/tips/${tip.learn}`} title="How this works, step by step, in the Library">Learn how →</a>}
-          <a href={tip.docUrl} target="_blank" rel="noopener noreferrer">Docs ↗</a>
+          {DOCS.test(tip.docUrl) && <a href={tip.docUrl} target="_blank" rel="noopener noreferrer">Docs ↗</a>}
         </span>
         <span className="tc-dec">
           <button type="button" className="tc-b" onClick={() => onAct(tip.key, 'snooze')} title="Hide it for now; it can come back later">Not now</button>

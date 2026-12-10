@@ -65,8 +65,10 @@ describe('small controls', () => {
 });
 
 describe('graph cards', () => {
-  it('a session name on two lines is balanced, never one word left alone ("Per-tenant rate / limits")', () => {
-    expect(fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8')).toMatch(/\.node\.root \.t \.tnm\{[^}]*text-wrap:balance/);
+  it('a session name that does not fit beside its badges keeps one line: the badges wrap together to a line of their own', () => {
+    const c = fs.readFileSync(path.join(__dirname, 'styles.css'), 'utf8');
+    expect(c).toMatch(/\.node\.root \.t\{flex-wrap:wrap/);
+    expect(c).toMatch(/\.node\.root \.t \.tbadges\{[^}]*flex:none/);
   });
   it('on a small sub-agent tile the Hide N button sits above the arrow that leaves its middle (it covered the line)', () => {
     const g = fs.readFileSync(path.join(__dirname, 'styles/graph.css'), 'utf8');

@@ -535,7 +535,8 @@ body.docked.dragging-x main>.view.on{transition:none}
 .node{box-sizing:border-box;overflow:visible}
 .node.root{width:340px;padding:12px 14px;border-radius:14px;display:flex;flex-direction:column;gap:5px}
 .node.root .t{font-size:var(--fs-lg)}
-.node.root .t .mbadge{margin-left:auto}
+/* the badges go together: beside the title when it fits, else on a line of their own (graphLayout's titleExtra adds BADGE_LINE) */
+.node.root .t{flex-wrap:wrap;row-gap:6px}.node.root .t .tbadges{display:flex;align-items:flex-start;gap:6px;margin-left:auto;flex:none;max-width:100%}
 .node.root .s,.node.root .m{margin-top:0}
 .node.root .m{font-size:var(--fs-2xs);color:var(--mut);gap:8px}
 .node.root .m .lastact{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
@@ -633,7 +634,7 @@ body.docked.dragging-x main>.view.on{transition:none}
 
 /* full session titles (≤65 chars) wrap to two lines instead of being cut */
 .node.root .t{align-items:flex-start;white-space:normal}
-.node.root .t .tnm{white-space:normal;text-wrap:balance;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:20px;word-break:break-word;text-overflow:clip}
+.node.root .t .tnm{white-space:normal;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:20px;word-break:break-word;text-overflow:clip}
 .node.root .t .sd,.node.root .t>span:first-child{margin-top:5px}
 .node.root .t .mbadge,.node.root .t .bgbadge,.node.root .t .forkbadge{margin-top:2px}
 

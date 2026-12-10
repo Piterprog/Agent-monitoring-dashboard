@@ -6,6 +6,20 @@ import { TipCard } from './TipCard';
 const tip = (o: Partial<Tip> = {}): Tip => ({ key: 'ctx-churn:S:2', rule: 'ctx-churn', level: 'tip', topic: 'context', sessionId: 'S', subject: 'S', title: 'Save progress to a file, then start fresh', why: 'Compacted 2 times', action: { kind: 'prompt', text: 'Write the plan to PROGRESS.md' }, docUrl: 'https://code.claude.com/docs/en/commands', firedAt: 1, ...o });
 
 describe('TipCard', () => {
+  it('a docs link opens only an https page on Claude\'s own docs hosts; anything else is not a link at all', () => {
+    const docs = (docUrl: string) => { const r = render(<TipCard tip={tip({ docUrl })} onAct={() => {}} onMute={() => {}} />); const l = screen.queryByRole('link', { name: /Docs/ }); const h = l?.getAttribute('href') ?? null; r.unmount(); return h; };
+    expect(docs('https://code.claude.com/docs/en/skills')).toBe('https://code.claude.com/docs/en/skills');
+    expect(docs('javascript:alert(1)')).toBeNull();
+    expect(docs('https://evil.example/docs')).toBeNull();
+    expect(docs('http://code.claude.com/docs')).toBeNull();
+    expect(docs('//code.claude.com.evil.example/x')).toBeNull();
+  });
+  it('an open action goes only to a dashboard route (#/…)', () => {
+    const go = (route: string) => { const r = render(<TipCard tip={tip({ action: { kind: 'open', text: 'Open it', route } })} onAct={() => {}} onMute={() => {}} />); const h = screen.queryByRole('link', { name: 'Open it' })?.getAttribute('href') ?? null; r.unmount(); return h; };
+    expect(go('#/scheduled')).toBe('#/scheduled');
+    expect(go('javascript:alert(1)')).toBeNull();
+    expect(go('https://evil.example/#/x')).toBeNull();
+  });
   it('shows the habit, the reason from your data and a docs link that opens a new tab', () => {
     render(<TipCard tip={tip()} onAct={() => {}} onMute={() => {}} />);
     expect(screen.getByText('Save progress to a file, then start fresh')).toBeInTheDocument();
