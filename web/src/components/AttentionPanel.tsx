@@ -16,7 +16,7 @@ export function AttentionChip({ items, seen = new Set<string>(), open, onToggle 
   const a = fresh.filter(i => i.kind === 'approval').length, t = fresh.length - a;
   const label = !items.length ? 'Nothing needs you' : !fresh.length ? `${items.length} waiting — seen` : a ? `${a} need${a === 1 ? 's' : ''} you${t ? ` · ${t} finished` : ''}` : `${t} finished — your turn`;
   return (
-    <button className={`iconbtn bell ${a ? 'urgent' : ''}`} key={a ? `u${a}` : 'q'} onClick={onToggle} aria-expanded={open} aria-haspopup="dialog" aria-label={label} title={label}>
+    <button className={`iconbtn bell ${a ? 'urgent' : ''}`} key={a ? `u${a}` : 'q'} onClick={onToggle} aria-expanded={open} aria-haspopup="dialog" aria-label={fresh.length ? `${fresh.length} new: ${label}` : label} title={label}>
       <svg className="ti" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 11.5V7.5a4 4 0 0 1 8 0v4l1.2 1.2H2.8z" /><path d="M6.6 13.6a1.5 1.5 0 0 0 2.8 0" />
       </svg>

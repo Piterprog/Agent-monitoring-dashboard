@@ -310,12 +310,14 @@ export default function App() {
 
   return (
     <>
+      {/* the first Tab stop: past the header and the rail, straight into the screen (the route stays, so no plain #main jump) */}
+      <a className="skiplink" href="#main" onClick={e => { e.preventDefault(); document.querySelector<HTMLElement>('main')?.focus(); }}>Skip to content</a>
       <Header chats={chatsBadge} greeting={greeting()} userName={profile.name} tab={tab} onTab={goTab} snap={live.snapshot} settings={settings} onTheme={t => void patch({ theme: t })} perToken={perToken} onLimits={() => openSettings('connections')}
         update={showUpdateButton(upd.status, skipped) && upd.status?.latest ? { version: upd.status.latest.version, onOpen: () => { setUpdSnap(upd.status); setShowUpdate(true); } } : undefined}
         onAgents={() => { goTab('graph'); if (settings.sessionFilter !== 'work') void patch({ sessionFilter: 'work' }); }}
         onNeedsYou={needsYou} connected={live.connected} everConnected={everConnected} onSettings={() => openSettings()} attention={attention} attnOpen={attnOpen} attnSeen={attnSeen}
         attnPanel={attnOpen ? <AttentionPanel items={attention} onShow={showSession} onClose={() => setAttnOpen(false)} onClear={() => { const next = new Set([...attnCleared, ...attention.filter(i => i.kind === 'turn').map(attKey)].slice(-500)); setAttnCleared(next); try { localStorage.setItem('av.attnCleared', JSON.stringify([...next])); } catch { /* private mode */ } }} /> : null} />
-      <main>
+      <main id="main" tabIndex={-1}>
         <Views tab={tab} live={live} settings={settings} patch={patch} focusAgent={focusAgent} setFocusAgent={setFocusAgent} tipHandlers={tips.handlers} onSettings={f => openSettings(f ?? 'limits')} detected={detected} seat={seat} onTab={goTab} />
       </main>
       {/* floating chat windows, one per session (not modal: the graph stays usable) */}

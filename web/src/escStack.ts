@@ -8,9 +8,9 @@ function bind() {
   bound = true;
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || !stack.length) return;
-    // a field that handles Esc itself (data-esc-own: the chat box's / list) closes its open list first
+    // a field that handles Esc itself (data-esc-own: the chat box's / list) closes its open list first (aria-controls is set only while the list shows)
     const t = e.target as HTMLElement | null;
-    if (t?.hasAttribute?.('data-esc-own') && t.getAttribute('aria-expanded') === 'true') return;
+    if (t?.hasAttribute?.('data-esc-own') && t.hasAttribute('aria-controls')) return;
     e.preventDefault(); e.stopImmediatePropagation();
     stack[stack.length - 1].current();
   }, true);

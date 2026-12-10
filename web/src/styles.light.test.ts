@@ -34,6 +34,10 @@ describe('light theme meets WCAG AA where it failed (design review)', () => {
     expect(ratio(tok('onbrand'), tok('pri'))).toBeGreaterThanOrEqual(4.5);
     expect(rule(flat, '.btn.pri')).toMatch(/background:var\(--pri\)/);
   });
+  it('the "needs you" ink reads at 4.5:1 on cards, tiles and the tinted tip card too (it gave 4.1–4.4:1), and is set once', () => {
+    expect(css.match(/--wait-ink:#[0-9A-Fa-f]{6}/g)).toHaveLength(1);
+    for (const bg of [tok('tile'), tok('inl'), tok('rootbg'), tok('waitbg'), '#CFCBC3']) expect(ratio(tok('wait-ink'), bg ?? '')).toBeGreaterThanOrEqual(4.5);
+  });
   it('PRESS START on the welcome page reads at 4.5:1 on the page', () => {
     expect(ratio(tok('press-ink'), tok('bg'))).toBeGreaterThanOrEqual(4.5);
     expect(rule(flat, '.onb-press')).toMatch(/color:var\(--press-ink\)/);

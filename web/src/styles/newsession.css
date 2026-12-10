@@ -44,7 +44,7 @@
 .ns-off code{display:block;margin-top:6px;padding:5px 8px;border-radius:6px;background:var(--bg);border:1px solid var(--line);font-size:12px;user-select:all}
 .sl-new{flex:none;width:18px;height:18px;display:inline-grid;place-items:center;padding:0;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--dim);font:600 13px/1 var(--sans);cursor:pointer;opacity:.8;transition:opacity var(--m-fast,.15s),color var(--m-fast,.15s),border-color var(--m-fast,.15s)}
 .sesslabel:hover .sl-new,.sl-new:focus-visible{opacity:1}
-.sl-new:hover,.sl-new:focus-visible{color:var(--brand-ink);border-color:var(--brand);outline:none}
+.sl-new:hover,.sl-new:focus-visible{color:var(--brand-ink);border-color:var(--brand)}
 .ns-recs{display:flex;flex-wrap:wrap;gap:6px}
 .ns-rec{display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:100%;min-width:0;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--txt);font:inherit;text-align:left;cursor:pointer}
 .ns-rec b{font-size:13px;font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
