@@ -345,7 +345,7 @@ export function Chats({ sessions: live, events, loadEvents, focus, onFocus, fold
                     : g.needs || !g.cwd ? null : (() => { const cwd = g.cwd, pc = fold.projects?.[cwd], on = menu?.kind === 'project' && menu.id === cwd;
                       // a project's color: yours to pick, kept on the server like your folders
                       const paint = (c: ChatFolderColor | null) => { setMenu(null); setFold(x => { const p = { ...x.projects }; if (c) p[cwd] = c; else delete p[cwd]; return { ...x, projects: p }; }); act(folders!.projectColor!(cwd, c)); };
-                      return <>{folders?.projectColor && <span className="ch-mw"><button type="button" className="ch-plus ch-dots ch-pdots" aria-label={`Project ${g.name}: actions`} title="Color" aria-haspopup="menu" aria-expanded={on} onClick={() => setMenu(m => (m?.kind === 'project' && m.id === cwd ? null : { kind: 'project', id: cwd }))}>⋯</button>
+                      return <>{folders?.projectColor && <span className="ch-mw"><button type="button" className="ch-plus ch-dots ch-pdots" aria-label={`Project ${g.name}: color`} title="Project color" aria-haspopup="menu" aria-expanded={on} onClick={() => setMenu(m => (m?.kind === 'project' && m.id === cwd ? null : { kind: 'project', id: cwd }))}>⋯</button>
                         {on && <Menu label={`Project ${g.name}`} onClose={closeMenu}>
                           <Swatches item value={pc} onPick={paint} />
                           {pc && <button type="button" role="menuitem" onClick={() => paint(null)}>No color</button>}

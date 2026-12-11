@@ -3,7 +3,9 @@ const FOCUSABLE = 'a[href],button,input,select,textarea,summary,[tabindex]:not([
 /** a modal's Tab key: past its last control back to its first (Shift+Tab the other way), so focus never reaches the page behind it */
 export function trapTab(e: { key: string; shiftKey: boolean; preventDefault(): void }, box: HTMLElement | null) {
   if (e.key !== 'Tab' || !box) return;
-  const f = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(x => !(x as HTMLButtonElement).disabled && !x.closest('[hidden],[inert]'));
+  // only what can take focus now: a control in a pane that is not shown (display: none) cannot, and focus would leave the dialog
+  const seen = (x: HTMLElement) => (x as HTMLElement & { checkVisibility?: () => boolean }).checkVisibility?.() ?? true;
+  const f = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(x => !(x as HTMLButtonElement).disabled && !x.closest('[hidden],[inert]') && seen(x));
   if (!f.length) { e.preventDefault(); return; }
   const a = document.activeElement as HTMLElement | null;
   const i = a ? f.indexOf(a) : -1;

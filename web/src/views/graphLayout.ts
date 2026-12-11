@@ -173,8 +173,9 @@ export function layoutSessions(sessions: LiveSession[], collapsed: Set<string>, 
       else {
         const ys = y, mark = nodes.length;
         const small = tiles(t);
-        // a narrow window: the sub-agents go under the card (indented) instead of off the right edge
-        const stack = root && stackAll;
+        // a narrow window: the sub-agents go under the card (indented) instead of off the right edge — a sub-agent's own
+        // sub-agents too, when they would not fit beside it
+        const stack = root ? stackAll : stackAll && x + treeW(t, false, tile) > width - 20;
         if (stack) y = ys + h + GY;
         const kids = t.children.map(c => place(c, stack ? x + STACK_IN : x + w + GX, node, small));
         if (small) y += GY - TGY; // the block ends with the normal gap

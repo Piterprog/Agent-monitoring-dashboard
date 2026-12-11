@@ -115,7 +115,7 @@ export type Outcome = 'pr' | 'commit' | 'edited' | 'explored' | 'abandoned';
 export interface OutcomesReport {
   counts: Record<Outcome, number>;
   /** durationMs: active time (pauses over 5 min left out), not how long the session stayed open */
-  sessions: { id: string; name: string; outcome: Outcome; commits: number; prs: number; edits: number; durationMs: number }[];
+  sessions: { id: string; name: string; /** its folder's name (two sessions can share a name) */ project?: string; outcome: Outcome; commits: number; prs: number; edits: number; durationMs: number }[];
 }
 /** 8. Where time goes to problems. */
 export interface FrictionReport { errorsByTool: { tool: string; errors: number; calls: number }[]; denied: number; interrupted: number }

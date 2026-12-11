@@ -472,11 +472,14 @@ const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
 const COMMIT = /\bgit\b(?:\s+-C\s+\S+)?[^|;&\n]*?\bcommit\b/;
 const PR = /\bgh\s+pr\s+create\b/;
 
+/** a project's folder name for display (background runs keep their one label) */
+const folderName = (key: string) => (key === TEMP_PROJECT ? key : key.split('/').pop() || key);
+
 /** Where each session of the period got to: a PR, a commit, edits only, reading only (10 min or more), or abandoned (short, nothing changed). */
 export function outcomes(repo: Repo, o: PeriodOpts): OutcomesReport {
   const p = period(o);
   const rows = repo.raw.prepare("SELECT session_id, ts, kind, tool, target FROM events WHERE ts >= ? AND ts <= ? AND agent_id = 'main' ORDER BY session_id, ts").all(p.from, o.now) as Row[];
-  const names = new Map((repo.raw.prepare('SELECT id, name FROM sessions').all() as Row[]).map(r => [String(r.id), String(r.name)]));
+  const meta = new Map((repo.raw.prepare('SELECT id, name, cwd FROM sessions').all() as Row[]).map(r => [String(r.id), { name: String(r.name), project: folderName(projectKey(r.cwd)) }]));
   const by = new Map<string, { first: number; last: number; times: number[]; commits: number; prs: number; edits: number }>();
   for (const r of rows) {
     const id = String(r.session_id), ts = Number(r.ts);
@@ -494,7 +497,8 @@ export function outcomes(repo: Repo, o: PeriodOpts): OutcomesReport {
     const span = s.last - s.first;
     const outcome: Outcome = s.prs ? 'pr' : s.commits ? 'commit' : s.edits ? 'edited' : span >= 10 * MIN ? 'explored' : 'abandoned';
     counts[outcome]++;
-    sessions.push({ id, name: names.get(id) ?? id.slice(0, 8), outcome, commits: s.commits, prs: s.prs, edits: s.edits, durationMs: activeMs(s.times) });
+    const m = meta.get(id);
+    sessions.push({ id, name: m?.name ?? id.slice(0, 8), ...(m ? { project: m.project } : {}), outcome, commits: s.commits, prs: s.prs, edits: s.edits, durationMs: activeMs(s.times) });
   }
   sessions.sort((a, b) => b.durationMs - a.durationMs);
   return { counts, sessions: sessions.slice(0, 200) };

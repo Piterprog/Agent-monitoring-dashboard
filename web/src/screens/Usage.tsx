@@ -274,9 +274,11 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
             // the bars use the text's measure: each type's share of usage (weighted by API prices; $ when shown); tokens in the tooltip
             const c = r.costByType, mix = r.tokenMix, keys = [['output', 'output'], ['cache write', 'cacheWrite'], ['cache read', 'cacheRead'], ['input', 'input']] as const;
             const colors = { output: COL.output, 'cache write': COL.cacheWrite, 'cache read': COL.cacheRead, input: COL.input };
-            if (!c) return <HBars rows={keys.map(([n, k]) => [n, mix[k]] as Row)} fmt={ktok} colors={colors} />;
+            // biggest first, like the other rankings (a steady tie order: the list above)
+            const big = (rows: Row[]) => rows.map((x, i) => [x, i] as const).sort((a, b) => (b[0][1] as number) - (a[0][1] as number) || a[1] - b[1]).map(([x]) => x);
+            if (!c) return <HBars rows={big(keys.map(([n, k]) => [n, mix[k]] as Row))} fmt={ktok} colors={colors} />;
             const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1;
-            return <HBars rows={keys.map(([n, k]) => [n, showCost ? c[k] : (c[k] / t) * 100, undefined, `${n} · ${ktok(mix[k])} tokens`] as Row)} fmt={showCost ? usd : pct1} full={showCost ? t : 100} colors={colors} />;
+            return <HBars rows={big(keys.map(([n, k]) => [n, showCost ? c[k] : (c[k] / t) * 100, undefined, `${n} · ${ktok(mix[k])} tokens`] as Row))} fmt={showCost ? usd : pct1} full={showCost ? t : 100} colors={colors} />;
           })()}
           <div className="sub" style={{ marginTop: 8 }}>{(() => { const c = r.costByType; if (!c) return null; const t = c.input + c.output + c.cacheWrite + c.cacheRead || 1; const pc = (v: number) => pct1((v / t) * 100).replace('%', '');
               if (!showCost) return `Cache reads are ${pc(c.cacheRead)}% of usage (weighted by API prices), cache writes ${pc(c.cacheWrite)}%, output ${pc(c.output)}%, input ${pc(c.input)}%. A cache read is cheap per token, but every turn re-reads the whole conversation.`;

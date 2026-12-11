@@ -356,6 +356,24 @@ describe('narrow windows', () => {
   });
 });
 
+describe('sub-agents of a sub-agent in a narrow view', () => {
+  // the open side panel leaves ~640px: a sub-agent with its own sub-agents put them past the right edge (sideways scroll)
+  it('they stack under their sub-agent too when they do not fit beside it', () => {
+    const s = ses([ag('main', null, { type: 'main' }), ag('A', 'main'), ag('A1', 'A'), ag('A2', 'A'), ag('A3', 'A'), ag('B', 'main')]);
+    for (const width of [640, 520]) {
+      const L = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), width);
+      for (const n of L.nodes) expect(n.x + n.w).toBeLessThanOrEqual(width);
+      expect(L.W).toBeLessThanOrEqual(width);
+      const a = L.nodes.find(n => n.id === 'S/A')!;
+      for (const k of L.nodes.filter(n => n.agent?.parentId === 'A')) { expect(k.x).toBeGreaterThan(a.x); expect(k.y).toBeGreaterThan(a.y); }
+    }
+    // wide: still beside their sub-agent
+    const W = layoutSessions([s], new Set(), new Set(), undefined, Date.now(), 1400);
+    const a = W.nodes.find(n => n.id === 'S/A')!;
+    expect(W.nodes.filter(n => n.agent?.parentId === 'A').every(k => k.x >= a.x + a.w)).toBe(true);
+  });
+});
+
 describe('phone width', () => {
   it('below 520px the cards start 12px from the edge, so a 360px card fits a 390px screen', () => {
     const s = ses([ag('main', null), ag('A', 'main'), ag('B', 'main')]);

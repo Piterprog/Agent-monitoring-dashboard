@@ -62,9 +62,9 @@ const Row = memo(function Row({ s, stKey, stLabel, picked, last, forkName, contN
   return (
     <tr className={`r ${picked ? 'picked' : ''}`} tabIndex={0} onClick={() => onOpen(s.id)} onKeyDown={e => { if (e.key === 'Enter' || (e.key === ' ' && e.target === e.currentTarget)) { e.preventDefault(); onOpen(s.id); } }}>
       <td className="ck" onClick={e => e.stopPropagation()}><input type="checkbox" aria-label={`Select ${s.name}`} checked={picked} onChange={() => onToggle(s.id)} /></td>
-      <td>{stKey ? <span className={`spill ${stKey}`}><i />{stLabel}</span> : <span className="spill closed"><i />Closed</span>}</td>
+      <td className="hstat">{stKey ? <span className={`spill ${stKey}`} title={stLabel}><i />{stLabel}</span> : <span className="spill closed"><i />Closed</span>}</td>
       <td className="tnum hstart" title={fmtWhen(s.startedAt, Date.now(), true)}>{fmtWhen(s.startedAt)}</td>
-      <td className="tnum" title={fmtWhen(s.lastEventAt, Date.now(), true)}>{last}</td>
+      <td className="tnum hlast" title={fmtWhen(s.lastEventAt, Date.now(), true)}>{last}</td>
       <td className="sname" title={s.name}><bdi>{s.name}</bdi>{br.length > 0 && <> <button type="button" className="forkbadge brchip hbrchip" aria-expanded={showBranches} title={branchesTitle(br, showCost)}
         onClick={e => { e.stopPropagation(); setShowBranches(v => !v); }} onKeyDown={e => e.stopPropagation()}>⑂ {br.length}</button></>}{forkName !== undefined && <> <ForkBadge of={forkName} /></>}{contName !== undefined && <> <span className="forkbadge" title={contTitle}>↪ continues {contName}</span></>}
         {showBranches && <div className="hbranches mono" title="">{br.map(b => <div key={b.id}>⑂ {branchLine(b, showCost)}</div>)}</div>}</td>
@@ -234,7 +234,7 @@ export function History({ api, retentionDays, onOpen: openReplay, live = [] }: {
             : <><h2>No sessions {period}</h2>{range < Math.max(1, ...ranges) ? 'Try a longer range.' : 'Sessions show up here once Claude Code has run.'}</>}
       </div></div> : (
         <div className="card hcard" style={{ padding: 0 }}>
-          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started', 'hstart')}{th('last', 'Last active')}{th('name', 'Session')}{th('project', 'Project')}<th className="hbranch">Branch</th>{showSource && <th className="hsrc">Source</th>}{th('dur', 'Duration', 'hdur', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num hagents', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
+          <table className="tbl htbl"><thead><tr><th className="ck"><input type="checkbox" aria-label="Select all" checked={list.length > 0 && list.every(s => sel.has(s.id))} onChange={e => setSel(e.target.checked ? new Set(list.map(s => s.id)) : new Set())} /></th><th>Status</th>{th('started', 'Started', 'hstart')}{th('last', 'Last active', 'hlast')}{th('name', 'Session')}{th('project', 'Project')}<th className="hbranch">Branch</th>{showSource && <th className="hsrc">Source</th>}{th('dur', 'Duration', 'hdur', 'From the first to the last event')}{th('agents', 'Sub-agents', 'num hagents', 'Sub-agents spawned in the session')}{th('tokens', 'Tokens', 'num', 'New tokens over the whole session (cache reads in the tooltip)')}{showCost && th('cost', '$ in period', 'num', `${costName} inside the chosen period; the whole session is in each tooltip`)}</tr></thead>
             <tbody>{list.map(s => {
               const st = stateOf(s), c = s.continuesFrom;
               return <Row key={s.id} s={s} stKey={st?.key} stLabel={st?.label} picked={sel.has(s.id)} last={lastActive(s.lastEventAt, now)} forkName={s.forkOf ? nameOf(s.forkOf) : undefined}

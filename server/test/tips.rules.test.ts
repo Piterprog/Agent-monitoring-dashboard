@@ -228,7 +228,11 @@ describe('claude code news', () => {
     expect(h).toEqual([expect.objectContaining({ rule: 'cc-update', subject: '*', episode: '2.1.336' })]);
     expect(h[0]!.why).toMatch(/You run 2\.1\.334/);
     expect(h[0]!.why).toMatch(/2 newer releases/);
-    expect(h[0]!.why).toMatch(/Added search to the command lists/);
+    expect(h[0]!.why).toMatch(/Added search to the command lists in \/help/);
+    // plain text: no raw Markdown backticks, and no pointer to "the Tips tab" (it is read on Tips too)
+    expect(h[0]!.why).not.toContain('`');
+    expect(h[0]!.why).not.toMatch(/Tips tab/);
+    expect(h[0]!.why).toMatch(/What’s new in Claude Code lists the rest/);
     expect(RULES['cc-update']!.action).toEqual({ kind: 'command', text: 'claude update' });
   });
   it('nothing when up to date, unknown, or the check is off', () => {
