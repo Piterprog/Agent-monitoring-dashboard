@@ -12,6 +12,8 @@ const KEEP_ENDED_MS = 24 * 3_600_000;
 const CHAT_DONE_MS = 2 * 3_600_000;
 const CONTEXT_WINDOW = 1_000_000;
 const SMALL_WINDOW = 200_000;
+/** the windows Claude Code compacts at (/context: "Auto-compact window: auto (400k tokens)" for Opus 5.5) */
+const KNOWN_WINDOWS = [200_000, 400_000, 1_000_000];
 /**
  * Models whose own window is 1M (no opt-in), as in Claude Code 2.1.332's model table (`context.native_1m`):
  * Opus 4.7+, Sonnet 5+, Haiku 5+, Fable and Mythos. Older ones (Opus ≤ 4.6, Sonnet 4.x, Haiku 4.5) are 200k
@@ -38,9 +40,13 @@ export const contextWindow = (model?: string, maxContext = 0) =>
  * effective window). Every current model's output limit is ≥ 64k, so the reserve is always the 20k cap.
  */
 const OUTPUT_RESERVE = 20_000, AUTOCOMPACT_BUFFER = 13_000, WARNING_BUFFER = 20_000;
+/** "Free space" as /context shows it: the window less what is used and less the autocompact buffer (33k), % of the window */
+export function freePct(tokens: number, window: number): number {
+  return Math.max(0, Math.round(((window - tokens - OUTPUT_RESERVE - AUTOCOMPACT_BUFFER) / window) * 100));
+}
 export function contextState(tokens: number, window: number): { level?: 'low' | 'full'; leftPct: number } {
   const threshold = window - OUTPUT_RESERVE - AUTOCOMPACT_BUFFER;
-  const leftPct = Math.max(0, Math.round(((threshold - tokens) / threshold) * 100));
+  const leftPct = freePct(tokens, window);
   return { ...(tokens >= threshold ? { level: 'full' as const } : tokens >= threshold - WARNING_BUFFER ? { level: 'low' as const } : {}), leftPct };
 }
 const ORDER: Record<SessionStatus, number> = { waiting: 0, running: 1, stale: 2, idle: 3, ended: 4 };
@@ -223,7 +229,9 @@ export class LiveState {
     const left = this.freshLeft(s);
     if (left === undefined || left > 90 || !s.ctxTokens) return;
     if (s.compactedAt !== undefined && s.compactedAt > s.ctxTs) return;
-    const w = s.ctxTokens / (1 - left / 100);
+    const raw = s.ctxTokens / (1 - left / 100);
+    // a whole % says the window only roughly (86.2k at 22 % → 392k): one of Claude Code's windows when it is that close
+    const w = KNOWN_WINDOWS.find(k => Math.abs(raw - k) <= 0.05 * k) ?? raw;
     if (w >= 50_000 && w <= 1.05 * CONTEXT_WINDOW) { s.ccWindow = w; this.updateContextPct(s); }
   }
   private modeOf(s: SessState): string | undefined {
@@ -422,19 +430,20 @@ export class LiveState {
   }
 
   /** Context fields of a snapshot: after a compaction the last size is stale, so it is left out until the next main request. */
-  private contextOf(s: SessState): Pick<LiveSession, 'contextPct' | 'contextLevel' | 'contextLeftPct' | 'compaction'> {
+  private contextOf(s: SessState): Pick<LiveSession, 'contextPct' | 'contextLevel' | 'contextLeftPct' | 'contextTokens' | 'contextWindow' | 'compaction'> {
     const pending = s.compactedAt !== undefined && s.compactedAt > s.ctxTs;
     const compaction = s.compactedAt !== undefined ? { compaction: { at: s.compactedAt, ...(s.compactTrigger ? { trigger: s.compactTrigger } : {}), ...(pending ? { pending: true } : {}) } } : {};
     if (pending || s.contextPct === undefined || s.ctxTokens === undefined) return compaction;
     if (s.ccWindow) {
       // Claude Code's own numbers: its statusline when it read this very request, else the window it showed
+      // its statusline's "% left" counts the autocompact buffer as free; /context does not: Free space = that less the buffer
       const fresh = this.freshLeft(s), w = s.ccWindow, t = s.ctxTokens;
-      const leftPct = fresh ?? Math.max(0, Math.round((1 - t / w) * 100));
+      const leftPct = fresh !== undefined ? Math.max(0, Math.round(fresh - ((OUTPUT_RESERVE + AUTOCOMPACT_BUFFER) / w) * 100)) : freePct(t, w);
       const level = t >= w - OUTPUT_RESERVE - AUTOCOMPACT_BUFFER ? 'full' as const : t >= w - OUTPUT_RESERVE - AUTOCOMPACT_BUFFER - WARNING_BUFFER ? 'low' as const : undefined;
-      return { contextPct: fresh !== undefined ? 100 - fresh : s.contextPct, ...(level ? { contextLevel: level } : {}), contextLeftPct: leftPct, ...compaction };
+      return { contextPct: fresh !== undefined ? 100 - fresh : s.contextPct, ...(level ? { contextLevel: level } : {}), contextLeftPct: leftPct, contextTokens: t, contextWindow: w, ...compaction };
     }
-    const { level, leftPct } = contextState(s.ctxTokens, contextWindow(s.ctxModel, s.maxCtx));
-    return { contextPct: s.contextPct, ...(level ? { contextLevel: level } : {}), contextLeftPct: leftPct, ...compaction };
+    const w = contextWindow(s.ctxModel, s.maxCtx), { level, leftPct } = contextState(s.ctxTokens, w);
+    return { contextPct: s.contextPct, ...(level ? { contextLevel: level } : {}), contextLeftPct: leftPct, contextTokens: s.ctxTokens, contextWindow: w, ...compaction };
   }
 
   private updateContextPct(s: SessState): void {

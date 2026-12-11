@@ -442,10 +442,11 @@ describe('LiveState', () => {
 
     it('contextLevel follows Claude Code: low from window - 53k, full from the auto-compact threshold (window - 33k)', () => {
       const lvl = (model: string, c: number) => { const l = mk(); l.applyUsage([req(model, c)]); const s = snapA(l); return [s.contextLevel, s.contextLeftPct]; };
-      expect(lvl('claude-sonnet-4-6', 146_000)).toEqual([undefined, 13]);
-      expect(lvl('claude-sonnet-4-6', 147_000)).toEqual(['low', 12]);
+      // the % is /context's Free space: (window − used − 33k autocompact buffer) / window
+      expect(lvl('claude-sonnet-4-6', 146_000)).toEqual([undefined, 11]);
+      expect(lvl('claude-sonnet-4-6', 147_000)).toEqual(['low', 10]);
       expect(lvl('claude-sonnet-4-6', 167_000)).toEqual(['full', 0]);
-      expect(lvl('claude-haiku-5-5', 150_000)).toEqual([undefined, 84]);
+      expect(lvl('claude-haiku-5-5', 150_000)).toEqual([undefined, 82]);
       expect(lvl('claude-opus-5-5', 946_000)).toEqual([undefined, 2]);
       expect(lvl('claude-opus-5-5', 950_000)).toEqual(['low', 2]);
       expect(lvl('claude-opus-5-5', 990_000)).toEqual(['full', 0]);
@@ -476,12 +477,25 @@ describe('LiveState', () => {
       expect(s.compaction).toEqual({ at: NOW - 3_600_000, trigger: 'manual' });
     });
 
+    it('matches /context: 115.8k of a 400k window = 29% used, Free space 63%; 86.2k = 22% used, 70% free', () => {
+      for (const [t, left, used, free] of [[115_800, 71, 29, 63], [86_200, 78, 22, 70]]) {
+        const l = mk();
+        l.applyUsage([req('claude-opus-5-5', t, NOW - 60_000)]);
+        l.setStatusline('A', { ts: NOW - 50_000, contextLeftPct: left });
+        const s = snapA(l);
+        expect(s.contextPct).toBeCloseTo(used);
+        expect(s.contextLeftPct).toBe(free);
+        expect(s.contextTokens).toBe(t);
+        expect(s.contextWindow).toBe(400_000);
+      }
+    });
     it("Claude Code's own statusline wins when it is as new as the last request (a smaller auto-compact window)", () => {
       const l = mk();
       l.applyUsage([req('claude-opus-5-5', 73_800, NOW - 60_000)]);
-      expect(snapA(l).contextLeftPct).toBe(92); // read against 1M
+      expect(snapA(l).contextLeftPct).toBe(89); // read against 1M: (1M − 73.8k − 33k) / 1M
       l.setStatusline('A', { ts: NOW - 50_000, contextLeftPct: 82 });
-      expect(snapA(l).contextLeftPct).toBe(82);
+      expect(snapA(l).contextLeftPct).toBe(74); // 82 % left less the 33k buffer of a ~410k window
+      expect(snapA(l)).toMatchObject({ contextTokens: 73_800 });
       expect(snapA(l).contextPct).toBeCloseTo(18);
     });
 
@@ -492,7 +506,8 @@ describe('LiveState', () => {
       l.applyUsage([req('claude-opus-5-5', 200_000, NOW - 10_000)]);
       const s = snapA(l);
       expect(s.contextPct).toBeCloseTo(50);
-      expect(s.contextLeftPct).toBe(50);
+      expect(s.contextLeftPct).toBe(42); // (400k − 200k − 33k) / 400k
+      expect(s).toMatchObject({ contextTokens: 200_000, contextWindow: 400_000 });
       expect(s.contextLevel).toBeUndefined();
       l.applyUsage([req('claude-opus-5-5', 350_000, NOW - 5_000)]); // within 53k of 400k
       expect(snapA(l).contextLevel).toBe('low');
@@ -506,10 +521,10 @@ describe('LiveState', () => {
       l.setStatusline('A', { ts: NOW - 29_000, contextLeftPct: 50 }); // shows R2, which the ingester has not read yet
       l.applyUsage([req('claude-opus-5-5', 200_000, NOW - 30_000)]);   // R2: 200k = 50% of 400k
       const s = snapA(l);
-      expect(s.contextLeftPct).toBe(50);
+      expect(s.contextLeftPct).toBe(42);
       expect(s.contextLevel).toBeUndefined();
       l.applyUsage([req('claude-opus-5-5', 300_000, NOW - 10_000)]);
-      expect(snapA(l).contextLeftPct).toBe(25);
+      expect(snapA(l).contextLeftPct).toBe(17);
     });
 
     it('nothing is learned while a compaction waits for its first request, or from a small context', () => {
@@ -539,7 +554,7 @@ describe('LiveState', () => {
       l.setStatusline('A', { ts: NOW - 90_000 });
       l.applyUsage([req('claude-opus-5-5', 73_800, NOW - 60_000)]);
       l.setStatusline('A', { ts: NOW - 70_000, contextLeftPct: 50 });
-      expect(snapA(l).contextLeftPct).toBe(92);
+      expect(snapA(l).contextLeftPct).toBe(89); // (1M − 73.8k − 33k) / 1M
     });
 
     it('a compaction seen before the seeded context (hydrate order) still wins when it is newer', () => {

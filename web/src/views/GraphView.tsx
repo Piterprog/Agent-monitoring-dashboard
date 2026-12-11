@@ -9,7 +9,7 @@ import { isCollapsed, layoutSessions, subAgentCounts, RW, type GNode } from './g
 import { useExiting } from '../useExiting';
 import { ToolIcon } from '../components/ToolIcon';
 import { ToolChips } from '../components/ToolChips';
-import { ago, cardTitle, contextHint, duration, failureText, fmtDay, ktok, shortPath, stateTime, tokTitle, usd } from '../format';
+import { ago, cardTitle, contextHint, contextLine, duration, failureText, fmtDay, ktok, shortPath, stateTime, tokTitle, usd } from '../format';
 import { sessionState, statusSections, type StateKey } from '../sessionStatus';
 import { useTick } from '../useTick';
 import { costWords, useCostVisible, usePerToken } from '../plan';
@@ -278,11 +278,11 @@ export function GraphView({ sessions, selected, onSelect, events, alerts = [], t
                     if (s.compacting) return <span className="rctx compact" title="Claude Code is compacting the conversation — summarising it to free the context"><span className="rcol"><b>Compacting</b><i className="cload run" aria-hidden="true" /></span></span>;
                     if (h?.tone === 'compact') return <span className="rctx compact" title={h.title}><span className="rcol"><b>{h.value}</b><i>{sentence(h.label)}</i><i className={`cload${s.status === 'running' ? ' run' : ''}`} aria-hidden="true" /></span></span>;
                     if (ctx === null) return null;
-                    // Claude Code counts to its auto-compact point, not the whole window: "27% until auto-compact"
+                    // Claude Code counts to its auto-compact point, not the whole window: "27% free before auto-compact"
                     if (s.contextLeftPct !== undefined && h?.tone !== 'full') {
                       const left = Math.max(0, Math.round(s.contextLeftPct));
                       const tone = left <= 20 ? 'low' : '';
-                      return <span className={`rctx ${tone}`} title={`${left}% until auto-compact (Claude Code compacts the conversation there) · ${ctx}% of the context window used`}><CtxRing pct={left} tone={tone} />{/* the ring shows what is left, like the number */}<span className="rcol"><Num value={left} format={pctText} /><i>Context left</i></span></span>;
+                      return <span className={`rctx ${tone}`} title={contextLine(s) ?? `${left}% free before auto-compact · ${ctx}% of the context window used`}><CtxRing pct={left} tone={tone} />{/* the ring shows what is left, like the number */}<span className="rcol"><Num value={left} format={pctText} /><i>Context left</i></span></span>;
                     }
                     return <span className={`rctx ${h?.tone ?? ''}`} title={h?.title ?? 'Context window used'}><CtxRing pct={ctx} tone={h?.tone ?? (ctx >= 80 ? 'hot' : '')} /><span className="rcol"><Num value={ctx} format={pctText} /><i>{sentence(h?.label ?? 'ctx')}</i></span></span>;
                   })()}

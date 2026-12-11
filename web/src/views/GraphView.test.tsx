@@ -495,7 +495,7 @@ describe('context on the card', () => {
     expect(ctx().textContent).toBe('27%Context left');
     // the ring shows the same thing as the number beside it: what is left (like a battery)
     expect((ctx().querySelector('.ring-fg') as HTMLElement).style.strokeDashoffset).toBe(ringOffset(27).toFixed(2));
-    expect(ctx().getAttribute('title')).toMatch(/27% until auto-compact/);
+    expect(ctx().getAttribute('title')).toMatch(/27% free before auto-compact/);
     expect(ctx().className).not.toMatch(/low/);
     rerender(<GraphView sessions={[{ ...a, contextLeftPct: 15 } as never]} selected={null} onSelect={() => {}} events={[]} />);
     expect(ctx().className).toMatch(/low/);
