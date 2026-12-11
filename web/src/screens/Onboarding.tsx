@@ -1,6 +1,6 @@
 import { PlanPicker, type PlanValue } from '../components/PlanPicker';
 import type { PlanId } from '@av/shared';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { RETENTIONS, type Retention } from '@av/shared';
 import { Logo } from '../components/Logo';
 import { greeting } from '../format';
@@ -55,7 +55,9 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
   };
   const steps = (cur: 1 | 2) => <div className="onb-steps">{(['1 · You', '2 · Plan'] as const).map((t, i) => <span key={t} className={i + 1 <= cur ? 'on' : ''} aria-current={i + 1 === cur ? 'step' : undefined}>{t}</span>)}</div>;
 
-  useEffect(() => {
+  // layout effects: the keys work from the frame the screen shows (a passive effect could still be pending then, and the
+  // first Enter / Esc was lost)
+  useLayoutEffect(() => {
     if (step !== 'start') return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setStep('name'); } else if (e.key === 'Escape' && onCancel) onCancel(); };
     window.addEventListener('keydown', k);
@@ -63,7 +65,7 @@ export function Onboarding({ api, onDone, onCancel, detected = null, initial }: 
   }, [step, onCancel]);
 
   // a replay (there is a dashboard to go back to): Esc leaves from any step except while saving / launching
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!onCancel || step === 'start' || step === 'launch') return;
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); onCancel(); } };
     window.addEventListener('keydown', k);

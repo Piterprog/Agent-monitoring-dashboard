@@ -1,6 +1,6 @@
 import { ringOffset } from '../motion/CtxRing';
 import { NEW_SESSION_EVENT } from '../components/NewSession';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
@@ -8,6 +8,9 @@ import type { LiveAgent, LiveSession } from '@av/shared';
 import { GraphView, statusLine } from './GraphView';
 
 const NOW = Date.now();
+// the clock stands still at NOW: the cards read the real Date.now(), and a slow run drifted "50s" into "51s"
+beforeEach(() => { vi.useFakeTimers({ now: NOW, toFake: ['Date'] }); });
+afterEach(() => { vi.useRealTimers(); });
 const ag = (id: string, p: Partial<LiveAgent> = {}): LiveAgent => ({ id, parentId: id === 'main' ? null : 'main', type: 'general-purpose', description: id, task: '', status: 'running', startedAt: NOW - 11_000, tokens: 44_800, toolCalls: 2, children: 0, ...p });
 const s: LiveSession = { id: 'S', name: 'S', cwd: '/w', branch: '', source: 'cli', status: 'running', startedAt: NOW - 60_000, lastEventAt: NOW, tokens: 1, costUsd: 0, agents: [ag('main', { type: 'main' }), ag('QA probe', { last: { tool: 'Bash', target: 'sleep 15', ts: NOW } })] };
 
@@ -103,6 +106,7 @@ describe('GraphView sub-agent card', () => {
     expect(badge('Usual').textContent).toBe('Opus 5.5');
   });
   it('collapsing a session hides its running sub-agent but leaves a +1 button that brings it back', async () => {
+    vi.useRealTimers(); // the leave animation counts real time
     const { container } = render(<GraphView sessions={[s]} selected={null} onSelect={() => {}} events={[]} />);
     fireEvent.click(container.querySelector('.collapse')!);
     await waitFor(() => expect(container.textContent).not.toContain('QA probe'), { timeout: process.env.CI ? 10_000 : 2000 });

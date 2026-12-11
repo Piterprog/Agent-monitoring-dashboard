@@ -460,7 +460,7 @@ describe('History — links, ticking, ranges', () => {
     expect(screen.getByText(/the 1000 most recent/)).toBeInTheDocument();
     await vi.waitFor(() => expect(get).toHaveBeenCalled());
     expect(screen.queryByText(/removed from the dashboard/)).toBeNull();
-  });
+  }, 30_000); // a big render: hundreds of rows in jsdom
 });
 
 describe('History: the day summary card', () => {
