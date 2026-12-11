@@ -114,6 +114,22 @@ describe('LiveState', () => {
     expect(card).toMatchObject({ pid: 77, kind: 'bg', stopId: 'K', stopKind: 'bg', hooked: true });
   });
 
+  it('a background job asking for permission (file: working + tempo blocked, registry: waiting) is Approval needed with the hook\'s prompt, not Working', () => {
+    const l = new LiveState(600_000);
+    l.applySession(sess('P', NOW - 60_000));
+    l.applyJobs([{ sessionId: 'P', name: 'P', cwd: '/w', state: 'working', tempo: 'blocked', needs: 'approve Bash: git fetch -q', createdAt: NOW - 1e5, updatedAt: NOW - 1500 } as never]);
+    l.applyRegistry([{ ...reg('P', 'waiting'), waitingFor: 'permission prompt', pid: 77, kind: 'bg', updatedAt: NOW - 1500 }]);
+    l.setHookState('P', { ask: { tool: 'Bash', target: 'git fetch -q', ts: NOW - 1500, id: 'b'.repeat(32), until: NOW + 500_000 } });
+    const card = l.snapshot(NOW).sessions.find(s => s.id === 'P')!;
+    expect(card.status).toBe('waiting');
+    expect(card.waitingFor).toBe('permission prompt');
+    expect(card.permissionAsk).toMatchObject({ tool: 'Bash', target: 'git fetch -q', id: 'b'.repeat(32) });
+    // answered: the job works again and the registry says busy → Working
+    l.applyJobs([{ sessionId: 'P', name: 'P', cwd: '/w', state: 'working', tempo: 'active', createdAt: NOW - 1e5, updatedAt: NOW - 500 } as never]);
+    l.applyRegistry([{ ...reg('P', 'busy'), pid: 77, kind: 'bg', updatedAt: NOW - 500 }]);
+    expect(l.snapshot(NOW).sessions.find(s => s.id === 'P')!.status).toBe('running');
+  });
+
   it('an open session carries the Claude Code version its process runs; it goes when the process ends', () => {
     const l = new LiveState(600_000);
     l.applySession(sess('V', NOW - 60_000));
