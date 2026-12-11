@@ -249,6 +249,10 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           const formQ = isQ && here && !!ask?.questions;
           return <div className="permbox">{formQ ? null : <><b>{isQ ? 'Claude asks you' : ask ? `Claude needs your permission to use ${ask.tool}` : 'Waiting for your permission'}</b>{ask?.target ? isQ ? <span className="jq">{ask.target}</span> : <code className="askt">{ask.target}</code> : null}</>}
             {here ? null : <><br />{attach ? <>{isQ ? 'Answer' : 'Approve or deny'} with <code>{attach}</code>.</> : isQ ? 'Switch to the terminal to answer.' : 'Switch to the terminal to approve or deny.'}</>}
+            {/* a background session has no terminal: say why this one cannot be answered here, and how to go on without one */}
+            {here || !attach || agent.id !== 'main' || !ask ? null : <small className="permwhy">{ask.id
+              ? 'The dashboard stopped waiting for an answer to this prompt.'
+              : `This prompt can be answered only in Claude Code (${ask.tool === 'Bash' || !ask.target ? 'it is too long or hides part of the action' : 'edits, MCP calls and other tools are not shown whole here'}).`} To go on from the dashboard: Stop session, then send your message again — the next prompt shows here with Allow / Deny.</small>}
             {here || agent.id !== 'main' || session.hooked !== false ? null : <small className="permwhy">It cannot be answered here: this session started before the dashboard's hook was installed (or without it), and Claude Code loads hooks only when a session starts. After this prompt, restart it so the next ones show here: <code>claude --resume {session.id}</code></small>}{agent.id === 'main' && <PromptAnswer session={session} now={now} />}</div>; })())}
       {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
       {/* Ask Claude: a prompt that cannot go into the chat here is never dropped silently */}

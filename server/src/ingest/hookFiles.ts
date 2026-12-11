@@ -15,9 +15,13 @@ export interface AskQuestion { question: string; header: string; multiSelect: bo
 export interface HookUpdate { sessionId: string; state: HookState }
 
 /** a prompt is answerable from the dashboard only if it shows exactly what is approved: a target, not masked, not cut */
-const shownWhole = (t: unknown) => typeof t === 'string' && t.trim().length > 0 && t.length <= 200 && redact(t) === t && !HIDDEN.test(t) && (!/^https?:\/\//i.test(t) || plainUrl(t));
+const shownWhole = (t: unknown) => typeof t === 'string' && t.trim().length > 0 && t.length <= MAX_TARGET && redact(t) === t && !HIDDEN.test(t) && !CONTROL.test(t) && (!/^https?:\/\//i.test(t) || plainUrl(t));
 /** bidi overrides and zero-width characters: they make text read differently from what runs */
 const HIDDEN = /[\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/;
+/** control characters a shown command could hide text with (a command may run over lines and use tabs) */
+const CONTROL = /[\x00-\x08\x0b-\x1f\x7f]/;
+/** the longest action offered here: the hook holds one up to 2000 characters, shown whole in the prompt */
+const MAX_TARGET = 2000;
 /** a URL with nothing redactUrl would take away (no user, password, query or fragment): the whole of it is what is shown */
 function plainUrl(t: string): boolean {
   try { const u = new URL(t); return !u.username && !u.password && !u.search && !u.hash && !t.includes('?') && !t.includes('#') && redactUrl(t).startsWith(u.origin); } catch { return false; }
@@ -53,7 +57,7 @@ export function cleanHookState(d: any): HookState | null {
     // a question is answerable here when all of it shows unmasked; any other prompt when its target does
     const qs = tool === 'AskUserQuestion' ? cleanQuestions(d.ask.questions) : null;
     const whole = qs ? !qs.masked : tool !== 'AskUserQuestion' && shownWhole(d.ask.target);
-    o.ask = { tool, target: typeof d.ask.target === 'string' ? truncate(/^https?:\/\//i.test(d.ask.target) ? redactUrl(d.ask.target) : redact(d.ask.target), 200) : null, ts: d.ask.ts,
+    o.ask = { tool, target: typeof d.ask.target === 'string' ? truncate(/^https?:\/\//i.test(d.ask.target) ? redactUrl(d.ask.target) : redact(d.ask.target), MAX_TARGET) : null, ts: d.ask.ts,
       ...(typeof d.ask.id === 'string' && /^[0-9a-f]{32}$/.test(d.ask.id) && num(d.ask.until) && whole ? { id: d.ask.id, until: d.ask.until } : {}),
       ...(qs ? { questions: qs.questions } : {}) };
   }

@@ -133,6 +133,20 @@ describe('AgentDrawer', () => {
       expect(box.textContent).toContain('claude attach abcdef12');
       expect(box.textContent).not.toMatch(/switch to the terminal/i);
     });
+    it('a background prompt that cannot be answered here says why and how to go on from the dashboard', () => {
+      const bg = { ...session, id: 'abcdef12-3456', kind: 'bg' as const, status: 'waiting' as const, pid: 9, agents: [{ ...main, status: 'waiting' as const }] };
+      const edit = { ...bg, permissionAsk: { tool: 'Edit', target: '/w/a.ts' } };
+      let r = render(<AgentDrawer session={edit} agent={edit.agents[0]} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+      let box = r.container.querySelector('.permbox')!;
+      expect(box.textContent).toMatch(/only in Claude Code/);
+      expect(box.textContent).toMatch(/Stop session.*send your message again/);
+      r.unmount();
+      const late = { ...bg, permissionAsk: { tool: 'Bash', target: 'git fetch', id: 'a'.repeat(32), until: Date.now() - 1000 } };
+      r = render(<AgentDrawer session={late} agent={late.agents[0]} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
+      box = r.container.querySelector('.permbox')!;
+      expect(box.textContent).toMatch(/stopped waiting/);
+      expect(box.textContent).toMatch(/Stop session.*send your message again/);
+    });
     it('a copy names the session it copies (the id only as a fallback)', async () => {
       const f = vi.spyOn(globalThis, 'fetch').mockImplementation(async (u) => String(u).includes('ORIG-1')
         ? new Response(JSON.stringify({ summary: { id: 'ORIG-1', name: 'original work' }, agents: [] }), { status: 200 })
