@@ -77,7 +77,9 @@ git rev-parse --git-dir >/dev/null 2>&1 || fail "not a git checkout - install wi
 docker_ok
 
 step 2 "Downloading the new version"
-git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --tags origin || fail "could not download from GitHub - check the network"
+# --force: release tags are made only upstream (release-please); after a history rewrite there they point elsewhere,
+# and a plain fetch refuses to move them ("would clobber existing tag")
+git -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=30 fetch --tags --force origin || fail "could not download from GitHub - check the network"
 # the newest release, not whatever is on main after it
 tag=$(git tag -l 'v*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
 [ -n "$tag" ] || fail "no release tag found"
@@ -90,7 +92,16 @@ if [ "$branch" != main ]; then
   [ "$branch" = HEAD ] && branch="a detached HEAD"
   echo "switched from $branch to main"
 fi
-git merge --ff-only "$tag" || fail "your main has commits that are not in $tag - update it by hand"
+if git merge-base HEAD "$tag" >/dev/null 2>&1; then
+  git merge --ff-only "$tag" || fail "your main has commits that are not in $tag - update it by hand"
+else
+  # no common commit at all: the project's history was rewritten upstream (e.g. a privacy clean-up). Nothing is thrown
+  # away: the old main stays as a branch (with any commits of yours on it), and main starts again at the release
+  keep="backup/main-before-history-rewrite-$(date +%Y%m%d-%H%M%S)"
+  git branch "$keep" HEAD || fail "could not keep your old main as a branch"
+  git reset -q --hard "$tag" || fail "could not move main to $tag"
+  echo "the project's history was rewritten on GitHub: main now starts at $tag; your old main is kept as $keep"
+fi
 
 step 3 "Building and restarting"
 sh start.sh --no-helpers </dev/null || fail "start.sh failed - see the console above"

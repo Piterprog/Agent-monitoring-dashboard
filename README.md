@@ -172,7 +172,8 @@ The installed Claude Code version is read locally from your newest transcript an
 when a newer one is out. With the switch off, nothing leaves the computer. When a newer version exists, an **Update** button in the header shows its notes and
 the command that updates this install. With the chat bridge running, **Update now** does it for you: the bridge runs
 `helper/update.sh`, which needs a folder without local changes (from another branch it switches to `main` by itself),
-fast-forwards `main` to the newest release tag,
+fast-forwards `main` to the newest release tag (if the project's history was rewritten on GitHub, your old `main` is kept
+as a `backup/main-before-history-rewrite-…` branch and `main` starts at the release),
 rebuilds with `sh start.sh` and shows its progress and console in the dialog. Settings → About always shows the
 installed version.
 

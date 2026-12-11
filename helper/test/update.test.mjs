@@ -89,6 +89,59 @@ test('update.sh: a checkout without a local main (e.g. cloned at a tag) gets mai
   assert.equal(git(a.local, 'rev-parse', 'HEAD'), a.upHead);
 });
 
+/** the project's history rewritten upstream (a privacy clean-up): a new root, force-pushed main, release tags moved — the local
+ *  clone still has the old main and the old tags (a plain fetch refuses to "clobber" them; ff-only has no common commit) */
+function rewritten() {
+  const root = tmp('av-rw-');
+  const up = path.join(root, 'up.git'), seed = path.join(root, 'seed'), local = path.join(root, 'local');
+  git(root, 'init', '-q', '--bare', '-b', 'main', up);
+  git(root, 'clone', '-q', up, seed);
+  const files = v => {
+    fs.mkdirSync(path.join(seed, 'helper'), { recursive: true });
+    fs.copyFileSync(path.join(HELPER, 'update.sh'), path.join(seed, 'helper', 'update.sh'));
+    fs.writeFileSync(path.join(seed, 'start.sh'), 'echo "start.sh ran $*" > started.txt\n');
+    fs.writeFileSync(path.join(seed, 'package.json'), `{"version":"${v}"}\n`);
+    fs.writeFileSync(path.join(seed, '.gitignore'), 'started.txt\n');
+  };
+  files('0.1.0'); fs.writeFileSync(path.join(seed, 'secret.txt'), 'DS-615\n');
+  git(seed, 'add', '.'); git(seed, 'commit', '-qm', 'one'); git(seed, 'tag', 'v0.1.0');
+  git(seed, 'push', '-q', 'origin', 'HEAD:main', 'v0.1.0');
+  git(root, 'clone', '-q', up, local);
+  const oldHead = git(local, 'rev-parse', 'HEAD');
+  // rewrite: a new root without the secret, the same release re-tagged, then a new release
+  git(seed, 'checkout', '-q', '--orphan', 'clean'); git(seed, 'rm', '-rq', '--cached', '.'); fs.rmSync(path.join(seed, 'secret.txt'));
+  files('0.1.0'); git(seed, 'add', '.'); git(seed, 'commit', '-qm', 'one (clean)'); git(seed, 'tag', '-f', 'v0.1.0');
+  files('0.2.0'); git(seed, 'commit', '-qam', 'two'); git(seed, 'tag', 'v0.2.0');
+  git(seed, 'push', '-q', '-f', 'origin', 'clean:main', 'v0.1.0', 'v0.2.0');
+  const home = path.join(root, 'home'); fs.mkdirSync(path.join(home, '.agents-view'), { recursive: true });
+  return { local, home, oldHead, tagHead: git(seed, 'rev-parse', 'HEAD') };
+}
+
+test('update.sh: history rewritten upstream → moved tags are taken, the old main is kept as a branch, main starts at the release', () => {
+  const a = rewritten();
+  const r = runUpdate(a.local, a.home);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(git(a.local, 'rev-parse', '--abbrev-ref', 'HEAD'), 'main');
+  assert.equal(git(a.local, 'rev-parse', 'HEAD'), a.tagHead);
+  assert.equal(state(a.home).state, 'ok');
+  assert.equal(state(a.home).version, '0.2.0');
+  // nothing is lost: the old main (and anything of yours on it) stays as a branch
+  const kept = git(a.local, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/backup/');
+  assert.match(kept, /^backup\/main-before-history-rewrite-\d{8}-\d{6}$/);
+  assert.equal(git(a.local, 'rev-parse', kept), a.oldHead);
+  assert.match(r.stdout, /history was rewritten/);
+  assert.ok(r.stdout.includes(kept), r.stdout);
+});
+
+test('update.sh: your own commits on main (same history as the release) still stop the update — never reset', () => {
+  const b = repos();
+  fs.writeFileSync(path.join(b.local, 'mine.txt'), 'mine\n'); git(b.local, 'add', 'mine.txt'); git(b.local, 'commit', '-qm', 'mine');
+  const mine = git(b.local, 'rev-parse', 'HEAD');
+  assert.notEqual(runUpdate(b.local, b.home).status, 0);
+  assert.match(state(b.home).message, /commits that are not in v0\.2\.0/);
+  assert.equal(git(b.local, 'rev-parse', 'HEAD'), mine);
+});
+
 test('update.sh: local changes → nothing is touched (never stashed or thrown away), the reason is recorded', () => {
   const b = repos();
   fs.writeFileSync(path.join(b.local, 'package.json'), '{"version":"local edit"}\n');
