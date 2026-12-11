@@ -10,7 +10,7 @@ import { useCostVisible } from '../plan';
 import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
 import { attachCommand } from '../resume';
 import { localCommand, conversationText, exportName, loadConversation, download, type LocalCmd } from '../localCommands';
-import { NEW_SESSION_EVENT, askFork } from '../newSessionEvent';
+import { NEW_SESSION_EVENT, askFork, askRemote } from '../newSessionEvent';
 import { CopyButton } from './CopyButton';
 import { Menu } from './Menu';
 import { chatStarted } from '../chatStarted';
@@ -252,6 +252,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   const runLocal = async (c: LocalCmd) => {
     if (c.kind === 'clear') { setLocal(null); window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: { cwd: session.cwd } })); return; }
     if (c.kind === 'fork') { setLocal(null); askFork(session); return; }
+    if (c.kind === 'remote') { setLocal(null); askRemote(session.id); return; }
     setLocal({ kind: 'note', text: 'Exporting…' });
     try {
       const name = exportName(session, c.file);

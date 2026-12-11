@@ -221,6 +221,11 @@ export class Ingester extends EventEmitter {
     });
     for (const [f, o] of offsets) this.stats.set(f, o.stat);
     for (const sid of b.touched) this.flushSession(sid);
+    // a run seen for the first time has its session only now: hide it too, and send none of its lines to the browser
+    if (!this.repo.getSettings().showBackground) {
+      const hidden = new Set(this.repo.hideBackground());
+      if (hidden.size) insertedEvents = insertedEvents.filter(e => !hidden.has(e.sessionId));
+    }
     b.events = []; b.usage = []; b.fileCalls = []; b.fileResults = []; b.offsets = new Map(); b.touched = new Set(); b.bytes = 0;
     if (insertedEvents.length) this.emit('events', insertedEvents.sort((x, y) => x.ts - y.ts));
     if (insertedUsage.length) this.emit('usage', insertedUsage);

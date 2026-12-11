@@ -49,6 +49,14 @@ beforeEach(() => {
 });
 
 describe('Ingester.scanOnce', () => {
+  it("a new background run's first lines never reach the browser (its session is hidden in the same commit)", async () => {
+    const bp = path.join(root, 'projects', '-tmp-eval');
+    fs.mkdirSync(bp, { recursive: true });
+    fs.writeFileSync(path.join(bp, 'B1.jsonl'), JSON.stringify({ type: 'user', uuid: 'b1', timestamp: iso(60_000), cwd: '/tmp/eval', message: { role: 'user', content: 'summarize' } }) + '\n');
+    await ing.scanOnce();
+    expect(emitted.some(e => e.sessionId === 'B1')).toBe(false);
+    expect(emitted.some(e => e.sessionId === 'S1')).toBe(true);
+  });
   it('creates the session using record cwd (not decoded dir name) and registry name', async () => {
     await ing.scanOnce();
     const [s] = repo.listSessions({ limit: 10 });

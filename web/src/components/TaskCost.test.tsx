@@ -59,6 +59,14 @@ describe('TaskCost (Usage → By task)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Follow-up' }));
     expect(onOpen).toHaveBeenCalledWith('T2');
   });
+  it('"Background runs" is not a session: plain text, never opened', () => {
+    const bg: TaskRow = { key: 'project:Background runs', kind: 'project', label: 'Background runs', project: 'Background runs', costUsd: 1, tokens: 10, lastActive: NOW,
+      sessions: [{ id: 'background', name: 'Background runs', project: 'Background runs', costUsd: 1, tokens: 10, lastActive: NOW }] };
+    const { container } = render(<TaskCost byTask={{ today: [bg], d7: [bg], d30: [bg] }} span={30} onOpenSession={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Background runs/ }));
+    expect(container.querySelector('button.tk-sn')).toBeNull();
+    expect(container.querySelector('span.tk-sn')?.textContent).toBe('Background runs');
+  });
   it('without a callback the session names are plain text', () => {
     render(<TaskCost byTask={byTask} span={30} />);
     fireEvent.click(screen.getByRole('button', { name: /ABC-615/ }));

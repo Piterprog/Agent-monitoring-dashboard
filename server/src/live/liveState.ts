@@ -214,9 +214,12 @@ export class LiveState {
     const st = this.statuslines.get(s.meta.id);
     return st && typeof st.contextLeftPct === 'number' && st.ts >= s.ctxTs && s.ctxTs > 0 ? Math.max(0, Math.min(100, st.contextLeftPct)) : undefined;
   }
+  /** Learn from the reading the statusline saw. Not while a compaction waits for its first request (the tokens are the old
+   *  conversation's), and not from a small context: a whole-number % of a few tokens says little about the window. */
   private learnWindow(s: SessState): void {
     const left = this.freshLeft(s);
-    if (left === undefined || left >= 100 || !s.ctxTokens) return;
+    if (left === undefined || left > 90 || !s.ctxTokens) return;
+    if (s.compactedAt !== undefined && s.compactedAt > s.ctxTs) return;
     const w = s.ctxTokens / (1 - left / 100);
     if (w >= 50_000 && w <= 1.05 * CONTEXT_WINDOW) { s.ccWindow = w; this.updateContextPct(s); }
   }
@@ -409,7 +412,9 @@ export class LiveState {
     const s = this.sessions.get(sessionId); // never creates a session (hidden or out of retention ones stay out)
     if (!s) return;
     s.maxCtx = Math.max(s.maxCtx, maxContext, contextTokens);
-    if (ts >= s.ctxTs) { this.learnWindow(s); s.ctxTs = ts; s.ctxTokens = contextTokens; s.ctxModel = model; }
+    const st = this.statuslines.get(sessionId);
+    if (ts >= s.ctxTs && st && st.ts < ts) this.learnWindow(s);
+    if (ts >= s.ctxTs) { s.ctxTs = ts; s.ctxTokens = contextTokens; s.ctxModel = model; this.learnWindow(s); }
     this.updateContextPct(s);
   }
 
@@ -481,10 +486,13 @@ export class LiveState {
       if (u.agentId === MAIN) {
         const c = u.input + u.cacheRead + u.cacheWrite + u.cacheWrite1h;
         // the largest context counts only for the model in use: a 1M window earned on one model is not another's
-        if (u.ts >= s.ctxTs) this.learnWindow(s); // before the newer reading replaces the one the statusline saw
+        // the reading the statusline saw: the old one only when the statusline came before this request (it may also be
+        // this very request, written before the ingester read it)
+        const st = this.statuslines.get(s.meta.id);
+        if (u.ts >= s.ctxTs && st && st.ts < u.ts) this.learnWindow(s);
         if (u.ts >= s.ctxTs && s.ctxModel !== undefined && u.model !== s.ctxModel) { s.maxCtx = 0; s.ccWindow = undefined; }
         if (u.ts >= s.ctxTs || u.model === s.ctxModel) s.maxCtx = Math.max(s.maxCtx, c);
-        if (u.ts >= s.ctxTs) { s.ctxTs = u.ts; s.ctxTokens = c; s.ctxModel = u.model; }
+        if (u.ts >= s.ctxTs) { s.ctxTs = u.ts; s.ctxTokens = c; s.ctxModel = u.model; this.learnWindow(s); }
         this.updateContextPct(s);
       }
       this.window.push([u.ts, t]);

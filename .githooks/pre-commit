@@ -1,0 +1,3 @@
+#!/bin/sh
+# keeps personal and work data out of this public repo (enable once: git config core.hooksPath .githooks)
+exec node scripts/privacy-check.mjs --staged

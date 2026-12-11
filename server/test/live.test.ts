@@ -484,6 +484,32 @@ describe('LiveState', () => {
       expect(snapA(l).contextLevel).toBe('full');
     });
 
+    it('a statusline read before its request is ingested is paired with that request, not the one before', () => {
+      const l = mk();
+      l.applyUsage([req('claude-opus-5-5', 100_000, NOW - 60_000)]);
+      l.setStatusline('A', { ts: NOW - 29_000, contextLeftPct: 50 }); // shows R2, which the ingester has not read yet
+      l.applyUsage([req('claude-opus-5-5', 200_000, NOW - 30_000)]);   // R2: 200k = 50% of 400k
+      const s = snapA(l);
+      expect(s.contextLeftPct).toBe(50);
+      expect(s.contextLevel).toBeUndefined();
+      l.applyUsage([req('claude-opus-5-5', 300_000, NOW - 10_000)]);
+      expect(snapA(l).contextLeftPct).toBe(25);
+    });
+
+    it('nothing is learned while a compaction waits for its first request, or from a small context', () => {
+      const l = mk();
+      l.applyUsage([req('claude-opus-5-5', 600_000, NOW - 60_000)]);
+      l.applyEvents([compact(NOW - 50_000)]);
+      l.setStatusline('A', { ts: NOW - 40_000, contextLeftPct: 92 });
+      l.applyUsage([req('claude-opus-5-5', 300_000, NOW - 10_000)]);
+      expect(snapA(l).contextPct).toBeCloseTo(30); // the model's 1M, not 600k / 8%
+      const l2 = mk();
+      l2.applyUsage([req('claude-opus-5-5', 20_000, NOW - 60_000)]);
+      l2.setStatusline('A', { ts: NOW - 50_000, contextLeftPct: 95 });
+      l2.applyUsage([req('claude-opus-5-5', 370_000, NOW - 10_000)]);
+      expect(snapA(l2).contextPct).toBeCloseTo(37);
+    });
+
     it('a switch to another model forgets the learned window', () => {
       const l = mk();
       l.applyUsage([req('claude-opus-5-5', 72_000, NOW - 60_000)]);

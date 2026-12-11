@@ -5,7 +5,8 @@ import type {
 import type { Repo } from '../db/repo.js';
 import type { LiveState } from '../live/liveState.js';
 import { earlyReset, forecast, rising, sinceReset } from '../live/forecast.js';
-import { localDays, projectKey } from './usage.js';
+import { localDays, projectKey, TEMP_PROJECT } from './usage.js';
+import { BACKGROUND_KEY } from '@av/shared';
 import { cmdHead } from '../ingest/cmdHead.js';
 
 /**
@@ -198,9 +199,10 @@ export function weekSplit(repo: Repo, o: { now: number; limits: Limits | null | 
   const add = (m: Map<string, number>, k: string, v: number) => m.set(k, (m.get(k) ?? 0) + v);
   for (const r of rows) {
     const v = Number(r.cost_usd || 0);
-    add(proj, repoRoot(r.cwd), v);
+    const bg = projectKey(r.cwd) === TEMP_PROJECT; // background runs: one row, like Usage
+    add(proj, bg ? TEMP_PROJECT : repoRoot(r.cwd), v);
     add(model, String(r.model ?? 'unknown'), v);
-    add(sess, roots.get(String(r.session_id)) ?? String(r.session_id), v);
+    add(sess, bg ? BACKGROUND_KEY : roots.get(String(r.session_id)) ?? String(r.session_id), v);
   }
   const share = (v: number): Pick<ShareRow, 'share' | 'pts'> => { const s = total > 0 ? v / total : 0; return { share: r6(s), pts: usedPct === null ? null : r6(s * usedPct) }; };
   const ranked = (m: Map<string, number>) => [...m.entries()].filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
@@ -210,8 +212,8 @@ export function weekSplit(repo: Repo, o: { now: number; limits: Limits | null | 
     byProject: ranked(proj).slice(0, 8).map(([k, v]) => ({ key: k, label: k, ...share(v) })),
     byModel: ranked(model).map(([k, v]) => ({ key: k, label: k, ...share(v) })),
     bySession: ranked(sess).slice(0, 8).map(([k, v]) => {
-      const s = info.get(k) as Row | undefined;
-      return { key: k, label: String(s?.name || k.slice(0, 8)), ...(s?.started_at ? { startedAt: Number(s.started_at) } : {}), ...share(v) };
+      const s = k === BACKGROUND_KEY ? undefined : info.get(k) as Row | undefined;
+      return { key: k, label: k === BACKGROUND_KEY ? TEMP_PROJECT : String(s?.name || k.slice(0, 8)), ...(s?.started_at ? { startedAt: Number(s.started_at) } : {}), ...share(v) };
     }),
   };
 }

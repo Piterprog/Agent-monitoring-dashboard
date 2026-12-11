@@ -104,7 +104,7 @@ body.dragging-x .drawer.page .dside.sp{animation:none}
 
 .sp-links{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .sp-links a{display:flex;align-items:center;gap:9px;padding:7px 6px;border-radius:7px;color:var(--txt);text-decoration:none;font-size:var(--fs-xs);min-width:0}
-.sp-links a:hover{background:var(--soft)}
+.sp-links a:hover{background:var(--panel2)}
 .sp-links a>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sp-links a .sp-prst{margin-left:auto;flex:none;font-style:normal;font-size:var(--fs-2xs,11px);color:var(--mut);padding:1px 7px;border-radius:999px;border:1px solid var(--line)}
 .sp-links a .sp-prst.merged{color:var(--ok-ink)}

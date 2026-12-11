@@ -88,8 +88,8 @@ describe('truncate', () => {
     expect(truncate('short', 500)).toBe('short');
   });
   it('readable resource names made of words stay visible; random long tokens are still masked', () => {
-    expect(redact('P=gke_acme-prod_me-west1_acme-prod-cluster; D=gke_acme-dev-01_me-west1_acme-dev-01-gke')).toBe('P=gke_acme-prod_me-west1_acme-prod-cluster; D=gke_acme-dev-01_me-west1_acme-dev-01-gke');
-    expect(redact('projects/acme-prod/locations/me-west1/clusters/acme-prod-cluster-2026-v1')).toContain('acme-prod-cluster-2026-v1');
+    expect(redact('P=gke_acme-prod_us-east1_acme-prod-cluster; D=gke_acme-dev-01_us-east1_acme-dev-01-gke')).toBe('P=gke_acme-prod_us-east1_acme-prod-cluster; D=gke_acme-dev-01_us-east1_acme-dev-01-gke');
+    expect(redact('projects/acme-prod/locations/us-east1/clusters/acme-prod-cluster-2026-v1')).toContain('acme-prod-cluster-2026-v1');
     expect(redact('token aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY3zA5bC7dE9')).toContain('[REDACTED]');
     expect(redact('x 4f9a1c0e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d')).toContain('[REDACTED]');
     expect(redact('k=Zq8_vR2-xT6_mN4-pL9_wK3-yH7_bJ5-cF1_dG8_eA2')).toContain('[REDACTED]');

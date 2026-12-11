@@ -402,9 +402,11 @@ export class Repo {
   /** Background runs (isBackgroundCwd) are kept out of the way: hidden like an archive that new activity never undoes, their
    *  journal, agent tree and edits dropped (their usage stays, so Usage is true). Returns the sessions hidden just now. */
   hideBackground(): string[] {
-    const ids = (this.db.prepare(`SELECT id FROM sessions WHERE ${BACKGROUND_SQL('cwd')} AND id NOT IN (SELECT id FROM hidden_sessions WHERE hidden_at = ?) ORDER BY id`).all(BACKGROUND_HIDE) as Row[]).map(r => String(r.id));
+    // SQL narrows (its GLOB `*` also crosses `/`), isBackgroundCwd decides; a session you archived yourself keeps its own archive
+    const ids = (this.db.prepare(`SELECT id, cwd FROM sessions WHERE ${BACKGROUND_SQL('cwd')} AND id NOT IN (SELECT id FROM hidden_sessions) ORDER BY id`).all() as Row[])
+      .filter(r => isBackgroundCwd(String(r.cwd))).map(r => String(r.id));
     this.tx(() => {
-      for (const id of ids) this.db.prepare('INSERT OR REPLACE INTO hidden_sessions (id, hidden_at) VALUES (?, ?)').run(id, BACKGROUND_HIDE);
+      for (const id of ids) this.db.prepare('INSERT OR IGNORE INTO hidden_sessions (id, hidden_at) VALUES (?, ?)').run(id, BACKGROUND_HIDE);
       for (const t of ['events', 'agents', 'file_changes']) this.db.prepare(`DELETE FROM ${t} WHERE session_id IN (SELECT id FROM hidden_sessions WHERE hidden_at = ?)`).run(BACKGROUND_HIDE);
     });
     return ids;

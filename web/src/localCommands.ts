@@ -3,13 +3,15 @@ import { api } from './api';
 
 /** Claude Code commands that act on the terminal itself (a new conversation, a file, a copy), done by the dashboard the same
  *  way: Claude Code does not run them in a headless chat. /clear (/new, /reset) → New session in this folder; /export →
- *  the conversation as a text file; /fork (/branch) → Fork: a new session from the conversation so far. */
-export type LocalCmd = { kind: 'clear' } | { kind: 'export'; file?: string } | { kind: 'fork' };
+ *  the conversation as a text file; /fork (/branch) → Fork: a new session from the conversation so far; /remote-control (/rc)
+ *  → Remote Control (in a background session its Enable / Never mind menu would wait in a terminal nobody sees). */
+export type LocalCmd = { kind: 'clear' } | { kind: 'export'; file?: string } | { kind: 'fork' } | { kind: 'remote' };
 
 export function localCommand(msg: string): LocalCmd | null {
-  const m = /^\/(clear|new|reset|export|fork|branch)(?:\s+(.*))?$/s.exec(msg.trim());
+  const m = /^\/(clear|new|reset|export|fork|branch|remote-control|rc)(?:\s+(.*))?$/s.exec(msg.trim());
   if (!m) return null;
   if (m[1] === 'export') { const f = m[2]?.trim(); return { kind: 'export', ...(f ? { file: f } : {}) }; }
+  if (m[1] === 'remote-control' || m[1] === 'rc') return { kind: 'remote' };
   return { kind: m[1] === 'fork' || m[1] === 'branch' ? 'fork' : 'clear' };
 }
 

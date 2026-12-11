@@ -2,6 +2,7 @@ import { Fragment, useState } from 'react';
 import { fmtWhen, ktok, shortPath, usd } from '../format';
 import { csvCell, download } from '../download';
 import { sharePct } from '../screens/Usage';
+import { BACKGROUND_KEY } from '@av/shared';
 
 export type TaskKind = 'ticket' | 'branch' | 'main' | 'project';
 export interface TaskSession { id: string; name: string; startedAt?: number; branch?: string; project: string; costUsd: number; tokens: number; lastActive: number }
@@ -64,7 +65,7 @@ export function TaskCost({ byTask, span, onOpenSession, showCost = true }: { byT
                 <td className="num mono">{money(t.costUsd)}</td><td className="num mono">{ktok(t.tokens)}</td><td className="num mono">{t.sessions.length}</td><td className="num mono" title={new Date(t.lastActive).toLocaleString()}>{fmtWhen(t.lastActive)}</td>
               </tr>
               {on && t.sessions.map(s => <tr key={s.id} className="tk-sess">
-                <td className="tk-name"><div className="tk-nm">{onOpenSession ? <button className="linkbtn tk-sn" title="Open this session" onClick={() => onOpenSession(s.id)}>{s.name}</button> : <span className="tk-sn">{s.name}</span>}
+                <td className="tk-name"><div className="tk-nm">{onOpenSession && s.id !== BACKGROUND_KEY ? <button className="linkbtn tk-sn" title="Open this session" onClick={() => onOpenSession(s.id)}>{s.name}</button> : <span className="tk-sn">{s.name}</span>}
                   <span className="tk-proj" title={s.project}>{place(s.project)}{s.branch ? ` · ${s.branch}` : ''}</span></div></td>
                 <td className="num mono">{money(s.costUsd)}</td><td className="num mono">{ktok(s.tokens)}</td><td /><td className="num mono">{fmtWhen(s.lastActive)}</td>
               </tr>)}

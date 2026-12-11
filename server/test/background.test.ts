@@ -4,7 +4,7 @@ import { isBackgroundCwd } from '@av/shared';
 describe('isBackgroundCwd: runs started in a system temp folder or in Agent Monitor\'s own folder are background runs', () => {
   it('system temp folders (macOS and Linux)', () => {
     expect(isBackgroundCwd('/var/folders/ab/xyz123/T/remember-summarizer-cwd-d1vtj0ar')).toBe(true);
-    expect(isBackgroundCwd('/private/var/folders/pd/nv7/T/x')).toBe(true);
+    expect(isBackgroundCwd('/private/var/folders/ab/xyz/T/x')).toBe(true);
     expect(isBackgroundCwd('/private/tmp/claude-501/s/1/scratchpad/routing-runs/n1/repo')).toBe(true);
     expect(isBackgroundCwd('/tmp/eval/smoke')).toBe(true);
     expect(isBackgroundCwd('/tmp')).toBe(true);
@@ -51,6 +51,25 @@ describe('background runs in the dashboard DB', () => {
     expect(repo.recentFolders().map(f => f.cwd)).toEqual(['/Users/alex/projects/api']);
     expect(usageReport(repo, { days: 7, now: NOW, tzOffsetMin: 0, prices: FALLBACK_PRICES }).totals.today.costUsd).toBeCloseTo(1.75);
     expect(repo.hideBackground()).toEqual([]); // nothing new
+  });
+  it('a project folder that only contains .agents-view deeper down is a real project (SQL agrees with isBackgroundCwd)', () => {
+    const repo = mk();
+    repo.upsertSession(ses('D', '/Users/alex/code/proj/.agents-view'));
+    repo.insertEvents([ev('e9', 'D')]);
+    expect(repo.hideBackground()).toEqual(['E', 'T']);
+    expect(repo.listEvents({ limit: 50 }).map(e => e.sessionId).sort()).toEqual(['D', 'P']);
+  });
+  it('a background run you archived yourself stays archived when Show background runs is turned on', () => {
+    const repo = mk();
+    repo.hideSession('T', NOW);
+    repo.hideBackground();
+    repo.showBackground();
+    expect(repo.hiddenSessions().map(h => h.id)).toEqual(['T']);
+  });
+  it("a plan window's biggest users name background runs as one row", () => {
+    const repo = mk();
+    const r = usageReport(repo, { days: 7, now: NOW, tzOffsetMin: 0, prices: FALLBACK_PRICES, windows: { fiveHour: NOW - 3_600_000 } });
+    expect(r.windowTop.fiveHour!.map(x => [x.id, x.name])).toEqual([['P', 'P'], ['background', 'Background runs']]);
   });
   it('stays hidden when the run goes on (new lines are dropped too); "show" brings them all back', () => {
     const repo = mk();

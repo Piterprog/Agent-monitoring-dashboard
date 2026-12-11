@@ -191,4 +191,5 @@ Live-state rules (`server/src/live/liveState.ts`):
 - Rebuild Docker after every change and verify in the browser. Close the tabs you open.
 - Small commits, one verified step each, as Conventional Commits (`feat:` / `fix:` start a release, others do not); open a pull request against `main` (see CONTRIBUTING.md).
 - Releases: release-please keeps a `chore: release X.Y.Z` PR open; merging it tags, releases and publishes the image (`.github/workflows/ci.yml`). Never tag by hand.
+- **Public repo, privacy check:** `scripts/privacy-check.mjs` (CI step in "Type-check and test", and the `.githooks` pre-commit / commit-msg hooks via `core.hooksPath`) fails on Cyrillic, an email outside the test / noreply domains, a `/Users|home/<name>` that is not a test placeholder, and words on a private list kept as salted SHA-256 hashes only (never write those words in the repo, not even in tests). Never copy real session titles, ticket ids, MCP server names or paths from the live dashboard into tests: make them up.
 - When testing chat or deletion, use throwaway sessions (Haiku, in `~/.agents-view/<dir>`) never your real work sessions. Remove them afterwards.
