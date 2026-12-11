@@ -390,6 +390,16 @@ describe('outcomes and friction', () => {
     const r = outcomes(repo, { now: NOW, days: 7, ...UTC });
     expect(r.sessions.find(s => s.id === 'L')).toMatchObject({ outcome: 'commit', commits: 2, durationMs: 13 * MIN });
   });
+  it('each session carries its project, so two sessions with one name can be told apart', async () => {
+    const { outcomes } = await import('../src/api/analysis.js');
+    const { repo, sess } = setup();
+    sess('F1', '/w/web-shop', 'Fix flaky test'); sess('F2', '/w/infra', 'Fix flaky test');
+    const t = NOW - H;
+    repo.insertEvents([prompt('F1', t), ev('F1', t + MIN, { target: 'git commit -qm a' }), prompt('F2', t), ev('F2', t + MIN, { target: 'git commit -qm b' })]);
+    const r = outcomes(repo, { now: NOW, days: 7, ...UTC });
+    expect(r.sessions.find(s => s.id === 'F1')!.project).toBe('web-shop');
+    expect(r.sessions.find(s => s.id === 'F2')!.project).toBe('infra');
+  });
   it('friction: failed tool calls by tool, denied permissions, interrupts', async () => {
     const { friction } = await import('../src/api/analysis.js');
     const { repo, sess } = setup();

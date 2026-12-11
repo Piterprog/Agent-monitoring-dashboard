@@ -152,6 +152,12 @@ describe('Usage — numbers that read together', () => {
     // the number is its own span (stronger than the muted unit), so read the whole line
     await waitFor(() => expect(container.querySelector('.tokline')?.textContent).toMatch(/^9\.6M new tokens\+ 2\.67B cache reads$/));
   });
+  it('the token-mix bars go biggest first, like the other rankings', async () => {
+    const { container } = render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(rep)} limits={null} budget={null} onBudget={() => {}} />);
+    await screen.findByText(/Cache reads are 60% of the cost/);
+    const card = [...container.querySelectorAll('.card')].find(c => c.querySelector('h3')?.textContent?.startsWith('Token mix'))!;
+    expect([...card.querySelectorAll('.hb .t')].map(t => t.textContent)).toEqual(['cache read', 'cache write', 'output', 'input']);
+  });
   it('the token-mix caption comes from the cost split, and the cache tile is not called a saving', async () => {
     render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue(rep)} limits={null} budget={null} onBudget={() => {}} />);
     expect(await screen.findByText(/Cache reads are 60% of the cost/)).toBeInTheDocument();

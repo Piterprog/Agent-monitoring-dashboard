@@ -27,6 +27,13 @@ describe('Analysis cards say what they show (design review)', () => {
     expect(container.textContent).toMatch(/Short, no changes/);
     expect(container.textContent).not.toMatch(/Abandoned/);
   });
+  it('a shipped session names its project, so two with one name read apart', () => {
+    const one = (id: string, project: string) => ({ id, name: 'Fix flaky test', project, outcome: 'commit' as const, commits: 1, prs: 0, edits: 1, durationMs: 60_000 });
+    const r: OutcomesReport = { counts: { pr: 0, commit: 2, edited: 0, explored: 0, abandoned: 0 }, sessions: [one('A', 'web-shop'), one('B', 'infra')] };
+    const { container } = render(<OutcomesCard r={r} />);
+    const rows = [...container.querySelectorAll('.oships li')].map(li => li.textContent);
+    expect(rows[0]).toMatch(/web-shop/); expect(rows[1]).toMatch(/infra/);
+  });
   it('a shipped session’s link carries its whole name (it is cut on a narrow card)', () => {
     const name = 'A very long session name about refactoring the checkout totals';
     const r: OutcomesReport = { counts: { pr: 0, commit: 1, edited: 0, explored: 0, abandoned: 0 }, sessions: [{ id: 'S', name, outcome: 'commit', commits: 1, prs: 0, edits: 3, durationMs: 60_000 }] };

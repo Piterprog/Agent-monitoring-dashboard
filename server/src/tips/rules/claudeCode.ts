@@ -5,7 +5,8 @@ export function claudeCodeRules(c: TipContext): TipHit[] {
   const n = c.claudeCode;
   if (!n?.enabled || !n.installed || !n.latest || n.behind < 1) return [];
   const first = n.releases[0]?.notes.find(x => /^added\b/i.test(x)) ?? n.releases[0]?.notes[0];
-  const what = first ? ` New: ${first.replace(/\.$/, '')}.` : '';
+  // a tip is plain text: the changelog's `code` marks would show as raw backticks
+  const what = first ? ` New: ${first.replace(/`/g, '').replace(/\.$/, '')}.` : '';
   return [{ rule: 'cc-update', subject: '*', episode: n.latest,
-    why: `You run ${n.installed}; ${n.latest} is out (${n.behind}${n.more ? '+' : ''} newer release${n.behind === 1 && !n.more ? '' : 's'}).${what} The Tips tab lists the rest` }];
+    why: `You run ${n.installed}; ${n.latest} is out (${n.behind}${n.more ? '+' : ''} newer release${n.behind === 1 && !n.more ? '' : 's'}).${what} What’s new in Claude Code lists the rest.` }];
 }
