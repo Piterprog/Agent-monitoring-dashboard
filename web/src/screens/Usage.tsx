@@ -290,7 +290,9 @@ export function Usage({ load, limits, budget, onBudget, retentionDays = 30, onSe
 function BudgetBox({ budget, onBudget }: { budget: number | null; onBudget: (v: number | null) => void }) {
   const [text, setText] = useState(budget?.toString() ?? '');
   const [err, setErr] = useState('');
-  useEffect(() => { setText(budget?.toString() ?? ''); setErr(''); }, [budget]);
+  // follow a budget changed elsewhere while rendering (an effect ran after mount too, and wiped what was typed in the first frame)
+  const [seen, setSeen] = useState(budget);
+  if (budget !== seen) { setSeen(budget); setText(budget?.toString() ?? ''); setErr(''); }
   const commit = () => {
     const b = parseBudget(text);
     if (!b.ok) { setErr(b.error); return; }
