@@ -33,7 +33,10 @@ npx tsc --noEmit -p server && npx tsc --noEmit -p web
 cd server && npx vitest run
 cd ../web && npx vitest run
 cd .. && node --test helper/test/*.mjs
+node scripts/privacy-check.mjs
 ```
+
+- The repo is public: no personal or work data (real names, emails, home folders, hosts, ticket ids, session titles from your own work) in code, tests, commit messages or the PR text. `scripts/privacy-check.mjs` checks this in CI; `git config core.hooksPath .githooks` runs it before every commit too. Test data is made up (`/Users/alex`, `ABC-615`, `me@example.com`).
 
 - Write the test first and watch it fail.
 - Check UI changes in a real browser, in both themes, at 1440px and 1024px.
