@@ -398,13 +398,21 @@ describe('new session API', () => {
     s('g', path.join(dir, 'deleted-since'), NOW - 500);
     const r = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string; name: string; lastUsed: number; sessions: number }[] };
     expect(r.folders).toEqual([
-      { cwd: app_, name: 'app', lastUsed: NOW - 1000, sessions: 2 },
-      { cwd: site, name: 'site', lastUsed: NOW - 2000, sessions: 1 },
+      { cwd: app_, name: 'app', lastUsed: NOW - 1000, sessions: 2, trust: 'none' },
+      { cwd: site, name: 'site', lastUsed: NOW - 2000, sessions: 1, trust: 'none' },
     ]);
     // chat helper not running: nothing can be checked, the list is shown as it is
     bridge.close(); await new Promise(res => setTimeout(res, 20));
     const r2 = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string }[] };
     expect(r2.folders.map(f => f.cwd)).toContain(path.join(dir, 'deleted-since'));
+  });
+  it('folders: each says whether Claude Code trusts it, or you trusted it here — known before you press Start', async () => {
+    const s = (id: string, c: string, t: number) => repo.upsertSession({ id, name: 'x', cwd: c, branch: 'm', source: 'cli', startedAt: t, lastEventAt: t });
+    const fresh = path.join(dir, 'fresh'), mine = path.join(dir, 'mine'); fs.mkdirSync(fresh); fs.mkdirSync(mine);
+    fs.mkdirSync(path.join(dir, 'state'), { recursive: true }); fs.writeFileSync(path.join(dir, 'state', 'trusted-folders.json'), JSON.stringify([fs.realpathSync(mine)]));
+    s('a', cwd, NOW - 1000); s('b', fresh, NOW - 2000); s('c', mine, NOW - 3000);
+    const r = (await app.inject({ method: 'GET', url: '/api/sessions/folders' })).json() as { folders: { cwd: string; trust?: string }[] };
+    expect(Object.fromEntries(r.folders.map(f => [f.cwd, f.trust]))).toEqual({ [cwd]: 'claude', [fresh]: 'none', [mine]: 'here' });
   });
 });
 
@@ -709,8 +717,14 @@ describe('background sessions: what the dashboard starts or continues is a real 
     live.applyRegistry([]);
     let r = await chat({ sessionId: SID, message: 'next', mode: 'ask', background: true });
     expect(r.body).not.toContain('bridge_bg');
-    expect((await start({ cwd, message: 'fix it', mode: 'ask', background: true })).json()).not.toHaveProperty('background');
+    // it says why it is not a background session, so the page can tell you (it used to switch without a word)
+    let n = (await start({ cwd, message: 'fix it', mode: 'ask', background: true })).json();
+    expect(n).not.toHaveProperty('background'); expect(n.dashboardOnly).toBe('answers-off');
     answerable(); fs.writeFileSync(path.join(dir, 'av', 'modes', 'x.json'), JSON.stringify({ mode: 'default', ts: 1, hv: 2 }));
+    n = (await start({ cwd, message: 'fix it', mode: 'ask', background: true })).json();
+    expect(n.dashboardOnly).toBe('old-hook');
+    // not asked for a background session (pictures, Start here only): nothing to explain
+    expect((await start({ cwd, message: 'fix it', mode: 'ask' })).json()).not.toHaveProperty('dashboardOnly');
     r = await chat({ sessionId: SID, message: 'next', mode: 'ask', background: true });
     expect(r.body).not.toContain('bridge_bg');
   });
