@@ -215,10 +215,11 @@ describe('AgentDrawer — sub-agent list heading', () => {
     expect(screen.queryByRole('button', { name: /^.?Timeline/ })).toBeNull();
     expect(container.querySelector('.tl')).toBeNull();
   });
-  it('on the Chats page a job question is quoted once up top; how to answer (command, suggested reply) is in the box below, not repeated', () => {
+  it('on the Chats page a job question is quoted once, in the chat (not in the header); how to answer is in the box below, not repeated', () => {
     const job = { ...session, kind: 'bg', status: 'waiting' as const, waitingFor: 'Proceed?', job: { state: 'blocked', needs: 'Proceed?', suggestedReply: 'yes, go ahead' }, hasConversation: true, pid: 9, agents: [{ ...agent, id: 'main', parentId: null, type: 'main', status: 'waiting' as const }] };
     const { container } = render(<AgentDrawer layout="page" session={job as never} agent={job.agents[0] as never} liveEvents={[]} loadEvents={async () => []} onClose={() => {}} />);
-    const box = container.querySelector('.dhead .permbox')!;
+    expect(container.querySelector('.dhead .permbox')).toBeNull();
+    const box = container.querySelector('.dchat .permbox.inchat')!;
     expect(box.textContent).toContain('Proceed?');
     expect(box.textContent).not.toMatch(/Suggested reply|claude attach/);
   });

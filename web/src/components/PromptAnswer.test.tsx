@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { LiveSession } from '@av/shared';
-import { PromptAnswer, ARM_MS } from './PromptAnswer';
+import { helperCanAnswer, PromptAnswer, ARM_MS } from './PromptAnswer';
 
 const NOW = 1_800_000_000_000;
 const ID = 'e'.repeat(32);
@@ -18,6 +18,14 @@ describe('PromptAnswer (Allow / Deny a terminal prompt from the dashboard)', () 
     expect(container.textContent).toBe('');
     rerender(<PromptAnswer ready={false} session={s({ tool: 'Bash', target: 'ls', id: ID, until: NOW + 60_000 })} now={NOW} />);
     expect(container.textContent).toBe('');
+  });
+  it('an older chat helper still answers Allow / Deny (no reason to hide the buttons); a question needs a current one', () => {
+    expect(helperCanAnswer({ available: true, approvals: true, outdated: true }, false)).toBe(true);
+    expect(helperCanAnswer({ available: true, approvals: true, outdated: true }, true)).toBe(false);
+    expect(helperCanAnswer({ available: true, approvals: true }, true)).toBe(true);
+    expect(helperCanAnswer({ available: true }, false)).toBe(false);
+    expect(helperCanAnswer({ available: false, approvals: true }, false)).toBe(false);
+    expect(helperCanAnswer(null, false)).toBe(false);
   });
   it('shows the whole action it answers, visibly', () => {
     render(<PromptAnswer ready session={s({ tool: 'Bash', target: 'rm -rf build && make', id: ID, until: NOW + 60_000 })} now={NOW} />);

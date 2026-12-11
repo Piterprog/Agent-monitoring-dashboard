@@ -16,11 +16,16 @@ export const ARM_MS = 700;
  * and whichever answers first wins. The whole action is shown above the buttons: you answer what you can read.
  * One answer for one prompt: never "always allow", never a mode.
  */
-export function PromptAnswer({ session, now, answer = api.answerPrompt, compact = false, ready: forced }: { session: LiveSession; now: number; answer?: Answer; compact?: boolean; ready?: boolean }) {
+/** the chat helper can pass this answer on: running with answering on. An older helper still answers Allow / Deny (it has
+ *  since 0.9); only a question's picks need a current one */
+export function helperCanAnswer(st: { available?: boolean; outdated?: boolean; approvals?: boolean } | null | undefined, question: boolean): boolean {
+  return !!st && !!st.available && st.approvals === true && (!question || !st.outdated);
+}
+export function PromptAnswer({ session, now, answer = api.answerPrompt, compact = false, ready: forced, hideWhat = false }: { session: LiveSession; now: number; answer?: Answer; compact?: boolean; ready?: boolean; hideWhat?: boolean }) {
   const ask = session.permissionAsk;
   // answerable only while the chat helper runs, is current and has it on (the tab's one shared status poll)
   const st = useChatStatus(forced === undefined);
-  const ok = forced ?? (!!st && st.available && !st.outdated && st.approvals === true);
+  const ok = forced ?? helperCanAnswer(st, !!ask?.questions);
   const [state, setState] = useState<{ id: string; sent?: 'allow' | 'deny'; busy?: boolean; error?: string } | null>(null);
   const [armed, setArmed] = useState<string | null>(null);
   useEffect(() => {
@@ -57,7 +62,7 @@ export function PromptAnswer({ session, now, answer = api.answerPrompt, compact 
   if (mine?.sent) return <div className={`pa${compact ? ' compact' : ''}`} role="status" onClick={e => e.stopPropagation()}>{mine.sent === 'allow' ? '✓ Allowed — Claude goes on' : '✕ Denied — Claude is told'}</div>;
   return (
     <div className={`pa${compact ? ' compact' : ''}`} role="group" aria-label="Answer the permission prompt" onClick={e => e.stopPropagation()}>
-      <code className="pa-what" title={what}>{what}</code>
+      {hideWhat ? null : <code className="pa-what" title={what}>{what}</code>}
       <button type="button" className="btn tiny pa-allow" disabled={off} onClick={go(true)} title={`Allow once: ${what}`}>Allow</button>
       <button type="button" className="btn tiny pa-deny" disabled={off} onClick={go(false)} title={`Deny: ${what}`}>Deny</button>
       {!compact && <small className="pa-hint">or in the terminal — the first answer counts</small>}

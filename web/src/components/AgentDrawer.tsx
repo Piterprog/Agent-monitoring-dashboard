@@ -180,7 +180,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     if (tab !== 'chat' || !el) return;
     pinned.current = pinKey;
     el.scrollTop = el.scrollHeight; lastTop.current = el.scrollTop;
-  }, [tab, hasChat, pinKey, chatLen, chatLast]);
+  // a new prompt or question stands at the end of the chat: it brings you down to it, like a new message
+  }, [tab, hasChat, pinKey, chatLen, chatLast, session.permissionAsk?.id, session.job?.needs]);
   // late layout (formatting, fonts, the composer's hint) grows the chat after that scroll: follow it while pinned
   useEffect(() => {
     const el = chatPane.current;
@@ -208,6 +209,25 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
   const otherName = (id: string) => { const n = others.get(id); return n === null ? 'a removed session' : n ?? id.slice(0, 8); };
   // every sub-agent under this one, at any depth — the same count as the session card
   const descendants = (() => { const ids = new Set([agent.id]); let grew = true; while (grew) { grew = false; for (const a of session.agents) if (a.parentId && ids.has(a.parentId) && !ids.has(a.id)) { ids.add(a.id); grew = true; } } return ids.size - 1; })();
+  // what Claude waits for (a permission prompt, a question): on the Chats page it stands in the chat, after the conversation
+  const askBox = agent.status === 'waiting' && agent.id === 'main' && viaChat
+        // a run started from the dashboard asks its questions in the chat (Allow / Deny, a plan, Claude's own question)
+        ? (page ? null : <div className="permbox"><b>Claude asks you in the chat</b><br />This run was started from the dashboard, so the question waits in Chats.{onReply && <> <button type="button" className="linkbtn" onClick={() => onReply(session.id)}>Answer in Chats</button></>}</div>)
+        : agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
+        ? <div className={`permbox${page ? ' inchat' : ''}`}><b>Waiting for your answer</b>{session.job.needs ? <span className="jq" title={session.job.needs}>“{session.job.needs}”</span> : null}{page ? null : <>{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : session.job.needs ? null : <br />}Answer it in its terminal: <code>{attachCommand(session.job.sessionId ?? session.id)}</code>{session.job.sessionId ? ' (the background copy of this session that asks)' : ''}.</>}</div>
+        : (() => { // a background session has no terminal of its own: it is reached with claude attach
+          const ask = agent.id === 'main' ? session.permissionAsk : undefined;
+          const isQ = ask?.tool === 'AskUserQuestion'; // Claude asks you to pick: the form below shows the question itself
+          let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }
+          const here = !!ask?.id && (ask.until ?? 0) > now;
+          const formQ = isQ && here && !!ask?.questions;
+          return <div className={`permbox${page ? ' inchat' : ''}`}>{formQ ? null : <><b>{isQ ? 'Claude asks you' : ask ? `Claude needs your permission to use ${ask.tool}` : 'Waiting for your permission'}</b>{ask?.target ? isQ ? <span className="jq">{ask.target}</span> : <code className="askt">{ask.target}</code> : null}</>}
+            {here ? null : <><br />{attach ? <>{isQ ? 'Answer' : 'Approve or deny'} with <code>{attach}</code>.</> : isQ ? 'Switch to the terminal to answer.' : 'Switch to the terminal to approve or deny.'}</>}
+            {/* a background session has no terminal: say why this one cannot be answered here, and how to go on without one */}
+            {here || !attach || agent.id !== 'main' || !ask ? null : <small className="permwhy">{ask.id
+              ? 'The dashboard stopped waiting for an answer to this prompt.'
+              : `This prompt can be answered only in Claude Code (${ask.tool === 'Bash' || !ask.target ? 'it is too long or hides part of the action' : 'edits, MCP calls and other tools are not shown whole here'}).`} To go on from the dashboard: Stop session, then send your message again — the next prompt shows here with Allow / Deny.</small>}
+            {here || agent.id !== 'main' || session.hooked !== false ? null : <small className="permwhy">It cannot be answered here: this session started before the dashboard's hook was installed (or without it), and Claude Code loads hooks only when a session starts. After this prompt, restart it so the next ones show here: <code>claude --resume {session.id}</code></small>}{agent.id === 'main' && <PromptAnswer session={session} now={now} hideWhat={!!ask?.target && !isQ} />}</div>; })());
   // filled while the body renders below, then handed to the side panel (plain locals: nothing kept between renders)
   let sideDetails: React.ReactNode = null, sideActivity: React.ReactNode = null;
   return (
@@ -236,24 +256,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
           ? (session.branch && !page ? <span className="mono"> ⎇ {session.branch}</span> : null) /* in Chats it is in the message box */
           : <> {agent.type} · in {session.name}{agent.sessionId && agent.sessionId !== session.id ? <> <span className="forkbadge" title={`Ran in a dashboard chat branch of this conversation (session ${agent.sessionId})`}>⑂ chat</span></> : null}{parent && parent.id !== 'main' ? ` · child of ${parent.description || parent.id}` : ''}</>}</div>
       </div>
-      {agent.status === 'waiting' && agent.id === 'main' && viaChat
-        // a run started from the dashboard asks its questions in the chat (Allow / Deny, a plan, Claude's own question)
-        ? (page ? null : <div className="permbox"><b>Claude asks you in the chat</b><br />This run was started from the dashboard, so the question waits in Chats.{onReply && <> <button type="button" className="linkbtn" onClick={() => onReply(session.id)}>Answer in Chats</button></>}</div>)
-        : agent.status === 'waiting' && (agent.id === 'main' && session.job?.state === 'blocked'
-        ? <div className="permbox"><b>Waiting for your answer</b>{session.job.needs ? <span className="jq" title={session.job.needs}>“{session.job.needs}”</span> : null}{page ? null : <>{session.job.suggestedReply ? <div className="jsug"><i>Suggested reply</i> “{session.job.suggestedReply}”</div> : session.job.needs ? null : <br />}Answer it in its terminal: <code>{attachCommand(session.job.sessionId ?? session.id)}</code>{session.job.sessionId ? ' (the background copy of this session that asks)' : ''}.</>}</div>
-        : (() => { // a background session has no terminal of its own: it is reached with claude attach
-          const ask = agent.id === 'main' ? session.permissionAsk : undefined;
-          const isQ = ask?.tool === 'AskUserQuestion'; // Claude asks you to pick: the form below shows the question itself
-          let attach = ''; if (session.kind === 'bg') try { attach = attachCommand(session.id); } catch { /* odd id */ }
-          const here = !!ask?.id && (ask.until ?? 0) > now;
-          const formQ = isQ && here && !!ask?.questions;
-          return <div className="permbox">{formQ ? null : <><b>{isQ ? 'Claude asks you' : ask ? `Claude needs your permission to use ${ask.tool}` : 'Waiting for your permission'}</b>{ask?.target ? isQ ? <span className="jq">{ask.target}</span> : <code className="askt">{ask.target}</code> : null}</>}
-            {here ? null : <><br />{attach ? <>{isQ ? 'Answer' : 'Approve or deny'} with <code>{attach}</code>.</> : isQ ? 'Switch to the terminal to answer.' : 'Switch to the terminal to approve or deny.'}</>}
-            {/* a background session has no terminal: say why this one cannot be answered here, and how to go on without one */}
-            {here || !attach || agent.id !== 'main' || !ask ? null : <small className="permwhy">{ask.id
-              ? 'The dashboard stopped waiting for an answer to this prompt.'
-              : `This prompt can be answered only in Claude Code (${ask.tool === 'Bash' || !ask.target ? 'it is too long or hides part of the action' : 'edits, MCP calls and other tools are not shown whole here'}).`} To go on from the dashboard: Stop session, then send your message again — the next prompt shows here with Allow / Deny.</small>}
-            {here || agent.id !== 'main' || session.hooked !== false ? null : <small className="permwhy">It cannot be answered here: this session started before the dashboard's hook was installed (or without it), and Claude Code loads hooks only when a session starts. After this prompt, restart it so the next ones show here: <code>claude --resume {session.id}</code></small>}{agent.id === 'main' && <PromptAnswer session={session} now={now} />}</div>; })())}
+      {page && agent.id === 'main' ? null : askBox}
       {agent.id === 'main' && session.failure && <div className="permbox failbox"><b>{failureText(session.failure.error)}</b>{session.failure.details ? <><br />{session.failure.details}</> : null}</div>}
       {/* Ask Claude: a prompt that cannot go into the chat here is never dropped silently */}
       {draft && agent.id === 'main' && (inWindow || (loaded && !hasChat)) && <div className="ddraft" role="status">
@@ -272,6 +275,7 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
       {hasChat && <div className="dpane dchat" role="tabpanel" id="dpane-chat" aria-labelledby="dtab-chat" hidden={tab !== 'chat'}>
         <div ref={chatPane} className="dscroll" onScroll={onChatScroll} onClickCapture={e => { if ((e.target as HTMLElement).closest?.('button[aria-expanded]')) pinned.current = null; }}>
           <AgentJournal view="chat" events={events} homeSessionId={agent.sessionId ? undefined : session.id} forked={!!session.forkOwn} working={agent.id === 'main' ? session.status === 'running' : agent.status === 'running'} {...(agent.id === 'main' && session.turnOutputTokens ? { turnTokens: session.turnOutputTokens } : {})} onReuse={canWrite && !inWindow ? text => setReuse({ id: `reuse:${Date.now()}`, text }) : undefined} />
+          {page && agent.id === 'main' ? askBox : null}
           {canWrite && !inWindow && <SessionChat docked focusOnOpen={page} composeInto={slot} seen={seen} draft={reuse ?? draft} session={session} status={chat} models={models} />}
         </div>
         {!page && agent.id === 'main' && onReply && <div className="dcompose dreply"><button type="button" className="btn pri" onClick={() => onReply(session.id)}>Reply in Chats →</button></div>}
