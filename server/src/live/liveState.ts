@@ -185,6 +185,9 @@ export class LiveState {
     // the job file keeps its last state after the process is gone: only a running session is "needs input" / "working"
     if (!j || !s.inRegistry) return null;
     if (j.state === 'blocked') return { status: 'waiting', since: j.updatedAt };
+    // a permission prompt in a working job: Claude Code's file still says working, but its tempo is not active and the registry
+    // waits — Approval needed (the hook's prompt can be answered here), never "Working" for as long as nobody answers
+    if (j.state === 'working' && j.tempo !== 'active' && s.status === 'waiting') return { status: 'waiting', since: j.updatedAt };
     // a session continued with no message (Remote Control) waits for one: its file says working, its tempo and the registry do not
     if (j.state === 'working' && j.tempo && j.tempo !== 'active' && s.status === 'idle') return null;
     if (j.state === 'working') return { status: 'running', since: j.updatedAt };
