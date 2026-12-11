@@ -990,6 +990,15 @@ describe('ChatBox: /clear, /export, /fork are done by the dashboard (Claude Code
     expect((seen.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ id: 'abc-1', name: 'My chat', cwd: '/w/app', permissionMode: 'plan' });
     window.removeEventListener('av:fork-session', seen);
   });
+  it('/remote-control (/rc) opens Remote Control for this session; nothing is sent (its menu would wait in the terminal)', () => {
+    const send = vi.fn(), seen = vi.fn();
+    window.addEventListener('av:remote-control', seen);
+    render(<ChatBox session={sess({ id: 'abc-1' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    type('/remote-control');
+    expect(send).not.toHaveBeenCalled();
+    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toEqual({ id: 'abc-1' });
+    window.removeEventListener('av:remote-control', seen);
+  });
   it('/export saves the conversation as a text file', async () => {
     const send = vi.fn();
     const conversation = vi.fn(async () => [{ id: 'e1', sessionId: 'S', agentId: 'main', ts: 1, kind: 'prompt', target: 'hi' }] as never);

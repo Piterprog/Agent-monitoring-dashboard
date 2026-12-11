@@ -13,6 +13,8 @@ describe('commands the dashboard does itself', () => {
     expect(localCommand('/export notes.txt')).toEqual({ kind: 'export', file: 'notes.txt' });
     expect(localCommand('/branch')).toEqual({ kind: 'fork' });
     expect(localCommand('/fork')).toEqual({ kind: 'fork' });
+    expect(localCommand('/remote-control')).toEqual({ kind: 'remote' });
+    expect(localCommand('/rc')).toEqual({ kind: 'remote' });
     expect(localCommand('/compact')).toBeNull();
     expect(localCommand('/clearly not')).toBeNull();
     expect(localCommand('please /clear')).toBeNull();
