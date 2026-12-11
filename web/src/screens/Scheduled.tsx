@@ -130,7 +130,7 @@ function TaskCard({ s, j, next, now, onOpen, onStop, stopWhy }: { s: LiveSession
         <button type="button" className="st-more" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Hide details' : 'Show details'}</button>
         {onStop && (j.stopAsked
           ? <span className="st-stopping" title="Stopping at its next run: that run tells Claude to delete it instead of doing it (a run after that is skipped)">Stopping…</span>
-          : <button type="button" className="btn tiny st-stop" disabled={!!stopWhy || stop.busy} title={stopWhy ?? 'Stop this task: its next run deletes it instead of running it'} aria-expanded={!!stop.ask} onClick={() => setStop(x => ({ ask: !x.ask }))}>Stop</button>)}
+          : <button type="button" className="btn tiny st-stop" disabled={stop.busy} aria-disabled={stopWhy ? true : undefined} title={stopWhy ?? 'Stop this task: its next run deletes it instead of running it'} aria-expanded={stopWhy ? undefined : !!stop.ask} onClick={() => { if (!stopWhy) setStop(x => ({ ask: !x.ask })); }}>Stop</button>)}
       </div>
       {stop.ask && !j.stopAsked && <div className="st-confirm" role="group" aria-label="Stop this task?">
         <span>A task lives inside its Claude Code process, so it cannot be removed this second. Its next run deletes it instead of running it{next ? ` (${fmtWhen(next, now, true)})` : ''}; a run after that is skipped.</span>

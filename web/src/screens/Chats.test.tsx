@@ -302,11 +302,11 @@ describe('Chats screen: your folders', () => {
     const sec = () => screen.getByRole('list', { name: 'web-shop' }).closest('section')!;
     await waitFor(() => expect(f.load).toHaveBeenCalled());
     expect(sec()).not.toHaveAttribute('data-color');
-    fireEvent.click(screen.getByRole('button', { name: 'Project web-shop: actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Project web-shop: color' }));
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Teal' }));
     expect(sec()).toHaveAttribute('data-color', 'teal');
     expect(f.projectColor).toHaveBeenCalledWith(expect.stringMatching(/web-shop$/), 'teal');
-    fireEvent.click(screen.getByRole('button', { name: 'Project web-shop: actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Project web-shop: color' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'No color' }));
     expect(sec()).not.toHaveAttribute('data-color');
     expect(f.projectColor).toHaveBeenLastCalledWith(expect.stringMatching(/web-shop$/), null);

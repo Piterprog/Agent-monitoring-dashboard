@@ -161,6 +161,10 @@ describe('Stop a scheduled task', () => {
     const onStop = vi.fn();
     render(<Scheduled sessions={one} onOpen={() => {}} onStop={onStop} stopWhy="Run the install command again" />);
     const b = screen.getByRole('button', { name: 'Stop' });
-    expect(b).toBeDisabled(); expect(b.title).toBe('Run the install command again');
+    // still reachable with Tab (a disabled button is skipped, and its reason with it); it only says it is off
+    expect(b).not.toBeDisabled(); expect(b).toHaveAttribute('aria-disabled', 'true'); expect(b.title).toBe('Run the install command again');
+    fireEvent.click(b);
+    expect(screen.queryByRole('button', { name: 'Stop it' })).toBeNull();
+    expect(onStop).not.toHaveBeenCalled();
   });
 });
