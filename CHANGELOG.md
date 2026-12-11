@@ -4,6 +4,15 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.17.3](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.17.2...v0.17.3) (2026-12-11)
+
+
+### Fixed
+
+* an agent or skill stays open while it is read again after a save ([#130](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/130)) ([b70a349](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/b70a34985d2b11860f0e6a58458042e75762d117))
+* deep pass — context window race, background runs, tiles, light hover, /remote-control; privacy check in CI ([#131](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/131)) ([561ce15](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/561ce15f10c3848e4a181e51fd861fa1b7a3134c))
+* intro keys and budget box race; no flaky test waits ([#132](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/132)) ([5bbc54b](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/5bbc54b3d84db61bbdbc64f5da0432a6c7b9a043))
+
 ## [0.17.2](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.17.1...v0.17.2) (2026-12-10)
 
 
