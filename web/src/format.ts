@@ -191,3 +191,9 @@ export function failureText(error: string): string {
   const k: Record<string, string> = { rate_limit: 'Rate limit', billing_error: 'Billing error', server_error: 'API server error', overloaded: 'API overloaded', max_output_tokens: 'Answer too long (output limit)', authentication_error: 'Signed out', invalid_request: 'Request refused', unknown: 'The turn failed' };
   return k[error] ?? error.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
 }
+/** the context as /context prints it: "86.2k/400k tokens (22%) · Free space 70% · 33k autocompact buffer" */
+export function contextLine(s: Pick<LiveSession, 'contextTokens' | 'contextWindow' | 'contextLeftPct'>): string | null {
+  if (s.contextTokens === undefined || !s.contextWindow || s.contextLeftPct === undefined) return null;
+  const k = (n: number) => ktok(n).replace(/\.0(?=[kMB])/, '');
+  return `${k(s.contextTokens)}/${k(s.contextWindow)} tokens (${Math.round((s.contextTokens / s.contextWindow) * 100)}%) · Free space ${s.contextLeftPct}% · 33k autocompact buffer — as /context shows it`;
+}

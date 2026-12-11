@@ -154,3 +154,11 @@ describe('toolName', () => {
     expect(toolName('Bash')).toBe('Bash');
   });
 });
+
+describe('contextLine', () => {
+  it('reads like /context', async () => {
+    const { contextLine } = await import('./format');
+    expect(contextLine({ contextTokens: 86_200, contextWindow: 400_000, contextLeftPct: 70 })).toBe('86.2k/400k tokens (22%) · Free space 70% · 33k autocompact buffer — as /context shows it');
+    expect(contextLine({ contextLeftPct: 70 })).toBeNull();
+  });
+});
