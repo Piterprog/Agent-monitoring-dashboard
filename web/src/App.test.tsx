@@ -108,11 +108,11 @@ describe('App: the intro replay', () => {
     setHash('#/welcome');
     render(<App />);
     expect(await screen.findByText('PRESS START')).toBeInTheDocument();
+    // the intro listens for keys from the frame it shows (a layout effect): an Esc pressed at once is never lost
     fireEvent.keyDown(window, { key: 'Escape' });
-    // the screen loads lazily: on a busy CI runner that took over 5 s, the whole test's own limit — so both are longer
-    expect(await screen.findByRole('button', { name: /^Agents$/, current: 'page' }, { timeout: 15_000 })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Agents$/, current: 'page' })).toBeInTheDocument();
     expect(location.hash).toBe('#/graph');
-  }, 20_000);
+  });
 });
 
 describe('App: connection state', () => {
