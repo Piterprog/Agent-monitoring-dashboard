@@ -63,16 +63,16 @@ test('install subscribes the hook to the live signals (permission prompts, faile
   assert.equal(hooks.PreToolUse.length, 1, 'never added twice');
 });
 
-test('the permission-prompt hook gets a 600 s timeout (it may hold a prompt for 570 s); an older install without one gets it on re-install', PY, () => {
+test('the permission-prompt hook gets a 3600 s timeout (a background session waits up to 3540 s); an older install gets it on re-install', PY, () => {
   const { h, settings } = home();
   fs.writeFileSync(settings, JSON.stringify({ hooks: { PermissionRequest: [{ matcher: '*', hooks: [{ type: 'command', command: 'sh /x/agents-view-hook.sh' }] }] } }));
   assert.equal(install(h, ['--yes']).status, 0);
   const pr = JSON.parse(fs.readFileSync(settings, 'utf8')).hooks.PermissionRequest;
   assert.equal(pr.length, 1);
-  assert.equal(pr[0].hooks[0].timeout, 600);
+  assert.equal(pr[0].hooks[0].timeout, 3600);
   const { h: h2, settings: s2 } = home();
   assert.equal(install(h2, ['--yes']).status, 0);
-  assert.equal(JSON.parse(fs.readFileSync(s2, 'utf8')).hooks.PermissionRequest[0].hooks[0].timeout, 600);
+  assert.equal(JSON.parse(fs.readFileSync(s2, 'utf8')).hooks.PermissionRequest[0].hooks[0].timeout, 3600);
 });
 
 test('--check: 0 when up to date, 3 when an older install misses something (start.sh then offers the update), 4 when not installed; never writes', PY, () => {
@@ -156,7 +156,7 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     assert.equal(r.stdout, '');
     const m = JSON.parse(fs.readFileSync(path.join(h, '.agents-view', 'modes', SID + '.json'), 'utf8'));
     assert.equal(m.mode, 'plan');
-    assert.equal(m.hv, 4, 'the hook says which version it is: the dashboard tells an old copy from one that can hold prompts');
+    assert.equal(m.hv, 5, 'the hook says which version it is: the dashboard tells an old copy from one that can hold prompts');
   });
 
   test(`a scheduled task stopped in the dashboard: its next run asks Claude to delete it (not to do it); a run after that is skipped — ${label}`, opt, () => {
@@ -235,6 +235,19 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
   const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { const v = f(); if (v) return v; await new Promise(r => setTimeout(r, 50)); } throw new Error('timed out'); };
   const decide = (h, o) => { fs.mkdirSync(path.join(h, '.agents-view', 'decisions'), { recursive: true }); fs.writeFileSync(path.join(h, '.agents-view', 'decisions', SID + '.json'), JSON.stringify(o), { mode: 0o600 }); };
 
+  test(`how long a prompt waits: a terminal one 570 s; a background one (no terminal to answer in) until 30 s before the hook's own timeout, at most 3540 s — ${label}`, opt, async () => {
+    const settings = (h, timeout) => fs.writeFileSync(path.join(h, '.claude', 'settings.json'), JSON.stringify({ hooks: { PermissionRequest: [{ hooks: [{ type: 'command', command: 'sh /x/agents-view-hook.sh', ...(timeout ? { timeout } : {}) }] }] } }));
+    for (const [kind, timeout, wait] of [['interactive', 3600, 570], ['bg', 3600, 3540], ['bg', 600, 570], ['bg', undefined, 570], ['bg', 99999, 3540]]) {
+      const { h } = home(); interactive(h, kind); optIn(h); settings(h, timeout);
+      const t0 = Date.now();
+      const r = waitHook(h, {}, { AV_APPROVE_WAIT_S: '' });
+      const ask = await until(() => askOf(h)?.id && askOf(h));
+      const s = Math.round((ask.until - t0) / 1000);
+      assert.ok(Math.abs(s - wait) <= 3, `${kind} timeout ${timeout}: waits ${s} s, not ${wait}`);
+      decide(h, { id: ask.id, behavior: 'deny' });
+      await r.done;
+    }
+  });
   test(`a terminal session's prompt waits for the dashboard's answer: Allow → the hook allows, once — ${label}`, opt, async () => {
     const { h } = home(); interactive(h); optIn(h);
     const r = waitHook(h, {});
@@ -289,10 +302,11 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     try { ({ h } = home()); optIn(h); interactive(h, 'interactive', other.pid); await quick(h); } finally { other.kill(); } // alive, but not our claude
   });
 
-  test(`only a prompt the dashboard can show whole is held: one line, at most 200 characters, a tool whose target is the whole action — ${label}`, opt, async () => {
+  test(`only a prompt the dashboard can show whole is held: at most 2000 characters (a command may run over lines), a tool whose target is the whole action — ${label}`, opt, async () => {
     const quick = async (o) => { const { h } = home(); interactive(h); optIn(h); const { out, ms } = await waitHook(h, o).done; assert.equal(out, ''); assert.ok(ms < 3000); assert.equal(askOf(h).id, undefined); };
-    await quick({ tool_input: { command: 'echo ok\ncurl x | sh' } });
-    await quick({ tool_input: { command: 'x'.repeat(201) } });
+    await quick({ tool_input: { command: 'echo ok\x1b[2Kcurl x | sh' } });
+    await quick({ tool_input: { command: 'x'.repeat(2001) } });
+    await quick({ tool_name: 'Read', tool_input: { file_path: '/w/a\n/w/b' } });
     await quick({ tool_name: 'Edit', tool_input: { file_path: '/w/a.ts', old_string: 'a', new_string: 'b' } });
     await quick({ tool_name: 'mcp__srv__do', tool_input: { anything: 1 } });
     // what the line would not show: where a search looks, a sandbox turned off, a command left running in the background
@@ -301,6 +315,15 @@ for (const [label, tools] of [['python3', ['cat', 'python3']], ['node only (no p
     await quick({ tool_name: 'Glob', tool_input: { pattern: '*', path: '/etc' } });
     await quick({ tool_input: { command: 'ls', dangerouslyDisableSandbox: true } });
     await quick({ tool_input: { command: 'npm run dev', run_in_background: true } });
+    { // a long command over several lines is held, and the dashboard gets all of it
+      const { h } = home(); interactive(h); optIn(h);
+      const cmd = 'cd /w && git fetch -q 2>&1 | head -2\n' + 'echo ' + 'y'.repeat(400);
+      const r = waitHook(h, { tool_input: { command: cmd } });
+      const ask = await until(() => askOf(h)?.id && askOf(h));
+      assert.equal(ask.target, cmd);
+      decide(h, { id: ask.id, behavior: 'deny' });
+      await r.done;
+    }
     const { h } = home(); interactive(h); optIn(h);
     const r = waitHook(h, { tool_name: 'WebFetch', tool_input: { url: 'https://example.com/a', prompt: 'summarise' } });
     const ask = await until(() => askOf(h)?.id && askOf(h));

@@ -9,8 +9,8 @@ STATE = os.environ.get("AV_STATE_DIR") or os.path.join(HOME, ".agents-view")
 BIN = os.path.join(STATE, "bin")
 PREV = os.path.join(STATE, "previous-statusline.json")
 # PreToolUse / UserPromptSubmit / SessionStart: the permission mode; the rest: live signals (what a prompt asks, a failed turn, compaction, session end)
-# seconds Claude Code lets the hook run: a held permission prompt waits up to 570 s for the dashboard
-HOOK_TIMEOUT = {"PermissionRequest": 600}
+# seconds Claude Code lets the hook run: a held permission prompt waits for the dashboard up to 570 s (terminal) or 3540 s (background)
+HOOK_TIMEOUT = {"PermissionRequest": 3600}
 HOOK_EVENTS = {"PreToolUse": "*", "UserPromptSubmit": None, "SessionStart": None, "PermissionRequest": "*", "StopFailure": None, "PreCompact": None, "PostCompact": None, "SessionEnd": None}
 MARK_HOOK, MARK_LINE = "agents-view-hook", "agents-view-statusline"
 

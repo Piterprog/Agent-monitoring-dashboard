@@ -5,16 +5,16 @@
 #  - ~/.agents-view/hooks/<session_id>.json  live signals: what a permission prompt asks (tool + short target),
 #    a failed turn (its error kind), a compaction starting / done, how the session ended.
 # Only those fields are kept (never tool output, messages or summaries); the files are private (0600) and the server redacts
-# secrets before it cuts a target to 200 characters. Always exits 0.
+# secrets before it cuts a target to 2000 characters. Always exits 0.
 # Answer from the dashboard (only while ~/.agents-view/approvals.on exists: on by default, Settings → Connections turns it off): a permission
 # prompt of a terminal session gets a random id, and the hook waits for the dashboard's Allow / Deny for that id
 # (~/.agents-view/decisions/<session>.json, written by the bridge). Only when
 #  - the session's entry in Claude Code's registry (interactive or background) is a live process that started this hook
 #    (never a headless -p run, never a stale file), and
 #  - the dashboard can show the whole action: Bash command, WebFetch url, WebSearch query, Read path, Glob / Grep pattern,
-#    on one line, at most 200 characters (edits, writes and MCP calls are answered in the terminal).
+#    at most 2000 characters, a Bash command may run over lines (edits, writes and MCP calls are answered in the terminal).
 # The terminal shows its own prompt meanwhile: whichever answers first wins. The hook stops waiting when a tool result reaches
-# the transcript (answered in the terminal) or after AV_APPROVE_WAIT_S (570 s), and then prints nothing. It only ever prints one
+# the transcript (answered in the terminal) or after AV_APPROVE_WAIT_S (570 s; a background session, which has no terminal: up to its hook timeout - 30 s, ≤ 3540 s), and then prints nothing. It only ever prints one
 # allow or deny for that one prompt: never rules, never a mode.
 # Stop a scheduled task from the dashboard (~/.agents-view/stops/<session>.json, written by the bridge on your click): when
 # that task's prompt arrives (a CronCreate job or a /loop run), the hook tells Claude to delete it (CronDelete) or end the
@@ -39,7 +39,7 @@ def write(sub,obj):
     os.replace(tmp,os.path.join(dr,sid+".json"))
 mode=d.get("permission_mode")
 if isinstance(mode,str) and re.fullmatch(r"[A-Za-z]{1,32}",mode):
-    write("modes",{"mode":mode,"ts":now,"event":ev,"hv":4})
+    write("modes",{"mode":mode,"ts":now,"event":ev,"hv":5})
 def s(v,n): return v[:n] if isinstance(v,str) else None
 STOP_MSG={"cron":"Agent Monitor: the user stopped this scheduled task in the dashboard. Do not do the task. Call CronDelete with id \"%s\" now, then reply only: Stopped the scheduled task.",
     "loop":"Agent Monitor: the user stopped this /loop in the dashboard. Do not do the task and do not call ScheduleWakeup again (that ends the loop). Reply only: Stopped the loop."}
@@ -103,11 +103,13 @@ SHOWN={"Bash":"command","WebFetch":"url","WebSearch":"query","Read":"file_path",
 # fields the one line would not show (where a search looks, a sandbox off, a command left running): such a prompt stays in the terminal
 HIDDEN={"Bash":("dangerouslyDisableSandbox","run_in_background"),"Grep":("path","glob","type"),"Glob":("path",)}
 def whole(name,inp):
-    # the dashboard shows this action whole: a known tool, its one field on one line, at most 200 characters
+    # the dashboard shows this action whole: a known tool, its one field, at most 2000 characters
+    # (a Bash command may run over lines and use tabs; no other control character anywhere)
     k=SHOWN.get(name)
     v=inp.get(k) if k and isinstance(inp,dict) else None
     if isinstance(inp,dict) and any(inp.get(x) for x in HIDDEN.get(name,())): return False
-    return isinstance(v,str) and 0<len(v.strip())<=200 and not re.search(r"[\x00-\x1f\x7f]",v.strip())
+    bad=r"[\x00-\x08\x0b-\x1f\x7f]" if name=="Bash" else r"[\x00-\x1f\x7f]"
+    return isinstance(v,str) and 0<len(v.strip())<=2000 and not re.search(bad,v.strip())
 def qs_of(inp):
     # a question the dashboard can show whole: 1-4 questions, each with its options (labels and short notes)
     q=inp.get("questions") if isinstance(inp,dict) else None
@@ -126,8 +128,19 @@ def qs_of(inp):
             opts.append({"label":l,"description":ds[:300]})
         out.append({"question":t,"header":h[:40] if isinstance(h,str) else "","multiSelect":x.get("multiSelect") is True,"options":opts})
     return out
-try: W=max(1,min(590,int(os.environ.get("AV_APPROVE_WAIT_S") or 570)))
-except Exception: W=570
+# how long a prompt waits for the dashboard: a background session has no terminal to answer in, so it waits up to an hour
+# (the timeout of this hook in settings.json is 3600 s); a terminal session shows the same prompt in its terminal
+try: W=max(0,min(3590,int(os.environ.get("AV_APPROVE_WAIT_S") or 0)))
+except Exception: W=0
+def limit():
+    # the timeout Claude Code gives this hook (settings.json, PermissionRequest): we must answer before it ends
+    try:
+        cfg=json.load(open(os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"),"settings.json")))
+        for g in cfg["hooks"]["PermissionRequest"]:
+            for x in g.get("hooks",[]):
+                if "agents-view-hook" in str(x.get("command","")): return max(60,min(3600,int(x.get("timeout") or 600)))
+    except Exception: pass
+    return 600
 aid=None
 def target(name,inp):
     if not isinstance(inp,dict): return None
@@ -142,7 +155,10 @@ if ev=="PermissionRequest" and isinstance(d.get("tool_name"),str):
     if tn=="AskUserQuestion":
         qs=qs_of(ti)
         if qs: upd["ask"]["questions"]=qs; upd["ask"]["target"]=qs[0]["question"].split("\n")[0][:2000]
-    if os.path.exists(os.path.join(base,"approvals.on")) and (qs is not None if tn=="AskUserQuestion" else whole(tn,ti)) and kind() in ("interactive","bg"):
+    kd=kind() if os.path.exists(os.path.join(base,"approvals.on")) and (qs is not None if tn=="AskUserQuestion" else whole(tn,ti)) else None
+    if kd in ("interactive","bg"):
+        if tn!="AskUserQuestion": upd["ask"]["target"]=ti[SHOWN[tn]].strip()
+        W=W or (min(3540,limit()-30) if kd=="bg" else 570)
         aid=os.urandom(16).hex(); upd["ask"]["id"]=aid; upd["ask"]["until"]=now+W*1000
 elif ev=="StopFailure":
     upd={"failure":{"error":s(d.get("error"),40) or "unknown","details":s(d.get("error_details"),2000) if isinstance(d.get("error_details"),str) else None,"ts":now}}
@@ -213,7 +229,7 @@ const d=JSON.parse(s);if(!d||typeof d!=="object")return;
 const sid=d.session_id||"";if(typeof sid!=="string"||!/^[0-9A-Za-z-]{8,64}$/.test(sid))return;
 process.umask(0o077);const base=process.argv[1],now=Date.now(),ev=d.hook_event_name;
 const write=(sub,o)=>{const dr=p.join(base,sub);fs.mkdirSync(dr,{recursive:true});const t=p.join(dr,"."+sid+"."+process.pid);fs.writeFileSync(t,JSON.stringify(o));fs.renameSync(t,p.join(dr,sid+".json"))};
-const m=d.permission_mode;if(typeof m==="string"&&/^[A-Za-z]{1,32}$/.test(m))write("modes",{mode:m,ts:now,event:ev,hv:4});
+const m=d.permission_mode;if(typeof m==="string"&&/^[A-Za-z]{1,32}$/.test(m))write("modes",{mode:m,ts:now,event:ev,hv:5});
 const str=(v,n)=>typeof v==="string"?v.slice(0,n):null;
 const STOP={cron:id=>`Agent Monitor: the user stopped this scheduled task in the dashboard. Do not do the task. Call CronDelete with id "${id}" now, then reply only: Stopped the scheduled task.`,loop:()=>"Agent Monitor: the user stopped this /loop in the dashboard. Do not do the task and do not call ScheduleWakeup again (that ends the loop). Reply only: Stopped the loop."};
 if(ev==="UserPromptSubmit"&&typeof d.prompt==="string"){const sf=p.join(base,"stops",sid+".json");let x=null;
@@ -230,18 +246,21 @@ const ancestors=()=>{const out=new Set();let q=process.ppid;for(let i=0;i<16&&q>
 const kind=()=>{const sd=p.join(process.env.CLAUDE_CONFIG_DIR||p.join(os.homedir(),".claude"),"sessions");let names=[],up=null;try{names=fs.readdirSync(sd)}catch{return null}for(const n of names){if(!/^[0-9]{1,10}\.json$/.test(n))continue;try{const r=JSON.parse(fs.readFileSync(p.join(sd,n),"utf8"));if(!r||r.sessionId!==sid||!Number.isInteger(r.pid)||r.pid<=1)continue;if(!up)up=ancestors();if(up.has(r.pid))return r.kind}catch{}}return null};
 const SHOWN={Bash:"command",WebFetch:"url",WebSearch:"query",Read:"file_path",Glob:"pattern",Grep:"pattern"};
 const HIDDEN={Bash:["dangerouslyDisableSandbox","run_in_background"],Grep:["path","glob","type"],Glob:["path"]};
-const whole=(name,i)=>{const k=SHOWN[name],v=k&&i&&typeof i==="object"?i[k]:null;if((HIDDEN[name]||[]).some(x=>i&&i[x]))return false;return typeof v==="string"&&v.trim().length>0&&v.trim().length<=200&&!/[\x00-\x1f\x7f]/.test(v.trim())};
+const whole=(name,i)=>{const k=SHOWN[name],v=k&&i&&typeof i==="object"?i[k]:null;if((HIDDEN[name]||[]).some(x=>i&&i[x]))return false;const bad=name==="Bash"?/[\x00-\x08\x0b-\x1f\x7f]/:/[\x00-\x1f\x7f]/;return typeof v==="string"&&v.trim().length>0&&v.trim().length<=2000&&!bad.test(v.trim())};
 const qsOf=i=>{const q=i&&typeof i==="object"?i.questions:null;if(!Array.isArray(q)||q.length<1||q.length>4)return null;const out=[];
   for(const x of q){if(!x||typeof x!=="object")return null;const t=x.question,o=x.options,h=x.header;
     if(typeof t!=="string"||!t.trim().length||t.length>500||/[\x00-\x09\x0b-\x1f\x7f]/.test(t))return null;
     if(!Array.isArray(o)||o.length<1||o.length>8)return null;const opts=[];
     for(const y of o){if(!y||typeof y!=="object")return null;const l=y.label,ds=y.description??"";if(typeof l!=="string"||!l.trim().length||l.length>120||typeof ds!=="string")return null;opts.push({label:l,description:ds.slice(0,300)})}
     out.push({question:t,header:typeof h==="string"?h.slice(0,40):"",multiSelect:x.multiSelect===true,options:opts})}return out};
-const W=Math.max(1,Math.min(590,parseInt(process.env.AV_APPROVE_WAIT_S||"570",10)||570));
+let W=Math.max(0,Math.min(3590,parseInt(process.env.AV_APPROVE_WAIT_S||"0",10)||0));
+const limit=()=>{try{const c=JSON.parse(fs.readFileSync(p.join(process.env.CLAUDE_CONFIG_DIR||p.join(os.homedir(),".claude"),"settings.json"),"utf8"));
+  for(const g of c.hooks.PermissionRequest)for(const x of g.hooks||[])if(String(x.command||"").includes("agents-view-hook"))return Math.max(60,Math.min(3600,parseInt(x.timeout,10)||600))}catch{}return 600};
 let aid=null,u=null,qs=null;const ti=d.tool_input;
 if(ev==="PermissionRequest"&&typeof d.tool_name==="string"){const tn=d.tool_name;u={ask:{tool:tn.slice(0,80),target:target(ti),ts:now}};
   if(tn==="AskUserQuestion"){qs=qsOf(ti);if(qs){u.ask.questions=qs;u.ask.target=qs[0].question.split("\n")[0].slice(0,2000)}}
-  if(fs.existsSync(p.join(base,"approvals.on"))&&(tn==="AskUserQuestion"?qs!==null:whole(tn,ti))&&["interactive","bg"].includes(kind())){aid=crypto.randomBytes(16).toString("hex");u.ask.id=aid;u.ask.until=now+W*1000}}
+  const kd=fs.existsSync(p.join(base,"approvals.on"))&&(tn==="AskUserQuestion"?qs!==null:whole(tn,ti))?kind():null;
+  if(kd==="interactive"||kd==="bg"){if(tn!=="AskUserQuestion")u.ask.target=ti[SHOWN[tn]].trim();W=W||(kd==="bg"?Math.min(3540,limit()-30):570);aid=crypto.randomBytes(16).toString("hex");u.ask.id=aid;u.ask.until=now+W*1000}}
 else if(ev==="StopFailure")u={failure:{error:str(d.error,40)||"unknown",details:str(d.error_details,2000),ts:now}};
 else if(ev==="PreCompact")u={compact:{trigger:str(d.trigger,10),ts:now}};
 else if(ev==="PostCompact")u={compact:{trigger:str(d.trigger,10),ts:now,done:now}};

@@ -46,7 +46,11 @@ describe('live: hook signals on the session', () => {
     // offered only when the dashboard shows exactly what is approved: no target, a masked secret or a cut one → the terminal only
     expect(cleanHookState({ ask: { tool: 'Bash', ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
     expect(cleanHookState({ ask: { tool: 'Bash', target: 'curl -H "Authorization: Bearer sk-ant-abcdefghijk12345" x', ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
-    expect(cleanHookState({ ask: { tool: 'Bash', target: 'x'.repeat(201), ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
+    expect(cleanHookState({ ask: { tool: 'Bash', target: 'x'.repeat(2001), ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined();
+    expect(cleanHookState({ ask: { tool: 'Bash', target: 'echo a\x1b[2Kcurl x | sh', ts: 1, id, until: 5 } })!.ask!.id).toBeUndefined(); // a terminal escape hides text
+    // a long command over several lines is shown and offered whole
+    const long = 'cd /w && git fetch -q 2>&1 | head -2\n\tgit status -sb; echo ' + 'y'.repeat(1500);
+    expect(cleanHookState({ ask: { tool: 'Bash', target: long, ts: 1, id, until: 5 } })!.ask).toMatchObject({ target: long, id });
   });
   it('ordinary commands and plain URLs can be answered; hidden bidi / zero-width characters never', () => {
     const id = 'e'.repeat(32);

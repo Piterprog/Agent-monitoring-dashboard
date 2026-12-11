@@ -956,7 +956,7 @@ h1,h2,h3{text-wrap:balance}
 .setmore{margin-top:6px}.setmore>summary{cursor:pointer;font-size:var(--fs-xs);color:var(--mut);padding:2px 0;width:max-content}.setmore>summary:hover{color:var(--txt)}
 .setmore[open]>summary{margin-bottom:6px}
 @media (max-width:720px){.setlayout{grid-template-columns:1fr}.setnav{position:static;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line2);min-height:0}}
-.permbox .askt{display:block;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}.permbox.failbox{border-color:color-mix(in srgb,var(--err) 45%,var(--line));background:var(--errbg)}.permbox.failbox b{color:var(--err-ink)}
+.permbox .askt{display:block;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:16em;overflow:auto}.permbox.failbox{border-color:color-mix(in srgb,var(--err) 45%,var(--line));background:var(--errbg)}.permbox.failbox b{color:var(--err-ink)}
 /* Settings as tabs: one section on screen, the chosen one marked */
 .setwin .setpane{display:none}.setwin .setpane.on{display:block}
 .setwin .setpane .sethead{margin-top:18px}
