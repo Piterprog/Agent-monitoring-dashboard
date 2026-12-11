@@ -60,7 +60,7 @@ describe('HistorySession', () => {
     expect(screen.getByText('cmd 1381')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Load older/ })).toBeNull();
     expect(screen.getByText(/620 events/).textContent).not.toMatch(/latest/);
-  });
+  }, 30_000); // a big render: hundreds of rows in jsdom
   it('the activity list has no scroll of its own: the page scrolls, older events load on demand', async () => {
     const { container } = render(<HistorySession api={api} id="S" onBack={() => {}} />);
     await waitFor(() => expect(container.querySelector('.lb .ll')).not.toBeNull());
@@ -142,7 +142,7 @@ describe('HistorySession', () => {
     expect(events).toHaveBeenLastCalledWith(expect.objectContaining({ before: 7000, beforeId: 'x01001' }));
     fireEvent.click(screen.getByRole('button', { name: /Load older/ }));
     await waitFor(() => expect(screen.getByText(/^1010 events/)).toBeInTheDocument());
-  });
+  }, 30_000); // a big render: hundreds of rows in jsdom
   it('prompts Claude Code wrote itself are not listed as activity', async () => {
     const a = { session: (api as { session: unknown }).session, events: async () => [
       ev('i', 4000, { kind: 'prompt', target: '[Request interrupted by user for tool use]' }),

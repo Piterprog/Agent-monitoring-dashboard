@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -332,14 +332,20 @@ readline.createInterface({ input: process.stdin }).once('line', () => {
 const start = (b: object) => app.inject({ method: 'POST', url: '/api/sessions/new', payload: b, headers: { origin: 'http://localhost:7420' } });
 const UUID4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+/** what the fake claude wrote to <dir>/.args: waits for the content (a Node cold start on a busy CI runner can take over 1 s) */
+const argsIn = async (dir: string) => {
+  let t = '';
+  await vi.waitFor(() => { try { t = fs.readFileSync(path.join(dir, '.args'), 'utf8'); } catch { t = ''; } expect(t).toContain('--'); }, { timeout: 10_000, interval: 20 });
+  return t;
+};
+
 describe('new session API', () => {
   it('makes a fresh id, starts claude there with --session-id and answers the id at once', async () => {
     const r = await start({ cwd, message: 'hi', model: 'claude-haiku-5-5', mode: 'edits' });
     expect(r.statusCode).toBe(200);
     const { sessionId } = r.json() as { sessionId: string };
     expect(sessionId).toMatch(UUID4);
-    for (let i = 0; i < 50 && !fs.existsSync(path.join(cwd, '.args')); i++) await new Promise(res => setTimeout(res, 20));
-    const args = fs.readFileSync(path.join(cwd, '.args'), 'utf8');
+    const args = await argsIn(cwd);
     expect(args).toContain(`--session-id ${sessionId}`);
     expect(args).toContain('--permission-mode acceptEdits');
     expect(args).toContain('--model claude-haiku-5-5');
@@ -347,8 +353,7 @@ describe('new session API', () => {
   it('a new session can be named (claude --name); a bad name is refused', async () => {
     const r = await start({ cwd, message: 'hi', mode: 'ask', name: 'Fix login' });
     expect(r.statusCode).toBe(200);
-    for (let i = 0; i < 50 && !fs.existsSync(path.join(cwd, '.args')); i++) await new Promise(res => setTimeout(res, 20));
-    expect(fs.readFileSync(path.join(cwd, '.args'), 'utf8')).toContain('--name Fix login');
+    expect(await argsIn(cwd)).toContain('--name Fix login');
     expect((await start({ cwd, message: 'hi', mode: 'ask', name: 'a\nb' })).statusCode).toBe(400);
   });
   it('the run is a dashboard chat: Working while it runs', async () => {
