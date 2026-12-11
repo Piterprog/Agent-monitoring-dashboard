@@ -204,6 +204,14 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
     void recipes().then(r => live && setIdeas(r.slice(0, 4))).catch(() => {});
     return () => { live = false; };
   }, [folders, recipes]);
+  // back from the terminal (you ran `cd … && claude` and accepted the trust question): read how the folders are trusted again
+  const foldersRef = useRef(folders);
+  foldersRef.current = folders;
+  useEffect(() => {
+    const again = () => { void foldersRef.current().then(f => { setKnown(f); if (f.find(x => x.cwd === cwd.trim().replace(/\/+$/, ''))?.trust === 'claude') setUntrusted(u => (u === 'cc' ? false : u)); }).catch(() => {}); };
+    window.addEventListener('focus', again);
+    return () => window.removeEventListener('focus', again);
+  }, [cwd]);
   useEffect(() => { if (!model || (models.length && !models.some(m => m.id === model))) { const m = defaultModel ?? models[0]?.id; if (m) setModel(m); } }, [models, defaultModel, model]);
   // remember the choices and an unsent task; a folder handed in (+ on a project, the open chat's) is remembered only once you start there
   useEffect(() => { save({ ...(cwd === initialCwd ? { cwd: load().cwd } : { cwd }), model, mode, effort, draft: text, remote, where }); }, [cwd, model, mode, effort, text, remote, where]);

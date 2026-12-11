@@ -95,7 +95,7 @@ export default function App() {
   const newOpen = !!newAt;
   const setNewOpen = (on: boolean) => setNewAt(on ? {} : null);
   useEffect(() => {
-    const h = (e: Event) => { if (!modalOpen()) setNewAt({ ...(e as CustomEvent<NewSessionAsk>).detail }); };
+    const h = (e: Event) => { const d = (e as CustomEvent<NewSessionAsk>).detail ?? {}; if (!modalOpen()) setNewAt({ ...d, cwd: d.cwd ?? ctxCwdRef.current() }); }; // no folder named: the open chat's
     window.addEventListener(NEW_SESSION_EVENT, h);
     return () => window.removeEventListener(NEW_SESSION_EVENT, h);
   }, []);
@@ -255,6 +255,8 @@ export default function App() {
     const k = (e: KeyboardEvent) => {
       // Ctrl+K (or Cmd+K): the command palette — also from a text field, never over another dialog (pressed again, it closes)
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => (p ? false : !modalOpen())); return; }
+      // Alt+N: New session also from a text box (the chat box has the focus on Chats); by the key itself — on a Mac Alt+N is a dead key
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyN') { e.preventDefault(); if (!modalOpen()) setNewAt({ cwd: ctxCwdRef.current() }); return; }
       if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return;
       const sc = shortcutFor(e.key);
       if (!sc) return;

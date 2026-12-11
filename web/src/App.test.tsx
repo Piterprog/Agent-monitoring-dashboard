@@ -419,6 +419,19 @@ describe('App: a new session', () => {
     mocks.live.snapshot = null;
   });
 
+  it('Alt+N opens New session also while you type in a box (N alone types the letter there)', async () => {
+    setHash('#/graph');
+    render(<App />);
+    await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
+    const box = document.createElement('textarea'); document.body.appendChild(box); box.focus();
+    fireEvent.keyDown(box, { key: 'n' });
+    expect(screen.queryByRole('dialog', { name: 'New session' })).toBeNull();
+    // Mac: Alt+N is a dead key (key '˜'), so it is read by the physical key
+    fireEvent.keyDown(box, { key: '˜', code: 'KeyN', altKey: true });
+    expect(screen.getByRole('dialog', { name: 'New session' })).toBeInTheDocument();
+    box.remove();
+  });
+
   it('+ on a project opens New session in that folder', async () => {
     setHash('#/graph');
     render(<App />);

@@ -263,7 +263,7 @@ describe('Chats screen', () => {
     render(<Chats {...base} sessions={list} focus={null} onFocus={() => {}} />);
     const b = within(screen.getByRole('navigation', { name: 'Chats' })).getByRole('button', { name: 'New session' });
     expect(b).toHaveTextContent('New session');
-    expect(b.title).toMatch(/folder of yours.*\(N\)/);
+    expect(b.title).toMatch(/folder of yours.*\(N · Alt\+N\)/);
     fireEvent.click(b);
     window.removeEventListener(NEW_SESSION_EVENT, h);
     expect(h).toHaveBeenCalled();

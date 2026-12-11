@@ -139,6 +139,16 @@ describe('NewSession', () => {
     expect(document.querySelector('.ns-trust')).toBeNull();
     expect(chip()).not.toHaveTextContent('not trusted');
   });
+  it('back from the terminal (the window gets focus again): trust is read again, and the note goes once Claude Code trusts it', async () => {
+    let trust: 'none' | 'claude' = 'none';
+    const folders = vi.fn(async () => [{ ...FOLDERS[0]!, trust }]);
+    setup({ folders });
+    await waitFor(() => expect(chip()).toHaveTextContent('not trusted'));
+    trust = 'claude';
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(chip()).not.toHaveTextContent('not trusted'));
+    expect(document.querySelector('.ns-trust')).toBeNull();
+  });
   it('a folder you trusted here before: it starts the way that honours it (no question)', async () => {
     const p = setup({ folders: vi.fn(async () => [{ ...FOLDERS[0]!, trust: 'here' as const }]) });
     await waitFor(() => expect(folderValue()).not.toBe(''));
