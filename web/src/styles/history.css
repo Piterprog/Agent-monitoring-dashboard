@@ -12,13 +12,16 @@
 .htbl td.sname{max-width:0;width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .htbl td.hproj,.htbl td.hbranch{max-width:0;width:13%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .htbl td.sname{min-width:200px}
-/* narrow windows: the branch column goes (the session itself shows it); names keep their room */
-@media (max-width:1180px){.htbl .hbranch{display:none}}
+/* columns go by the card's own width (the rail, an open panel and the zoom all take room the window width does not show) */
+.hcard{container-type:inline-size}
+/* narrow card: the branch column goes (the session itself shows it); names keep their room */
+@container (max-width:1000px){.htbl .hbranch{display:none}}
 /* narrower still: Started and Source go too (Last active and the row's own tooltip keep the time), so the numbers stay in view */
-@media (max-width:1100px){.htbl .hstart,.htbl .hsrc{display:none}}
+@container (max-width:920px){.htbl .hstart,.htbl .hsrc{display:none}}
 /* narrow: Duration and Sub-agents go (both are in the session itself), so Tokens and $ stay in the card */
-@media (max-width:1000px){.htbl .hdur,.htbl .hagents{display:none}}
-@media (max-width:760px){.htbl td.sname{min-width:140px}}
+@container (max-width:880px){.htbl .hdur,.htbl .hagents{display:none}}
+/* a long status ("Approval needed · approve Bash") is cut with … (whole in its tooltip), so it never pushes the numbers out */
+.htbl td.hstat .spill{display:inline-block;max-width:13em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 .selbar .btn{white-space:nowrap}
 
 /* summary line: the cost of removed sessions reconciles it with Usage */
@@ -82,7 +85,9 @@
 
 /* the list card clips sideways but is no scroll box of its own: the column heads stick to the page's scroll */
 .hcard{overflow-x:clip}
+/* the heads stick to the top of the view's scroll, over its 20 px top padding (top:0 left one row showing above them) */
 .htbl thead th{z-index:2}
+#vH .htbl thead th{top:-20px}
 .hsess>.fchanges.card{margin-bottom:12px}
 
 /* Sessions → Archived: what you archived, with Restore */
@@ -98,3 +103,6 @@
 .ha-n b,.ha-n small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ha-n small,.ha-t{color:var(--mut)}
 .ha-t{white-space:nowrap}
+.htbl td.hstat .spill i{display:inline-block;margin-right:6px}
+/* a phone: Last active goes too (the row's tooltip keeps it), names and a long status get less room */
+@container (max-width:560px){.htbl .hlast{display:none}.htbl td.sname{min-width:96px}.htbl td.hstat .spill{max-width:7.5em}}
