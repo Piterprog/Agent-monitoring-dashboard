@@ -15,7 +15,7 @@ const clip = (t: string, n = 28) => { const ch = Array.from(t); return ch.length
 /** search programs: their pattern is what the card names (grep -n "foo bar" src → grep foo bar) */
 const SEARCH = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ack', 'git-grep']);
 /** a search's flags that take a value of their own (-A 3, -m 1, --glob '*.ts') */
-const VALUE_FLAG = /^-(?:[ABCmgtT]|-(?:max-count|glob|type|after-context|before-context|context))$/;
+const VALUE_FLAG = /^-(?:[ABCmgtT]|-(?:max-count|glob|iglob|type|type-not|after-context|before-context|context|include|exclude|exclude-dir))$/;
 
 /** The command's first real line (continuations joined, comments left out), split into its commands at && || ; | and each into
  *  its words — quotes respected (a quoted pattern stays one word, a | inside quotes is no pipe), quote marks dropped. */
@@ -26,7 +26,9 @@ function commands(cmd: string): string[][] {
   const cut = () => { word(); if (words.length) out.push(words); words = []; };
   for (let k = 0; k < line.length; k++) {
     const c = line[k];
-    if (q) { if (c === q) q = ''; else w += c; continue; }
+    // a backslash keeps the next character (not inside single quotes); a $( inside single quotes runs nothing, so it is marked
+    if (c === '\\' && q !== "'" && k + 1 < line.length) { w += line[++k]; has = true; continue; }
+    if (q) { if (c === q) q = ''; else w += q === "'" && c === '$' ? '\u200b$' : c; continue; }
     if (c === '"' || c === "'") { q = c; has = true; continue; }
     if (c === '#' && !has) break; // a comment to the end of the line
     if (c === ';' || c === '|' || (c === '&' && line[k + 1] === '&')) { cut(); if (line[k + 1] === c) k++; continue; }
@@ -43,6 +45,7 @@ export function bashGist(cmd: string): string {
     // VAR=$(cmd …): the command inside is what runs
     const sub = /^[A-Za-z_][A-Za-z0-9_]*=\$\((.+)$/.exec(words[0] ?? '');
     if (sub) { words.splice(0, 1, ...sub[1].split(/\s+/)); words[words.length - 1] = words[words.length - 1].replace(/\)$/, ''); }
+    for (let i = 0; i < words.length; i++) words[i] = words[i].replace(/\u200b/g, ''); // the mark has done its job
     while (words.length && (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[0]) || words[0] === 'sudo' || words[0] === 'env' || words[0] === 'time')) words.shift();
     const prog = base(words[0] ?? '');
     if (!prog || SKIP.test(prog)) continue;
@@ -50,7 +53,8 @@ export function bashGist(cmd: string): string {
       const args = words.slice(1);
       for (let k = 0; k < args.length; k++) {
         const a = args[k];
-        if (a === '-e' || a === '--regexp') return args[k + 1] ? `${prog} ${args[k + 1]}` : prog;
+        if (a === '-e' || a === '--regexp' || a === '--') return args[k + 1] ? `${prog} ${args[k + 1]}` : prog;
+        if (a === '-f' || a === '--file') return prog; // the patterns are in a file
         if (a.startsWith('-')) { if (prog !== 'find' && VALUE_FLAG.test(a)) k++; continue; }
         return `${prog} ${a}`;
       }

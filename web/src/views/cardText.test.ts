@@ -36,6 +36,14 @@ describe('shortAction — a card says what kind of work, never a full path or co
     expect(bashGist('grep -rn TODO src')).toBe('grep TODO');
     expect(bashGist('find . -name "*.ts"')).toBe('find .');
   });
+  it('escaped quotes, flags that take a value, -- and a quoted $( are read like the shell does', () => {
+    expect(bashGist('grep "foo\\"bar" src && npm test')).toBe('grep foo"bar');
+    expect(bashGist('grep -rn --include "*.ts" useEffect src')).toBe('grep useEffect');
+    expect(bashGist('grep -- -v file')).toBe('grep -v');
+    expect(bashGist('grep -f pats.txt f')).toBe('grep');
+    expect(bashGist("X='$(git status)' && npm run build")).toBe('npm run');
+    expect(bashGist("rg '$HOME' src")).toBe('rg $HOME');
+  });
   it('a comment line or a line continuation never hides the command', () => {
     expect(bashGist('# list the routes\nnpm run routes')).toBe('npm run');
     expect(bashGist('cd /x && \\\n  sort calls.log | uniq -c')).toBe('sort calls.log');

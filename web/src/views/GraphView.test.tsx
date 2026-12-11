@@ -62,6 +62,10 @@ describe('GraphView sub-agent card', () => {
     expect([...t.children].map(e => e.className)).toEqual(['tnm', 'tbadges']);
     expect(t.querySelector('.tbadges .mbadge')).not.toBeNull();
   });
+  it('a card with no badges has no empty badge group (an empty flex item after a wrapped title added a 6px row gap)', () => {
+    const { container } = render(<GraphView sessions={[{ ...s, name: 'Per-tenant rate limits', model: undefined, agents: s.agents.map(a => ({ ...a, model: undefined })) }]} selected={null} onSelect={() => {}} events={[]} />);
+    expect(container.querySelector('.node.root .t .tbadges')).toBeNull();
+  });
   it('the session name has a tooltip only when the card cuts it (a full name needs none: Chrome drew it over the next card)', () => {
     const long = 'x'.repeat(80);
     const { container } = render(<GraphView sessions={[{ ...s, name: 'Short name' }, { ...s, id: 'L', name: long }]} selected={null} onSelect={() => {}} events={[]} />);
