@@ -201,7 +201,7 @@ import { taskKeyOf } from '../src/api/usage.js';
 describe('taskKeyOf: what a session works on', () => {
   it('a ticket id in the name wins (case-insensitive, upper-cased, first match)', () => {
     expect(taskKeyOf({ name: 'ABC-615 : support desk ticket', branch: 'feature/x', cwd: '/w/a' })).toEqual({ key: 'ticket:ABC-615', kind: 'ticket', label: 'ABC-615' });
-    expect(taskKeyOf({ name: 'fix rs-7881 then abc-12', branch: '', cwd: '/w/a' })).toMatchObject({ key: 'ticket:RS-7881' });
+    expect(taskKeyOf({ name: 'fix xy-7001 then abc-12', branch: '', cwd: '/w/a' })).toMatchObject({ key: 'ticket:XY-7001' });
   });
   it('else a ticket id in the branch', () => {
     expect(taskKeyOf({ name: 'Fix the login', branch: 'feature/abc-123-login', cwd: '/w/a' })).toMatchObject({ key: 'ticket:ABC-123', label: 'ABC-123' });

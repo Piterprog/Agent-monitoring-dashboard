@@ -1,6 +1,6 @@
 const MASK = '[REDACTED]';
 
-/** "gke_acme-prod_me-west1_acme-prod-cluster": lowercase words (with short numbers) joined by - or _ — a name, not a secret */
+/** "gke_acme-prod_us-east1_acme-prod-cluster": lowercase words (with short numbers) joined by - or _ — a name, not a secret */
 function readableName(m: string): boolean {
   const segs = m.split(/[-_]/);
   return segs.length >= 3 && segs.every(x => /^[a-z]{2,}\d{0,3}$|^\d{1,4}$|^[a-z]\d{0,3}$/.test(x));

@@ -180,7 +180,7 @@ describe('Usage — caching avoided sign', () => {
 
 describe('Usage full names', () => {
   it('top sessions and projects show the whole name on its own line (never cut)', async () => {
-    const long = 'RS-7881 : DevOps: acme-client nginx — do not cache 404s under /_next/static/ (return no-store), dev + stage + prod';
+    const long = 'XY-7001 : Docs site: rebuild the search index and drop stale pages from the sitemap, preview + live';
     const { container } = render(<Usage plan={SHOWN} load={vi.fn().mockResolvedValue({ ...report, bySession: [{ id: 'S', name: long, costUsd: 3 }] })} limits={null} budget={null} onBudget={() => {}} />);
     await screen.findByText(long);
     expect(screen.getByText(long).closest('.hb')!.className).toContain('stacked');
