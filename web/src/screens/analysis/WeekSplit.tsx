@@ -1,6 +1,7 @@
 import type { ShareRow, WeekSplitReport } from '@av/shared';
 import { fmtDay, fmtWhen, modelLabel, projectName } from '../../format';
 import { ChartCard, Empty, Seg, pctExact, pctPts, pctShare, useTips, when } from './kit';
+import { BACKGROUND_KEY } from '@av/shared';
 
 function Bars({ title, hint, rows, usedPct, name, onOpen }: { title: string; /** what this block splits by, in a few words */ hint: string; rows: (ShareRow & { startedAt?: number })[]; usedPct: number | null; name: (r: ShareRow) => string; onOpen?: (key: string) => void }) {
   const { box, mark, onKeyDown, layer } = useTips();
@@ -22,7 +23,7 @@ function Bars({ title, hint, rows, usedPct, name, onOpen }: { title: string; /**
             const n = name(r);
             return (
               <div key={r.key} className="abar">
-                <span className="t" title={r.key !== n ? r.key : undefined}>{onOpen ? <button type="button" className="linkbtn" onClick={() => onOpen(r.key)}>{n}</button> : n}{tag(r) && <span className="atag mono">{tag(r)}</span>}</span>
+                <span className="t" title={r.key !== n ? r.key : undefined}>{onOpen && r.key !== BACKGROUND_KEY ? <button type="button" className="linkbtn" onClick={() => onOpen(r.key)}>{n}</button> : n}{tag(r) && <span className="atag mono">{tag(r)}</span>}</span>
                 <div className="b" {...mark({ value: v, label: n, extra: usedPct !== null ? [`${pctShare(r.share)} of this window's usage`] : undefined })}><div style={{ width: `${(r.share / max) * 100}%` }} /></div>
                 <span className="v mono">{usedPct !== null && r.pts !== null ? pctPts(r.pts) : pctShare(r.share)}</span>
               </div>

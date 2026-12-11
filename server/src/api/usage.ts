@@ -1,8 +1,8 @@
 import type { Repo } from '../db/repo.js';
 import { rateFor, type PriceTable } from '../ingest/pricing.js';
-import { isBackgroundCwd } from '@av/shared';
+import { BACKGROUND_KEY, isBackgroundCwd } from '@av/shared';
 /** the one Usage row every background run counts under (session and task) */
-const BG_KEY = 'background';
+const BG_KEY = BACKGROUND_KEY;
 
 export interface DayModel { requests: number; tokens: number; costUsd: number; last: number }
 export interface DayRow { day: string; input: number; output: number; cacheWrite: number; cacheRead: number; costUsd: number; costByType: { input: number; output: number; cacheWrite: number; cacheRead: number }; /** which models did the day's work, by model id */ byModel: Record<string, DayModel> }
@@ -183,8 +183,8 @@ export function usageReport(repo: Repo, o: { days: number; now: number; tzOffset
     windowCost[w] = Number((repo.raw.prepare('SELECT COALESCE(SUM(cost_usd), 0) AS c FROM usage WHERE ts >= ? AND ts <= ?').get(start, o.now) as R).c);
     // who used the window: the same requests, by conversation
     const by = new Map<string, number>();
-    for (const r of repo.raw.prepare('SELECT session_id, SUM(cost_usd) AS c FROM usage WHERE ts >= ? AND ts <= ? GROUP BY session_id').all(start, o.now) as R[]) {
-      const key = roots.get(r.session_id) ?? r.session_id;
+    for (const r of repo.raw.prepare('SELECT u.session_id, s.cwd, SUM(u.cost_usd) AS c FROM usage u LEFT JOIN sessions s ON s.id = u.session_id WHERE u.ts >= ? AND u.ts <= ? GROUP BY u.session_id').all(start, o.now) as R[]) {
+      const key = projectKey(r.cwd) === TEMP_PROJECT ? BG_KEY : roots.get(r.session_id) ?? r.session_id;
       by.set(key, (by.get(key) ?? 0) + Number(r.c));
     }
     windowTop[w] = [...by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, costUsd]) => { const c = infoOf(id); return { id, name: c.name, ...(c.startedAt ? { startedAt: c.startedAt } : {}), costUsd }; });

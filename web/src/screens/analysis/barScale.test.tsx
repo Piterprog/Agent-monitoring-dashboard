@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { DelegationReport, WeekSplitReport, ModelMixReport } from '@av/shared';
 import { WeekSplitCard } from './WeekSplit';
 import { DelegationCard } from './Delegation';
@@ -16,6 +16,13 @@ describe('share bars are drawn against the whole (100%), not against the largest
       byProject: [{ key: 'a', label: 'a', share: 0.08, pts: null }, { key: 'b', label: 'b', share: 0.04, pts: null }], byModel: [], bySession: [] };
     const { container } = render(<WeekSplitCard r={r} pick={null} onPick={() => {}} />);
     expect(widths(container, '.abar .b>div').slice(0, 2)).toEqual(['8%', '4%']);
+  });
+  it('Analysis → Top sessions: "Background runs" is plain text, real sessions open', () => {
+    const r: WeekSplitReport = { windows: [], window: null, from: NOW - 7 * DAY, to: NOW, usedPct: null, covered: true, byProject: [], byModel: [],
+      bySession: [{ key: 'S1', label: 'Fix login', share: 0.6, pts: null }, { key: 'background', label: 'Background runs', share: 0.4, pts: null }] };
+    render(<WeekSplitCard r={r} pick={null} onPick={() => {}} onOpenSession={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Fix login' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Background runs' })).toBeNull();
   });
   it('Analysis → which agents do the work (share of usage)', () => {
     const r: DelegationReport = { agents: [{ name: 'Explore', runs: 3, activeMs: 1, share: 0.004 }, { name: 'gp', runs: 2, activeMs: 1, share: 0.002 }], skills: [], mcp: [] };

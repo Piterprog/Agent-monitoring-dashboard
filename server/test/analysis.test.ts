@@ -147,6 +147,14 @@ describe('weekSplit', () => {
     ]);
     return s;
   }
+  it('background runs are one "Background runs" row (project and session), never their own hidden sessions', () => {
+    const s = setup();
+    s.sess('S1', '/w/repo'); s.sess('B1', '/tmp/eval/a'); s.sess('B2', '/var/folders/ab/xyz123/T/x');
+    s.repo.insertUsage([use('S1', NOW - DAY, 3), use('B1', NOW - DAY, 1), use('B2', NOW - H, 1)]);
+    const r = weekSplit(s.repo, { now: NOW, limits: { ts: NOW, sevenDay: { usedPct: 40, resetsAt: NOW + 4 * DAY } }, retentionDays: 30 });
+    expect(r.byProject.map(x => [x.key, x.share])).toEqual([['/w/repo', 0.6], ['Background runs', 0.4]]);
+    expect(r.bySession.map(x => [x.key, x.label, x.share])).toEqual([['S1', 'S1', 0.6], ['background', 'Background runs', 0.4]]);
+  });
   it('splits the current weekly window by repository, model and session, in points of the % used', () => {
     const { repo } = fixture();
     const limits: Limits = { ts: NOW, sevenDay: { usedPct: 40, resetsAt: NOW + 4 * DAY } };
