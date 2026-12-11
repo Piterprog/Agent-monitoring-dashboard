@@ -278,7 +278,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const pickerOpen = picking || !folderNow;
   const working = rows.filter(r => r.working).length;
   // what More holds that is not the default, said on its button
-  const moreSaid = [!cloud && effort && `${EFFORTS.find(([v]) => v === effort)?.[1] ?? effort} effort`, cloud && 'Cloud', !cloud && remote && canRemote && !cont && 'Remote'].filter(Boolean) as string[];
+  const moreSaid = [!cloud && effort && (EFFORTS.find(([v]) => v === effort)?.[1] ?? `${effort} effort`), cloud && 'Cloud', !cloud && remote && canRemote && !cont && 'Remote'].filter(Boolean) as string[];
   const askTrust = !cloud && !cont && (untrusted || trust === 'none');
   const cmd = `cd ${shq(folderNow)} && claude`;
 
@@ -450,11 +450,11 @@ export function PendingStart({ job, sessions, attach, onReady, onDismiss, onEdit
   const where = job.cont ?? lastPart(job.cwd);
   if (fail) {
     const why = fail.untrusted ? 'Claude Code has not been trusted in this folder yet.' : fail.err;
-    return <div className="banner err ns-pend" role="alert"><span>{job.cont ? `Could not continue ${job.cont}` : `Claude could not start in ${lastPart(job.cwd)}`}: <code>{why}</code></span>
+    return <div className="banner nudge err ns-pend" role="alert"><span>{job.cont ? `Could not continue ${job.cont}` : `Claude could not start in ${lastPart(job.cwd)}`}: <code>{why}</code></span>
       {onEdit && <button className="btn" onClick={() => onEdit(fail)}>{fail.untrusted ? 'Review…' : 'Edit and retry'}</button>}
       <button className="btn" onClick={onDismiss}>Dismiss</button></div>;
   }
-  return <div className="banner ns-pend"><span role="status"><span className="ns-spin" aria-hidden="true" />{slow
+  return <div className="banner nudge ns-pend"><span role="status"><span className="ns-spin" aria-hidden="true" />{slow
       ? <>Claude in {where} has not shown up yet. It may still be starting; if not, look for it in Sessions, or in the chat helper’s log (Settings → Connections).</>
       : <>{job.cont ? `Continuing ${job.cont}…` : `Starting Claude in ${where}…`}{got?.note ? <> {got.note}</> : null}</>}</span><button className="btn" onClick={onDismiss}>Dismiss</button></div>;
 }

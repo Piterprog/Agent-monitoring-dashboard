@@ -99,7 +99,7 @@ describe('NewSession', () => {
     fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
     expect(p.start).not.toHaveBeenCalled();
     openMore(); fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'high' } });
-    expect(screen.getByRole('button', { name: /^More/ })).toHaveTextContent('High effort'); // said on the folded button
+    expect(screen.getByRole('button', { name: /^More/ }).textContent).toBe('More · High effort'); // said on the folded button, once
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(p.start).toHaveBeenCalledWith({ cwd: '/Users/u/work/app', message: 'Plan the migration', model: 'claude-haiku-5-5', mode: 'ask', effort: 'high' }));
   });
@@ -477,6 +477,14 @@ describe('PendingStart', () => {
     await waitFor(() => expect(j.run).toHaveBeenCalledTimes(1));
     rerender(<PendingStart job={j} sessions={[sess('S1')]} attach={attach} onReady={onReady} onDismiss={() => {}} />);
     await waitFor(() => expect(onReady).toHaveBeenCalledWith('S1'));
+  });
+  it('is a nudge of the bottom stack (that stack lets clicks through only to nudges: a plain banner\'s buttons could not be pressed)', async () => {
+    const { rerender } = render(<PendingStart job={job()} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} />);
+    expect(document.querySelector('.ns-pend')).toHaveClass('banner', 'nudge');
+    rerender(<PendingStart job={job(new Error('nope'))} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} />);
+    cleanup();
+    render(<PendingStart job={job(new Error('nope'))} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} />);
+    expect(await screen.findByRole('alert')).toHaveClass('banner', 'nudge');
   });
   it('Claude Code had not listed it yet: the card is found by the start of its id', async () => {
     const onReady = vi.fn();
