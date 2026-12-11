@@ -3,7 +3,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import type { AvEvent, LiveSession } from '@av/shared';
 
 vi.mock('../api', () => ({ api: {
-  chatStatus: vi.fn().mockResolvedValue({ available: true, running: [] }),
+  chatStatus: vi.fn().mockResolvedValue({ available: true, running: [], approvals: true }),
   get: vi.fn().mockResolvedValue({ models: [] }),
   chat: vi.fn(), chatStop: vi.fn(), chatAnswer: vi.fn(), chatAttach: vi.fn().mockResolvedValue(null), events: vi.fn().mockResolvedValue([]),
 } }));
@@ -22,6 +22,19 @@ describe('AgentDrawer as a page (the Chats screen)', () => {
     expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
     expect(screen.queryByRole('separator', { name: 'Resize panel' })).toBeNull();
     expect(document.body.classList.contains('docked')).toBe(false);
+  });
+
+  it('a permission prompt is answered in the chat itself: not in the header, and its command shows once', async () => {
+    const cmd = 'cd /w && git fetch -q\ngit status -sb';
+    const asks: LiveSession = { ...session, kind: 'bg', status: 'waiting', waitingFor: 'permission prompt', agents: [{ ...main, status: 'waiting' }],
+      permissionAsk: { tool: 'Bash', target: cmd, id: 'a'.repeat(32), until: Date.now() + 600_000 } };
+    const { container } = render(<AgentDrawer layout="page" session={asks} agent={asks.agents[0]} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+    expect(container.querySelector('.dhead .permbox')).toBeNull();
+    const box = container.querySelector('.dchat .dscroll .permbox.inchat')!;
+    expect(box).not.toBeNull();
+    expect(box.textContent).toContain('git status -sb');
+    await waitFor(() => expect(container.querySelector('.pa')).not.toBeNull());
+    expect([...container.querySelectorAll('code')].filter(c => c.textContent?.includes('git status -sb')).length).toBe(1);
   });
 
   it('Esc does not close it (there is nothing to close back to)', () => {
