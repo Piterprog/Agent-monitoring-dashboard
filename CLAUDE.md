@@ -12,7 +12,7 @@ server/   Fastify 5 + node:sqlite. Reads ~/.claude read-only, keeps its own SQLi
 web/      React 19 + Vite 6 (the UI)
 helper/   Runs on the host, outside Docker:
           bridge.mjs + bridge.sh   chat bridge, 127.0.0.1:7421, token in ~/.agents-view/bridge.token (also read-only git for Changes → Uncommitted)
-          update.sh                 "Update now": no local changes, Docker answers → switches to main by itself → fast-forward to the newest vX.Y.Z tag → start.sh; lock + ~/.agents-view/update.json/log
+          update.sh                 "Update now": no local changes, Docker answers → switches to main by itself → fetch (tags --force) → fast-forward to the newest vX.Y.Z tag (no common commit = history rewritten upstream: old main kept as backup/main-before-history-rewrite-<time>, main reset to the tag) → start.sh; lock + ~/.agents-view/update.json/log
           install.sh + av_install.py   adds the statusline helper + permission-mode hook to ~/.claude/settings.json (asks first)
           agents-view-hook.sh       hook: writes ~/.agents-view/modes/<session>.json; holds a terminal's permission prompt for the dashboard's Allow / Deny (see below)
           agents-view-statusline.sh statusline: writes ~/.agents-view/limits.json
