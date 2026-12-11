@@ -4,6 +4,19 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.18.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.17.4...v0.18.0) (2026-12-11)
+
+
+### Added
+
+* answer a background session's long or late prompts from the dashboard ([#138](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/138)) ([92598a3](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/92598a3a82caa96bf0e0a6cfffba98af488de49a))
+
+
+### Fixed
+
+* a background session asking for permission is Approval needed, not Working ([#137](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/137)) ([5059464](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/50594648fbe86644fdfa14d33020c344c13e81fd))
+* Update now after the project's history was rewritten upstream ([#135](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/135)) ([aab2e85](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/aab2e857274b7909ecf83e51ce61ba8ec8ab38df))
+
 ## [0.17.4](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.17.3...v0.17.4) (2026-12-11)
 
 
