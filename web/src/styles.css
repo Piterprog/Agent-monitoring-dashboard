@@ -160,7 +160,9 @@ main{position:absolute;top:56px;left:0;right:0;bottom:0}
 .uchart .dayhit{cursor:default}.uchart .dayhit:hover{fill:var(--txt);fill-opacity:.04}
 .btn{background:var(--panel2);border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:6px 12px;cursor:pointer;font:inherit;font-size:var(--fs-sm);font-weight:500;line-height:var(--lh-tight)}
 .btn:hover{border-color:var(--hover)}.btn.pri{background:var(--pri);border-color:var(--pri);color:var(--onbrand)}
-.btn:disabled{opacity:.45;cursor:not-allowed;filter:saturate(.6)}
+/* aria-disabled: off, but still reachable with Tab so its tooltip (why it is off) can be read */
+.btn:disabled,.btn[aria-disabled=true]{opacity:.45;cursor:not-allowed;filter:saturate(.6)}
+.btn[aria-disabled=true]:hover{border-color:var(--line)}
 .btn:disabled:hover{border-color:var(--line)}.btn.pri:disabled:hover{border-color:var(--pri)}
 .tbl{width:100%;border-collapse:collapse;font-size:var(--fs-sm)}
 .tbl th{text-align:left;font-family:var(--sans);font-size:var(--fs-xs);font-weight:600;color:var(--mut);line-height:var(--lh-tight);padding:8px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel)}
@@ -1206,6 +1208,8 @@ nav.tabs.rail .railnpm:hover .p-lid{animation:rail-lid .7s cubic-bezier(.2,.8,.2
 #vD .sbar .sfilt button{white-space:nowrap}
 #vD .sbar>.sfilt{flex:none}
 #vD .sbar>.ssearch{flex:1 1 220px;min-width:150px;max-width:320px}
+/* a phone: the search shrinks to its ⌕ beside the filter instead of being cut off at the edge, and opens up while you type */
+@media (max-width:640px){#vD .sbar>.ssearch{min-width:44px;flex-basis:44px}#vD .sbar>.ssearch:focus-within{min-width:170px}}
 .upd-avail-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 /* an edge-to-edge card (padding 0): its table's outer columns line up with the card title */
 .card.flush .tbl :is(th,td):first-child{padding-left:16px}.card.flush .tbl :is(th,td):last-child{padding-right:16px}
