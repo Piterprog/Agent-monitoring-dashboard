@@ -154,7 +154,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [where, setWhere] = useState<'here' | 'cloud'>(saved.where === 'cloud' ? 'cloud' : 'here');
   const canCloud = !!startCloud && !!status?.available;
   const [effort, setEffort] = useState<ChatEffort | ''>(initialEffort ?? (EFFORTS.some(([v]) => v === saved.effort) ? saved.effort ?? '' : ''));
-  // name, effort, Run on and Remote: folded under More (open when one of them is not the default)
+  // effort, Run on and Remote: folded under More (open when one of them is not the default)
   const [more, setMore] = useState(false);
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
   const [err, setErr] = useState<string | null>(retry?.err ?? null);
@@ -278,7 +278,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const pickerOpen = picking || !folderNow;
   const working = rows.filter(r => r.working).length;
   // what More holds that is not the default, said on its button
-  const moreSaid = [name.trim() && 'name', !cloud && effort && `${EFFORTS.find(([v]) => v === effort)?.[1] ?? effort} effort`, cloud && 'Cloud', !cloud && remote && canRemote && !cont && 'Remote'].filter(Boolean) as string[];
+  const moreSaid = [!cloud && effort && `${EFFORTS.find(([v]) => v === effort)?.[1] ?? effort} effort`, cloud && 'Cloud', !cloud && remote && canRemote && !cont && 'Remote'].filter(Boolean) as string[];
   const askTrust = !cloud && !cont && (untrusted || trust === 'none');
   const cmd = `cd ${shq(folderNow)} && claude`;
 
@@ -291,6 +291,9 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>
           <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
         <div className="ns-box">
+          {/* a name for the new session, always in sight: Claude Code's own (claude --name), so the terminal and /resume show it too; rename it later from its ⋯ menu */}
+          {!cont && !cloud && <input className="ns-name" aria-label="Session name (optional)" placeholder="Session name (optional) — otherwise Claude names it" maxLength={80} value={name}
+            onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ref.current?.querySelector('textarea')?.focus(); } }} />}
           {/* always shown, also once the box has text: says what goes in it */}
           <label className="ns-cap" htmlFor={`${id}-msg`}>{cont ? 'Your next message' : 'What should Claude do?'}</label>
           <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Enter sends · Shift+Enter new line` : 'e.g. “Find why the login test fails and fix it”. Enter starts · Shift+Enter new line'}
@@ -309,9 +312,6 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
               <span className={`ns-caret${more ? ' open' : ' side'}`} aria-hidden="true" />More{moreSaid.length ? <span className="ns-moresaid"> · {moreSaid.join(' · ')}</span> : null}</button>
           </div>
           {more && <div className="ns-more-p" id={`${id}-more`}>
-            {/* a name for the new session: Claude Code's own (claude --name), so the terminal and /resume show it too; rename it later from its ⋯ menu */}
-            {!cont && !cloud && <input className="ns-name" aria-label="Session name (optional)" placeholder="Session name (optional) — otherwise Claude names it" maxLength={80} value={name}
-              onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ref.current?.querySelector('textarea')?.focus(); } }} />}
             <div className="ns-bar">
               {!cloud && <select className="ns-chip" aria-label="Effort" title="How hard Claude thinks before it answers (claude --effort); higher thinks longer and uses more of your limits" value={effort} onChange={e => setEffort(e.target.value as ChatEffort | '')}>
                 {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}

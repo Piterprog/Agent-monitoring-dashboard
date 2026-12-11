@@ -19,7 +19,7 @@ const recents = () => { openPicker(); return screen.getByRole('group', { name: '
 const browseBtn = () => { openPicker(); return screen.getByRole('button', { name: 'Browse' }); };
 /** the folder's sessions are folded into one line until asked for */
 const listHere = async () => { await screen.findByRole('button', { name: /already in/ }); sessionsHere(); return screen.getByRole('list', { name: 'Sessions in app' }); };
-/** name, effort, Run on and Remote are folded under More */
+/** effort, Run on and Remote are folded under More */
 const openMore = () => { const b = screen.getByRole('button', { name: /^More/ }); if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b); };
 const sessionsHere = () => { const b = screen.getByRole('button', { name: /already in/ }); if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b); };
 
@@ -107,7 +107,8 @@ describe('NewSession', () => {
   it('a name for the new session goes with it (optional; Claude Code shows it everywhere)', async () => {
     const p = setup();
     await waitFor(() => expect(folderValue()).not.toBe(''));
-    openMore(); fireEvent.change(screen.getByLabelText('Session name (optional)'), { target: { value: '  Fix login  ' } });
+    // in sight, not under More
+    fireEvent.change(screen.getByLabelText('Session name (optional)'), { target: { value: '  Fix login  ' } });
     const box = screen.getByLabelText('What should Claude do?');
     fireEvent.change(box, { target: { value: 'Go' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });

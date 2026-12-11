@@ -137,6 +137,5 @@ select.ns-chip{padding-right:6px}
 .ns-bar .ns-morebtn[aria-expanded=true]{border-style:solid;color:var(--txt)}
 .ns-moresaid{color:var(--txt);font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .ns-more-p{border-top:1px solid var(--line)}
-.ns-more-p .ns-name{border-radius:0}
 .ns-ftrust{flex:0 0 auto;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--wait) 18%,transparent);color:var(--txt);font-size:11px;font-weight:600}
 .ns-setup{margin:0;font-size:var(--fs-xs);color:var(--mut)}
