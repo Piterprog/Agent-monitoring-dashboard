@@ -91,7 +91,7 @@ export default function App() {
   const [help, setHelp] = useState(false);
   // + New: the dialog, then the session that was just started until its card exists
   // the dialog, open with an optional folder (+ on a project)
-  const [newAt, setNewAt] = useState<(NewSessionAsk & { text?: string; retry?: Retry }) | null>(null);
+  const [newAt, setNewAt] = useState<(NewSessionAsk & { text?: string; retry?: Retry; name?: string; cont?: { id: string; name: string } }) | null>(null);
   const newOpen = !!newAt;
   const setNewOpen = (on: boolean) => setNewAt(on ? {} : null);
   useEffect(() => {
@@ -100,7 +100,11 @@ export default function App() {
     return () => window.removeEventListener(NEW_SESSION_EVENT, h);
   }, []);
   // the start handed on by New session (or Fork): it runs in the banner until its card exists, then opens
-  const [pendingNew, setPendingNew] = useState<NewStart | null>(null);
+  // each its own banner: a second start never hides the first one's error
+  const [pending, setPending] = useState<NewStart[]>([]);
+  const pendSeq = useRef(0);
+  const addPending = (j: NewStart) => setPending(p => [...p, { ...j, key: `p${++pendSeq.current}` }]);
+  const dropPending = (k?: string) => setPending(p => p.filter(x => x.key !== k));
   // Fork (/fork in a chat, a chat's ⋯ menu): the dialog for one session
   const [forkOf, setForkOf] = useState<ForkTarget | null>(null);
   useEffect(() => {
@@ -241,7 +245,7 @@ export default function App() {
   const newChat = useChatStatus(newOpen || !!forkOf);
   const chatsBadge = useChatBadge(tab === 'chats', live.snapshot?.sessions); // the Chats button shows what runs there
   const newModels = useChatModels(newOpen || !!forkOf);
-  const openNew = useCallback((id: string) => { setPendingNew(null); setAttnOpen(false); goTabRef.current('chats'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); }, []);
+  const openNew = useCallback((id: string) => { setAttnOpen(false); goTabRef.current('chats'); setFocusAgent({ sessionId: id, agentId: 'main', pane: 'chat' }); }, []);
   const tips = useTipHandlers({ chat: chatSt, open: (sessionId, t) => { goTabRef.current('chats'); setFocusAgent({ sessionId, agentId: 'main', pane: 'chat', draft: { id: `${t.key}@${Date.now()}`, text: t.action.text, tipKey: t.key } }); } });
   // New session from a key or Ctrl K starts in the folder of the chat you have open
   const ctxCwdRef = useRef<() => string | undefined>(() => undefined);
@@ -256,7 +260,7 @@ export default function App() {
       // Ctrl+K (or Cmd+K): the command palette — also from a text field, never over another dialog (pressed again, it closes)
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(p => (p ? false : !modalOpen())); return; }
       // Alt+N: New session also from a text box (the chat box has the focus on Chats); by the key itself — on a Mac Alt+N is a dead key
-      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyN') { e.preventDefault(); if (!modalOpen()) setNewAt({ cwd: ctxCwdRef.current() }); return; }
+      if (e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey && e.code === 'KeyN' && !modalOpen()) { e.preventDefault(); setNewAt({ cwd: ctxCwdRef.current() }); return; }
       if (e.metaKey || e.ctrlKey || e.altKey || typingIn(e.target)) return;
       const sc = shortcutFor(e.key);
       if (!sc) return;
@@ -337,13 +341,15 @@ export default function App() {
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
       {newAt && <NewSession folders={api.folders} recipes={loadRecipes} models={newModels} defaultModel={lastModel(live.snapshot?.sessions ?? [], newModels)} status={newChat} browse={api.browseFolders} start={api.newSession}
         startCloud={api.startCloud} onCloud={c => { setNewOpen(false); showCloud(c.id); goTab('chats'); }}
-        sessions={live.snapshot?.sessions ?? []} history={cwd => api.sessions({ cwd, limit: 8 })} send={api.chat} onOpen={id => { setNewOpen(false); openNew(id); }} initialCwd={newAt.cwd} initialText={newAt.text} initialModel={newAt.model} initialMode={newAt.mode} initialEffort={newAt.effort as ChatEffort | undefined} retry={newAt.retry} submit={j => { setNewOpen(false); setPendingNew(j); }} onClose={() => setNewOpen(false)} />}
+        sessions={live.snapshot?.sessions ?? []} history={cwd => api.sessions({ cwd, limit: 8 })} send={api.chat} onOpen={id => { setNewOpen(false); openNew(id); }} initialCwd={newAt.cwd} initialText={newAt.text} initialModel={newAt.model} initialMode={newAt.mode} initialEffort={newAt.effort as ChatEffort | undefined} retry={newAt.retry} initialName={newAt.name} initialCont={newAt.cont} submit={j => { setNewOpen(false); addPending(j); }} onClose={() => setNewOpen(false)} />}
       {remoteOf && (() => { const s = live.snapshot?.sessions.find(x => x.id === remoteOf); return <RemoteControl session={s ? { id: s.id, name: s.name, kind: s.kind, status: s.status, remoteUrl: s.remoteUrl } : { id: remoteOf, name: 'this session' }} status={newChat} connect={api.remoteSession} onClose={() => setRemoteOf(null)} />; })()}
-      {forkOf && <ForkSession session={forkOf} models={newModels} status={newChat} fork={api.forkSession} onStarted={(id, cwd) => { setForkOf(null); setPendingNew({ cwd, text: '', run: async () => ({ id }) }); }} onClose={() => setForkOf(null)} />}
+      {forkOf && <ForkSession session={forkOf} models={newModels} status={newChat} fork={api.forkSession} onStarted={(id, cwd) => { setForkOf(null); addPending({ cwd, text: '', run: async () => ({ id }) }); }} onClose={() => setForkOf(null)} />}
       <CommandPalette open={palette} onClose={() => setPalette(false)} sessions={live.snapshot?.sessions ?? []} loadHistory={() => api.sessions({ limit: 1000 })} theme={settings.theme} on={{ open: (sid, aid) => { setAttnOpen(false); if (tab !== 'graph' && tab !== 'chats') setTab('graph') /* on Chats it opens there */; setFocusAgent({ sessionId: sid, agentId: aid }); }, replay: (id, at) => { goTab('history'); window.dispatchEvent(new CustomEvent(REPLAY_EVENT, { detail: at ? { id, at } : id })); }, tab: goTab, settings: openSettings, theme: () => void patch({ theme: settings.theme === 'dim' ? 'light' : 'dim' }).catch(() => {}), help: () => setHelp(true), newSession: () => setNewAt({ cwd: ctxCwdRef.current() }) }} />
       {/* the bottom nudges share one stack, so two of them never sit on top of each other */}
       <div className="nudges" ref={nudgesRef}>
-        {pendingNew && <PendingStart job={pendingNew} onEdit={pendingNew.text ? r => { const j = pendingNew; setPendingNew(null); setNewAt({ cwd: j.cwd, text: j.text, retry: r }); } : undefined} sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach} onReady={openNew} onDismiss={() => setPendingNew(null)} />}
+        {pending.map((j, i) => <PendingStart key={j.key} job={j} onEdit={j.text ? r => { dropPending(j.key); setNewAt({ cwd: j.cwd, text: j.text, retry: r, ...(j.name ? { name: j.name } : {}), ...(j.contId && j.cont ? { cont: { id: j.contId, name: j.cont } } : {}) }); } : undefined} sessions={live.snapshot?.sessions ?? []} attach={api.chatAttach}
+          // only the newest start opens its chat by itself: an older one that comes up later never pulls you away
+          onReady={id => { dropPending(j.key); if (i === pending.length - 1) openNew(id); }} onDismiss={() => dropPending(j.key)} />)}
         <IndexProgress />
         <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />
         {saveFail && <div className="banner nudge" role="alert"><span>⚠ Couldn't save that change — Agent Monitor didn't answer.</span>

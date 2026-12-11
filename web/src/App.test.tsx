@@ -432,6 +432,26 @@ describe('App: a new session', () => {
     box.remove();
   });
 
+  it('a second start while the first one is still starting: each keeps its own banner, so the first one\'s error is not lost', async () => {
+    const { api } = await import('./api');
+    let failFirst!: (e: Error) => void;
+    (api.newSession as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise((_, rej) => { failFirst = rej; })).mockImplementationOnce(() => new Promise(() => {}));
+    setHash('#/graph');
+    render(<App />);
+    await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
+    for (const t of ['First', 'Second']) {
+      fireEvent.keyDown(window, { key: 'n' });
+      const dlg = screen.getByRole('dialog', { name: 'New session' });
+      await waitFor(() => expect(within(dlg).getByRole('button', { name: /^Folder: / })).toHaveAttribute('title', '/Users/u/app'));
+      fireEvent.change(within(dlg).getByLabelText('What should Claude do?'), { target: { value: t } });
+      fireEvent.click(within(dlg).getByRole('button', { name: /^Start/ }));
+    }
+    expect(screen.getAllByText(/Starting Claude in app/)).toHaveLength(2);
+    await act(async () => { failFirst(new Error('folder outside your home')); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('outside your home');
+    expect(screen.getByText(/Starting Claude in app/)).toBeInTheDocument();
+  });
+
   it('+ on a project opens New session in that folder', async () => {
     setHash('#/graph');
     render(<App />);

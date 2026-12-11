@@ -784,7 +784,10 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
       // with how each is trusted (Claude Code's own dialog, or you here), so New session says so before you press Start
       const ok = startableFolders(b.paths, home), own = trustedFolders(stateDir);
       const cj = process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json');
-      const trust = Object.fromEntries(ok.map(p => [p, folderTrusted(p, cj) ? 'claude' : folderTrusted(p, cj, own) ? 'here' : 'none']));
+      // the file is read once for the whole list (it can be megabytes; only each folder's trust flag is looked at)
+      let projects = {}; try { projects = JSON.parse(fs.readFileSync(cj, 'utf8'))?.projects ?? {}; } catch { /* none: nothing trusted by Claude Code */ }
+      const trustOf = p => { let real; try { real = fs.realpathSync(p); } catch { return 'none'; } return projects?.[real]?.hasTrustDialogAccepted === true ? 'claude' : own.includes(real) ? 'here' : 'none'; };
+      const trust = Object.fromEntries(ok.map(p => [p, trustOf(p)]));
       return send(res, 200, { paths: ok, trust });
     }
     // the side panel's Changes: read-only git in a session's folder (inside your home)

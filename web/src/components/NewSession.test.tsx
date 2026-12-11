@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { StrictMode } from 'react';
 import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import type { LiveSession, SessionSummary } from '@av/shared';
 import { NewSession, PendingStart, type NewSessionProps, type NewStart } from './NewSession';
@@ -181,6 +182,19 @@ describe('NewSession', () => {
     await screen.findByRole('button', { name: 'Trust this folder and start' });
     fireEvent.change(folderInput(), { target: { value: '/Users/u/other' } });
     expect(screen.queryByRole('button', { name: 'Trust this folder and start' })).toBeNull();
+  });
+  it('opened again after a failed start: the name and a Continue come back too', async () => {
+    setup({ initialText: 'Go on', initialName: 'Fix login', initialCont: { id: 'H1', name: 'Add Stripe webhooks' }, retry: { err: 'boom' } });
+    expect(screen.getByRole('note', { name: 'Continuing' })).toHaveTextContent('Add Stripe webhooks');
+    cleanup();
+    setup({ initialText: 'Go', initialName: 'Fix login', retry: { err: 'boom' } });
+    expect(screen.getByLabelText('Session name (optional)')).toHaveValue('Fix login');
+    expect(screen.getByRole('alert')).toHaveTextContent('boom');
+  });
+  it('the reason stays when React runs effects twice (StrictMode in dev)', () => {
+    const props = { folders: vi.fn(async () => FOLDERS), recipes: vi.fn(async () => []), models: MODELS, status: { available: true }, start: vi.fn(), sessions: [], history: vi.fn(async () => []), send: vi.fn(), onOpen: vi.fn(), submit: vi.fn(), onClose: vi.fn() } as unknown as NewSessionProps;
+    render(<StrictMode><NewSession {...props} initialCwd="/Users/u/new" initialText="x" retry={{ untrusted: 'here' }} /></StrictMode>);
+    expect(screen.getByRole('button', { name: 'Trust this folder and start' })).toBeInTheDocument();
   });
   it('opened again after an error: the reason and the message are there', async () => {
     setup({ initialText: 'Do it', retry: { err: 'That folder is outside your home folder. Pick a project inside it.' } });
@@ -485,6 +499,24 @@ describe('PendingStart', () => {
     cleanup();
     render(<PendingStart job={job(new Error('nope'))} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} />);
     expect(await screen.findByRole('alert')).toHaveClass('banner', 'nudge');
+  });
+  it('runs the start once, also when React mounts it twice (StrictMode in dev)', async () => {
+    const j = job();
+    render(<StrictMode><PendingStart job={j} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} /></StrictMode>);
+    await waitFor(() => expect(j.run).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20));
+    expect(j.run).toHaveBeenCalledTimes(1);
+  });
+  it('a continued session is listed already: opened only once its run says something, so Claude\'s error is shown, not lost', async () => {
+    const onReady = vi.fn();
+    const j = job({ id: 'S1', stream: stream([{ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }]) }, { cont: 'Old chat', contId: 'S1' });
+    render(<PendingStart job={j} sessions={[sess('S1')]} attach={vi.fn(async () => null)} onReady={onReady} onDismiss={() => {}} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not continue Old chat/);
+    expect(onReady).not.toHaveBeenCalled();
+    cleanup();
+    const ok = job({ id: 'S1', stream: stream([{ type: 'system' }]) }, { cont: 'Old chat', contId: 'S1' });
+    render(<PendingStart job={ok} sessions={[sess('S1')]} attach={vi.fn(async () => null)} onReady={onReady} onDismiss={() => {}} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalledWith('S1'));
   });
   it('Claude Code had not listed it yet: the card is found by the start of its id', async () => {
     const onReady = vi.fn();

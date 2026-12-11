@@ -18,8 +18,13 @@ type StartBody = { cwd: string; message: string; model: string; mode: ChatMode; 
 /** what the dialog hands on when you press Start: it closes at once, and PendingStart runs it, waits for the card and opens it */
 export interface NewStart {
   cwd: string;
-  /** a session that is continued (its name), else a new one */
+  /** a session that is continued (its name and id), else a new one */
   cont?: string;
+  contId?: string;
+  /** the name typed for a new session (brought back with Edit and retry) */
+  name?: string;
+  /** App's own key for the banner */
+  key?: string;
   /** the request itself: a new session's id (or the start of it, while Claude Code has not listed it yet), and the run to follow */
   run: () => Promise<{ id?: string; short?: string; stream?: ReadableStream<Uint8Array> | null; dashboardOnly?: string }>;
   /** what you wrote, to bring back into the dialog when it cannot start */
@@ -58,8 +63,10 @@ export interface NewSessionProps {
   initialModel?: string;
   initialMode?: ChatMode;
   initialEffort?: ChatEffort;
-  /** opened again after a start that failed */
+  /** opened again after a start that failed: why, and the name / the session continued then */
   retry?: Retry;
+  initialName?: string;
+  initialCont?: { id: string; name: string };
   /** Start: the dialog closes and this runs the start */
   submit: (j: NewStart) => void;
   onClose: () => void;
@@ -128,7 +135,7 @@ const shq = (f: string) => (/^[\w/.~-]+$/.test(f) ? f : `'${f.replace(/'/g, `'\\
 
 /** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat.
  *  Task first; folder, model and permissions as chips under it; the rest under More. Start closes the dialog at once. */
-export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, startCloud, onCloud, sessions, history, send, onOpen, initialCwd, initialText, initialModel, initialMode, initialEffort, retry, submit, onClose }: NewSessionProps) {
+export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, startCloud, onCloud, sessions, history, send, onOpen, initialCwd, initialText, initialModel, initialMode, initialEffort, retry, initialName, initialCont, submit, onClose }: NewSessionProps) {
   const saved = useRef(load()).current;
   const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,7 +151,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [known, setKnown] = useState<Folder[]>([]);
   const [cwd, setCwd] = useState(initialCwd ?? saved.cwd ?? '');
   const [text, setText] = useState(initialText ?? saved.draft ?? '');
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName ?? '');
   const [model, setModel] = useState(initialModel ?? saved.model ?? defaultModel ?? models[0]?.id ?? '');
   const [mode, setMode] = useState<ChatMode>(initialMode && MODE_HELP[initialMode] ? initialMode : saved.mode && MODE_HELP[saved.mode] ? saved.mode : 'ask');
   // Remote Control: only a Claude Code background session (the dashboard's own run cannot be connected)
@@ -161,10 +168,11 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   // the bridge refused the folder: Claude Code's trust dialog was never accepted there. Asked here instead, for that folder only
   // 'cc': Claude Code itself never trusted it — a background session (the kind Claude Code lists) cannot ask
   const [untrusted, setUntrusted] = useState<false | 'here' | 'cc'>(retry?.untrusted ?? false);
-  const firstCwd = useRef(true);
-  useEffect(() => { if (firstCwd.current) { firstCwd.current = false; return; } setUntrusted(false); setErr(null); }, [cwd]);
+  // a question or an error belongs to one folder: another folder takes it away (compared, so effects run twice in dev keep it)
+  const shownFor = useRef(cwd);
+  useEffect(() => { if (shownFor.current === cwd) return; shownFor.current = cwd; setUntrusted(false); setErr(null); }, [cwd]);
   /** Continue: the task goes to this session instead of a new one */
-  const [cont, setCont] = useState<{ id: string; name: string } | null>(null);
+  const [cont, setCont] = useState<{ id: string; name: string } | null>(initialCont ?? null);
   const [past, setPast] = useState<SessionSummary[]>([]);
   /** the folder picker (recent folders, a path, Browse) opens from the folder chip under the task */
   const [picking, setPicking] = useState(false);
@@ -246,7 +254,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
       // the next message of an existing session
       const c = cont, msg = { sessionId: c.id, message: text, model, mode, ...(effort ? { effort } : {}) };
       save({ cwd: folder, model, mode, effort, draft: '', remote, where });
-      submit({ cwd: folder, cont: c.name, text, run: async () => ({ id: c.id, stream: await send(msg, new AbortController().signal) }) });
+      submit({ cwd: folder, cont: c.name, contId: c.id, text, run: async () => ({ id: c.id, stream: await send(msg, new AbortController().signal) }) });
       return;
     }
     if (cloud && startCloud) {
@@ -262,7 +270,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
     const t = trustIt || hereOnly;
     const body: StartBody = { cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(t ? { trust: true } : {}), ...(name.trim() ? { name: name.trim() } : {}), ...(remote && canRemote && !t ? { remote: true } : {}) };
     save({ cwd: folder, model, mode, effort, draft: '', remote, where }); // the task is on its way: not a draft any more
-    submit({ cwd: folder, text, run: async () => { const r = await start(body); return { id: r.sessionId, short: r.shortId, dashboardOnly: r.dashboardOnly }; } });
+    submit({ cwd: folder, text, ...(name.trim() ? { name: name.trim() } : {}), run: async () => { const r = await start(body); return { id: r.sessionId, short: r.shortId, dashboardOnly: r.dashboardOnly }; } });
   };
   // the folder's sessions: live ones first (newest), then older ones from History — each once, five at most
   const liveHere = sessions.filter(x => x.cwd.replace(/\/+$/, '') === folderNow).sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0));
@@ -403,6 +411,10 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   );
 }
 
+/** each start runs once, also when React mounts its banner twice (StrictMode in dev) */
+const runs = new WeakMap<NewStart, ReturnType<NewStart['run']>>();
+const runOnce = (j: NewStart) => { let p = runs.get(j); if (!p) { p = j.run(); runs.set(j, p); } return p; };
+
 /** A start handed on by New session (or Fork): it runs the request, says "Starting…" until the card exists (then opens it), or why it
  *  could not start — with Edit, which opens New session again with what you wrote. */
 export function PendingStart({ job, sessions, attach, onReady, onDismiss, onEdit }: {
@@ -413,18 +425,21 @@ export function PendingStart({ job, sessions, attach, onReady, onDismiss, onEdit
   onEdit?: (r: Retry) => void;
 }) {
   const [got, setGot] = useState<{ id?: string; short?: string; note?: string } | null>(null);
+  // a continued session is listed already: it counts as there once its run has said something (else Claude's error would be lost)
+  const [spoke, setSpoke] = useState(false);
   const [fail, setFail] = useState<Retry | null>(null);
   const [slow, setSlow] = useState(false);
-  const found = got ? sessions.find(s => (got.id ? s.id === got.id : !!got.short && s.id.startsWith(got.short))) : undefined;
+  const found = got && (!job.contId || spoke) ? sessions.find(s => (got.id ? s.id === got.id : !!got.short && s.id.startsWith(got.short))) : undefined;
   // a card normally shows up within seconds; after 45 s say where else to look
   useEffect(() => { const t = setTimeout(() => setSlow(true), 45_000); return () => clearTimeout(t); }, [job]);
-  useEffect(() => { if (found) onReady(found.id); }, [found, onReady]);
+  const readied = useRef(false);
+  useEffect(() => { if (found && !fail && !readied.current) { readied.current = true; onReady(found.id); } }, [found, fail, onReady]);
   // the request, then the run: a bridge error (bad model, claude missing…) before the transcript exists is the only way to learn why
   useEffect(() => {
     let live = true;
     void (async () => {
       let r: Awaited<ReturnType<NewStart['run']>>;
-      try { r = await job.run(); } catch (e) { if (live) setFail(startError(e)); return; }
+      try { r = await runOnce(job); } catch (e) { if (live) setFail(startError(e)); return; }
       if (!live) return;
       setGot({ id: r.id, short: r.short, note: r.dashboardOnly && ONLY_HERE[r.dashboardOnly] });
       const s = r.stream ?? (r.id ? await attach(r.id).catch(() => null) : null);
@@ -441,12 +456,14 @@ export function PendingStart({ job, sessions, attach, onReady, onDismiss, onEdit
           let o: { type?: string; stderr?: string; code?: number } | null = null;
           try { o = JSON.parse(line); } catch { /* not JSON */ }
           if (o?.type === 'bridge_error' && live) setFail({ err: helpFor((o.stderr ?? '').trim().split('\n').filter(Boolean).pop() || `claude exited with code ${o.code}`) });
+          else if (o && live) setSpoke(true);
         }
       }
+      if (live) setSpoke(true); // the run ended without an error
     })();
     return () => { live = false; };
   }, [job, attach]);
-  if (found) return null;
+  if (found && !fail) return null;
   const where = job.cont ?? lastPart(job.cwd);
   if (fail) {
     const why = fail.untrusted ? 'Claude Code has not been trusted in this folder yet.' : fail.err;
