@@ -37,6 +37,19 @@ describe('AgentDrawer as a page (the Chats screen)', () => {
     expect([...container.querySelectorAll('code')].filter(c => c.textContent?.includes('git status -sb')).length).toBe(1);
   });
 
+  it('a new prompt brings the chat down to it, even when you had scrolled up', async () => {
+    const h = vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(5000);
+    try {
+      const waiting: LiveSession = { ...session, kind: 'bg', status: 'waiting', agents: [{ ...main, status: 'waiting' }] };
+      const { container, rerender } = render(<AgentDrawer layout="page" session={waiting} agent={waiting.agents[0]} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+      const el = container.querySelector('.dchat .dscroll') as HTMLElement;
+      el.scrollTop = 100; // you scrolled up to read
+      const asks = { ...waiting, permissionAsk: { tool: 'Bash', target: 'ls', id: 'b'.repeat(32), until: Date.now() + 600_000 } };
+      rerender(<AgentDrawer layout="page" session={asks} agent={asks.agents[0]} liveEvents={talk} loadEvents={async () => talk} onClose={() => {}} />);
+      await waitFor(() => expect(el.scrollTop).toBe(5000));
+    } finally { h.mockRestore(); }
+  });
+
   it('Esc does not close it (there is nothing to close back to)', () => {
     const onClose = vi.fn();
     render(<AgentDrawer layout="page" session={session} agent={main} liveEvents={talk} loadEvents={async () => talk} onClose={onClose} />);

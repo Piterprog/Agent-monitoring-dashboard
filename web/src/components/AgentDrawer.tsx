@@ -180,7 +180,8 @@ export function AgentDrawer({ session, agent, liveEvents, loadEvents, onClose, c
     if (tab !== 'chat' || !el) return;
     pinned.current = pinKey;
     el.scrollTop = el.scrollHeight; lastTop.current = el.scrollTop;
-  }, [tab, hasChat, pinKey, chatLen, chatLast]);
+  // a new prompt or question stands at the end of the chat: it brings you down to it, like a new message
+  }, [tab, hasChat, pinKey, chatLen, chatLast, session.permissionAsk?.id, session.job?.needs]);
   // late layout (formatting, fonts, the composer's hint) grows the chat after that scroll: follow it while pinned
   useEffect(() => {
     const el = chatPane.current;
