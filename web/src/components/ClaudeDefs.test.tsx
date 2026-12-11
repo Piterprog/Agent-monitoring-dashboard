@@ -108,6 +108,19 @@ describe('Claude Code → Agents & skills', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
     slow?.(undefined);
   });
+  it('a re-read that fails does not leave the old file open; another project folder never shows the last one\'s file', async () => {
+    const api = mk();
+    const first = api.defRead as ReturnType<typeof vi.fn>;
+    const { rerender } = render(<ClaudeDefs api={api} cwd="/home/me/app" />);
+    await screen.findByLabelText('Body');
+    let hold: (() => void) | undefined;
+    first.mockImplementation(() => new Promise((_, rej) => { hold = () => rej(new Error('helper down')); }));
+    rerender(<ClaudeDefs api={api} cwd="/home/me/other" />);
+    expect(screen.queryByLabelText('Body')).toBeNull(); // not the old folder's file while the new one loads
+    hold?.();
+    expect(await screen.findByText(/helper down/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Body')).toBeNull();
+  });
   it('delete asks first; a front matter the form cannot keep is edited as text', async () => {
     const api = mk({ defRead: vi.fn().mockResolvedValue({ ...read(`${U}/agents/reviewer.md`), text: '---\nname: reviewer\ndescription: |\n  long\n---\nX\n' }) });
     render(<ClaudeDefs api={api} cwd="/home/me/app" />);

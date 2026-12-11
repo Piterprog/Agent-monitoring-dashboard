@@ -96,12 +96,17 @@ export function ClaudeDefs({ api, cwd }: { api: DefsApi; cwd?: string }) {
     return l;
   }, [items, type, drafts]);
   useEffect(() => { if (items && !mine.some(i => i.path === sel)) setSel(mine[0]?.path ?? ''); }, [items, mine, sel]);
+  const lastRead = useRef({ sel: '', cwd: '' });
   useEffect(() => {
     if (!sel) { setDoc(null); return; }
     let live = true;
-    // reading the open file again (after a save): it stays on screen until the new read is in, so nothing flashes
-    setDoc(d => (d?.path === sel ? d : null)); setConfirmDel(false);
-    api.defRead(sel, cwd || undefined).then(d => { if (live) setDoc(d); }).catch(e => { if (live) setErr(String((e as Error).message || e)); });
+    // reading the same file again (after a save): it stays on screen until the new read is in, so nothing flashes;
+    // another file or another project folder starts empty, and a failed read never leaves the old text editable
+    const same = lastRead.current.sel === sel && lastRead.current.cwd === (cwd ?? '');
+    lastRead.current = { sel, cwd: cwd ?? '' };
+    if (!same) setDoc(null);
+    setConfirmDel(false);
+    api.defRead(sel, cwd || undefined).then(d => { if (live) setDoc(d); }).catch(e => { if (live) { setDoc(null); setErr(String((e as Error).message || e)); } });
     return () => { live = false; };
   }, [api, sel, cwd, reload]);
 
