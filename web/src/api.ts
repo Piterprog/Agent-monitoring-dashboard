@@ -101,12 +101,13 @@ export const api = {
     return r.body;
   },
   /** start Claude Code in a folder of yours (through the chat helper); the answer is the new session's id */
-  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean; name?: string; remote?: boolean }): Promise<{ sessionId: string }> => {
+  newSession: async (b: { cwd: string; message: string; model: string; mode: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string; trust?: boolean; name?: string; remote?: boolean }): Promise<{ sessionId?: string; shortId?: string; dashboardOnly?: string }> => {
     // a real Claude Code background session; trusting a folder for the dashboard only (Start here only) runs it from here
     const r = await fetch('/api/sessions/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...b, ...(b.trust ? {} : { background: true }) }) });
     if (!r.ok) { const e = await r.json().catch(() => ({})) as { error?: string }; throw new Error(e.error ?? `HTTP ${r.status}`); }
-    const o = await r.json() as { sessionId: string; background?: boolean };
-    if (o.background) noteBgChat(o.sessionId); // the Chats button counts it as running from here while it works
+    // shortId: Claude Code had not listed it yet (the card is found by the start of its id)
+    const o = await r.json() as { sessionId?: string; shortId?: string; background?: boolean; dashboardOnly?: string };
+    if (o.background && o.sessionId) noteBgChat(o.sessionId); // the Chats button counts it as running from here while it works
     return o;
   },
   /** Fork: a new Claude Code background session from the conversation so far; or, when the dashboard cannot run it as one,

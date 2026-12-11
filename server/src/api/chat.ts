@@ -158,9 +158,11 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
   /** A Claude Code background session asks only through the hook: run as one only when the dashboard can answer its
    *  prompts (answering on in the helper, a current hook). Otherwise the chat way, whose Allow / Deny shows in the chat
    *  (--permission-prompt-tool stdio). */
-  const bgAnswerable = async () => {
-    if ((newestHookVersion(cfg.modesDir) ?? 0) < HOOK_VERSION) return false;
-    try { const h = await (await call('/health', { signal: AbortSignal.timeout(3000) })).json() as { approvals?: boolean }; return h.approvals === true; } catch { return false; }
+  const bgAnswerable = async () => (await bgBlocker()) === null;
+  /** why a run cannot be a background session: an old hook, answering off (or the helper not answering); null = it can */
+  const bgBlocker = async (): Promise<'old-hook' | 'answers-off' | null> => {
+    if ((newestHookVersion(cfg.modesDir) ?? 0) < HOOK_VERSION) return 'old-hook';
+    try { const h = await (await call('/health', { signal: AbortSignal.timeout(3000) })).json() as { approvals?: boolean }; return h.approvals === true ? null : 'answers-off'; } catch { return 'answers-off'; }
   };
   app.post('/api/chat', { bodyLimit: PICTURES_BODY }, async (req, reply) => {
     const b = (req.body ?? {}) as { sessionId?: string; message?: string; model?: string; mode?: string; effort?: string; images?: unknown; background?: unknown; takeOver?: unknown };
@@ -221,14 +223,21 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     const name = typeof b.name === 'string' && b.name.trim() ? b.name.trim() : undefined;
     // a real Claude Code background session (claude --bg): Claude Code lists it (claude agents, /resume, attach by name).
     // Pictures, a folder trusted only here, or a helper too old to know it: the dashboard's own chat run, as before.
-    if (b.background === true && !b.images && b.trust !== true && await bgAnswerable()) {
+    // asked for a background session but it runs the dashboard's way: say why (the page tells you, it used to switch silently)
+    let dashboardOnly: 'old-hook' | 'answers-off' | 'old-helper' | undefined;
+    const blocker = b.background === true && !b.images && b.trust !== true ? await bgBlocker() : undefined;
+    if (blocker) dashboardOnly = blocker;
+    if (blocker === null) {
       let bg: Response;
       try {
         bg = await call('/bg/start', { method: 'POST', body: JSON.stringify({ cwd: b.cwd, message: b.message, model: b.model || undefined, mode: b.mode, effort: b.effort || undefined, ...(name ? { name } : {}), ...(b.remote === true ? { remote: true } : {}) }) });
       } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
-      const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string };
+      const o = await bg.json().catch(() => ({})) as { error?: string; sessionId?: string; shortId?: string };
       if (bg.ok && typeof o.sessionId === 'string') { onChange(); return { sessionId: o.sessionId, background: true }; }
+      // started, but Claude Code had not listed it yet: its short id (the page finds the card by it)
+      if (bg.ok && typeof o.shortId === 'string' && /^[0-9a-f]{8}$/.test(o.shortId)) { onChange(); return { shortId: o.shortId, background: true }; }
       if (!(bg.status === 404 && o.error === 'not found')) return reply.code(bg.status === 401 ? 503 : bg.status).send(o.error ? { error: o.error } : { error: 'bridge error' });
+      dashboardOnly = 'old-helper';
     }
     const id = crypto.randomUUID();
     let r: Response;
@@ -237,7 +246,7 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     } catch { return reply.code(503).send({ error: 'chat helper is not running' }); }
     if (!r.ok || !r.body) return reply.code(r.status === 401 ? 503 : r.status).send(await r.json().catch(() => ({ error: 'bridge error' })));
     relay(r, { root: id, resume: id, fork: false }).resume();
-    return { sessionId: id };
+    return { sessionId: id, ...(dashboardOnly ? { dashboardOnly } : {}) };
   });
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -309,8 +318,10 @@ export function registerChat(app: FastifyInstance, cfg: Config, live: LiveState,
     try {
       const r = await call('/folders/startable', { method: 'POST', body: JSON.stringify({ paths: all.slice(0, 200).map(f => f.cwd) }), signal: AbortSignal.timeout(1500) });
       if (!r.ok) return { folders: all };
-      const ok = new Set(((await r.json()) as { paths?: string[] }).paths ?? []);
-      return { folders: all.filter(f => ok.has(f.cwd)) };
+      const j = (await r.json()) as { paths?: string[]; trust?: Record<string, unknown> };
+      const ok = new Set(j.paths ?? []);
+      const trust = (c: string) => { const t = j.trust?.[c]; return t === 'claude' || t === 'here' || t === 'none' ? { trust: t } : {}; };
+      return { folders: all.filter(f => ok.has(f.cwd)).map(f => ({ ...f, ...trust(f.cwd) })) };
     } catch { return { folders: all }; }
   });
 

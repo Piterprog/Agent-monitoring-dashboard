@@ -132,3 +132,10 @@ select.ns-chip{padding-right:6px}
 .ns-bar .ns-chip.ns-rc{flex:0 0 auto;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;cursor:pointer}.ns-chip.ns-rc input{margin:0;accent-color:var(--ok)}
 /* five choices (folder, model, run on, permissions, effort, Remote) do not fit one line of the dialog: they wrap, never scroll */
 .ns-bar{flex-wrap:wrap;row-gap:6px}.ns-bar .ns-fold{min-width:120px}
+/* B: More holds name, effort, Run on and Remote; its button says what is set */
+.ns-bar .ns-morebtn{flex:0 1 auto;min-width:0;background:transparent;border-style:dashed;color:var(--mut)}
+.ns-bar .ns-morebtn[aria-expanded=true]{border-style:solid;color:var(--txt)}
+.ns-moresaid{color:var(--txt);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.ns-more-p{border-top:1px solid var(--line)}
+.ns-ftrust{flex:0 0 auto;padding:1px 6px;border-radius:999px;background:color-mix(in srgb,var(--wait) 18%,transparent);color:var(--txt);font-size:11px;font-weight:600}
+.ns-setup{margin:0;font-size:var(--fs-xs);color:var(--mut)}

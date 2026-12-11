@@ -396,7 +396,7 @@ describe('App: the command palette (⌘K / Ctrl+K)', () => {
 });
 
 describe('App: a new session', () => {
-  it('N opens New session; Start opens the new session on its Chat as soon as its card exists', async () => {
+  it('N opens New session; Start closes it at once and opens the new session on its Chat as soon as its card exists', async () => {
     const { api } = await import('./api');
     setHash('#/graph');
     const { rerender } = render(<App />);
@@ -408,15 +408,48 @@ describe('App: a new session', () => {
     await waitFor(() => expect(within(dlg).getByRole('button', { name: /Start/ })).toBeEnabled());
     fireEvent.click(within(dlg).getByRole('button', { name: /Start/ }));
     await waitFor(() => expect(api.newSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/u/app', message: 'Say hi', mode: 'ask' })));
-    // the dialog stays, saying it starts, until the session exists
+    // the dialog closes at once; the banner says it starts until the session exists
     expect(await screen.findByText(/Starting Claude in app/)).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'New session' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'New session' })).toBeNull();
     mocks.live.snapshot = { sessions: [{ id: 'S1', name: 'new', cwd: '/Users/u/app', status: 'running', agents: [] }], kpis: {} };
     rerender(<App />);
     await waitFor(() => expect(mocks.views!.focusAgent).toEqual({ sessionId: 'S1', agentId: 'main', pane: 'chat' }));
     expect(screen.queryByText(/Starting Claude in app/)).toBeNull();
     expect(screen.queryByRole('dialog', { name: 'New session' })).toBeNull();
     mocks.live.snapshot = null;
+  });
+
+  it('Alt+N opens New session also while you type in a box (N alone types the letter there)', async () => {
+    setHash('#/graph');
+    render(<App />);
+    await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
+    const box = document.createElement('textarea'); document.body.appendChild(box); box.focus();
+    fireEvent.keyDown(box, { key: 'n' });
+    expect(screen.queryByRole('dialog', { name: 'New session' })).toBeNull();
+    // Mac: Alt+N is a dead key (key '˜'), so it is read by the physical key
+    fireEvent.keyDown(box, { key: '˜', code: 'KeyN', altKey: true });
+    expect(screen.getByRole('dialog', { name: 'New session' })).toBeInTheDocument();
+    box.remove();
+  });
+
+  it('a second start while the first one is still starting: each keeps its own banner, so the first one\'s error is not lost', async () => {
+    const { api } = await import('./api');
+    let failFirst!: (e: Error) => void;
+    (api.newSession as ReturnType<typeof vi.fn>).mockImplementationOnce(() => new Promise((_, rej) => { failFirst = rej; })).mockImplementationOnce(() => new Promise(() => {}));
+    setHash('#/graph');
+    render(<App />);
+    await screen.findByRole('button', { name: /^Agents$/, current: 'page' });
+    for (const t of ['First', 'Second']) {
+      fireEvent.keyDown(window, { key: 'n' });
+      const dlg = screen.getByRole('dialog', { name: 'New session' });
+      await waitFor(() => expect(within(dlg).getByRole('button', { name: /^Folder: / })).toHaveAttribute('title', '/Users/u/app'));
+      fireEvent.change(within(dlg).getByLabelText('What should Claude do?'), { target: { value: t } });
+      fireEvent.click(within(dlg).getByRole('button', { name: /^Start/ }));
+    }
+    expect(screen.getAllByText(/Starting Claude in app/)).toHaveLength(2);
+    await act(async () => { failFirst(new Error('folder outside your home')); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('outside your home');
+    expect(screen.getByText(/Starting Claude in app/)).toBeInTheDocument();
   });
 
   it('+ on a project opens New session in that folder', async () => {

@@ -250,7 +250,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
   // /clear, /export, /fork: what Claude Code does in its terminal, done here the same way (a headless chat cannot)
   const [local, setLocal] = useState<null | { kind: 'note' | 'error'; text: string }>(null);
   const runLocal = async (c: LocalCmd) => {
-    if (c.kind === 'clear') { setLocal(null); window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: { cwd: session.cwd } })); return; }
+    if (c.kind === 'clear') { setLocal(null); window.dispatchEvent(new CustomEvent(NEW_SESSION_EVENT, { detail: { cwd: session.cwd, model, mode, ...(effort ? { effort } : {}) } })); return; }
     if (c.kind === 'fork') { setLocal(null); askFork(session); return; }
     if (c.kind === 'remote') { setLocal(null); askRemote(session.id); return; }
     setLocal({ kind: 'note', text: 'Exporting…' });

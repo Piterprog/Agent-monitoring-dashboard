@@ -445,13 +445,14 @@ function registryOf(claudeDir, match) {
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 /** `claude --bg` prints "claude attach <8 hex>": the full id is the registry's session with that start (it lists it at once) */
-async function bgIdOf(r, claudeDir, waitMs) {
+/** `soft` (a new session): not listed in time still answers the short id — it is starting, and an error made people press Start again */
+async function bgIdOf(r, claudeDir, waitMs, soft = false) {
   const short = /claude attach ([0-9a-f]{8})\b/.exec(r.out)?.[1];
   if (r.code !== 0 || !short) return { code: 502, error: (r.err || r.out).trim().split('\n').filter(Boolean).slice(-2).join(' ').slice(0, 300) || 'claude did not start the session' };
   for (const end = Date.now() + waitMs; ;) {
     const e = registryOf(claudeDir, id => id.startsWith(short))[0];
     if (e) return { code: 200, sessionId: e.sessionId };
-    if (Date.now() > end) return { code: 502, error: `started (${short}), but Claude Code did not list it` };
+    if (Date.now() > end) return soft ? { code: 200, shortId: short } : { code: 502, error: `started (${short}), but Claude Code did not list it` };
     await sleep(200);
   }
 }
@@ -474,7 +475,7 @@ export async function bgStart(b, { claudeDir = CLAUDE_DIR, home = HOME, run = (a
   if (!folderTrusted(b.cwd, process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json'))) return { code: 400, error: 'folder not trusted by Claude Code' };
   const cwd = fs.realpathSync(b.cwd);
   const r = await run(['--bg', ...(b.name ? ['--name', b.name.trim()] : []), ...bgFlags(b), ...(b.remote ? ['--remote-control'] : []), '--', b.message], cwd);
-  return bgIdOf(r, claudeDir, waitMs);
+  return bgIdOf(r, claudeDir, waitMs, true);
 }
 
 /** A message from the dashboard to a session, as Claude Code's own background session: an idle background session is stopped
@@ -780,7 +781,14 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     let b; try { b = await body(req, big ? 40_000_000 : file ? 3_200_000 : 256_000); } catch { return send(res, 400, { error: 'bad json' }); }
     if (req.method === 'POST' && req.url === '/folders/startable') {
       if (!Array.isArray(b?.paths) || b.paths.length > 200) return send(res, 400, { error: 'bad paths' });
-      return send(res, 200, { paths: startableFolders(b.paths, home) });
+      // with how each is trusted (Claude Code's own dialog, or you here), so New session says so before you press Start
+      const ok = startableFolders(b.paths, home), own = trustedFolders(stateDir);
+      const cj = process.env.CLAUDE_CONFIG_DIR ? path.join(claudeDir, '.claude.json') : path.join(home, '.claude.json');
+      // the file is read once for the whole list (it can be megabytes; only each folder's trust flag is looked at)
+      let projects = {}; try { projects = JSON.parse(fs.readFileSync(cj, 'utf8'))?.projects ?? {}; } catch { /* none: nothing trusted by Claude Code */ }
+      const trustOf = p => { let real; try { real = fs.realpathSync(p); } catch { return 'none'; } return projects?.[real]?.hasTrustDialogAccepted === true ? 'claude' : own.includes(real) ? 'here' : 'none'; };
+      const trust = Object.fromEntries(ok.map(p => [p, trustOf(p)]));
+      return send(res, 200, { paths: ok, trust });
     }
     // the side panel's Changes: read-only git in a session's folder (inside your home)
     if (req.method === 'POST' && req.url === '/git/changes') {
@@ -822,7 +830,7 @@ export function createBridge({ token, orphanMs = ORPHAN_MS, claudeDir = CLAUDE_D
     if (req.method === 'POST' && (req.url === '/bg/start' || req.url === '/bg/message' || req.url === '/bg/fork' || req.url === '/bg/remote') && updateRunning(stateDir)) return send(res, 409, { error: 'an update is running - try again in a minute' });
     if (req.method === 'POST' && req.url === '/bg/start') {
       const r = await bgStart(b, { claudeDir, home, run: (a, c) => runCli(a, c, bin) });
-      return send(res, r.code, r.error ? { error: r.error } : { sessionId: r.sessionId });
+      return send(res, r.code, r.error ? { error: r.error } : r.sessionId ? { sessionId: r.sessionId } : { shortId: r.shortId });
     }
     if (req.method === 'POST' && req.url === '/bg/remote') {
       if (runs.has(b?.sessionId)) return send(res, 409, { error: 'a reply is still running' });

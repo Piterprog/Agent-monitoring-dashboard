@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { StrictMode } from 'react';
 import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import type { LiveSession, SessionSummary } from '@av/shared';
-import { NewSession, PendingStart, type NewSessionProps } from './NewSession';
+import { NewSession, PendingStart, type NewSessionProps, type NewStart } from './NewSession';
 
 afterEach(() => { cleanup(); try { localStorage.clear(); } catch { /* */ } });
 
@@ -19,6 +20,8 @@ const recents = () => { openPicker(); return screen.getByRole('group', { name: '
 const browseBtn = () => { openPicker(); return screen.getByRole('button', { name: 'Browse' }); };
 /** the folder's sessions are folded into one line until asked for */
 const listHere = async () => { await screen.findByRole('button', { name: /already in/ }); sessionsHere(); return screen.getByRole('list', { name: 'Sessions in app' }); };
+/** effort, Run on and Remote are folded under More */
+const openMore = () => { const b = screen.getByRole('button', { name: /^More/ }); if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b); };
 const sessionsHere = () => { const b = screen.getByRole('button', { name: /already in/ }); if (b.getAttribute('aria-expanded') !== 'true') fireEvent.click(b); };
 
 function setup(p: Partial<NewSessionProps> = {}) {
@@ -27,7 +30,8 @@ function setup(p: Partial<NewSessionProps> = {}) {
     browse: vi.fn(async (p?: string) => (p === '/Users/u/work'
       ? { path: '/Users/u/work', home: '/Users/u', parent: '/Users/u', dirs: [{ name: 'app', path: '/Users/u/work/app', git: true, sessions: 3 }, { name: 'notes', path: '/Users/u/work/notes', git: false, sessions: 0 }] }
       : { path: '/Users/u', home: '/Users/u', parent: null, dirs: [{ name: 'work', path: '/Users/u/work', git: false, sessions: 0 }] })),
-    status: { available: true }, start: vi.fn(async () => ({ sessionId: 'S1' })), sessions: [], attach: vi.fn(async () => null), history: vi.fn(async () => []), send: vi.fn(async () => new ReadableStream<Uint8Array>()), onOpen: vi.fn(), onStarted: vi.fn(), onBackground: vi.fn(), onClose: vi.fn(), ...p,
+    // submit runs the start at once, as the banner does (the dialog closes)
+    status: { available: true }, start: vi.fn(async () => ({ sessionId: 'S1' })), sessions: [], history: vi.fn(async () => []), send: vi.fn(async () => new ReadableStream<Uint8Array>()), onOpen: vi.fn(), submit: vi.fn((j: NewStart) => { void j.run().catch(() => {}); }), onClose: vi.fn(), ...p,
   };
   const view = render(<NewSession {...props} />);
   return Object.assign(props, { rerender: (q: Partial<NewSessionProps>) => view.rerender(<NewSession {...props} {...q} />) });
@@ -95,7 +99,8 @@ describe('NewSession', () => {
     fireEvent.change(box, { target: { value: 'Plan the migration' } });
     fireEvent.keyDown(box, { key: 'Enter', shiftKey: true });
     expect(p.start).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'high' } });
+    openMore(); fireEvent.change(screen.getByLabelText('Effort'), { target: { value: 'high' } });
+    expect(screen.getByRole('button', { name: /^More/ }).textContent).toBe('More · High effort'); // said on the folded button, once
     fireEvent.keyDown(box, { key: 'Enter' });
     await waitFor(() => expect(p.start).toHaveBeenCalledWith({ cwd: '/Users/u/work/app', message: 'Plan the migration', model: 'claude-haiku-5-5', mode: 'ask', effort: 'high' }));
   });
@@ -103,104 +108,127 @@ describe('NewSession', () => {
   it('a name for the new session goes with it (optional; Claude Code shows it everywhere)', async () => {
     const p = setup();
     await waitFor(() => expect(folderValue()).not.toBe(''));
+    // in sight, not under More
     fireEvent.change(screen.getByLabelText('Session name (optional)'), { target: { value: '  Fix login  ' } });
     const box = screen.getByLabelText('What should Claude do?');
     fireEvent.change(box, { target: { value: 'Go' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
     await waitFor(() => expect(p.start).toHaveBeenCalledWith(expect.objectContaining({ message: 'Go', name: 'Fix login' })));
   });
-  it('Start (or Ctrl+Enter) sends folder, message, model and mode, then hands the new id on', async () => {
+  it('Start (or Ctrl+Enter) hands the start on and the dialog closes at once; the start sends folder, message, model and mode', async () => {
     const p = setup();
     await waitFor(() => expect(folderValue()).not.toBe(''));
     const box = screen.getByLabelText('What should Claude do?');
     fireEvent.change(box, { target: { value: 'Fix the flaky test' } });
     fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'edits' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    expect(p.submit).toHaveBeenCalledTimes(1);
+    expect(p.submit).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/u/work/app', text: 'Fix the flaky test' }));
     await waitFor(() => expect(p.start).toHaveBeenCalledWith({ cwd: '/Users/u/work/app', message: 'Fix the flaky test', model: 'claude-haiku-5-5', mode: 'edits' }));
-    // the dialog stays and says it is starting until the session exists, then hands it on
-    expect(await screen.findByRole('status')).toHaveTextContent('Starting Claude in app…');
-    expect(p.onStarted).not.toHaveBeenCalled();
-    p.rerender({ sessions: [{ id: 'S1', name: 'x', cwd: '/Users/u/work/app', status: 'running', agents: [] } as never] });
-    await waitFor(() => expect(p.onStarted).toHaveBeenCalledWith('S1', '/Users/u/work/app'));
   });
 
-  it('a folder Claude Code was not trusted in: says what trusting means, and starts only after "Trust this folder and start"', async () => {
-    const start = vi.fn(async (b: { trust?: boolean }) => { if (!b.trust) throw new Error('folder not trusted'); return { sessionId: 'S1' }; });
-    setup({ start: start as never });
-    await waitFor(() => expect(folderValue()).not.toBe(''));
+  it('a folder of yours Claude Code never trusted: said before you press Start, with the command to trust it, or start here only', async () => {
+    const p = setup({ folders: vi.fn(async () => [{ ...FOLDERS[0]!, trust: 'none' as const }, { ...FOLDERS[1]!, trust: 'claude' as const }]) });
+    await waitFor(() => expect(chip()).toHaveTextContent('not trusted'));
+    expect(document.querySelector('.ns-trust')).toHaveTextContent('cd /Users/u/work/app && claude');
     fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start here only' }));
+    await waitFor(() => expect(p.start).toHaveBeenCalledWith(expect.objectContaining({ trust: true, message: 'Do it' })));
+    cleanup();
+    // a trusted one: nothing to say
+    setup({ folders: vi.fn(async () => [{ ...FOLDERS[0]!, trust: 'claude' as const }]) });
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    expect(document.querySelector('.ns-trust')).toBeNull();
+    expect(chip()).not.toHaveTextContent('not trusted');
+  });
+  it('back from the terminal (the window gets focus again): trust is read again, and the note goes once Claude Code trusts it', async () => {
+    let trust: 'none' | 'claude' = 'none';
+    const folders = vi.fn(async () => [{ ...FOLDERS[0]!, trust }]);
+    setup({ folders });
+    await waitFor(() => expect(chip()).toHaveTextContent('not trusted'));
+    trust = 'claude';
+    act(() => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(chip()).not.toHaveTextContent('not trusted'));
+    expect(document.querySelector('.ns-trust')).toBeNull();
+  });
+  it('a folder you trusted here before: it starts the way that honours it (no question)', async () => {
+    const p = setup({ folders: vi.fn(async () => [{ ...FOLDERS[0]!, trust: 'here' as const }]) });
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    expect(document.querySelector('.ns-trust')).toBeNull();
+    const box = screen.getByLabelText('What should Claude do?');
+    fireEvent.change(box, { target: { value: 'Do it' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(p.start).toHaveBeenCalledWith(expect.objectContaining({ trust: true })));
+  });
+  it('opened again after "folder not trusted": says what trusting means, and starts only after "Trust this folder and start"', async () => {
+    const p = setup({ initialCwd: '/Users/u/new', initialText: 'Do it', retry: { untrusted: 'here' } });
     const warn = await screen.findByRole('alert');
     expect(warn).toHaveTextContent('Claude Code has not been trusted in this folder yet');
     expect(warn).toHaveTextContent('hooks and MCP servers');
-    expect(start).toHaveBeenCalledTimes(1);
     expect((screen.getByLabelText('What should Claude do?') as HTMLTextAreaElement).value).toBe('Do it');
     fireEvent.click(screen.getByRole('button', { name: 'Trust this folder and start' }));
-    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
-    expect(start.mock.calls[1]![0]).toMatchObject({ trust: true, message: 'Do it' });
-    expect(await screen.findByRole('status')).toHaveTextContent(/Starting Claude in/);
+    await waitFor(() => expect(p.start).toHaveBeenCalledWith(expect.objectContaining({ trust: true, message: 'Do it', cwd: '/Users/u/new' })));
   });
-  it('a folder Claude Code itself never trusted: how to trust it once (the session then shows in Claude Code), or start here only', async () => {
-    const start = vi.fn(async (b: { trust?: boolean }) => { if (!b.trust) throw new Error('folder not trusted by Claude Code'); return { sessionId: 'S1' }; });
-    setup({ start: start as never });
-    await waitFor(() => expect(folderValue()).not.toBe(''));
-    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+  it('opened again after "not trusted by Claude Code": how to trust it once, or start here only', async () => {
+    const p = setup({ initialCwd: '/Users/u/new', initialText: 'Do it', retry: { untrusted: 'cc' } });
     const warn = await screen.findByRole('alert');
-    expect(warn).toHaveTextContent('Claude Code has not been trusted in this folder yet');
-    expect(warn).toHaveTextContent(`cd ${folderValue()} && claude`);
+    expect(warn).toHaveTextContent(`cd /Users/u/new && claude`);
     expect(within(warn).getByRole('button', { name: /Copy/ })).toBeTruthy();
     fireEvent.click(within(warn).getByRole('button', { name: 'Start here only' }));
-    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
-    expect(start.mock.calls[1]![0]).toMatchObject({ trust: true, message: 'Do it' });
+    await waitFor(() => expect(p.start).toHaveBeenCalledWith(expect.objectContaining({ trust: true, message: 'Do it' })));
   });
   it('the trust question belongs to one folder: picking another one takes it away', async () => {
-    setup({ start: vi.fn(async () => { throw new Error('folder not trusted'); }) });
-    await waitFor(() => expect(folderValue()).not.toBe(''));
-    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
-    fireEvent.click(screen.getByRole('button', { name: /^Start/ }));
+    setup({ initialCwd: '/Users/u/new', initialText: 'Do it', retry: { untrusted: 'here' } });
     await screen.findByRole('button', { name: 'Trust this folder and start' });
     fireEvent.change(folderInput(), { target: { value: '/Users/u/other' } });
     expect(screen.queryByRole('button', { name: 'Trust this folder and start' })).toBeNull();
   });
-  it('an error is shown and the message stays', async () => {
-    setup({ start: vi.fn(async () => { throw new Error('folder outside your home'); }) });
-    await waitFor(() => expect(folderValue()).not.toBe(''));
-    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
-    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
+  it('opened again after a failed start: the name and a Continue come back too', async () => {
+    setup({ initialText: 'Go on', initialName: 'Fix login', initialCont: { id: 'H1', name: 'Add Stripe webhooks' }, retry: { err: 'boom' } });
+    expect(screen.getByRole('note', { name: 'Continuing' })).toHaveTextContent('Add Stripe webhooks');
+    cleanup();
+    setup({ initialText: 'Go', initialName: 'Fix login', retry: { err: 'boom' } });
+    expect(screen.getByLabelText('Session name (optional)')).toHaveValue('Fix login');
+    expect(screen.getByRole('alert')).toHaveTextContent('boom');
+  });
+  it('the reason stays when React runs effects twice (StrictMode in dev)', () => {
+    const props = { folders: vi.fn(async () => FOLDERS), recipes: vi.fn(async () => []), models: MODELS, status: { available: true }, start: vi.fn(), sessions: [], history: vi.fn(async () => []), send: vi.fn(), onOpen: vi.fn(), submit: vi.fn(), onClose: vi.fn() } as unknown as NewSessionProps;
+    render(<StrictMode><NewSession {...props} initialCwd="/Users/u/new" initialText="x" retry={{ untrusted: 'here' }} /></StrictMode>);
+    expect(screen.getByRole('button', { name: 'Trust this folder and start' })).toBeInTheDocument();
+  });
+  it('opened again after an error: the reason and the message are there', async () => {
+    setup({ initialText: 'Do it', retry: { err: 'That folder is outside your home folder. Pick a project inside it.' } });
     expect(await screen.findByRole('alert')).toHaveTextContent('That folder is outside your home folder. Pick a project inside it.');
     expect((screen.getByLabelText('What should Claude do?') as HTMLTextAreaElement).value).toBe('Do it');
   });
 
-  it('Claude stops before the session exists: the reason shows in the dialog and you can try again', async () => {
-    const enc = (o: object) => new TextEncoder().encode(JSON.stringify(o) + '\n');
-    const attach = vi.fn(async () => new ReadableStream<Uint8Array>({ start(c) { c.enqueue(enc({ type: 'bridge_error', code: 1, stderr: 'Error: model not found' })); c.close(); } }));
-    setup({ attach });
+  it('a cloud start keeps the dialog until Claude Code made it: Esc and a click outside do nothing meanwhile', async () => {
+    let done!: (c: never) => void;
+    const p = setup({ status: { available: true, background: true }, startCloud: vi.fn(() => new Promise<never>(r => { done = r; })), onCloud: vi.fn() });
     await waitFor(() => expect(folderValue()).not.toBe(''));
-    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
-    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('model not found');
-    expect(screen.getByRole('button', { name: /Start/ })).toBeEnabled();
-  });
-
-  it('while it starts, Hide keeps it going in the background', async () => {
-    const p = setup();
-    await waitFor(() => expect(folderValue()).not.toBe(''));
-    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
-    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Hide' }));
-    expect(p.onBackground).toHaveBeenCalledWith('S1', '/Users/u/work/app');
-  });
-
-  it('while it starts, Esc does what Hide does: the start goes on and shows in the banner', async () => {
-    const p = setup();
-    await waitFor(() => expect(folderValue()).not.toBe(''));
-    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'Do it' } });
-    fireEvent.click(screen.getByRole('button', { name: /Start/ }));
-    await screen.findByRole('button', { name: 'Hide' });
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(p.onBackground).toHaveBeenCalledWith('S1', '/Users/u/work/app');
+    openMore(); fireEvent.change(screen.getByLabelText('Run on'), { target: { value: 'cloud' } });
+    const box = screen.getByLabelText('What should Claude do?');
+    fireEvent.change(box, { target: { value: 'Go' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await screen.findByRole('button', { name: /Starting in the cloud/ });
+    fireEvent.keyDown(window, { key: 'Escape' });
     expect(p.onClose).not.toHaveBeenCalled();
+    await act(async () => { done({ id: 'session_x' } as never); });
+    expect(p.onCloud).toHaveBeenCalled();
+  });
+
+  it('a folder handed in (+ on a project, the open chat) is not remembered unless you start there', async () => {
+    localStorage.setItem('av.newSession', JSON.stringify({ cwd: '/Users/u/site' }));
+    setup({ initialCwd: '/Users/u/work/app' });
+    fireEvent.change(screen.getByLabelText('What should Claude do?'), { target: { value: 'half' } });
+    expect(JSON.parse(localStorage.getItem('av.newSession')!).cwd).toBe('/Users/u/site');
+  });
+
+  it('/clear: the session\'s own model, permissions and effort come along', () => {
+    setup({ initialModel: 'claude-opus-5-5', initialMode: 'plan', initialEffort: 'high' });
+    expect((screen.getByLabelText('Model') as HTMLSelectElement).value).toBe('claude-opus-5-5');
+    expect((screen.getByLabelText('Permissions') as HTMLSelectElement).value).toBe('plan');
+    expect(screen.getByRole('button', { name: /^More/ })).toHaveTextContent('High effort');
   });
 
   it('remembers folder, model, permissions and an unsent task for next time; a started task is not kept', async () => {
@@ -233,7 +261,7 @@ describe('NewSession', () => {
   it('Remote Control: offered for a background session; checked, the session starts connected and it is remembered', async () => {
     const p = setup({ status: { available: true, approvals: true, background: true } });
     await waitFor(() => expect(folderValue()).not.toBe(''));
-    const rc = screen.getByRole('checkbox', { name: /Remote Control/ });
+    openMore(); const rc = screen.getByRole('checkbox', { name: /Remote Control/ });
     expect(rc).not.toBeChecked();
     fireEvent.click(rc);
     const box = screen.getByLabelText('What should Claude do?');
@@ -250,7 +278,7 @@ describe('NewSession', () => {
     const startCloud = vi.fn(async () => c), onCloud = vi.fn();
     const p = setup({ status: { available: true, approvals: true, background: true }, startCloud, onCloud });
     await waitFor(() => expect(folderValue()).not.toBe(''));
-    fireEvent.change(screen.getByLabelText('Run on'), { target: { value: 'cloud' } });
+    openMore(); fireEvent.change(screen.getByLabelText('Run on'), { target: { value: 'cloud' } });
     for (const n of ['Permissions', 'Effort']) expect(screen.queryByLabelText(n)).toBeNull();
     expect(screen.queryByRole('checkbox', { name: /Remote Control/ })).toBeNull();
     expect(document.querySelector('.ns-modehelp')!.textContent).toMatch(/GitHub/);
@@ -266,19 +294,18 @@ describe('NewSession', () => {
     setup({ status: { available: false, reason: 'no-token' }, startCloud: vi.fn() });
     expect(screen.queryByLabelText('Run on')).toBeNull();
   });
-  it('says what the chosen permissions mean, and where Claude\'s questions reach you', () => {
+  it('says what the chosen permissions mean; a setup that keeps it out of Claude Code\'s lists is one short line', () => {
     const p = setup({ status: { available: true, approvals: true, background: true } });
     const help = () => document.querySelector('.ns-modehelp')!.textContent;
-    expect(help()).toBe('Ask me: Claude asks before every file edit and command. It runs as a Claude Code background session (claude agents, /resume); you answer its questions in its Chat here.');
+    const setupNote = () => document.querySelector('.ns-setup')?.textContent ?? null;
+    expect(help()).toBe('Ask me: Claude asks before every file edit and command. You answer its questions in its Chat here.');
+    expect(setupNote()).toBeNull();
     fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'plan' } });
     expect(help()).toMatch(/^Plan only: Claude only reads and writes a plan; it changes nothing until you approve the plan\./);
-    // answering off: the dashboard's own run, which asks in the chat (not listed in Claude Code until it is on)
     p.rerender({ status: { available: true } });
-    fireEvent.change(screen.getByLabelText('Permissions'), { target: { value: 'ask' } });
-    expect(help()).toMatch(/You answer its questions in its Chat here\. To have it as a Claude Code background session \(claude agents, \/resume\), turn on Settings → Connections → “Answer terminal prompts and questions here”\./);
-    // answering on, but the installed hook is older: still the dashboard's own run — say what to update
+    expect(setupNote()).toMatch(/dashboard only.*turn on Settings → Connections → “Answer terminal prompts and questions here”/);
     p.rerender({ status: { available: true, approvals: true } });
-    expect(help()).toMatch(/You answer its questions in its Chat here\. To have it as a Claude Code background session \(claude agents, \/resume\), run the install command in Settings → Connections again: the installed hook is from an older version\./);
+    expect(setupNote()).toMatch(/dashboard only.*hook is older.*install command/);
   });
 
   it('the chat helper is off: says how to start it, and Start stays off', async () => {
@@ -338,9 +365,7 @@ describe("NewSession: the folder's sessions", () => {
     fireEvent.click(screen.getByRole('button', { name: /^Send/ }));
     await waitFor(() => expect(p.send).toHaveBeenCalledWith({ sessionId: 'H1', message: 'Now add retries', model: 'claude-haiku-5-5', mode: 'ask' }, expect.anything()));
     expect(p.start).not.toHaveBeenCalled();
-    expect(await screen.findByRole('status')).toHaveTextContent('Continuing Add Stripe webhooks…');
-    p.rerender({ sessions: [...many().sessions, live('H1', 'Add Stripe webhooks', APP, 'running', 0)] });
-    await waitFor(() => expect(p.onStarted).toHaveBeenCalledWith('H1', APP));
+    expect(p.submit).toHaveBeenCalledWith(expect.objectContaining({ cwd: APP, cont: 'Add Stripe webhooks' }));
   });
 
   it('task first, short: the task box comes first; the folder is a chip under it; its sessions are one folded line', async () => {
@@ -370,6 +395,13 @@ describe("NewSession: the folder's sessions", () => {
 });
 
 describe('NewSession: browse folders', () => {
+  it('an answer without a path (an old helper) says so instead of taking the page down', async () => {
+    setup({ browse: vi.fn(async () => ({ dirs: [] }) as never) });
+    await waitFor(() => expect(folderValue()).not.toBe(''));
+    fireEvent.click(browseBtn());
+    expect(await screen.findByRole('alert')).toHaveTextContent(/cannot read/);
+    expect(screen.getByRole('dialog', { name: 'New session' })).toBeInTheDocument();
+  });
   it('Esc in the folder browser closes the browser only: the dialog, the name and the task stay', async () => {
     const p = setup();
     await waitFor(() => expect(folderValue()).toBe('/Users/u/work/app'));
@@ -448,20 +480,74 @@ describe('NewSession: browse folders', () => {
   });
 });
 
+const job = (r: Awaited<ReturnType<NewStart['run']>> | Error = { id: 'S1' }, o: Partial<NewStart> = {}): NewStart => ({ cwd: '/Users/u/work/app', text: 'Do it', run: vi.fn(async () => { if (r instanceof Error) throw r; return r; }), ...o });
 describe('PendingStart', () => {
-  it('says it is starting, then opens the session as soon as its card exists', async () => {
+  it('runs the start, says it is starting, then opens the session as soon as its card exists', async () => {
     const onReady = vi.fn();
     const attach = vi.fn(async () => null);
-    const { rerender } = render(<PendingStart id="S1" cwd="/Users/u/work/app" sessions={[]} attach={attach} onReady={onReady} onDismiss={() => {}} />);
+    const j = job();
+    const { rerender } = render(<PendingStart job={j} sessions={[]} attach={attach} onReady={onReady} onDismiss={() => {}} />);
     expect(screen.getByRole('status')).toHaveTextContent('Starting Claude in app…');
-    rerender(<PendingStart id="S1" cwd="/Users/u/work/app" sessions={[sess('S1')]} attach={attach} onReady={onReady} onDismiss={() => {}} />);
-    expect(onReady).toHaveBeenCalledWith('S1');
+    await waitFor(() => expect(j.run).toHaveBeenCalledTimes(1));
+    rerender(<PendingStart job={j} sessions={[sess('S1')]} attach={attach} onReady={onReady} onDismiss={() => {}} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalledWith('S1'));
+  });
+  it('is a nudge of the bottom stack (that stack lets clicks through only to nudges: a plain banner\'s buttons could not be pressed)', async () => {
+    const { rerender } = render(<PendingStart job={job()} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} />);
+    expect(document.querySelector('.ns-pend')).toHaveClass('banner', 'nudge');
+    rerender(<PendingStart job={job(new Error('nope'))} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} />);
+    cleanup();
+    render(<PendingStart job={job(new Error('nope'))} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} />);
+    expect(await screen.findByRole('alert')).toHaveClass('banner', 'nudge');
+  });
+  it('runs the start once, also when React mounts it twice (StrictMode in dev)', async () => {
+    const j = job();
+    render(<StrictMode><PendingStart job={j} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} /></StrictMode>);
+    await waitFor(() => expect(j.run).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 20));
+    expect(j.run).toHaveBeenCalledTimes(1);
+  });
+  it('a continued session is listed already: opened only once its run says something, so Claude\'s error is shown, not lost', async () => {
+    const onReady = vi.fn();
+    const j = job({ id: 'S1', stream: stream([{ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }]) }, { cont: 'Old chat', contId: 'S1' });
+    render(<PendingStart job={j} sessions={[sess('S1')]} attach={vi.fn(async () => null)} onReady={onReady} onDismiss={() => {}} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Could not continue Old chat/);
+    expect(onReady).not.toHaveBeenCalled();
+    cleanup();
+    const ok = job({ id: 'S1', stream: stream([{ type: 'system' }]) }, { cont: 'Old chat', contId: 'S1' });
+    render(<PendingStart job={ok} sessions={[sess('S1')]} attach={vi.fn(async () => null)} onReady={onReady} onDismiss={() => {}} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalledWith('S1'));
+  });
+  it('Claude Code had not listed it yet: the card is found by the start of its id', async () => {
+    const onReady = vi.fn();
+    const j = job({ short: 'abcdef12' });
+    const { rerender } = render(<PendingStart job={j} sessions={[]} attach={vi.fn(async () => null)} onReady={onReady} onDismiss={() => {}} />);
+    await waitFor(() => expect(j.run).toHaveBeenCalled());
+    rerender(<PendingStart job={j} sessions={[sess('abcdef12-3456-4789-8abc-def012345678')]} attach={vi.fn(async () => null)} onReady={onReady} onDismiss={() => {}} />);
+    await waitFor(() => expect(onReady).toHaveBeenCalledWith('abcdef12-3456-4789-8abc-def012345678'));
+  });
+  it('the start is refused: says why, and Edit and retry opens New session again with it', async () => {
+    const onEdit = vi.fn();
+    render(<PendingStart job={job(new Error('folder outside your home'))} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} onEdit={onEdit} />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('That folder is outside your home folder');
+    fireEvent.click(screen.getByRole('button', { name: 'Edit and retry' }));
+    expect(onEdit).toHaveBeenCalledWith({ err: 'That folder is outside your home folder. Pick a project inside it.' });
+  });
+  it('a folder not trusted: Review… brings the trust question back', async () => {
+    const onEdit = vi.fn();
+    render(<PendingStart job={job(new Error('folder not trusted by Claude Code'))} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} onEdit={onEdit} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Review…' }));
+    expect(onEdit).toHaveBeenCalledWith({ untrusted: 'cc' });
+  });
+  it('asked for a background session but it runs from the dashboard only: says why', async () => {
+    render(<PendingStart job={job({ id: 'S1', dashboardOnly: 'answers-off' })} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={() => {}} />);
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/dashboard only.*Answer terminal prompts/));
   });
 
   it('Claude stops before it writes anything: shows why instead of "Starting…" forever', async () => {
     const attach = vi.fn(async () => stream([{ type: 'bridge_error', code: 1, stderr: 'Error: model not found' }]));
     const onDismiss = vi.fn();
-    render(<PendingStart id="S1" cwd="/w/app" sessions={[]} attach={attach} onReady={() => {}} onDismiss={onDismiss} />);
+    render(<PendingStart job={job()} sessions={[]} attach={attach} onReady={() => {}} onDismiss={onDismiss} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('model not found');
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Dismiss' })); });
     expect(onDismiss).toHaveBeenCalled();
@@ -471,7 +557,7 @@ describe('PendingStart', () => {
     vi.useFakeTimers();
     try {
       const onDismiss = vi.fn();
-      render(<PendingStart id="S1" cwd="/w/app" sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={onDismiss} />);
+      render(<PendingStart job={job()} sessions={[]} attach={vi.fn(async () => null)} onReady={() => {}} onDismiss={onDismiss} />);
       expect(screen.getByRole('status')).toHaveTextContent('Starting Claude in app…');
       expect(screen.getByRole('button', { name: 'Dismiss' })).toBeInTheDocument(); // you can always let go of it
       await act(async () => { vi.advanceTimersByTime(46_000); });
@@ -482,7 +568,7 @@ describe('PendingStart', () => {
   });
 
   it('a known failure gets the fix next to it', async () => {
-    render(<PendingStart id="S1" cwd="/w/app" sessions={[]} attach={vi.fn(async () => stream([{ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }]))} onReady={() => {}} onDismiss={() => {}} />);
+    render(<PendingStart job={job()} sessions={[]} attach={vi.fn(async () => stream([{ type: 'bridge_error', code: 1, stderr: 'Invalid API key · Please run /login' }]))} onReady={() => {}} onDismiss={() => {}} />);
     expect(await screen.findByRole('alert')).toHaveTextContent(/run `claude` in a terminal and \/login/);
   });
   it('a prompt handed in (Tips → Ask Claude → New session) fills the task box instead of the saved draft', () => {

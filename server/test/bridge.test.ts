@@ -426,7 +426,7 @@ describe('folder browser', () => {
       expect((await fetch(url, { method: 'POST', body: '{}' })).status).toBe(401);
       expect((await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K', origin: 'http://x' }, body: '{}' })).status).toBe(403);
       const r = await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ paths: [cwd, path.join(dir, 'gone')] }) });
-      expect(await r.json()).toEqual({ paths: [cwd] });
+      expect(await r.json()).toEqual({ paths: [cwd], trust: { [cwd]: 'none' } });
       expect((await fetch(url, { method: 'POST', headers: { authorization: 'Bearer T0K' }, body: JSON.stringify({ paths: Array(201).fill(cwd) }) })).status).toBe(400);
     } finally { b2.close(); }
   });
@@ -798,6 +798,11 @@ describe('background sessions (claude --bg): the dashboard starts real Claude Co
     for (const bad of [{ mode: 'bypassPermissions' }, { message: ' ' }, { model: 'x y' }, { name: 'a\nb' }, { cwd: '/etc' }])
       expect((await bgStart({ ...START(), ...bad }, { claudeDir: cd, home, run: f.run })).code).toBe(400);
     expect((await bgStart(START(), { claudeDir: cd, home, run: fake({ fail: 'Workspace not trusted. Run claude once' }).run }))).toMatchObject({ code: 502, error: expect.stringMatching(/Workspace not trusted/) });
+  });
+  it('start: Claude Code printed its attach line but has not listed the session yet — the short id is answered (it is starting), never an error', async () => {
+    // the session usually runs: an error here made people press Start again and get a second one
+    const run = async () => ({ code: 0, out: '  claude attach abcdef12    open in this terminal\n', err: '' });
+    expect(await bgStart(START(), { claudeDir: cd, home, run, waitMs: 50 })).toEqual({ code: 200, shortId: 'abcdef12' });
   });
   const transcript = (sid: string) => { fs.mkdirSync(path.join(cd, 'projects', encodeCwd(proj)), { recursive: true }); fs.writeFileSync(path.join(cd, 'projects', encodeCwd(proj), `${sid}.jsonl`), ''); };
   it('a message to an idle background session: stop it and take it off Claude Code\'s list (else it starts a copy), then continue it under the same id', async () => {
