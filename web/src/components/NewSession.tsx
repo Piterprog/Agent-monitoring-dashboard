@@ -11,9 +11,22 @@ import { EFFORTS, type ChatMode, type ChatRequest, type ChatStatus } from './Cha
 /** + on a project (or anything else) asks App to open New session; detail: { cwd?: string } */
 export { NEW_SESSION_EVENT } from '../newSessionEvent';
 
-export interface Folder { cwd: string; name: string; lastUsed: number; sessions: number }
+export interface Folder { cwd: string; name: string; lastUsed: number; sessions: number; /** claude: Claude Code's own trust dialog was accepted there; here: you trusted it in this dashboard; none: neither */ trust?: 'claude' | 'here' | 'none' }
 /** one folder's sub-folders, from the chat helper (it alone sees your disk) */
 export interface FolderList { path: string; home: string; parent: string | null; dirs: { name: string; path: string; git: boolean; sessions: number }[]; more?: boolean }
+type StartBody = { cwd: string; message: string; model: string; mode: ChatMode; effort?: ChatEffort; trust?: boolean; /** Claude Code's session name (claude --name) */ name?: string; /** Remote Control (claude --remote-control) */ remote?: boolean };
+/** what the dialog hands on when you press Start: it closes at once, and PendingStart runs it, waits for the card and opens it */
+export interface NewStart {
+  cwd: string;
+  /** a session that is continued (its name), else a new one */
+  cont?: string;
+  /** the request itself: a new session's id (or the start of it, while Claude Code has not listed it yet), and the run to follow */
+  run: () => Promise<{ id?: string; short?: string; stream?: ReadableStream<Uint8Array> | null; dashboardOnly?: string }>;
+  /** what you wrote, to bring back into the dialog when it cannot start */
+  text: string;
+}
+/** the dialog opened again after a start that failed: why, and the trust question when that was it */
+export interface Retry { err?: string; untrusted?: 'here' | 'cc' }
 export interface NewSessionProps {
   folders: () => Promise<Folder[]>;
   recipes: () => Promise<{ title: string; text: string }[]>;
@@ -24,28 +37,31 @@ export interface NewSessionProps {
   /** list a folder's sub-folders (undefined = home) */
   browse?: (path?: string) => Promise<FolderList>;
   /** `trust`: you said in this dialog that you trust the folder (Claude Code's own trust dialog was never accepted there) */
-  start: (b: { cwd: string; message: string; model: string; mode: ChatMode; effort?: ChatEffort; trust?: boolean; /** Claude Code's session name (claude --name) */ name?: string; /** Remote Control (claude --remote-control) */ remote?: boolean }) => Promise<{ sessionId: string }>;
+  start: (b: StartBody) => Promise<{ sessionId?: string; shortId?: string; dashboardOnly?: string }>;
   /** Run on: Cloud (claude --cloud): a session in Anthropic's cloud; answers when Claude Code made it (it may take a minute) */
   startCloud?: (b: { cwd: string; task: string; model: string }) => Promise<CloudSession>;
   /** a cloud session was started: show it */
   onCloud?: (c: CloudSession) => void;
-  /** the live sessions: the dialog waits until the new one is among them */
+  /** the live sessions (the folder's sessions are listed) */
   sessions: LiveSession[];
-  attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
   /** the folder's past sessions (History), to continue one instead */
   history: (cwd: string) => Promise<SessionSummary[]>;
   /** write the next message to an existing session (Continue) */
   send: (r: ChatRequest, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
   /** open a live session's chat */
   onOpen: (sessionId: string) => void;
-  /** a folder to start in (+ on a project), over the remembered / recent one */
+  /** a folder to start in (+ on a project, the open chat's), over the remembered / recent one */
   initialCwd?: string;
-  /** a prompt handed in (Tips → Ask Claude → New session): fills the task box instead of the saved draft */
+  /** a prompt handed in (Tips → Ask Claude → New session, a start that failed): fills the task box instead of the saved draft */
   initialText?: string;
-  /** the new session exists: open it */
-  onStarted: (sessionId: string, cwd: string) => void;
-  /** Hide while it starts: it goes on, shown as a small notice */
-  onBackground: (sessionId: string, cwd: string) => void;
+  /** /clear: the session's own model, permissions and effort */
+  initialModel?: string;
+  initialMode?: ChatMode;
+  initialEffort?: ChatEffort;
+  /** opened again after a start that failed */
+  retry?: Retry;
+  /** Start: the dialog closes and this runs the start */
+  submit: (j: NewStart) => void;
   onClose: () => void;
 }
 
@@ -56,12 +72,12 @@ const MODE_HELP: Record<ChatMode, string> = {
   auto: 'Claude runs what it judges safe; it asks before risky actions.',
   plan: 'Claude only reads and writes a plan; it changes nothing until you approve the plan.',
 };
-/** a background session asks only through the hook: it is started as one only when the dashboard can answer it (Settings → Connections); else the dashboard's own run, which asks in the chat */
-const askWhere = (s: ChatStatus | null | undefined) => (s?.available && s.background
-  ? 'It runs as a Claude Code background session (claude agents, /resume); you answer its questions in its Chat here.'
-  : s?.available && s.approvals
-  ? 'You answer its questions in its Chat here. To have it as a Claude Code background session (claude agents, /resume), run the install command in Settings → Connections again: the installed hook is from an older version.'
-  : 'You answer its questions in its Chat here. To have it as a Claude Code background session (claude agents, /resume), turn on Settings → Connections → “Answer terminal prompts and questions here”.');
+/** a background session asks only through the hook: it is started as one only when the dashboard can answer it (Settings → Connections);
+ *  else the dashboard's own run, which asks in the chat. Said in one short line, only when it is not a background session. */
+const setupLine = (s: ChatStatus | null | undefined) => (!s?.available || s.background ? null
+  : s.approvals
+  ? 'Runs from the dashboard only (not in claude agents / /resume): the installed hook is older — run the install command in Settings → Connections again.'
+  : 'Runs from the dashboard only (not in claude agents / /resume): turn on Settings → Connections → “Answer terminal prompts and questions here”.');
 
 /** what the dialog remembers for next time, in this browser only */
 const KEY = 'av.newSession';
@@ -94,12 +110,30 @@ function crumbs(p: string, home: string): { name: string; path: string }[] {
 
 const lastPart = (p: string) => p.split('/').filter(Boolean).pop() ?? p;
 
-/** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat. */
-export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, startCloud, onCloud, sessions, attach, history, send, onOpen, initialCwd, initialText, onStarted, onBackground, onClose }: NewSessionProps) {
+/** a start the bridge refused: the trust question, or the reason said for a person */
+export function startError(e: unknown): Retry {
+  const m = e instanceof Error ? e.message : String(e);
+  if (m === 'folder not trusted') return { untrusted: 'here' };
+  if (m === 'folder not trusted by Claude Code') return { untrusted: 'cc' };
+  return { err: WHY[m] ?? m };
+}
+/** why a session asked for as a background one runs from the dashboard only */
+const ONLY_HERE: Record<string, string> = {
+  'answers-off': 'It runs from the dashboard only (not in claude agents): Settings → Connections → “Answer terminal prompts and questions here” is off.',
+  'old-hook': 'It runs from the dashboard only (not in claude agents): run the install command in Settings → Connections again.',
+  'old-helper': 'It runs from the dashboard only (not in claude agents): restart the chat helper to start real Claude Code sessions.',
+};
+const MODE_LABEL: Record<ChatMode, string> = { ask: 'Ask me', edits: 'Allow edits', auto: 'Auto mode', plan: 'Plan only' };
+const shq = (f: string) => (/^[\w/.~-]+$/.test(f) ? f : `'${f.replace(/'/g, `'\\''`)}'`);
+
+/** Start a Claude Code session on this computer (through the chat helper) in a folder of yours, then work with it in its Chat.
+ *  Task first; folder, model and permissions as chips under it; the rest under More. Start closes the dialog at once. */
+export function NewSession({ folders, recipes, models, defaultModel, status, browse, start, startCloud, onCloud, sessions, history, send, onOpen, initialCwd, initialText, initialModel, initialMode, initialEffort, retry, submit, onClose }: NewSessionProps) {
   const saved = useRef(load()).current;
   const [br, setBr] = useState<{ list: FolderList | null; err: string | null; q: string } | null>(null);
-  // while it starts, Esc hides it like Hide and a click outside do: the start goes on in the banner, never dropped unseen
-  useEscape(() => (run ? onBackground(run.id, run.cwd) : onClose()));
+  const [busy, setBusy] = useState(false);
+  // a cloud start answers only when Claude Code made it: the dialog stays until then (Esc would only hide where it went)
+  useEscape(() => { if (!busy) onClose(); });
   const brBtn = useRef<HTMLButtonElement>(null);
   // the browser first, then the folder picker, then the dialog; the cursor goes back to Browse (not lost on the page)
   const refocusBr = useRef(false);
@@ -111,24 +145,24 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const [cwd, setCwd] = useState(initialCwd ?? saved.cwd ?? '');
   const [text, setText] = useState(initialText ?? saved.draft ?? '');
   const [name, setName] = useState('');
-  const [model, setModel] = useState(saved.model ?? defaultModel ?? models[0]?.id ?? '');
-  const [mode, setMode] = useState<ChatMode>(saved.mode && MODE_HELP[saved.mode] ? saved.mode : 'ask');
+  const [model, setModel] = useState(initialModel ?? saved.model ?? defaultModel ?? models[0]?.id ?? '');
+  const [mode, setMode] = useState<ChatMode>(initialMode && MODE_HELP[initialMode] ? initialMode : saved.mode && MODE_HELP[saved.mode] ? saved.mode : 'ask');
   // Remote Control: only a Claude Code background session (the dashboard's own run cannot be connected)
   const [remote, setRemote] = useState(saved.remote === true);
   const canRemote = !!status?.available && !!status.background;
   // Run on: this computer, or Anthropic's cloud (claude --cloud; started by the chat helper)
   const [where, setWhere] = useState<'here' | 'cloud'>(saved.where === 'cloud' ? 'cloud' : 'here');
   const canCloud = !!startCloud && !!status?.available;
-  const [effort, setEffort] = useState<ChatEffort | ''>(EFFORTS.some(([v]) => v === saved.effort) ? saved.effort ?? '' : '');
+  const [effort, setEffort] = useState<ChatEffort | ''>(initialEffort ?? (EFFORTS.some(([v]) => v === saved.effort) ? saved.effort ?? '' : ''));
+  // name, effort, Run on and Remote: folded under More (open when one of them is not the default)
+  const [more, setMore] = useState(false);
   const [ideas, setIdeas] = useState<{ title: string; text: string }[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(retry?.err ?? null);
   // the bridge refused the folder: Claude Code's trust dialog was never accepted there. Asked here instead, for that folder only
   // 'cc': Claude Code itself never trusted it — a background session (the kind Claude Code lists) cannot ask
-  const [untrusted, setUntrusted] = useState<false | 'here' | 'cc'>(false);
-  useEffect(() => setUntrusted(false), [cwd]);
-  /** the run started; waiting for its session to exist (a Continue brings its own stream) */
-  const [run, setRun] = useState<{ id: string; cwd: string; name?: string; stream?: ReadableStream<Uint8Array> } | null>(null);
+  const [untrusted, setUntrusted] = useState<false | 'here' | 'cc'>(retry?.untrusted ?? false);
+  const firstCwd = useRef(true);
+  useEffect(() => { if (firstCwd.current) { firstCwd.current = false; return; } setUntrusted(false); setErr(null); }, [cwd]);
   /** Continue: the task goes to this session instead of a new one */
   const [cont, setCont] = useState<{ id: string; name: string } | null>(null);
   const [past, setPast] = useState<SessionSummary[]>([]);
@@ -152,8 +186,12 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
 
   const openAt = async (p?: string) => {
     setBr(b => ({ list: b?.list ?? null, err: null, q: '' }));
-    try { const list = await browse!(p); setBr({ list, err: null, q: '' }); }
-    catch (e) { const m = e instanceof Error ? e.message : String(e); setBr(b => ({ list: b?.list ?? null, err: WHY[m] ?? m, q: '' })); }
+    try {
+      const list = await browse!(p);
+      // an odd answer (an older helper, a proxy page) must not take the whole page down
+      if (!list || typeof list.path !== 'string' || typeof list.home !== 'string' || !Array.isArray(list.dirs)) throw new Error('The chat helper sent an answer the dashboard cannot read. Restart it (Settings → Connections).');
+      setBr({ list, err: null, q: '' });
+    } catch (e) { const m = e instanceof Error ? e.message : String(e); setBr(b => ({ list: b?.list ?? null, err: WHY[m] ?? m, q: '' })); }
   };
   // the filter takes the keys as soon as the browser opens or moves to another folder
   const brOpen = !!br, brAt = br?.list?.path;
@@ -167,8 +205,8 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
     return () => { live = false; };
   }, [folders, recipes]);
   useEffect(() => { if (!model || (models.length && !models.some(m => m.id === model))) { const m = defaultModel ?? models[0]?.id; if (m) setModel(m); } }, [models, defaultModel, model]);
-  // remember the choices and an unsent task
-  useEffect(() => { if (!run) save({ cwd, model, mode, effort, draft: text, remote, where }); }, [cwd, model, mode, effort, text, run, remote, where]);
+  // remember the choices and an unsent task; a folder handed in (+ on a project, the open chat's) is remembered only once you start there
+  useEffect(() => { save({ ...(cwd === initialCwd ? { cwd: load().cwd } : { cwd }), model, mode, effort, draft: text, remote, where }); }, [cwd, model, mode, effort, text, remote, where]);
   // focus moves in on open and back to the opener on close
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
@@ -176,36 +214,6 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
     t?.focus(); t?.setSelectionRange(t.value.length, t.value.length);
     return () => { if (prev?.isConnected) prev.focus?.(); };
   }, []);
-  // the new session exists → hand it on
-  const here = !!run && sessions.some(x => x.id === run.id);
-  useEffect(() => { if (run && here) onStarted(run.id, run.cwd); }, [here, run, onStarted]);
-  // follow the run: Claude may stop before it writes anything (bad model, claude missing…) — say why here
-  useEffect(() => {
-    if (!run) return;
-    let live = true;
-    void (async () => {
-      const st = run.stream ?? await attach(run.id).catch(() => null);
-      if (!st) return;
-      const rd = st.getReader(), dec = new TextDecoder();
-      let buf = '';
-      for (;;) {
-        const { value, done } = await rd.read().catch(() => ({ value: undefined, done: true as const }));
-        if (done || !live) break;
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0) {
-          const line = buf.slice(0, i); buf = buf.slice(i + 1);
-          let o: { type?: string; stderr?: string; code?: number } | null = null;
-          try { o = JSON.parse(line); } catch { /* not JSON */ }
-          if (o?.type === 'bridge_error' && live) {
-            setErr(`Claude stopped${run.name ? '' : ' before it started'}: ${(o.stderr ?? '').trim().split('\n').slice(-3).join('\n') || `exit code ${o.code}`}`);
-            setRun(null); setBusy(false);
-          }
-        }
-      }
-    })();
-    return () => { live = false; };
-  }, [run, attach]);
 
   const trap = (e: KeyboardEvent) => {
     if (e.key !== 'Tab' || !ref.current) return;
@@ -219,29 +227,34 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const off = !!status && !status.available;
   const cloud = where === 'cloud' && canCloud && !cont;
   const ready = !off && !busy && cwd.trim().startsWith('/') && !!text.trim();
-  const go = async (trust = false) => {
+  // how the picked folder is trusted, when it is one of yours the helper checked (a typed one is found out at Start)
+  const trust = known.find(f => f.cwd === folderNow)?.trust;
+  // trusted for the dashboard only (you said so here before): it runs the dashboard's way, which honours that
+  const hereOnly = trust === 'here';
+  const go = async (trustIt = false) => {
     if (!ready) return;
-    setBusy(true); setErr(null); setUntrusted(false);
-    try {
-      const folder = cwd.trim().replace(/\/+$/, '') || '/';
-      if (cont) {
-        // the next message of an existing session; the stream is read here until the run ends (nobody else follows it yet)
-        const stream = await send({ sessionId: cont.id, message: text, model, mode, ...(effort ? { effort } : {}) }, new AbortController().signal);
-        save({ cwd: folder, model, mode, effort, draft: '' });
-        setRun({ id: cont.id, cwd: folder, name: cont.name, stream });
-        return;
-      }
-      if (cloud && startCloud) {
+    const folder = cwd.trim().replace(/\/+$/, '') || '/';
+    if (cont) {
+      // the next message of an existing session
+      const c = cont, msg = { sessionId: c.id, message: text, model, mode, ...(effort ? { effort } : {}) };
+      save({ cwd: folder, model, mode, effort, draft: '', remote, where });
+      submit({ cwd: folder, cont: c.name, text, run: async () => ({ id: c.id, stream: await send(msg, new AbortController().signal) }) });
+      return;
+    }
+    if (cloud && startCloud) {
+      setBusy(true); setErr(null);
+      try {
         const c = await startCloud({ cwd: folder, task: text.trim(), model });
         save({ cwd: folder, model, mode, effort, draft: '', remote, where });
-        setBusy(false);
         onCloud?.(c);
-        return;
-      }
-      const r = await start({ cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(trust ? { trust: true } : {}), ...(name.trim() ? { name: name.trim() } : {}), ...(remote && canRemote && !trust ? { remote: true } : {}) });
-      save({ cwd: folder, model, mode, effort, draft: '', remote }); // the task is on its way: not a draft any more
-      setRun({ id: r.sessionId, cwd: folder, ...(name.trim() ? { name: name.trim() } : {}) });
-    } catch (e) { const m = e instanceof Error ? e.message : String(e); if (m === 'folder not trusted') setUntrusted('here'); else if (m === 'folder not trusted by Claude Code') setUntrusted('cc'); else setErr(WHY[m] ?? m); setBusy(false); }
+      } catch (e) { const r = startError(e); if (r.untrusted) setUntrusted(r.untrusted); else setErr(r.err ?? null); }
+      setBusy(false);
+      return;
+    }
+    const t = trustIt || hereOnly;
+    const body: StartBody = { cwd: folder, message: text, model, mode, ...(effort ? { effort } : {}), ...(t ? { trust: true } : {}), ...(name.trim() ? { name: name.trim() } : {}), ...(remote && canRemote && !t ? { remote: true } : {}) };
+    save({ cwd: folder, model, mode, effort, draft: '', remote, where }); // the task is on its way: not a draft any more
+    submit({ cwd: folder, text, run: async () => { const r = await start(body); return { id: r.sessionId, short: r.shortId, dashboardOnly: r.dashboardOnly }; } });
   };
   // the folder's sessions: live ones first (newest), then older ones from History — each once, five at most
   const liveHere = sessions.filter(x => x.cwd.replace(/\/+$/, '') === folderNow).sort((a, b) => (b.lastEventAt ?? 0) - (a.lastEventAt ?? 0));
@@ -254,11 +267,15 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
   const shown = br?.list ? br.list.dirs.filter(d => d.name.toLowerCase().includes(br.q.trim().toLowerCase())) : [];
   const pick = (p: string) => { setCwd(p); setCont(null); setBr(null); setPicking(false); setShowSess(false); ref.current?.querySelector('textarea')?.focus(); };
   // no folder yet (first use, nothing recent): the picker is open from the start
-  const pickerOpen = picking || (!folderNow && !run);
+  const pickerOpen = picking || !folderNow;
   const working = rows.filter(r => r.working).length;
+  // what More holds that is not the default, said on its button
+  const moreSaid = [name.trim() && 'name', !cloud && effort && `${EFFORTS.find(([v]) => v === effort)?.[1] ?? effort} effort`, cloud && 'Cloud', !cloud && remote && canRemote && !cont && 'Remote'].filter(Boolean) as string[];
+  const askTrust = !cloud && !cont && (untrusted || trust === 'none');
+  const cmd = `cd ${shq(folderNow)} && claude`;
 
   return (
-    <div className="modal-bg" onClick={() => (run ? onBackground(run.id, run.cwd) : onClose())}>
+    <div className="modal-bg" onClick={() => { if (!busy) onClose(); }}>
       <div className="modal ns" role="dialog" aria-modal="true" aria-labelledby={`${id}-h`} tabIndex={-1} ref={ref} onKeyDown={trap} onClick={e => e.stopPropagation()}>
         <h2 id={`${id}-h`}>New session</h2>
         {off && <div className="ns-off" role="note"><b>Start the chat helper first.</b> It runs Claude Code and sees your folders on this computer (localhost only):
@@ -266,31 +283,37 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
         {cont && <div className="ns-cont" role="note" aria-label="Continuing"><span>↪ Continue <b>{cont.name}</b> — your message goes to that session.</span>
           <button type="button" className="ns-x" aria-label="Start a new session instead" title="Start a new session instead" onClick={() => setCont(null)}>✕</button></div>}
         <div className="ns-box">
-          {/* a name for the new session: Claude Code's own (claude --name), so the terminal and /resume show it too; rename it later from its ⋯ menu */}
-          {!cont && !cloud && <input className="ns-name" aria-label="Session name (optional)" placeholder="Session name (optional) — otherwise Claude names it" maxLength={80} value={name} readOnly={!!run}
-            onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ref.current?.querySelector('textarea')?.focus(); } }} />}
           {/* always shown, also once the box has text: says what goes in it */}
           <label className="ns-cap" htmlFor={`${id}-msg`}>{cont ? 'Your next message' : 'What should Claude do?'}</label>
-          <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Enter sends · Shift+Enter new line` : 'First task for Claude — e.g. “Find why the login test fails and fix it”. Enter starts · Shift+Enter new line'} readOnly={!!run}
+          <textarea id={`${id}-msg`} className="ns-msg" rows={4} value={text} placeholder={cont ? `Your next message to ${cont.name}. Enter sends · Shift+Enter new line` : 'e.g. “Find why the login test fails and fix it”. Enter starts · Shift+Enter new line'}
             onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void go(); } }} />
           <div className="ns-bar">
-            <button type="button" className="ns-chip ns-fold" aria-expanded={pickerOpen} aria-label={folderNow ? `Folder: ${folderNow}. Change` : 'Pick a folder'} title={folderNow || 'Pick the folder Claude works in'} disabled={!!run}
+            <button type="button" className="ns-chip ns-fold" aria-expanded={pickerOpen} aria-label={folderNow ? `Folder: ${folderNow}${trust === 'none' ? ' (not trusted yet)' : ''}. Change` : 'Pick a folder'} title={folderNow || 'Pick the folder Claude works in'}
               onClick={() => { setPicking(v => !v); setBr(null); }}>
-              <span className="ns-fic" aria-hidden="true" /><span className="ns-fname">{folderNow ? lastPart(folderNow) : 'Pick a folder'}</span><span className="ns-caret" aria-hidden="true" /></button>
-            <select className="ns-chip" aria-label="Model" title="Model" value={model} disabled={!!run} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
-            {canCloud && !cont && <select className="ns-chip" aria-label="Run on" title="Where Claude runs: this computer, or Anthropic's cloud (claude --cloud; seen at claude.ai/code)" value={where} disabled={!!run || busy} onChange={e => setWhere(e.target.value as 'here' | 'cloud')}>
-              <option value="here">This computer</option><option value="cloud">Cloud</option></select>}
-            {!cloud && <>
-            <select className="ns-chip" aria-label="Permissions" title="Permissions: what Claude may do without asking" value={mode} disabled={!!run} onChange={e => setMode(e.target.value as ChatMode)}>
+              <span className="ns-fic" aria-hidden="true" /><span className="ns-fname">{folderNow ? lastPart(folderNow) : 'Pick a folder'}</span>
+              {trust === 'none' && !cloud && <span className="ns-ftrust" aria-hidden="true">not trusted</span>}
+              <span className="ns-caret" aria-hidden="true" /></button>
+            <select className="ns-chip" aria-label="Model" title="Model" value={model} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+            {!cloud && <select className="ns-chip" aria-label="Permissions" title="Permissions: what Claude may do without asking" value={mode} onChange={e => setMode(e.target.value as ChatMode)}>
               <option value="ask">Ask me</option><option value="edits">Allow edits</option><option value="auto">Auto mode</option><option value="plan">Plan only</option>
-            </select>
-            <select className="ns-chip" aria-label="Effort" title="How hard Claude thinks before it answers (claude --effort); higher thinks longer and uses more of your limits" value={effort} disabled={!!run} onChange={e => setEffort(e.target.value as ChatEffort | '')}>
-              {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-            {canRemote && !cont && <label className="ns-chip ns-rc" title="Remote Control: continue it on your phone or at claude.ai/code while it runs here (its conversation goes through Anthropic’s servers while connected)">
-              <input type="checkbox" checked={remote} disabled={!!run} onChange={e => setRemote(e.target.checked)} aria-label="Remote Control" /> Remote</label>}
-            </>}
+            </select>}
+            <button type="button" className="ns-chip ns-morebtn" aria-expanded={more} aria-controls={`${id}-more`} onClick={() => setMore(v => !v)}>
+              <span className={`ns-caret${more ? ' open' : ' side'}`} aria-hidden="true" />More{moreSaid.length ? <span className="ns-moresaid"> · {moreSaid.join(' · ')}</span> : null}</button>
           </div>
+          {more && <div className="ns-more-p" id={`${id}-more`}>
+            {/* a name for the new session: Claude Code's own (claude --name), so the terminal and /resume show it too; rename it later from its ⋯ menu */}
+            {!cont && !cloud && <input className="ns-name" aria-label="Session name (optional)" placeholder="Session name (optional) — otherwise Claude names it" maxLength={80} value={name}
+              onChange={e => setName(e.target.value.replace(/[\x00-\x1f\x7f]/g, ''))} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); ref.current?.querySelector('textarea')?.focus(); } }} />}
+            <div className="ns-bar">
+              {!cloud && <select className="ns-chip" aria-label="Effort" title="How hard Claude thinks before it answers (claude --effort); higher thinks longer and uses more of your limits" value={effort} onChange={e => setEffort(e.target.value as ChatEffort | '')}>
+                {EFFORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>}
+              {canCloud && !cont && <select className="ns-chip" aria-label="Run on" title="Where Claude runs: this computer, or Anthropic's cloud (claude --cloud; seen at claude.ai/code)" value={where} disabled={busy} onChange={e => setWhere(e.target.value as 'here' | 'cloud')}>
+                <option value="here">This computer</option><option value="cloud">Cloud</option></select>}
+              {canRemote && !cont && !cloud && <label className="ns-chip ns-rc" title="Remote Control: continue it on your phone or at claude.ai/code while it runs here (its conversation goes through Anthropic’s servers while connected)">
+                <input type="checkbox" checked={remote} onChange={e => setRemote(e.target.checked)} aria-label="Remote Control" /> Remote</label>}
+            </div>
+          </div>}
         </div>
         {pickerOpen && <div className="ns-pick">
           {known.length > 0 && !br /* browsing: the folder list gets the room */ && <div className="ns-recs" role="group" aria-label="Recent projects">
@@ -331,7 +354,7 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             </div>}
           </div>}
         </div>}
-        {rows.length > 0 && !run && !pickerOpen && <div className="ns-past">
+        {rows.length > 0 && !pickerOpen && <div className="ns-past">
           <button type="button" className="ns-more" aria-expanded={showSess} onClick={() => setShowSess(v => !v)}>
             <span className={`ns-caret${showSess ? ' open' : ' side'}`} aria-hidden="true" />
             {rows.length === 5 ? '5+' : rows.length} session{rows.length === 1 ? '' : 's'} already in {lastPart(folderNow)}{working ? ` · ${working} working` : ''} — open or continue one instead</button>
@@ -345,51 +368,58 @@ export function NewSession({ folders, recipes, models, defaultModel, status, bro
             </li>)}
           </ul>}
         </div>}
-        {ideas.length > 0 && !run && !cont && !pickerOpen && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
+        {ideas.length > 0 && !cont && !pickerOpen && <div className="ns-ideas" aria-label="Start from a recipe" role="group">
           {ideas.map(r => <button type="button" key={r.title} className="ns-idea" title={r.text} onClick={() => addIdea(r.text)}>{r.title}</button>)}
         </div>}
         {cloud ? <p className="ns-modehelp"><b>Cloud:</b> Claude runs in Anthropic’s cloud on this folder’s GitHub branch, as it is on GitHub (push your commits first); with no GitHub remote, Claude Code uploads the committed repo (not uncommitted changes). It uses your plan’s limits. You follow it at claude.ai/code or in the Claude app; here you can send it follow-ups.</p>
-        : <p className="ns-modehelp"><b>{({ ask: 'Ask me', edits: 'Allow edits', auto: 'Auto mode', plan: 'Plan only' } as Record<string, string>)[mode]}:</b> {MODE_HELP[mode]} {askWhere(status)}</p>}
+        : <p className="ns-modehelp"><b>{MODE_LABEL[mode]}:</b> {MODE_HELP[mode]} You answer its questions in its Chat here.</p>}
+        {!cloud && !cont && setupLine(status) && <p className="ns-setup" role="note">{setupLine(status)}</p>}
         {err && <p className="ns-err" role="alert">{err}</p>}
-        {untrusted === 'cc' && !run && (() => { const f = cwd.trim().replace(/\/+$/, ''); const cmd = `cd ${/^[\w/.~-]+$/.test(f) ? f : `'${f.replace(/'/g, `'\\''`)}'`} && claude`;
-          return <div className="ns-trust" role="alert">
-            <p><b>Claude Code has not been trusted in this folder yet.</b> {cloud ? 'A cloud session reads the folder’s settings to start.' : <>New sessions run as Claude Code background sessions (you see them in <code>claude agents</code> and <code>/resume</code>), and those cannot ask.</>} Open the folder once in a terminal and accept the question, then Start again:</p>
+        {/* known before Start for a folder of yours; found out at Start for a typed one */}
+        {askTrust && (untrusted === 'here'
+          ? <div className="ns-trust" role="alert">
+            <p><b>Claude Code has not been trusted in this folder yet.</b> Starting here loads the folder’s own settings: its hooks and MCP servers can run commands on your computer. Continue only if you know what is in it.</p>
+            <button type="button" className="btn" disabled={!ready} onClick={() => void go(true)}>Trust this folder and start</button>
+          </div>
+          : <div className="ns-trust" role={untrusted ? 'alert' : 'note'}>
+            <p><b>Claude Code has not been trusted in this folder yet.</b> New sessions run as Claude Code background sessions (you see them in <code>claude agents</code> and <code>/resume</code>), and those cannot ask. Open the folder once in a terminal and accept the question, then Start:</p>
             <div className="ns-tcmd"><code className="mono">{cmd}</code><CopyButton text={cmd} label="Copy command" /></div>
-            {!cloud && <button type="button" className="btn" disabled={!ready} title="Trust it for the dashboard only: this session runs from here and Claude Code's own lists do not show it" onClick={() => void go(true)}>Start here only</button>}
-          </div>; })()}
-        {untrusted === 'here' && !run && <div className="ns-trust" role="alert">
-          <p><b>Claude Code has not been trusted in this folder yet.</b> Starting here loads the folder’s own settings: its hooks and MCP servers can run commands on your computer. Continue only if you know what is in it.</p>
-          <button type="button" className="btn" disabled={!ready} onClick={() => void go(true)}>Trust this folder and start</button>
-        </div>}
+            <button type="button" className="btn" disabled={!ready} title="Trust it for the dashboard only: this session runs from here and Claude Code's own lists do not show it. Its hooks and MCP servers can run commands on your computer." onClick={() => void go(true)}>Start here only</button>
+          </div>)}
         <div className="modal-f">
-          {run
-            ? <><span className="ns-starting" role="status"><span className="ns-spin" aria-hidden="true" />{run.name ? `Continuing ${run.name}…` : `Starting Claude in ${lastPart(run.cwd)}…`}</span>
-              <button type="button" className="btn" onClick={() => onBackground(run.id, run.cwd)}>Hide</button></>
-            : <><button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? (cont ? 'Sending…' : cloud ? 'Starting in the cloud…' : 'Starting…') : cont ? 'Send' : cloud ? 'Start in the cloud' : 'Start'} <kbd>↩</kbd></button></>}
+          <button type="button" className="btn" disabled={busy} onClick={onClose}>Cancel</button>
+          <button type="button" className="btn pri" disabled={!ready} onClick={() => void go()}>{busy ? 'Starting in the cloud…' : cont ? 'Send' : cloud ? 'Start in the cloud' : 'Start'} <kbd>↩</kbd></button>
         </div>
       </div>
     </div>
   );
 }
 
-/** A session just started from the dashboard: "Starting…" until its card exists (then it opens), or why Claude stopped. */
-export function PendingStart({ id, cwd, sessions, attach, onReady, onDismiss }: {
-  id: string; cwd: string; sessions: LiveSession[];
+/** A start handed on by New session (or Fork): it runs the request, says "Starting…" until the card exists (then opens it), or why it
+ *  could not start — with Edit, which opens New session again with what you wrote. */
+export function PendingStart({ job, sessions, attach, onReady, onDismiss, onEdit }: {
+  job: NewStart; sessions: LiveSession[];
   attach: (id: string) => Promise<ReadableStream<Uint8Array> | null>;
   onReady: (id: string) => void; onDismiss: () => void;
+  /** open New session again, with the text and why */
+  onEdit?: (r: Retry) => void;
 }) {
-  const [err, setErr] = useState<string | null>(null);
+  const [got, setGot] = useState<{ id?: string; short?: string; note?: string } | null>(null);
+  const [fail, setFail] = useState<Retry | null>(null);
   const [slow, setSlow] = useState(false);
-  const here = sessions.some(s => s.id === id);
+  const found = got ? sessions.find(s => (got.id ? s.id === got.id : !!got.short && s.id.startsWith(got.short))) : undefined;
   // a card normally shows up within seconds; after 45 s say where else to look
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 45_000); return () => clearTimeout(t); }, [id]);
-  useEffect(() => { if (here) onReady(id); }, [here, id, onReady]);
-  // follow the run: a bridge error (bad model, claude missing…) before the transcript exists is the only way to learn why
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 45_000); return () => clearTimeout(t); }, [job]);
+  useEffect(() => { if (found) onReady(found.id); }, [found, onReady]);
+  // the request, then the run: a bridge error (bad model, claude missing…) before the transcript exists is the only way to learn why
   useEffect(() => {
     let live = true;
     void (async () => {
-      const s = await attach(id).catch(() => null);
+      let r: Awaited<ReturnType<NewStart['run']>>;
+      try { r = await job.run(); } catch (e) { if (live) setFail(startError(e)); return; }
+      if (!live) return;
+      setGot({ id: r.id, short: r.short, note: r.dashboardOnly && ONLY_HERE[r.dashboardOnly] });
+      const s = r.stream ?? (r.id ? await attach(r.id).catch(() => null) : null);
       if (!s) return;
       const rd = s.getReader(), dec = new TextDecoder();
       let buf = '';
@@ -402,16 +432,21 @@ export function PendingStart({ id, cwd, sessions, attach, onReady, onDismiss }: 
           const line = buf.slice(0, i); buf = buf.slice(i + 1);
           let o: { type?: string; stderr?: string; code?: number } | null = null;
           try { o = JSON.parse(line); } catch { /* not JSON */ }
-          if (o?.type === 'bridge_error' && live) setErr(helpFor((o.stderr ?? '').trim().split('\n').filter(Boolean).pop() || `claude exited with code ${o.code}`));
+          if (o?.type === 'bridge_error' && live) setFail({ err: helpFor((o.stderr ?? '').trim().split('\n').filter(Boolean).pop() || `claude exited with code ${o.code}`) });
         }
       }
     })();
     return () => { live = false; };
-  }, [id, attach]);
-  if (here) return null;
-  return err
-    ? <div className="banner err ns-pend" role="alert"><span>Claude stopped before it started in {lastPart(cwd)}: <code>{err}</code></span><button className="btn" onClick={onDismiss}>Dismiss</button></div>
-    : <div className="banner ns-pend"><span role="status"><span className="ns-spin" aria-hidden="true" />{slow
-        ? <>Claude in {lastPart(cwd)} has not shown up yet. It may still be starting; if not, look for it in Sessions, or in the chat helper’s log (Settings → Connections).</>
-        : <>Starting Claude in {lastPart(cwd)}…</>}</span><button className="btn" onClick={onDismiss}>Dismiss</button></div>;
+  }, [job, attach]);
+  if (found) return null;
+  const where = job.cont ?? lastPart(job.cwd);
+  if (fail) {
+    const why = fail.untrusted ? 'Claude Code has not been trusted in this folder yet.' : fail.err;
+    return <div className="banner err ns-pend" role="alert"><span>{job.cont ? `Could not continue ${job.cont}` : `Claude could not start in ${lastPart(job.cwd)}`}: <code>{why}</code></span>
+      {onEdit && <button className="btn" onClick={() => onEdit(fail)}>{fail.untrusted ? 'Review…' : 'Edit and retry'}</button>}
+      <button className="btn" onClick={onDismiss}>Dismiss</button></div>;
+  }
+  return <div className="banner ns-pend"><span role="status"><span className="ns-spin" aria-hidden="true" />{slow
+      ? <>Claude in {where} has not shown up yet. It may still be starting; if not, look for it in Sessions, or in the chat helper’s log (Settings → Connections).</>
+      : <>{job.cont ? `Continuing ${job.cont}…` : `Starting Claude in ${where}…`}{got?.note ? <> {got.note}</> : null}</>}</span><button className="btn" onClick={onDismiss}>Dismiss</button></div>;
 }

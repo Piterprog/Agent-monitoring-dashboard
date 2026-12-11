@@ -1,4 +1,5 @@
-/** + on a project (or /clear in a chat) asks App to open New session; detail: { cwd?: string } */
+/** + on a project (or /clear in a chat) asks App to open New session; detail: NewSessionAsk */
+export interface NewSessionAsk { cwd?: string; /** /clear: the session's own model, permissions and effort carry over */ model?: string; mode?: 'ask' | 'edits' | 'auto' | 'plan'; effort?: string }
 export const NEW_SESSION_EVENT = 'av:new-session';
 /** /fork in a chat, or Fork… in a chat's ⋯ menu, asks App to open Fork; detail: { id, name, cwd, model?, permissionMode? } */
 export const FORK_SESSION_EVENT = 'av:fork-session';

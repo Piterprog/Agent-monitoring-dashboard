@@ -972,13 +972,13 @@ describe('ChatBox: /clear, /export, /fork are done by the dashboard (Claude Code
     fireEvent.change(screen.getByLabelText('Message to this session'), { target: { value: t } });
     fireEvent.click(screen.getByRole('button', { name: /Send/ }));
   };
-  it('/clear opens New session in this folder; nothing is sent to Claude', () => {
+  it('/clear opens New session in this folder with this chat\'s model and permissions; nothing is sent to Claude', () => {
     const send = vi.fn(), seen = vi.fn();
     window.addEventListener('av:new-session', seen);
-    render(<ChatBox session={sess({ cwd: '/w/app' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
+    render(<ChatBox session={sess({ cwd: '/w/app', permissionMode: 'plan' })} status={{ available: true }} models={models} send={send} stop={vi.fn()} />);
     type('/clear');
     expect(send).not.toHaveBeenCalled();
-    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toEqual({ cwd: '/w/app' });
+    expect((seen.mock.calls[0]![0] as CustomEvent).detail).toMatchObject({ cwd: '/w/app', mode: 'plan', model: expect.any(String) });
     window.removeEventListener('av:new-session', seen);
   });
   it('/fork (/branch) opens Fork for this session; nothing is sent to Claude', () => {

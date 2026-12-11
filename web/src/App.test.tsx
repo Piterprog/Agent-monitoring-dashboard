@@ -396,7 +396,7 @@ describe('App: the command palette (⌘K / Ctrl+K)', () => {
 });
 
 describe('App: a new session', () => {
-  it('N opens New session; Start opens the new session on its Chat as soon as its card exists', async () => {
+  it('N opens New session; Start closes it at once and opens the new session on its Chat as soon as its card exists', async () => {
     const { api } = await import('./api');
     setHash('#/graph');
     const { rerender } = render(<App />);
@@ -408,9 +408,9 @@ describe('App: a new session', () => {
     await waitFor(() => expect(within(dlg).getByRole('button', { name: /Start/ })).toBeEnabled());
     fireEvent.click(within(dlg).getByRole('button', { name: /Start/ }));
     await waitFor(() => expect(api.newSession).toHaveBeenCalledWith(expect.objectContaining({ cwd: '/Users/u/app', message: 'Say hi', mode: 'ask' })));
-    // the dialog stays, saying it starts, until the session exists
+    // the dialog closes at once; the banner says it starts until the session exists
     expect(await screen.findByText(/Starting Claude in app/)).toBeInTheDocument();
-    expect(screen.getByRole('dialog', { name: 'New session' })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'New session' })).toBeNull();
     mocks.live.snapshot = { sessions: [{ id: 'S1', name: 'new', cwd: '/Users/u/app', status: 'running', agents: [] }], kpis: {} };
     rerender(<App />);
     await waitFor(() => expect(mocks.views!.focusAgent).toEqual({ sessionId: 'S1', agentId: 'main', pane: 'chat' }));
