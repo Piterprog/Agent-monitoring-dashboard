@@ -238,8 +238,11 @@ export interface LiveSession {
   contextPct?: number;
   /** like Claude Code's "Context low" warning: 'low' from 20k before the auto-compact threshold, 'full' from that threshold on */
   contextLevel?: 'low' | 'full';
-  /** % left until auto-compact, as Claude Code shows it in "Context low (N% remaining)" */
+  /** "Free space" as /context shows it: % of the window that is neither used nor the autocompact buffer (33k) */
   contextLeftPct?: number;
+  /** tokens the latest main request used and the window they count against (/context's "86.2k/400k tokens") */
+  contextTokens?: number;
+  contextWindow?: number;
   /** latest compaction of the main conversation; pending = no model request since, so the context size is not known yet */
   compaction?: { at: number; trigger?: 'auto' | 'manual'; pending?: boolean };
   skills?: string[];

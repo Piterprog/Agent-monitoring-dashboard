@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Icon } from './icons';
 import type { ChatEffort, HostInfo, LiveSession } from '@av/shared';
 import { answerAsk, answerFailed, sendWhy, chatReduce, initialChat, type AskQuestion, type ChatState } from '../chatStream';
-import { modelLabel, usd } from '../format';
+import { contextLine, modelLabel, usd } from '../format';
 import { Md } from './Markdown';
 import { useCostVisible } from '../plan';
 import { loadSlashCommands, slashMatch, type SlashItem } from '../slash';
@@ -434,7 +434,7 @@ export function ChatBox({ session, status, models, send, stop, stopSession, answ
           <span style={{ flex: 1 }} />
           {session.contextLeftPct !== undefined && <span className="chat-ctxw">
             <button ref={ctxBtn} type="button" className={`chat-ctx${session.contextLevel ? ' low' : ''}`} aria-haspopup="menu" aria-expanded={ctxOpen} onClick={() => setCtxOpen(o => !o)}
-              title={`${session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'} — click for context actions`}>{session.contextLeftPct}% context left</button>
+              title={`${session.contextLevel ? 'Context is running low: Claude Code will compact the conversation soon (it summarizes what came before). Starting a new session keeps answers sharp.' : 'How much room is left before Claude Code compacts the conversation'}${contextLine(session) ? `\n${contextLine(session)}` : ''}\nClick for context actions`}>{session.contextLeftPct}% context left</button>
             {ctxOpen && <Menu label="Context" onClose={() => { setCtxOpen(false); ctxBtn.current?.focus(); }}>
               <button type="button" role="menuitem" onClick={() => ctxPick('/context')}><code>/context</code> See what fills it</button>
               <button type="button" role="menuitem" onClick={() => ctxPick('/compact ')}><code>/compact</code> Summarize to free room — add what to keep</button>
