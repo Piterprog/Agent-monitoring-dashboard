@@ -226,10 +226,15 @@ function McpDetail({ m, onOpenSession }: { m: McpRow; onOpenSession?: (id: strin
 function ToolkitTips({ tips, h }: { tips?: Tip[]; h: TipHandlers }) {
   const rec = (tips ?? []).filter(t => t.rule === 'plugin-match').slice(0, 3);
   const more = (tips ?? []).filter(t => t.rule === 'skill-adopt' || t.rule === 'skills-unused');
+  // one card per unused plugin can make a wall of near-identical cards above the stats: 3, then "Show N more"
+  const [allMore, setAllMore] = useState(false);
+  const MORE_SHOWN = 3;
+  const moreShown = allMore ? more : more.slice(0, MORE_SHOWN);
   if (!rec.length && !more.length) return null;
   const card = (t: Tip) => <TipCard key={t.key} tip={t} onAct={h.act} onMute={h.mute} onAsk={h.ask} askDisabled={h.askDisabled(t)} />;
   return <div className="tk-tips">
     {!!rec.length && <section aria-labelledby="tk-rec-h" style={{ '--n': rec.length } as React.CSSProperties}><h2 id="tk-rec-h">Recommended for your work</h2><p className="sub">From the official marketplace, matched to what Claude did in your sessions lately.</p><div className="tk-tips-g">{rec.map(card)}</div></section>}
-    {!!more.length && <section aria-labelledby="tk-more-h" style={{ '--n': more.length } as React.CSSProperties}><h2 id="tk-more-h">Getting more from what you have</h2><p className="sub">From your own setup: what you already have, used better.</p><div className="tk-tips-g">{more.map(card)}</div></section>}
+    {!!more.length && <section aria-labelledby="tk-more-h" style={{ '--n': moreShown.length } as React.CSSProperties}><h2 id="tk-more-h">Getting more from what you have</h2><p className="sub">From your own setup: what you already have, used better.</p><div className="tk-tips-g">{moreShown.map(card)}</div>
+      {more.length > MORE_SHOWN && <button type="button" className="linkbtn tk-more-t" aria-expanded={allMore} onClick={() => setAllMore(a => !a)}>{allMore ? 'Show fewer' : `Show ${more.length - MORE_SHOWN} more`}</button>}</section>}
   </div>;
 }

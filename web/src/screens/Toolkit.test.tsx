@@ -451,6 +451,17 @@ describe('Extensions → Recommended for your work', () => {
     expect(within(rec).queryByText('A plugin that fits your work')).toBeNull();
     expect(within(rec).getByText('feature-dev does things')).toBeInTheDocument();
   });
+  it('Getting more shows 3 cards, the rest behind "Show N more" (8 unused plugins do not push the stats off screen)', async () => {
+    const adopt = (n: string) => t(`skill-adopt:${n}:0`, { rule: 'skill-adopt', level: 'idea', title: 'Try the plugin you installed', why: `${n} is installed`, action: { kind: 'command', text: '/skills' } });
+    const tips = ['alpha', 'beta', 'gamma', 'delta', 'epsilon'].map(adopt);
+    render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={tips as never} tipHandlers={h} />);
+    const more = await screen.findByRole('region', { name: 'Getting more from what you have' });
+    expect(within(more).getAllByRole('article')).toHaveLength(3);
+    fireEvent.click(within(more).getByRole('button', { name: 'Show 2 more' }));
+    expect(within(more).getAllByRole('article')).toHaveLength(5);
+    fireEvent.click(within(more).getByRole('button', { name: 'Show fewer' }));
+    expect(within(more).getAllByRole('article')).toHaveLength(3);
+  });
   it('no recommendations: no block', async () => {
     render(<Toolkit loadToolkit={vi.fn().mockResolvedValue(tk)} loadAccount={vi.fn().mockResolvedValue(acct)} tips={[]} tipHandlers={h} />);
     await screen.findAllByText(/MCP/);
