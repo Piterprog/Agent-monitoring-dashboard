@@ -351,7 +351,8 @@ export default function App() {
           // only the newest start opens its chat by itself: an older one that comes up later never pulls you away
           onReady={id => { dropPending(j.key); if (i === pending.length - 1) openNew(id); }} onDismiss={() => dropPending(j.key)} />)}
         <IndexProgress />
-        <UpdateNudge status={upd.status} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />
+        {/* not under the open update window: it says the same */}
+        {!showUpdate && <UpdateNudge status={upd.status} skipped={skipped} onOpen={() => { setUpdSnap(upd.status); setShowUpdate(true); }} />}
         {saveFail && <div className="banner nudge" role="alert"><span>⚠ Couldn't save that change — Agent Monitor didn't answer.</span>
           <button type="button" className="btn pri" onClick={() => void patch(saveFail)}>Retry</button><button type="button" className="btn" onClick={() => setSaveFail(null)}>Dismiss</button></div>}
         <NotifyNudge />

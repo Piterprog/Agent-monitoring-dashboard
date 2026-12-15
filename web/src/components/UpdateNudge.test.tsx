@@ -24,6 +24,12 @@ describe('UpdateNudge: the dashboard says by itself that a new release is out', 
     rerender(<UpdateNudge status={st({ latest: { version: '0.5.6', notes: '', url: 'u', publishedAt: '' } })} onOpen={() => {}} />);
     expect(screen.getByRole('status').textContent).toMatch(/v0\.5\.6/);
   });
+  it('"Later" in the update window put this version off: the banner stays away too (a newer one shows again)', () => {
+    const { rerender } = render(<UpdateNudge status={st()} skipped="0.5.5" onOpen={() => {}} />);
+    expect(screen.queryByRole('status')).toBeNull();
+    rerender(<UpdateNudge status={st({ latest: { version: '0.5.6', notes: '', url: 'u', publishedAt: '' } })} skipped="0.5.5" onOpen={() => {}} />);
+    expect(screen.getByRole('status').textContent).toMatch(/v0\.5\.6/);
+  });
   it('nothing newer, the check off, or no answer yet: nothing shown', () => {
     for (const s of [st({ available: false }), st({ enabled: false, available: false }), null]) {
       const { container, unmount } = render(<UpdateNudge status={s} onOpen={() => {}} />);
