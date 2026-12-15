@@ -4,6 +4,13 @@ All notable changes to Agent Monitor. The format follows [Keep a Changelog](http
 versions follow [Semantic Versioning](https://semver.org/). New entries are written by release-please from the
 conventional commits (`feat:`, `fix:`) when a release pull request is merged.
 
+## [0.20.1](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.20.0...v0.20.1) (2026-12-15)
+
+
+### Fixed
+
+* UX audit fixes — rate-limit message, early limit tip, Extensions tip wall ([#146](https://github.com/Piterprog/Agent-monitoring-dashboard/issues/146)) ([e1a70b0](https://github.com/Piterprog/Agent-monitoring-dashboard/commit/e1a70b08ff5d8c964d12df690c4e2f75937bd55a))
+
 ## [0.20.0](https://github.com/Piterprog/Agent-monitoring-dashboard/compare/v0.19.0...v0.20.0) (2026-12-11)
 
 
