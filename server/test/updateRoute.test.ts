@@ -175,6 +175,9 @@ describe('update routes', () => {
     for (let i = 0; i < 11; i++) codes.push((await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN })).statusCode);
     expect(codes.slice(0, 10).every(c => c !== 429)).toBe(true);
     expect(codes[10]).toBe(429);
+    // the dialog shows `error` as it is: a plain sentence with what to do, never the bare "Too Many Requests"
+    const limited = (await app.inject({ method: 'POST', url: '/api/update/run', headers: ORIGIN })).json();
+    expect(limited.error).toMatch(/^Too many tries — wait \d+ seconds?, then try again$/);
     let last = 0;
     for (let i = 0; i < 301; i++) last = (await app.inject({ method: 'GET', url: '/api/update/log' })).statusCode;
     expect(last).toBe(429);
