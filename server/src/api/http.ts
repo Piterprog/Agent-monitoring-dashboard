@@ -192,7 +192,11 @@ export async function buildHttp(cfg: Config, deps: HttpDeps): Promise<FastifyIns
   });
 
   // routes that read the disk are rate-limited (only these: global stays off); a page polls health every 2 s while indexing
-  await app.register(rateLimit, { global: false });
+  // the page shows `error` as it is (Update now, …): a plain sentence with what to do, not the bare "Too Many Requests"
+  await app.register(rateLimit, { global: false, errorResponseBuilder: (_req, ctx) => {
+    const s = Math.max(1, Math.ceil(ctx.ttl / 1000));
+    return { statusCode: 429, error: `Too many tries — wait ${s} second${s === 1 ? '' : 's'}, then try again`, message: `Rate limit exceeded, retry in ${ctx.after}` };
+  } });
   const perMinute = (max: number) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
   app.get('/api/storage', perMinute(120), async () => {
     const dbFile = path.join(cfg.dataDir, 'agents-view.db');

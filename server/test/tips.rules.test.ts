@@ -65,6 +65,15 @@ describe('live rules', () => {
     const fine = { ...limits, forecast: { fiveHour: { ratePctPerHour: 5, runsOutAt: null, beforeReset: false } } } as Limits;
     expect(liveRules(ctx({ limits: fine, history: facts({ opusShare7d: 0.9 }) }))).toEqual([]);
   });
+  it('model-limit-pressure: not on an early, noisy forecast (under 50% used, like the limit warnings) or stale data', () => {
+    const at = (usedPct: number, stale = false) => ({ ts: NOW, stale, fiveHour: { usedPct, resetsAt: NOW + 4 * 3600_000 },
+      forecast: { fiveHour: { ratePctPerHour: 25, runsOutAt: NOW + 3 * 3600_000, beforeReset: true } } }) as Limits;
+    const history = facts({ opusShare7d: 0.99 });
+    expect(liveRules(ctx({ limits: at(5), history }))).toEqual([]);
+    expect(liveRules(ctx({ limits: at(49), history }))).toEqual([]);
+    expect(liveRules(ctx({ limits: at(60, true), history }))).toEqual([]);
+    expect(liveRules(ctx({ limits: at(50), history }))).toEqual([expect.objectContaining({ rule: 'model-limit-pressure' })]);
+  });
 });
 
 describe('history rules', () => {
