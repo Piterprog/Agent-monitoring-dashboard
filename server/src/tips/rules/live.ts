@@ -24,9 +24,12 @@ export function liveRules(c: TipContext): TipHit[] {
         why: `${search.length} search sub-agents (${[...new Set(search.map(a => a.type))].join(', ')}) ran on Opus in this session. Searching rarely needs Opus; Haiku is much lighter on your limits` });
     }
   }
-  // model-limit-pressure: a limit runs out before its reset and Opus does most of the work
-  const fc = c.limits?.forecast;
-  const tight = (['fiveHour', 'sevenDay'] as const).find(w => { const f = fc?.[w] as Forecast | undefined; return !!f && !('insufficient' in f) && f.beforeReset && !!f.runsOutAt; });
+  // model-limit-pressure: a limit runs out before its reset and Opus does most of the work.
+  // Same floor as the "runs out before reset" warning (limitWarnings.ts): early in a window a few readings make a steep,
+  // noisy forecast, so under 50% used (or on stale data) it is no reason for an urgent tip
+  const fc = c.limits?.stale ? undefined : c.limits?.forecast;
+  const tight = (['fiveHour', 'sevenDay'] as const).find(w => { const f = fc?.[w] as Forecast | undefined;
+    return !!f && !('insufficient' in f) && f.beforeReset && !!f.runsOutAt && (c.limits?.[w]?.usedPct ?? 0) >= 50; });
   const liveOpus = c.sessions.filter(s => s.status === 'running').map(s => opus(s.model));
   const share = Math.max(c.history?.opusShare7d ?? 0, liveOpus.length ? liveOpus.filter(Boolean).length / liveOpus.length : 0);
   if (tight && share >= 0.5) {
